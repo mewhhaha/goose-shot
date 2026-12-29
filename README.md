@@ -10,7 +10,7 @@ Goose Shot takes its code-first workflow from [Bloodshot](https://github.com/ano
 
 ## First frame
 
-On Linux x86-64, run these commands from the repository root. Setup downloads two pinned release archives, verifies SHA-256 checksums and installs them under `.tools/`.
+Build on Linux x86-64 with glibc 2.38 or newer, such as Ubuntu 24.04 or Debian 13. The compiler requires glibc. A compiled film is statically linked. From the repository root, setup uses Bash, curl, tar and sha256sum to download and verify two pinned releases under `.tools/`.
 
 ```sh
 ./goose-shot setup
@@ -29,7 +29,7 @@ Ask a film for its parameters and adjust them without recompiling. Frames are ze
 ./goose-shot movie orbit build/orbit.mp4 --size 640x360 --spp 4
 ```
 
-Only movie encoding requires FFmpeg. Use `.mp4` for H.264 and `.mov` for ProRes. The launcher grants a film access to the current directory and permission to start rendering workers. Run trusted films from your project directory.
+Only movie encoding requires FFmpeg. For the full film, `./goose-shot render orbit` writes `build/orbit.mp4`. Use `movie` to choose another output path, with `.mp4` for H.264 and `.mov` for ProRes. The launcher grants a film access to the current directory and permission to start rendering workers. Run trusted films from your project directory.
 
 ## Performance
 

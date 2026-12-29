@@ -108,6 +108,13 @@ def check(tmp):
     expected = (tmp / "f000012.png").read_bytes()
     assert expected.startswith(b"\x89PNG\r\n\x1a\n")
     assert expected != (tmp / "f000010.png").read_bytes()
+    review = tmp / "review"
+    run("--stills", review, "--at", "f10,0.5s,14", *args)
+    assert sorted(p.name for p in review.iterdir()) == [f"f{n:06}.png" for n in (10, 12, 14)]
+    assert (review / "f000012.png").read_bytes() == expected
+    assert "checked 3 frames" in run("--at", "0s,f9,1s", "--lint")
+    sparse = json.loads(run("--qa", "--at", "f1,f6,f20").splitlines()[-1])
+    assert sparse["frames"] == 3
     for jobs, fork in [(1, True), (4, False)]:
         path = tmp / f"seek-{jobs}.png"
         run("--at", "0.5s", "--still", path, "--jobs", str(jobs), *args, allow_fork=fork)
@@ -115,6 +122,22 @@ def check(tmp):
     blurred = tmp / "blur.png"
     run(*args, "--at", "f12", "--still", blurred, "--temporal", "3", "--shutter", "270")
     assert blurred.read_bytes() != expected
+    def exposure(*opts):
+        run(*args, "--at", "f12", "--still", blurred, *opts)
+        return blurred.read_bytes()
+
+    assert exposure("--temporal", "3", "--shutter", "0") == expected
+    assert exposure("--shutter", "0", "--temporal", "3") == expected
+    assert exposure("--temporal", "1") == expected
+    default_blur = exposure("--shutter", "180")
+    assert default_blur == exposure("--temporal", "4")
+    assert default_blur == exposure("--temporal", "4", "--shutter", "180")
+    assert exposure("--shutter", "180", "--temporal", "1") not in (default_blur, expected)
+    assert expected[37:41] == b"sRGB"
+    assert exposure("--pass", "albedo")[37:41] == b"sRGB"
+    assert exposure("--curve", "linear")[37:41] == b"IDAT"
+    for channel in ("normal", "uv", "depth", "metallic", "roughness", "position"):
+        assert exposure("--pass", channel)[37:41] == b"IDAT"
 
     for suffix in ["glb", "gltf", "obj"]:
         model = tmp / ("model." + suffix)
@@ -148,6 +171,12 @@ def check(tmp):
     for bad in [("--size", "999999x999999"), ("--spp", "0"), ("--jobs", "65"),
                 ("--at", "f48"), ("--at", "2s"), ("--at", "0s", "--range", "0:1"),
                 ("--range", "3:1"), ("--pick", "640,359"), ("--pass", "flat"),
+                ("--range", "1:2"), ("--format", "exr"), ("--format", "ppm", "--still", "no.png"),
+                ("--at", "f0,"), ("--at", ",f2"), ("--at", "1,,3"), ("--at", "f9,f8", "--lint"),
+                ("--at", "0.5s,f12", "--lint"), ("--at", "0,2", "--still", "no.png"),
+                ("--at", "0,2"), ("--at", "0,2", "--export", "no.obj"),
+                ("--qa", "--shutter", "180", "--temporal", "1"),
+                ("--measure", "1", "--shutter", "180", "--temporal", "1"),
                 ("--set", "missing=1"), ("--map", "521=bad.png"), ("--format", "mp4"),
                 ("--map", "0.unknown=bad.png"), ("--pipe", "--scout"), ("--pipe", "--format", "png"),
                 ("--qa", "--measure", "3"), ("--qa", "--pipe"), ("--qa", "--still", "no.png"),
@@ -166,6 +195,15 @@ def check(tmp):
         video, = json.loads(meta)["streams"]
         assert video["nb_frames"] == "4" and video["avg_frame_rate"] == "24/1"
         assert video["codec_name"] == "h264" and video["width"] == 92 and video["height"] == 62
+        # Isolate the render shortcut's default name from any user movie.
+        launcher = Path("goose-shot").resolve()
+        render = [launcher, "render", "orbit", "--quiet", "--size", "64x48",
+                  "--range", "0:2", "--spp", "1"]
+        sp.run(render, cwd=tmp, check=True)
+        rendered = tmp / "build/orbit.mp4"
+        stream = sp.check_output(["ffprobe", "-loglevel", "error", "-show_streams", "-of", "json", rendered])
+        assert json.loads(stream)["streams"][0]["nb_frames"] == "3"
+        assert sp.run(render, cwd=tmp, capture_output=True).returncode == 2
         # A failed film must not publish a partial movie, and an existing
         # movie must survive a repeat command.
         original = path.read_bytes()

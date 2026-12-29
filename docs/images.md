@@ -11,6 +11,11 @@ selects the format. Paths are relative to the process working directory.
 no exposure, tone curve or transfer function. An empty error string means
 success. Saves replace the destination atomically.
 
+For numeric data, use `save_rgb(path, w, h, bytes, false)` to omit the PNG
+sRGB tag. The film CLI does this for linear output and diagnostic maps.
+It tags display images and the albedo pass as sRGB. For signed values or
+full precision, use EXR or PFM.
+
 ```goose
 import image from "../src";
 

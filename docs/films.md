@@ -48,7 +48,7 @@ The world is right-handed with Y up. `Camera.fov` is vertical in degrees. The ca
 ./goose-shot orbit --at f12 --shutter 180 --temporal 6 --spp 4 --still build/moving.png
 ```
 
-A positive shutter angle enables motion blur. Each temporal sample rebuilds the scene at the midpoint of a slice of the exposure, starting at the nominal frame time. Specifying just the angle selects four time samples. Specifying just the count uses a 180° shutter. Spatial samples and temporal samples multiply. One spatial sample uses the center of the pixel and lens. Depth always uses one pinhole sample per time.
+A positive shutter angle enables motion blur. Each temporal sample rebuilds the scene at the midpoint of a slice of the exposure, starting at the nominal frame time. Specifying just a positive angle selects four time samples. Specifying just a count above one uses a 180° shutter. An explicit `--shutter 0` gives one unshifted pose. With a positive angle and `--temporal 1`, the single pose is at the midpoint of the exposure. Spatial samples and temporal samples multiply. One spatial sample uses the center of the pixel and lens. Depth always uses one pinhole sample per time.
 
 ## Illuminate the scene
 
@@ -68,7 +68,7 @@ For external images, `--map 0=wood.png` modulates the first material. `--environ
 
 ## Choose an output
 
-`--still FILE` defaults to frame zero. `--stills DIR` defaults to the whole film. `--range 10:19` includes both endpoints. Sequence names have six digits and preserve original frame numbers. Use `--format png`, `ppm`, `exr` or `pfm`. PNG and PPM carry display RGB. EXR and PFM hold linear floating-point values before grading. `--exposure` is a multiplier. See [grading](grade.md).
+`--still FILE` defaults to frame zero. `--stills DIR` defaults to the whole film. `--range 10:19` includes both endpoints. For sparse review frames, use an increasing, comma-separated list such as `--at f0,0.5s,f32`. Multiple images require `--stills DIR`, `--pipe` or a movie command. Sequence names have six digits and preserve original frame numbers. With `--stills`, select `--format png`, `ppm`, `exr` or `pfm`. For one `--still`, the extension selects the format. PNG and PPM carry display RGB. EXR and PFM hold linear floating-point values before grading. `--exposure` is a multiplier. See [grading](grade.md).
 
 | Pass | Output |
 | --- | --- |
@@ -90,7 +90,7 @@ For external images, `--map 0=wood.png` modulates the first material. `--environ
 ./goose-shot movie kinetic build/arm.mov --range 10:39 --spp 4
 ```
 
-Movies use the film's frame rate. The launcher streams binary PPM frames to FFmpeg while rendering. Odd dimensions get one pixel of padding for the encoder. Only the encoded file is staged on disk. A successful encode creates the requested file without replacing an existing movie. The renderer reports progress on standard error. Use `--quiet` to suppress frame timings.
+Run `./goose-shot render kinetic` for a full H.264 film at `build/kinetic.mp4`. The `movie` command accepts a custom output path and selects the encoder by extension. Both use the film's frame rate. The launcher streams binary PPM frames to FFmpeg while rendering. Odd dimensions get one pixel of padding for the encoder. Only the encoded file is staged on disk. A successful encode creates the requested file without replacing an existing movie. The renderer reports progress on standard error. Use `--quiet` to suppress frame timings.
 
 Use `--pipe` to feed other tools directly. It reserves standard output for the binary frames, so send any messages from your draw function to standard error. For example, to create a WebM with VP9 at Orbit's 24 fps, run
 

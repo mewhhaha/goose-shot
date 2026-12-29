@@ -37,7 +37,7 @@ fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], p
         flush_stdout();
         return "";
     }
-    return save_rgb(path, cfg.width, cfg.height, bytes);
+    return save_rgb(path, cfg.width, cfg.height, bytes, display.curve != Curve.Linear);
 }
 
 // Directional albedo depends only on roughness and viewing angle. Reuse
@@ -73,7 +73,9 @@ fn film<Draw>(var spec: Film) {
     if opt.directory.len > 0 && !make_dir(opt.directory) { fail("unable to create frame directory"); }
     var audit = qa::State {};
     let start = clock_ns();
-    for number in opt.first..opt.last+1 {
+    let frames = if opt.selection.len > 0 { opt.selection.len } else { opt.last-opt.first+1 };
+    for index in frames {
+        let number = if opt.selection.len > 0 { opt.selection[index] } else { opt.first+index };
         let tick = clock_ns();
         let passes = if write { opt.temporal } else { 1 };
         var pixels: float3[>..] = [];
@@ -81,7 +83,7 @@ fn film<Draw>(var spec: Film) {
         var grade = spec.grade;
         for step in passes {
             var s = Scene {};
-            let offset: f32 = if passes == 1 { 0.0 } else { (step+0.5)*opt.shutter/(360.0*passes) };
+            let offset: f32 = if write { (step+0.5)*opt.shutter/(360.0*passes) } else { 0.0 };
             let seconds = (number + offset) / spec.fps;
             Draw(s, Frame { number, seconds, spec.fps, spec.frames, spec.params });
             if opt.input.len > 0 {
@@ -157,7 +159,7 @@ fn film<Draw>(var spec: Film) {
             if err.len > 0 { fail(err); }
             if opt.pipe && opt.progress && !opt.quiet {
                 var line: u8[>..] = [];
-                format(line, number-opt.first+1,"/",opt.last-opt.first+1,"  f",number,
+                format(line, index+1,"/",frames,"  f",number,
                        "  ",(clock_ns()-tick)/1000000.0," ms\n");
                 write_stderr(line);
             } else if !opt.pipe && !opt.quiet {
@@ -170,6 +172,6 @@ fn film<Draw>(var spec: Film) {
         if opt.strict && audit.total.issues > 0 { flush_stdout(); exit(3); }
     }
     if opt.lint && !opt.quiet {
-        print(spec.title, "  checked ", opt.last-opt.first+1, " frames in ", (clock_ns()-start)/1000000.0, " ms");
+        print(spec.title, "  checked ", frames, " frames in ", (clock_ns()-start)/1000000.0, " ms");
     }
 }

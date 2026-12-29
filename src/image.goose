@@ -9,13 +9,13 @@ fn image::dimensions(width: i64, height: i64, count: i64) -> bool {
     width > 0 && height > 0 && width <= 2147483647 && height <= 2147483647 && width * height == count
 }
 
-fn save_rgb(path: const u8[:], width: i64, height: i64, pixels: const u8[:]) -> const u8[:] {
+fn save_rgb(path: const u8[:], width: i64, height: i64, pixels: const u8[:], srgb: bool = true) -> const u8[:] {
     if pixels.len % 3 != 0 || !image::dimensions(width, height, pixels.len / 3) {
         return "expected three bytes per pixel and positive image dimensions";
     }
     var out: u8[>..] = [];
     if file_format::has_suffix(path, ".png") {
-        png::encode(out, width, height, pixels);
+        png::encode(out, width, height, pixels, srgb);
     } else if file_format::has_suffix(path, ".ppm") {
         format(out, "P6\n", width, " ", height, "\n255\n");
         out.append(pixels);

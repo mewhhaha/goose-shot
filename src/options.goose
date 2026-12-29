@@ -37,6 +37,7 @@ struct Options {
     shutter: f32 = 0.0, temporal: i64 = 1,
     lint: bool = false, scout: bool = false, quiet: bool = false, pipe: bool = false,
     progress: bool = false,
+    selection: i64[>..] = [],
 }
 
 fn fail(msg: const u8[:]) {
@@ -53,8 +54,8 @@ fn help(spec: const Film&) {
     print("  --pipe              Stream binary PPM frames to stdout");
     print("  --progress          Report streamed frame numbers on stderr");
     print("  --format EXT        png, ppm, exr or pfm for --stills");
-    print("  --at fN | Ns        Select one frame or time in seconds");
-    print("  --range A:B         Inclusive frame range for a sequence or --lint");
+    print("  --at fN | Ns        Frame, seconds or an ordered list like f0,0.5s,f32");
+    print("  --range A:B         Inclusive frame range for a sequence or inspection");
     print("  --size WxH          Output resolution");
     print("  --exact             Disable smooth-span interpolation");
     print("  --spp N             Samples per pixel");
@@ -123,6 +124,22 @@ fn frame_at(s: u8[:], spec: const Film&) -> i64 {
     return integer(s, 0, spec.frames-1);
 }
 
+// Keep contiguous ranges implicit. A sparse review list draws only the
+// requested poses and keeps the original frame numbers in file names.
+fn select_poses(opt: Options&, spec: const Film&, value: u8[:]) {
+    var start = 0;
+    for i in value.len+1 {
+        if i < value.len && value[i] != ',' { continue; }
+        if i == start { fail("missing frame in --at list"); }
+        let frame = frame_at(value[start..i],spec);
+        if opt.selection.len == 0 { opt.first = frame; }
+        else if frame <= opt.last { fail("use increasing, distinct frames in --at"); }
+        opt.selection.push(frame);
+        opt.last = frame;
+        start = i+1;
+    }
+}
+
 fn override_param(spec: Film&, value: u8[:]) {
     let eq = position(value, '=');
     if eq <= 0 || eq+1 == value.len { fail("expected --set name=value"); }
@@ -156,6 +173,8 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     var selected = false;
     var qa_option = false;
     var format_chosen = false;
+    var angle_chosen = false;
+    var temporal_chosen = false;
     var i = 1;
     while i < arguments.len {
         let key = arguments[i];
@@ -230,8 +249,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             selected = true;
         } else if key == "--at" {
             if selected { fail("use only one frame selection"); }
-            opt.first = frame_at(value, spec);
-            opt.last = opt.first;
+            select_poses(opt, spec, value);
             selected = true;
         } else if key == "--curve" {
             if value == "aces" { spec.grade.curve = Curve.ACES; }
@@ -247,8 +265,8 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--aperture" { opt.aperture = decimal(value, 0.0, 100000.0); }
         else if key == "--exposure" { spec.grade.exposure = decimal(value, 0.0, 1.0e6); }
         else if key == "--denoise" { spec.grade.denoise = decimal(value, 0.0, 1.0); }
-        else if key == "--shutter" { opt.shutter = decimal(value, 0.0, 360.0); }
-        else if key == "--temporal" { opt.temporal = integer(value, 1, 256); }
+        else if key == "--shutter" { opt.shutter = decimal(value, 0.0, 360.0); angle_chosen = true; }
+        else if key == "--temporal" { opt.temporal = integer(value, 1, 256); temporal_chosen = true; }
         else if key == "--qa-object" { opt.qa_settings.object = integer(value,0,2147483647); qa_option = true; }
         else if key == "--qa-margin" { opt.qa_settings.margin_px = decimal(value,0.0,16384.0); qa_option = true; }
         else if key == "--qa-jump" { opt.qa_settings.jump_px = decimal(value,0.0,1.0e8); qa_option = true; }
@@ -271,6 +289,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     if opt.extension != "png" && opt.extension != "ppm" && opt.extension != "pfm" && opt.extension != "exr" {
         fail("unknown sequence format");
     }
+    if format_chosen && opt.directory.len == 0 { fail("--format requires --stills DIR. For a still, use the file extension"); }
     if r.width <= 0 || r.height <= 0 || r.width > 32768 || r.height > 32768 || r.width*r.height > 33554432 {
         fail("invalid size, maximum 33554432 pixels");
     }
@@ -281,12 +300,13 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         fail("depth range must be finite and positive");
     }
     if opt.x >= r.width || opt.y >= r.height { fail("pixel lies outside the image"); }
-    if opt.shutter > 0.0 && opt.temporal == 1 { opt.temporal = 4; }
-    if opt.temporal > 1 && opt.shutter == 0.0 { opt.shutter = 180.0; }
+    if opt.shutter > 0.0 && !temporal_chosen { opt.temporal = 4; }
+    if opt.temporal > 1 && !angle_chosen { opt.shutter = 180.0; }
+    if opt.shutter == 0.0 { opt.temporal = 1; }
     if qa_option && !opt.audit { fail("inspection settings require --qa"); }
     if opt.audit {
         if opt.still.len > 0 || opt.directory.len > 0 || opt.model.len > 0 || opt.pipe ||
-           format_chosen || opt.scout || opt.picked || opt.lint || opt.temporal != 1 || opt.trials > 0 {
+           opt.scout || opt.picked || opt.lint || opt.shutter > 0.0 || opt.trials > 0 {
             fail("--qa checks poses without shutter or other output options");
         }
         if opt.qa_settings.margin_px * 2.0 >= min(r.width,r.height) { fail("empty frame inside QA margin"); }
@@ -295,12 +315,13 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     }
     if opt.trials > 0 {
         if opt.still.len > 0 || opt.directory.len > 0 || opt.model.len > 0 || opt.pipe ||
-           opt.scout || opt.picked || opt.lint || opt.temporal != 1 {
+           opt.scout || opt.picked || opt.lint || opt.shutter > 0.0 {
             fail("--measure needs a fixed pose without shutter or other output options");
         }
         return;
     }
     if !opt.pipe && opt.still.len == 0 && opt.directory.len == 0 && opt.model.len == 0 && !opt.scout && !opt.picked && !opt.lint {
+        if opt.first != opt.last { fail("a range of images requires --stills DIR or --pipe"); }
         opt.still = "still.png";
     }
 }

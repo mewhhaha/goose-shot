@@ -63,6 +63,17 @@ does not include the camera animation or a simulation cache.
 
 ## Render for review
 
+Use the original lesson's five review times to see how the camera moves.
+The output names retain the film's frame numbers.
+
+```sh
+./goose-shot films/cup.goose --stills build/cup-review --at f0,f46,f57,f92,f119 --spp 8
+```
+
+As in Bloodshot, `./goose-shot render celadon` encodes a full movie.
+Here it writes `build/celadon.mp4` at the Goose film's preview settings.
+Use `movie` to choose another destination.
+
 The built-in defaults use a 640 × 360 preview and four samples. The gallery
 uses the original study's 1920 × 1080 resolution, 48 spatial samples, five
 bounces and seed 191. It takes a still at a single time. The two renderers

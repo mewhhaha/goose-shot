@@ -11,6 +11,7 @@ Goose Shot    Code-first 3D films in Goose
   ./goose-shot new FILE.goose [EXAMPLE]  Start a film from Orbit or another example
   ./goose-shot build FILM                Emit build/FILM and build/FILM.wasm
   ./goose-shot FILM [options]            Build if necessary and run a film
+  ./goose-shot render FILM [options]     Encode the film as build/FILM.mp4
   ./goose-shot movie FILM FILE [options] Encode .mp4 (H.264) or .mov (ProRes)
   ./goose-shot test [--full]             Run tests and check example films
 
@@ -57,6 +58,10 @@ if [[ $action == build ]]; then
     exit 0
 fi
 film=("$exe" --allow-files . --allow-fork --)
+if [[ $action == render ]]; then
+    action=movie
+    set -- "$exe.mp4" "$@"
+fi
 if [[ $action != movie ]]; then exec "${film[@]}" "$@"; fi
 # Bash reads complete compound commands before executing them. Keep the
 # render and publication together so editing the launcher during a long
