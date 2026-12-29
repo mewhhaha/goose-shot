@@ -86,6 +86,36 @@ Each returns a texture index and an error string. On failure the index is
 `-1`, the error is nonempty and the scene retains its previous textures.
 Images are limited to 65,535 pixels per axis and 67,108,864 pixels total.
 
+## Material maps
+
+The four material texture slots share UVs, scale, rotation and offset.
+Each slot accepts a scene texture index or `-1` for its constant value.
+Sample PNG and PPM data maps with `load_texture(s, path, false)` to
+preserve the numeric values. HDR and PFM are always read as linear.
+
+| Material field | CLI assignment | Interpretation |
+| --- | --- | --- |
+| `texture` | `--map 0=clay.png` | Linearized RGB multiplies `albedo` |
+| `normal_texture` | `--map 0.normal=detail.png` | Raw RGB encodes a tangent-space normal |
+| `metallic_roughness_texture` | `--map 0.metallic-roughness=surface.png` | Raw green multiplies `roughness` and blue multiplies `metallic` |
+| `emission_texture` | `--map 0.emission=glow.png` | Linearized RGB multiplies `emission` |
+
+Use `metallic: 1.0, roughness: 1.0` to take both factors directly from a
+packed map. Use a nonzero emission factor to light up the emissive map.
+The red channel of a packed map is unused. You can also generate a pattern
+in Goose and pass its index to any of these fields.
+
+The tangent frame uses the triangle's UV derivatives, orthogonalized
+against the interpolated normal. It preserves mirrored UV handedness.
+Normal maps follow glTF's positive Y convention. Set `normal_scale` to
+scale the X and Y components before normalization. At zero strength, on
+collapsed UVs or when the mapped normal points away from the viewer,
+shading falls back to the original surface normal.
+
+Inspect the result with `--pass normal`, compare it with `--pass geometric`
+or use `--pick X,Y` to read sampled factors. See [baking](bake_texture.md)
+to turn procedural color into an image for a GLB.
+
 ## Latitude and longitude panoramas
 
 ```goose

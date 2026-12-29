@@ -62,7 +62,12 @@ For external images, `--map 0=wood.png` modulates the first material. `--environ
 | --- | --- |
 | `beauty` | Shaded radiance |
 | `albedo` | Base color after material texture lookup |
-| `normal` | World-space shading normal mapped from −1…1 to 0…1 |
+| `normal` | World-space shading normal after mapping, encoded from −1…1 to 0…1 |
+| `geometric` | Camera-facing face normal, encoded from −1…1 to 0…1 |
+| `position` | World-space intersection point. Use EXR or PFM for signed values |
+| `roughness` | Material roughness after texture modulation |
+| `metallic` | Metallic weight after texture modulation |
+| `emission` | Emitted radiance before lighting |
 | `depth` | Positive distance along the optical axis, zero on a miss. PNG and PPM show near as white, fading to black at `--depth-range` |
 | `object` | A deterministic color per instance |
 | `uv` | Fractional texture coordinates in red and green |

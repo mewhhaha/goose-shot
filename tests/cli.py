@@ -83,6 +83,12 @@ def check(tmp):
     run("--at", "f12", "--environment", tmp / "pfm/f000012.pfm", "--env-strength", "0.2",
         "--env-rotation", "123", "--map", f"0={tmp}/f000012.png", "--size", "33x21",
         "--bounces", "2", "--still", tmp / "mapped.png")
+    maps = ["--map", f"0.normal={tmp}/f000012.png", "--map", f"0.emission={tmp}/f000012.png",
+            "--map", f"0.metallic-roughness={tmp}/f000012.png"]
+    for channel in ("roughness", "metallic", "emission", "geometric", "position", "normal"):
+        output = tmp / f"{channel}.exr"
+        run("--at", "f12", "--size", "31x17", *maps, "--pass", channel, "--still", output)
+        assert output.read_bytes().startswith(b"v/1\x01")
     # Each frame exceeds a standard 64 KiB pipe buffer. Compare the full
     # binary stream, including zeros, with independently saved files.
     frames = tmp / "stream"
@@ -95,7 +101,7 @@ def check(tmp):
                 ("--at", "f48"), ("--at", "2s"), ("--at", "0s", "--range", "0:1"),
                 ("--range", "3:1"), ("--pick", "640,359"), ("--pass", "flat"),
                 ("--set", "missing=1"), ("--map", "521=bad.png"), ("--format", "mp4"),
-                ("--pipe", "--scout"), ("--pipe", "--format", "png"),
+                ("--map", "0.unknown=bad.png"), ("--pipe", "--scout"), ("--pipe", "--format", "png"),
                 ("--exposure", "NaN"), ("--still",), ("--unknown", "1")]:
         run(*bad, ok=False)
     run("--set", "glaze=0.01", "--lint", film="celadon", ok=False)

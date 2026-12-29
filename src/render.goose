@@ -8,7 +8,7 @@ import .point;
 import .textures;
 import .transport;
 
-enum Pass { Beauty, Albedo, Normal, Depth, Object, UV }
+enum Pass { Beauty, Albedo, Normal, Depth, Object, UV, Roughness, Metallic, Emission, Geometric, Position }
 
 struct Render {
     width: i64 = 640,
@@ -62,6 +62,12 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
         let f = finish(m);
         shaders.finishes.push(f);
         prepare_energy(lut, f.rough);
+        if m.metallic_roughness_texture >= 0 {
+            // A packed map may attenuate the roughness to any value
+            // below its factor. Finish the lookup before workers fork.
+            let last = min(27, (f.rough*27.0) as! i64 + 1);
+            for row in last+1 { integrate_row(lut,row); }
+        }
         make_terms(shaders.terms, f, lut);
     }
     grid.size = 0;
@@ -177,16 +183,20 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         let mat = w.facets[id].material;
         let m .= s.materials[mat];
         var look = shaders.finishes[mat];
-        let color = material_color(s, m, pt.uv, pt.p);
-        if m.texture >= 0 {
-            look.f0 = lerp(rgb(look.dielectric),color,m.metallic);
-            look.kd = color * ((1.0-m.metallic)*(1.0-m.transmission));
+        let swatch = sample_material(s, m, pt.uv, pt.p);
+        let color = swatch.albedo;
+        if m.texture >= 0 || m.metallic_roughness_texture >= 0 {
+            look.f0 = lerp(rgb(look.dielectric),color,swatch.metallic);
+            look.kd = color * ((1.0-swatch.metallic)*(1.0-m.transmission));
+            look.rough = clamp(swatch.roughness,0.02,1.0);
+            look.a2 = sq(sq(look.rough));
         }
+        if m.normal_texture >= 0 { pt.n = mapped_normal(s,m,w,id,pt.uv,pt.p,pt.n,wo); }
         let more = bounce+1 < cfg.bounces;
-        let weights = lobes(m,look,dot(pt.n,wo));
+        let weights = lobes(m,look,dot(pt.n,wo),swatch.metallic);
         let light = direct(shaders.lights, tree, grid, lut, look, pt, id, wo, weights, more,
                            key + (bounce as u32)*0x36ab29d7, sample, cfg.spp);
-        result += throughput * (m.emission + light);
+        result += throughput * (swatch.emission + light);
         if !more { break; }
         let path = scatter(m,look,lut,weights,pt.n,wo,pt.front,color,state);
         throughput *= path.weight;
@@ -257,7 +267,12 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
                     rgb_out = radiance(s, w, tree, grid, lut, shaders, cfg, pt, id, -unit(dir), key, sample);
                 },
                 Albedo => { rgb_out = material_color(s, m, pt.uv, pt.p); },
-                Normal => { rgb_out = (pt.n + float3_1)*0.5; },
+                Normal => { rgb_out = (mapped_normal(s,m,w,id,pt.uv,pt.p,pt.n,-dir) + float3_1)*0.5; },
+                Geometric => { rgb_out = (pt.g + float3_1)*0.5; },
+                Position => { rgb_out = pt.p; },
+                Roughness => { rgb_out = rgb(sample_material(s,m,pt.uv,pt.p).roughness); },
+                Metallic => { rgb_out = rgb(sample_material(s,m,pt.uv,pt.p).metallic); },
+                Emission => { rgb_out = sample_material(s,m,pt.uv,pt.p).emission; },
                 UV => { rgb_out = v(fract(pt.uv.x), fract(pt.uv.y), 0.0); },
                 Object => { rgb_out = object_color(f.object); },
                 Depth => {},

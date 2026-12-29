@@ -1,5 +1,6 @@
 namespace asset;
 import .asset_image_write;
+import .asset_tangents;
 import dictionary;
 import base64;
 
@@ -73,7 +74,7 @@ fn valid_material(m: Material) -> bool {
     m.emission.x >= 0.0 && m.emission.y >= 0.0 && m.emission.z >= 0.0
 }
 
-fn write_materials(out: u8[>..]&, s: const Scene&, indices: const i32[:]) -> bool {
+fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:]) -> bool {
     var transformed = false;
     out.append(",\"materials\":[");
     for m, i in s.materials {
@@ -85,10 +86,11 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const i32[:]) -> boo
         let color = e / strength;
         format(out, "{\"pbrMetallicRoughness\":{\"baseColorFactor\":[", c.x, ",", c.y, ",", c.z,
                ",1],\"roughnessFactor\":", m.roughness, ",\"metallicFactor\":", m.metallic);
-        if m.texture >= 0 && indices[m.texture] >= 0 {
-            if !write_map(out, m, indices[m.texture], transformed) { return false; }
-        }
+        if !write_map(out, m, MapSlot.BaseColor, indices, transformed) ||
+           !write_map(out, m, MapSlot.MetallicRoughness, indices, transformed) { return false; }
         format(out, "},\"emissiveFactor\":[", color.x, ",", color.y, ",", color.z, "]");
+        if !write_map(out, m, MapSlot.Normal, indices, transformed) ||
+           !write_map(out, m, MapSlot.Emission, indices, transformed) { return false; }
         format(out, ",\"extensions\":{\"KHR_materials_ior\":{\"ior\":", m.ior,
                "},\"KHR_materials_transmission\":{\"transmissionFactor\":", m.transmission,
                "},\"KHR_materials_clearcoat\":{\"clearcoatFactor\":", m.clearcoat,
@@ -102,7 +104,7 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const i32[:]) -> boo
     return true;
 }
 
-fn write_instances(out: u8[>..]&, s: const Scene&) {
+fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:]) {
     // glTF attaches the material to the primitive. Variants reuse the same
     // vertex/index accessors and repeated instances share one mesh record.
     var variants = dictionary<i64, i64> {};
@@ -121,7 +123,11 @@ fn write_instances(out: u8[>..]&, s: const Scene&) {
             if id != 0 { meshes.push(','); }
             let a = (item.mesh as i64) * 4;
             format(meshes, "{\"primitives\":[{\"attributes\":{\"POSITION\":", a, ",\"NORMAL\":", a + 1,
-                   ",\"TEXCOORD_0\":", a + 2, "},\"indices\":", a + 3, ",\"material\":", item.material, "}]}");
+                   ",\"TEXCOORD_0\":", a + 2);
+            if tangents[item.mesh] >= 0 && needs_tangents(s, item.material) {
+                format(meshes, ",\"TANGENT\":", tangents[item.mesh]);
+            }
+            format(meshes, "},\"indices\":", a + 3, ",\"material\":", item.material, "}]}");
         }
         if i != 0 { out.push(','); }
         let t = item.transform.translation;
@@ -142,10 +148,14 @@ fn write_gltf(out: u8[>..]&, s: const Scene&, glb: bool) -> const u8[:] {
     if !geometry(s, bin, views, acc) { return "glTF geometry exceeds the buffer limit"; }
     var text: u8[>..] = [];
     text.append("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Goose Shot\"}");
-    write_instances(text, s);
-    var indices: i32[>..] = [];
-    indices.resize(s.textures.len, -1);
-    let maps = write_images(text, s, bin, views, indices);
+    var tangents: i64[>..] = [];
+    tangents.resize(s.meshes.len, -1);
+    let first_view = write_tangents(s, bin, views, acc, tangents);
+    if first_view < 0 { return "glTF tangent stream exceeds the buffer limit"; }
+    write_instances(text, s, tangents);
+    var indices: ImageIndices[>..] = [];
+    indices.resize(s.textures.len, ImageIndices {});
+    let maps = write_images(text, s, bin, views, indices, first_view);
     if maps.len != 0 { return maps; }
     if !write_materials(text, s, indices) { return "invalid glTF material factors or UV transform"; }
     text.append(",\"bufferViews\":[");

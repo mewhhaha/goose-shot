@@ -158,7 +158,7 @@ fn repetitive(data: const u8[:]) -> bool {
     return false;
 }
 
-fn encode(out: u8[>..]&, width: i64, height: i64, rgb: const u8[:]) {
+fn encode(out: u8[>..]&, width: i64, height: i64, rgb: const u8[:], srgb: bool = true) {
     var header: u8[>..] = [];
     binary::write_u32be(header, width as u32);
     binary::write_u32be(header, height as u32);
@@ -166,7 +166,7 @@ fn encode(out: u8[>..]&, width: i64, height: i64, rgb: const u8[:]) {
     let table = crc_table();
     out.append([137,80,78,71,13,10,26,10]);
     chunk(out, table, "IHDR", header);
-    chunk(out, table, "sRGB", [0]);
+    if srgb { chunk(out, table, "sRGB", [0]); }
     var data: u8[>..] = [];
     filter(data, width, height, rgb);
     var z: u8[>..] = [0x78,0x01];

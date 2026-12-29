@@ -1,23 +1,24 @@
-// glTF's base-color map is sRGB. Store linear pixels in the scene and share
-// one decoded copy when several materials or textures use the same image.
+// One PNG can supply both color and data. Cache by image and transfer
+// curve so sharing a source never applies sRGB decoding to a normal map.
 namespace asset;
 import .asset_buffers;
 import .textures;
 
 struct ImageSource {
     node: json::Node?,
-    texture: i32 = -2, // -2 unread, -1 unsupported format
+    color: i32 = -2, // -2 unread, -1 unsupported format
+    data: i32 = -2,
 }
 
-fn read_png(s: Scene&, bytes: const u8[:]) -> i32, const u8[:] {
+fn read_png(s: Scene&, bytes: const u8[:], srgb: bool) -> i32, const u8[:] {
     var rgb: u8[>..] = [];
     let width, height, err = png::decode(bytes, rgb);
     if err.len != 0 { return -1, err; }
-    return texture_rgb(s, width, height, rgb);
+    return texture_rgb(s, width, height, rgb, srgb);
 }
 
 fn read_image(s: Scene&, node: json::Node?, path: const u8[:],
-              views: const View[:]) -> i32, const u8[:] {
+              views: const View[:], srgb: bool) -> i32, const u8[:] {
     let source = json::member(node, "uri");
     let view = integer(json::member(node, "bufferView"));
     let kind = json::member(node, "mimeType");
@@ -32,7 +33,7 @@ fn read_image(s: Scene&, node: json::Node?, path: const u8[:],
             return -1, "invalid glTF image buffer view";
         }
         if !valid { return -1, "missing glTF image MIME type"; }
-        return read_png(s, views[view].bytes);
+        return read_png(s, views[view].bytes, srgb);
     }
     let uri, ok = json::as_string(source);
     if !ok || uri.len == 0 { return -1, "invalid glTF image URI"; }
@@ -50,54 +51,86 @@ fn read_image(s: Scene&, node: json::Node?, path: const u8[:],
         if !valid && !file_format::has_suffix(filename, ".png") { return -1, ""; }
         if !read_file(filename, bytes) { return -1, "unable to read glTF PNG"; }
     }
-    return read_png(s, bytes);
+    return read_png(s, bytes, srgb);
 }
 
-// A mesh carries one UV set. Honor the base color selection even when
-// the caller only wants geometry and skips decoding the image.
-fn selected_uv(info: json::Node?) -> i64 {
-    let base = integer(json::member(info, "texCoord"), 0);
-    let transform = json::member(json::member(info, "extensions"), "KHR_texture_transform");
-    return integer(json::member(transform, "texCoord"), base);
-}
-
-fn base_color_map(m: Material&, s: Scene&, info: json::Node?, path: const u8[:],
-                  views: const View[:], sources: const i64[:],
-                  images: ImageSource[:]) -> const u8[:] {
-    if !info { return ""; }
+fn read_map(s: Scene&, info: json::Node?, path: const u8[:], views: const View[:],
+            sources: const i64[:], images: ImageSource[:], srgb: bool) -> i32, const u8[:] {
     let id = integer(json::member(info, "index"));
-    if id < 0 || id >= sources.len { return "invalid glTF base color texture index"; }
+    if id < 0 || id >= sources.len { return -1, "invalid glTF material texture index"; }
     let source = sources[id];
-    if source == -1 { return ""; } // Only an optional extension supplies an image.
-    if source < 0 || source >= images.len { return "invalid glTF texture source"; }
-    if images[source].texture == -2 {
-        let texture, err = read_image(s, images[source].node, path, views);
-        if err.len != 0 { return err; }
-        images[source].texture = texture;
-    }
-    m.texture = images[source].texture;
-    if m.texture < 0 { return ""; }
+    if source == -1 { return -1, ""; } // Only an optional extension supplies an image.
+    if source < 0 || source >= images.len { return -1, "invalid glTF texture source"; }
+    let cached = if srgb { images[source].color } else { images[source].data };
+    if cached != -2 { return cached, ""; }
+    let texture, err = read_image(s, images[source].node, path, views, srgb);
+    if err.len != 0 { return -1, err; }
+    if srgb { images[source].color = texture; } else { images[source].data = texture; }
+    return texture, "";
+}
 
-    let transform = json::member(json::member(info, "extensions"), "KHR_texture_transform");
-    if transform {
+// Normal scale and UV rotation can be signed. A negative sentinel would
+// confuse a legal value with an invalid JSON number.
+fn signed_factor(n: json::Node?, fallback: f32) -> f32, bool {
+    if !n { return fallback, true; }
+    let x, valid = json::as_f64(n);
+    if !valid || !fits_float(x) { return 0.0, false; }
+    return x as f32, true;
+}
+
+fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
+             path: const u8[:], views: const View[:], sources: const i64[:],
+             images: ImageSource[:], with_maps: bool) -> i64, const u8[:] {
+    var coord = -1;
+    var first_coord = -1;
+    for slot in MAP_SLOTS {
+        let in_pbr = slot == MapSlot.BaseColor || slot == MapSlot.MetallicRoughness;
+        let info = json::member(if in_pbr { pbr } else { item }, map_key(slot));
+        if !info { continue; }
+        let transform = json::member(json::member(info, "extensions"), "KHR_texture_transform");
+        let base = integer(json::member(info, "texCoord"), 0);
+        let selected = integer(json::member(transform, "texCoord"), base);
+        if base < 0 || selected < 0 { return 0, "invalid glTF texture coordinate set"; }
+        // Geometry-only loads preserve the first requested UV set.
+        if first_coord == -1 { first_coord = selected; }
+        if !with_maps { continue; }
+        let texture, err = read_map(s, info, path, views, sources, images, color_map(slot));
+        if err.len != 0 { return 0, err; }
+        if texture < 0 { continue; }
+
         var scale: f32[2] = [1.0; 2];
         var offset: f32[2] = [0.0; 2];
-        if !object(transform) || !numbers(json::member(transform, "scale"), scale) ||
+        let angle, ok = signed_factor(json::member(transform, "rotation"), 0.0);
+        if (transform && !object(transform)) || !ok || abs(angle) > 1e12 ||
+           !numbers(json::member(transform, "scale"), scale) ||
            !numbers(json::member(transform, "offset"), offset) {
-            return "invalid glTF texture transform";
+            return 0, "invalid glTF texture transform";
         }
-        m.uv_scale = float2 { scale[0], scale[1] };
-        m.uv_offset = float2 { offset[0], offset[1] };
-        let rotation = json::member(transform, "rotation");
-        if rotation {
-            let angle, ok = json::as_f64(rotation);
-            if !ok || !fits_float(angle) || abs(angle) > 1e12 {
-                return "invalid glTF texture rotation";
+        let uv_scale = float2 { scale[0], scale[1] };
+        let uv_offset = float2 { offset[0], offset[1] };
+        if coord != -1 {
+            if coord != selected { return 0, "glTF material maps must share one TEXCOORD_n UV set"; }
+            if m.uv_scale != uv_scale || m.uv_offset != uv_offset || m.uv_rotation != angle {
+                return 0, "glTF material maps must share one KHR_texture_transform";
             }
-            m.uv_rotation = angle as f32;
+        }
+        coord = selected;
+        m.uv_scale = uv_scale;
+        m.uv_offset = uv_offset;
+        m.uv_rotation = angle;
+        match slot {
+            BaseColor => { m.texture = texture; },
+            Normal => {
+                let strength, valid = signed_factor(json::member(info, "scale"), 1.0);
+                if !valid { return 0, "invalid glTF normal texture scale"; }
+                m.normal_texture = texture;
+                m.normal_scale = strength;
+            },
+            MetallicRoughness => { m.metallic_roughness_texture = texture; },
+            Emission => { m.emission_texture = texture; },
         }
     }
-    return "";
+    return if coord >= 0 { coord } else { max(0, first_coord) }, "";
 }
 
 // Loading a new model replaces its material maps. Keep the active panorama
@@ -129,6 +162,9 @@ fn replace_model_maps(scene: Scene&, model: Scene&) -> const u8[:] {
     let base = scene.textures.len as i32;
     for &m in model.materials {
         if m.texture >= 0 { m.texture += base; }
+        if m.normal_texture >= 0 { m.normal_texture += base; }
+        if m.metallic_roughness_texture >= 0 { m.metallic_roughness_texture += base; }
+        if m.emission_texture >= 0 { m.emission_texture += base; }
     }
     for tex in model.textures {
         match tex {

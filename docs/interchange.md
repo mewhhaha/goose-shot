@@ -57,25 +57,43 @@ are rejected.
   lighting and render-specific settings. Export uncompressed triangle geometry
   first for assets with compressed mesh data.
 
-### Base color textures
+### Material textures
 
-`load_scene` reads PNGs referenced by a material's `baseColorTexture` from
-buffer views, local files or base64 `data:image/png` URIs. It converts sRGB
-pixels to linear light before filtering and applying the base color factor.
-Materials sharing an image reuse one copy of its texels. Loading a new scene
-can change texture indices, including the index of the retained environment.
+`load_scene` reads PNGs from buffer views, local files or base64
+`data:image/png` URIs. Each material can carry four maps.
 
-Each primitive uses the texture's selected `TEXCOORD_n` set. Scale, rotation
-and offset from `KHR_texture_transform` apply in that order. The renderer
-uses bilinear repeat filtering for all material maps and ignores custom glTF
-sampler settings. `load_mesh` flattens geometry without decoding images.
+| Goose material field | glTF slot | Pixel values |
+| --- | --- | --- |
+| `texture` | `baseColorTexture` | sRGB color, multiplied by `albedo` |
+| `emission_texture` | `emissiveTexture` | sRGB color, multiplied by `emission` |
+| `normal_texture` | `normalTexture` | Linear tangent-space XYZ, with signed `normal_scale` applied to X and Y |
+| `metallic_roughness_texture` | `metallicRoughnessTexture` | Linear roughness in green and metallic in blue, multiplied by the corresponding factors |
 
-`save_scene` embeds referenced images as 8-bit RGB PNGs in the same file.
-Values above 1 clip to white per channel. The writer emits one UV set,
-`TEXCOORD_0`, and preserves per-material UV transforms. JPEG and other
-unsupported image formats on import, and procedural textures on export,
-leave the material's constant base color factor in place. Other texture
-slots, including normal, metallic-roughness and emission maps, are omitted.
+Color maps are decoded to linear light before filtering. Data maps retain
+the normalized channel values. References to the same image share texels
+within each of these two groups. Loading another scene can change texture
+indices, including the index of the retained environment.
+
+Each primitive uses a single `TEXCOORD_n` set. Scale, rotation and offset
+from `KHR_texture_transform` apply in that order. All supported maps on one
+material must agree on their UV set and transform. An incompatible material
+returns an error. Repack the source maps onto a common chart before loading
+that material. `load_mesh` selects the first requested UV set and skips image
+decoding. The renderer uses bilinear repeat filtering and ignores custom
+glTF sampler settings.
+
+`save_scene` embeds referenced images as 8-bit RGB PNGs. Values above 1
+clip per channel. The writer emits one UV set, `TEXCOORD_0`, and preserves
+the material transform. Meshes with normal maps get object-space tangents
+derived from the untransformed UVs and vertex normals. Imported tangent
+streams are regenerated. Split hard edges and mirrored UV seams into
+separate vertices. Collapsed UV charts receive a perpendicular fallback
+tangent in the exported file.
+
+JPEG and other unsupported formats on import, and procedural textures on
+export, leave the material's constant factors in place. To embed procedural
+base color, [bake it to an image](bake_texture.md) before saving. Occlusion,
+clearcoat and transmission texture slots are omitted.
 
 ## Wavefront OBJ
 
@@ -93,10 +111,13 @@ Run the tests from the repository root. They generate their fixtures under
 ```sh
 ./scripts/build tests/interchange.goose
 build/interchange --allow-files . --
+./scripts/build tests/asset_tangents.goose
+build/asset_tangents --allow-files . --
 ```
 
 The tests cover geometry sharing, PBR factors, mirrors, nested transforms,
 sparse and interleaved accessors, normalized UVs, shared PNG maps, UV
-transforms, local buffers, OBJ seams and malformed inputs. The exported
-`build/round.GLb`, `build/round.gltf`, `build/paint.glb` and `build/paint.gltf`
-can also be checked with the [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator).
+transforms, local buffers, OBJ seams and malformed inputs. The companion
+`tests/asset_tangents.goose` checks the exported tangent data and PNG color
+metadata. The generated `build/slots.glb`, `build/slots.gltf` and
+`build/tangent-test.glb` can also be checked with the [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator).

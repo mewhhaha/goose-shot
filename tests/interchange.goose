@@ -271,6 +271,111 @@ fn check_image_uris() {
     }
 }
 
+fn check_pbr_maps() {
+    var m = Mesh {};
+    triangle(m);
+    var s = Scene {};
+    let mesh = add_mesh(s, m);
+    var ramp: u8[>..] = [];
+    for i in 256 { ramp.append([i as u8, (255-i) as u8, (i % 31) as u8]); }
+    let base, e0 = texture_rgb(s, 1, 1, [15,90,175]);
+    let normal, e1 = texture_rgb(s, 2, 1, [128,128,255,200,119,211], false);
+    let packed, e2 = texture_rgb(s, 16, 16, ramp, false);
+    let glow, e3 = texture_rgb(s, 1, 1, [207,250,116]);
+    assert(e0 == "" && e1 == "" && e2 == "" && e3 == "");
+    let paint = Material {
+        texture: base, normal_texture: normal, normal_scale: -0.75,
+        metallic_roughness_texture: packed, emission_texture: glow,
+        albedo: v(0.7,0.6,0.5), metallic: 0.9, roughness: 0.4,
+        emission: v(2,1,0.25), uv_scale: float2 { 2,0.5 },
+        uv_offset: float2 { -0.4,0.2 }, uv_rotation: 0.36,
+    };
+    instance(s, mesh, at(v(0,0,2)), paint);
+    instance(s, mesh, Transform { scale: v(-1.0,2,1) }, paint);
+    var copy = Scene {};
+    let env, err = texture_linear(copy, 1, 1, [v(5,6,7)]);
+    assert(err == "");
+    copy.environment_texture = env;
+    for file in ["build/slots.glb", "build/slots.gltf"] {
+        assert(save_scene(s, file) == "");
+        assert(load_scene(copy, file) == "");
+        assert(copy.textures.len == 5 && copy.texels[1..] == s.texels);
+        assert(copy.environment_texture == 0 && copy.texels[0] == v(5,6,7));
+        var shifted = paint;
+        shifted.texture++;
+        shifted.normal_texture++;
+        shifted.metallic_roughness_texture++;
+        shifted.emission_texture++;
+        assert(copy.materials[0] == shifted && copy.materials[1] == shifted);
+        assert(copy.instances[0].mesh == copy.instances[1].mesh);
+        assert(copy.instances[1].transform.scale == v(-1.0,2,1));
+    }
+
+    // The same linear scene image used in two transfer curves needs two
+    // different PNG byte streams. Each stream can still serve two slots.
+    var dual = Scene {};
+    let shared, ok = texture_linear(dual, 1, 1, [v(0.5,0.25,1.0)]);
+    assert(ok == "");
+    instance(dual, add_mesh(dual, m), Transform {}, Material {
+        texture: shared, normal_texture: shared, metallic_roughness_texture: shared,
+        emission_texture: shared, emission: float3_1,
+    });
+    let path = "build/two-curves.glb";
+    var result = Scene {};
+    assert(save_scene(dual, path) == "" && load_scene(result, path) == "");
+    let mat = result.materials[0];
+    assert(result.textures.len == 2 && result.texels.len == 2);
+    assert(mat.texture == 0 && mat.emission_texture == 0);
+    assert(mat.normal_texture == 1 && mat.metallic_roughness_texture == 1);
+    assert(close3(result.texels[0], v(0.50288646,0.25015828,1)));
+    assert(close3(result.texels[1], v(128,64,255)/255.0));
+    dual.materials[0].normal_texture = 5;
+    assert(save_scene(dual, path) != "" && load_scene(result, path) == "");
+}
+
+fn check_map_sources() {
+    // One external PNG is interpreted as both sRGB and linear data.
+    var bytes: u8[>..] = [];
+    png::encode(bytes, 1, 1, [128,64,255]);
+    assert(write_file("build/slots.png", bytes));
+    var bin: u8[>..] = [];
+    for p in [v(0,0,0), v(1,0,0), v(0,1,0)] { asset::write3(bin, p); }
+    for p in [float2 { 0,0 }, float2 { 1,0 }, float2 { 0,1 }] {
+        binary::write_f32le(bin, p.x);
+        binary::write_f32le(bin, p.y);
+    }
+    assert(write_file("build/slots.bin", bin));
+    let path = "build/map-source.gltf";
+    var text: u8[>..] = [];
+    text.append("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"slots.bin\",\"byteLength\":60}],");
+    text.append("\"bufferViews\":[{\"buffer\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":24}],");
+    text.append("\"accessors\":[{\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"bufferView\":0},");
+    text.append("{\"componentType\":5126,\"count\":3,\"type\":\"VEC2\",\"bufferView\":1}],");
+    text.append("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"TEXCOORD_0\":1,\"TEXCOORD_1\":1},\"material\":0}]}],");
+    text.append("\"textures\":[{\"source\":0}],\"images\":[{\"uri\":\"slots.png\"}],");
+    text.append("\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},");
+    text.append("\"metallicRoughnessTexture\":{\"index\":0}},\"emissiveTexture\":{\"index\":0},\"normalTexture\":");
+    let start = text.len;
+    var s = Scene {};
+    for suffix, i in ["{\"index\":0}", "{\"index\":0,\"texCoord\":1}",
+                      "{\"index\":0,\"extensions\":{\"KHR_texture_transform\":{\"rotation\":0.1}}}",
+                      "{\"index\":0,\"scale\":\"bad\"}", "{\"index\":2}"] {
+        text.resize(start);
+        format(text, suffix, "}]}");
+        assert(write_file(path, text));
+        let err = load_scene(s, path);
+        if i == 0 { assert(err == ""); } else { assert(err != ""); }
+        if i == 1 { assert(err == "glTF material maps must share one TEXCOORD_n UV set"); }
+        if i == 2 { assert(err == "glTF material maps must share one KHR_texture_transform"); }
+        assert(s.textures.len == 2 && s.texels.len == 2);
+        let mat = s.materials[0];
+        assert(mat.texture == 0 && mat.emission_texture == 0 && mat.normal_scale == 1.0);
+        assert(mat.normal_texture == 1 && mat.metallic_roughness_texture == 1);
+        assert(close3(s.texels[0], v(0.2158605,0.05126946,1)));
+        assert(close3(s.texels[1], v(128,64,255)/255.0));
+    }
+}
+
 fn main() {
     check_round_trip();
     check_obj();
@@ -278,5 +383,7 @@ fn main() {
     check_gltf();
     check_image_maps();
     check_image_uris();
+    check_pbr_maps();
+    check_map_sources();
     print("interchange tests passed");
 }

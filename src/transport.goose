@@ -46,9 +46,10 @@ struct Lobes {
     glass: f32, base: f32, coat: f32, diffuse: f32,
 }
 
-fn lobes(m: const Material&, f: const Finish&, nv: f32) -> Lobes {
+fn lobes(m: const Material&, f: const Finish&, nv: f32, metallic: f32 = -1.0) -> Lobes {
     let edge = fifth(1.0 - cosine(nv));
-    let g = (1.0 - m.metallic)*m.transmission*(1.0 - f.dielectric)*(1.0-f.tail*edge);
+    let metal = if metallic < 0.0 { m.metallic } else { metallic };
+    let g = (1.0 - metal)*m.transmission*(1.0 - f.dielectric)*(1.0-f.tail*edge);
     let d = peak(f.kd);
     let r = peak(f.f0);
     let b = if r > 0.0 { r + (1.0-r)*edge } else { 0.0 };

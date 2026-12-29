@@ -10,6 +10,34 @@ fn fits_float(x: f64) -> bool {
     (binary::bits_of_f64(x) & 0x7fffffffffffffff) <= 0x47efffffe0000000
 }
 
+// glTF texture roles drive both the transfer curve and the JSON key.
+enum MapSlot { BaseColor, Normal, MetallicRoughness, Emission }
+let MAP_SLOTS = [MapSlot.BaseColor, MapSlot.Normal, MapSlot.MetallicRoughness, MapSlot.Emission];
+
+fn color_map(slot: MapSlot) -> bool { slot == MapSlot.BaseColor || slot == MapSlot.Emission }
+
+fn map_key(slot: MapSlot) -> const u8[:] {
+    match slot {
+        BaseColor => "baseColorTexture",
+        Normal => "normalTexture",
+        MetallicRoughness => "metallicRoughnessTexture",
+        Emission => "emissiveTexture",
+    }
+}
+
+fn map_texture(m: const Material&, slot: MapSlot) -> i32 {
+    match slot {
+        BaseColor => m.texture,
+        Normal => m.normal_texture,
+        MetallicRoughness => m.metallic_roughness_texture,
+        Emission => m.emission_texture,
+    }
+}
+
+fn has_maps(m: const Material&) -> bool {
+    m.texture >= 0 || m.normal_texture >= 0 || m.metallic_roughness_texture >= 0 || m.emission_texture >= 0
+}
+
 fn unit_normal(n: float3) -> float3 {
     let len2 = length_sq(n);
     if len2 > 0.0 && finite(len2) { return n / sqrt(len2); }

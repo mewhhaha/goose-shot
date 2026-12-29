@@ -14,7 +14,8 @@ struct Film {
     grade: Grade = Grade {},
 }
 
-struct MapOption { material: i64, path: const u8[:] }
+enum MapSlot { Color, Normal, MetallicRoughness, Emission }
+struct MapOption { material: i64, slot: MapSlot, path: const u8[:] }
 
 struct Options {
     sky: const u8[:] = "",
@@ -54,7 +55,8 @@ fn help(spec: const Film&) {
     print("  --bounces N         1 for direct light, higher for indirect paths");
     print("  --jobs N            Worker processes, 1 to 64");
     print("  --seed N            Reproducible sample key");
-    print("  --pass NAME         beauty, depth, normal, albedo, object or uv");
+    print("  --pass NAME         beauty, depth, normal, geometric, position, albedo,");
+    print("                      roughness, metallic, emission, object or uv");
     print("  --depth-range D     Distance mapped to black in a display depth image");
     print("  --aperture R        Lens radius, zero for pinhole");
     print("  --shutter DEG       Motion blur over a fraction of a frame, 0 to 360");
@@ -67,6 +69,7 @@ fn help(spec: const Film&) {
     print("  --export FILE       Export this pose to GLB, glTF or OBJ");
     print("  --input FILE        Replace geometry from GLB, glTF or OBJ");
     print("  --map N=FILE        Modulate material N with a color texture");
+    print("  --map N.SLOT=FILE   Set its normal, metallic-roughness or emission map");
     print("  --environment FILE  Lat-long PNG, PPM, HDR or PFM environment");
     print("  --env-rotation DEG  Y rotation of the environment");
     print("  --env-strength N    Linear environment gain");
@@ -123,6 +126,11 @@ fn parse_pass(name: const u8[:]) -> Pass {
     if name == "beauty" { return Pass.Beauty; }
     if name == "depth" { return Pass.Depth; }
     if name == "normal" { return Pass.Normal; }
+    if name == "geometric" { return Pass.Geometric; }
+    if name == "position" { return Pass.Position; }
+    if name == "roughness" { return Pass.Roughness; }
+    if name == "metallic" { return Pass.Metallic; }
+    if name == "emission" { return Pass.Emission; }
     if name == "albedo" { return Pass.Albedo; }
     if name == "object" { return Pass.Object; }
     if name == "uv" { return Pass.UV; }
@@ -169,7 +177,17 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             let at = position(value,'=');
             if at < 1 || at+1 == value.len { fail("expected --map INDEX=FILE"); }
             if opt.maps.len == 32 { fail("too many material overrides"); }
-            opt.maps.push(MapOption { integer(value[..at],0,2147483647), value[at+1..] });
+            let dot_at = position(value[..at],'.');
+            var slot = MapSlot.Color;
+            if dot_at >= 0 {
+                let part = value[dot_at+1..at];
+                if part == "normal" { slot = MapSlot.Normal; }
+                else if part == "metallic-roughness" { slot = MapSlot.MetallicRoughness; }
+                else if part == "emission" { slot = MapSlot.Emission; }
+                else if part != "color" { fail("unknown material texture slot"); }
+            }
+            let end = if dot_at < 0 { at } else { dot_at };
+            opt.maps.push(MapOption { integer(value[..end],0,2147483647), slot, value[at+1..] });
         }
         else if key == "--environment" { opt.sky = value; }
         else if key == "--env-rotation" { opt.sky_rotation = decimal(value,-36000,36000)*0.017453293; }

@@ -4,9 +4,12 @@ import .format_path;
 import .image_png;
 import .grade;
 
-fn write_image(bin: u8[>..]&, s: const Scene&, id: i32,
+struct ImageUse { id: i32, srgb: bool }
+struct ImageIndices { color: i32 = -1, data: i32 = -1 }
+
+fn write_image(bin: u8[>..]&, s: const Scene&, use: ImageUse,
                table: const GradeStep[:]) -> const u8[:] {
-    match s.textures[id] {
+    match s.textures[use.id] {
         Image img => {
             if !file_format::texture_size(img.width, img.height) ||
                !check_range(img.first, img.width * img.height, s.texels.len) {
@@ -24,43 +27,52 @@ fn write_image(bin: u8[>..]&, s: const Scene&, id: i32,
                 dst[3*i+1] = grade_byte(c.y, table);
                 dst[3*i+2] = grade_byte(c.z, table);
             }
-            png::encode(bin, img.width, img.height, bytes);
+            png::encode(bin, img.width, img.height, bytes, use.srgb);
             return "";
         },
         Procedural _ => { return "expected an image texture"; },
     }
 }
 
-// Build a dense mapping from the scene's texture IDs to the referenced
-// image maps. Environments and procedural pigments have no glTF image.
+// A scene texture can serve two roles. Emit one PNG per transfer curve,
+// even when the image is reused across many materials.
 fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
-                indices: i32[:]) -> const u8[:] {
-    var ids: i32[>..] = [];
+                indices: ImageIndices[:], first_view: i64) -> const u8[:] {
+    var ids: ImageUse[>..] = [];
     for &m in s.materials {
-        let id = m.texture;
-        if id < -1 || id >= s.textures.len { return "invalid glTF material texture index"; }
-        if id < 0 || indices[id] >= 0 { continue; }
-        match s.textures[id] {
-            Image _ => {
-                indices[id] = ids.len as i32;
-                ids.push(id);
-            },
-            Procedural _ => {},
+        for slot in MAP_SLOTS {
+            let id = map_texture(m, slot);
+            if id < -1 || id >= s.textures.len { return "invalid glTF material texture index"; }
+            if id < 0 { continue; }
+            let srgb = color_map(slot);
+            let existing = if srgb { indices[id].color } else { indices[id].data };
+            if existing >= 0 { continue; }
+            match s.textures[id] {
+                Image _ => {
+                    let mapped = ids.len as i32;
+                    if srgb { indices[id].color = mapped; } else { indices[id].data = mapped; }
+                    ids.push(ImageUse { id, srgb });
+                },
+                Procedural _ => {},
+            }
         }
     }
     if ids.len == 0 { return ""; }
-    var table = [GradeStep { 0.0, 0 }; 2048];
-    grade_table(Curve.SRGB, table);
+    var color = [GradeStep { 0.0, 0 }; 2048];
+    var data = [GradeStep { 0.0, 0 }; 2048];
+    grade_table(Curve.SRGB, color);
+    grade_table(Curve.Linear, data);
     out.append(",\"images\":[");
-    for id, i in ids {
+    for use, i in ids {
         let start = bin.len;
-        let err = write_image(bin, s, id, table);
+        let table = if use.srgb { color[..] } else { data[..] };
+        let err = write_image(bin, s, use, table);
         if err.len != 0 { return err; }
         if bin.len > 1500000000 { return "glTF images exceed the buffer limit"; }
         format(views, ",{\"buffer\":0,\"byteOffset\":", start, ",\"byteLength\":", bin.len - start, "}");
         while bin.len % 4 != 0 { bin.push(0); }
         if i != 0 { out.push(','); }
-        format(out, "{\"bufferView\":", s.meshes.len * 2 + i, ",\"mimeType\":\"image/png\"}");
+        format(out, "{\"bufferView\":", first_view + i, ",\"mimeType\":\"image/png\"}");
     }
     out.append("],\"samplers\":[{\"magFilter\":9729,\"minFilter\":9729}],\"textures\":[");
     for i in ids.len {
@@ -71,8 +83,17 @@ fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
     return "";
 }
 
-fn write_map(out: u8[>..]&, m: Material, index: i32, transformed: bool&) -> bool {
-    format(out, ",\"baseColorTexture\":{\"index\":", index);
+fn write_map(out: u8[>..]&, m: const Material&, slot: MapSlot,
+             indices: const ImageIndices[:], transformed: bool&) -> bool {
+    let id = map_texture(m, slot);
+    if id < 0 { return true; }
+    let index = if color_map(slot) { indices[id].color } else { indices[id].data };
+    if index < 0 { return true; } // Procedural maps have no image until baked.
+    format(out, ",\"", map_key(slot), "\":{\"index\":", index);
+    if slot == MapSlot.Normal {
+        if !finite(m.normal_scale) { return false; }
+        format(out, ",\"scale\":", m.normal_scale);
+    }
     let scale = m.uv_scale;
     let offset = m.uv_offset;
     let angle = m.uv_rotation;

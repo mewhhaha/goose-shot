@@ -49,14 +49,9 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             transmission: scalar(json::member(transmission, "transmissionFactor"), 0.0),
         };
         if !valid_material(m) { return "invalid glTF material factors"; }
-        let info = json::member(pbr, "baseColorTexture");
-        let coord = selected_uv(info);
-        if coord < 0 { return "invalid glTF texture coordinate set"; }
+        let coord, err = read_maps(m, s, item, pbr, path, views, sources, images, with_maps);
+        if err.len != 0 { return err; }
         uv_sets.push(coord);
-        if with_maps {
-            let err = base_color_map(m, s, info, path, views, sources, images);
-            if err.len != 0 { return err; }
-        }
         s.materials.push(m);
         item .= item.next;
     }
@@ -156,8 +151,8 @@ fn read_primitives(s: Scene&, root: json::Node&, views: const View[:], uv_sets: 
             }
             let coord = if material < uv_sets.len { uv_sets[material] } else { 0 };
             let uv = uv_accessor(attrs, coord);
-            if uv < 0 && s.materials[material].texture >= 0 {
-                return "missing glTF base color texture coordinates";
+            if uv < 0 && has_maps(s.materials[material]) {
+                return "missing glTF material texture coordinates";
             }
             let key = PrimitiveKey {
                 integer(json::member(attrs, "POSITION")),

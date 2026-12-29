@@ -1,0 +1,105 @@
+import interchange from "../src";
+
+fn chart(m: Mesh&, origin: float3, u: float3, v0: float3, mirror: bool, collapsed: bool) {
+    let i = m.positions.len as i32;
+    m.positions.append([origin, origin + u, origin + v0]);
+    let n = normalize(cross(u,v0));
+    m.normals.append([n,n,n]);
+    if collapsed {
+        m.uvs.append([float2_0, float2_0, float2_0]);
+    } else {
+        let start: f32 = if mirror { 1.0 } else { 0.0 };
+        m.uvs.append([float2 { start,0 }, float2 { 1.0-start,0 }, float2 { start,1 }]);
+    }
+    m.faces.push(int3 { i,i+1,i+2 });
+}
+
+fn element(array: json::Node?, n: i64) -> json::Node? {
+    var item = asset::array_first(array);
+    for i in n { if item { item .= item.next; } }
+    return item;
+}
+
+fn read_component(data: const u8[:], at: i64) -> f32 {
+    binary::f32_of_bits(binary::u32le(data, at))
+}
+
+fn inspect_glb(path: const u8[:]) {
+    var data: u8[>..] = [];
+    assert(read_file(path, data));
+    let text, bin, ok = asset::glb_chunks(data);
+    assert(ok);
+    var doc: json::Node[>..] = [];
+    var decoded: u8[>..] = [];
+    let root .= asset::gltf_json(text, doc, decoded);
+    guard root else { assert(false); return; }
+    var buffers: asset::Buffer[>..] = [];
+    var views: asset::View[>..] = [];
+    var storage: u8[>..] = [];
+    assert(asset::load_buffers(root, path, bin, storage, buffers) == "");
+    assert(asset::load_views(root, buffers, bin, storage, views) == "");
+    let meshes = json::member(root, "meshes");
+    assert(asset::array_len(meshes) == 3);
+    for i in 3 {
+        let primitive = element(json::member(element(meshes,i), "primitives"), 0);
+        let attributes = json::member(primitive, "attributes");
+        let index = asset::integer(json::member(attributes, "TANGENT"));
+        if i != 1 { assert(index == -1); continue; }
+        let accessor = element(json::member(root, "accessors"), index);
+        let kind, valid = json::as_string(json::member(accessor, "type"));
+        assert(valid && kind == "VEC4" && asset::integer(json::member(accessor, "count")) == 12);
+        let view = asset::integer(json::member(accessor, "bufferView"));
+        let stream = views[view].bytes;
+        assert(stream.len == 12*16);
+        for j in 12 {
+            let at = j*16;
+            let xyz = v(read_component(stream, at), read_component(stream, at+4), read_component(stream, at+8));
+            let w = read_component(stream, at+12);
+            if j < 3 { assert(xyz == v(1,0,0) && w == 1.0); }
+            else if j < 6 { assert(xyz == v(-1.0,0,0) && w == -1.0); }
+            else { assert(xyz == v(0,1,0) && w == 1.0); }
+        }
+    }
+    // A single scene image can be referenced as both color and raw data.
+    let images = json::member(root, "images");
+    assert(asset::array_len(images) == 2);
+    for i in 2 {
+        let view = asset::integer(json::member(element(images,i), "bufferView"));
+        let bytes = views[view].bytes;
+        let marker = bytes[37..41];
+        assert(marker == (if i == 0 { "sRGB" } else { "IDAT" }));
+        var pixels: u8[>..] = [];
+        let width, height, err = png::decode(bytes, pixels);
+        assert(err == "" && width == 1 && height == 1);
+        assert(pixels[0] == (if i == 0 { 188 } else { 128 }));
+    }
+}
+
+fn main() {
+    var s = Scene {};
+    var plain = Mesh {};
+    let x = v(1,0,0);
+    let y = v(0,1,0);
+    let z = v(0,0,1);
+    chart(plain, v(-2.0,0,0), x,y, false,false);
+    let image, err = texture_linear(s, 1, 1, [v(0.5,0.5,1.0)]);
+    assert(err == "");
+    instance(s, add_mesh(s, plain), Transform {}, Material { texture: image });
+
+    var m = Mesh {};
+    chart(m, float3_0, x,y, false,false);
+    chart(m, v(2,0,0), x,y, true,false);
+    chart(m, float3_0, y,z, false,false); // Hard edge along Y.
+    chart(m, v(4,0,0), y,z, false,true);  // No usable UV derivative.
+    let mesh = add_mesh(s,m);
+    instance(s, mesh, Transform { scale: v(-1.0,2,1) }, Material { texture: image, normal_texture: image });
+    instance(s, mesh, at(v(0,0,2)), Material { texture: image });
+    let path = "build/tangent-test.glb";
+    assert(save_scene(s, path) == "");
+    inspect_glb(path);
+    var copy = Scene {};
+    assert(load_scene(copy, path) == "" && copy.meshes.len == 2);
+    assert(copy.instances[1].mesh == copy.instances[2].mesh);
+    assert(copy.instances[1].transform.scale == v(-1.0,2,1));
+    print("glTF tangent tests passed");
+}

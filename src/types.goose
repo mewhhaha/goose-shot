@@ -57,6 +57,12 @@ struct Material {
     uv_scale: float2 = float2_1,
     uv_offset: float2 = float2_0,
     uv_rotation: f32 = 0.0, // radians around the UV origin
+    // The four slots use one UV set and transform. Normal and
+    // metallic-roughness maps carry data, with no transfer curve.
+    normal_texture: i32 = -1,
+    normal_scale: f32 = 1.0,
+    metallic_roughness_texture: i32 = -1,
+    emission_texture: i32 = -1,
 }
 
 struct Instance {

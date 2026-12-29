@@ -87,9 +87,16 @@ fn film<Draw>(var spec: Film) {
             }
             for map in opt.maps {
                 if map.material >= s.materials.len { fail("unknown material index for --map"); }
-                let index, issue = load_texture(s,map.path);
+                let srgb = map.slot == MapSlot.Color || map.slot == MapSlot.Emission;
+                let index, issue = load_texture(s,map.path,srgb);
                 if issue.len > 0 { fail(issue); }
-                s.materials[map.material].texture = index;
+                let m .= s.materials[map.material];
+                match map.slot {
+                    Color => { m.texture = index; },
+                    Normal => { m.normal_texture = index; },
+                    MetallicRoughness => { m.metallic_roughness_texture = index; },
+                    Emission => { m.emission_texture = index; },
+                }
             }
             if opt.sky.len > 0 {
                 let issue = load_environment(s, opt.sky, opt.sky_rotation, opt.sky_gain);

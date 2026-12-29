@@ -23,7 +23,10 @@ fn validate_textures(s: const Scene&) -> const u8[:] {
         }
     }
     for &m in s.materials {
-        if m.texture < -1 || m.texture >= s.textures.len { return "invalid material texture index"; }
+        for id in [m.texture, m.normal_texture, m.metallic_roughness_texture, m.emission_texture] {
+            if id < -1 || id >= s.textures.len { return "invalid material texture index"; }
+        }
+        if !is_finite(m.normal_scale) { return "invalid normal map scale"; }
         if !texture::finite2(m.uv_scale) || !texture::finite2(m.uv_offset)
             || !is_finite(m.uv_rotation) || abs(m.uv_rotation) > 1e12 { return "invalid UV transform"; }
     }
@@ -226,18 +229,73 @@ fn texture::pattern(t: Pattern, uv: float2, position: float3) -> float3 {
     return lerp(t.a, t.b, factor);
 }
 
-fn material_color(s: const Scene&, m: const Material&, uv: float2, p: float3) -> float3 {
-    if m.texture < 0 { return m.albedo; }
+fn texture::transform_uv(m: const Material&, uv: float2) -> float2 {
     var q = uv * m.uv_scale;
     if m.uv_rotation != 0.0 {
         let c = trig::cos(m.uv_rotation);
         let sn = trig::sin(m.uv_rotation);
         q = float2 { c*q.x - sn*q.y, sn*q.x + c*q.y };
     }
-    q += m.uv_offset;
-    if !texture::finite2(q) { return m.albedo; }
-    match s.textures[m.texture] {
-        Image img => m.albedo * texture::bilinear(s.texels, img.first, img.width, img.height, q, false),
-        Procedural proc => m.albedo * texture::pattern(proc.pattern, q, p),
+    q
+}
+
+fn texture::sample(s: const Scene&, index: i32, uv: float2, p: float3) -> float3 {
+    match s.textures[index] {
+        Image img => bilinear(s.texels, img.first, img.width, img.height, uv, false),
+        Procedural proc => pattern(proc.pattern, uv, p),
     }
+}
+
+fn material_color(s: const Scene&, m: const Material&, uv: float2, p: float3) -> float3 {
+    if m.texture < 0 { return m.albedo; }
+    let q = texture::transform_uv(m,uv) + m.uv_offset;
+    if !texture::finite2(q) { return m.albedo; }
+    m.albedo * texture::sample(s,m.texture,q,p)
+}
+
+struct Pigment {
+    albedo: float3, emission: float3, roughness: f32, metallic: f32,
+}
+
+fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3) -> Pigment {
+    var sample = Pigment { m.albedo, m.emission, m.roughness, m.metallic };
+    if m.texture < 0 && m.emission_texture < 0 && m.metallic_roughness_texture < 0 { return sample; }
+    let q = texture::transform_uv(m,uv) + m.uv_offset;
+    if !texture::finite2(q) { return sample; }
+    if m.texture >= 0 { sample.albedo *= texture::sample(s,m.texture,q,p); }
+    if m.emission_texture >= 0 { sample.emission *= texture::sample(s,m.emission_texture,q,p); }
+    if m.metallic_roughness_texture >= 0 {
+        // glTF packs roughness into green and metalness into blue.
+        let packed = texture::sample(s,m.metallic_roughness_texture,q,p);
+        sample.roughness *= clamp(packed.y,0.0,1.0);
+        sample.metallic *= clamp(packed.z,0.0,1.0);
+    }
+    sample
+}
+
+// Construct a tangent frame from the mesh's UV gradients. The
+// determinant's sign preserves handedness on mirrored UV islands. At a
+// pole or collapsed chart fall back to the original shading normal.
+fn mapped_normal(s: const Scene&, m: const Material&, w: const World&, id: i32, uv: float2,
+                 p: float3, n: float3, wo: float3) -> float3 {
+    if m.normal_texture < 0 || m.normal_scale == 0.0 { return n; }
+    let q = texture::transform_uv(m,uv) + m.uv_offset;
+    if !texture::finite2(q) { return n; }
+    let f = w.facets[id].idx;
+    let a .= w.vertices[f.x];
+    let b .= w.vertices[f.y];
+    let c .= w.vertices[f.z];
+    let u = b.uv-a.uv;
+    let v0 = c.uv-a.uv;
+    let det = u.x*v0.y - u.y*v0.x;
+    if abs(det) < 1.0e-20 || !is_finite(det) { return n; }
+    let side: f32 = if det < 0.0 { -1.0 } else { 1.0 };
+    let t = (b.p-a.p)*v0.y - (c.p-a.p)*u.y;
+    let tangent = unit(t - n*dot(t,n))*side;
+    if length_sq(tangent) < 0.5 { return n; }
+    let bitangent = cross(n,tangent) * (if dot(n,w.facets[id].normal) < 0.0 { -side } else { side });
+    let local = texture::sample(s,m.normal_texture,q,p)*2.0 - float3_1;
+    let mapped = unit((tangent*local.x + bitangent*local.y)*m.normal_scale + n*local.z);
+    if !finite3(mapped) || dot(mapped,n) <= 0.0 || dot(mapped,wo) <= 0.0 { return n; }
+    mapped
 }

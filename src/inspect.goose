@@ -69,6 +69,11 @@ fn pick(s: const Scene&, cam: const View&, x: i64, y: i64) {
     if h.id < 0 { print("background"); return; }
     let f = w.facets[h.id];
     let pt = surface(w, h.id, cam.eye + ray*(h.t+cam.near), ray, h.u, h.v);
+    let m .= s.materials[f.material];
+    let color = sample_material(s,m,pt.uv,pt.p);
+    let normal = mapped_normal(s,m,w,h.id,pt.uv,pt.p,pt.n,-ray);
     print("object=", f.object, " material=", f.material, " triangle=", h.id,
-          " depth=", h.t+cam.near, " position=", pt.p, " normal=", pt.n, " uv=", pt.uv);
+          " depth=", h.t+cam.near, " position=", pt.p, " normal=", normal, " uv=", pt.uv,
+          " albedo=", color.albedo, " roughness=", color.roughness,
+          " metallic=", color.metallic, " emission=", color.emission);
 }

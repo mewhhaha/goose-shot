@@ -15,7 +15,8 @@ fn test_reference() {
     var cfg = Render { width: 113, height: 97, spp: 1, jobs: 4 };
     var out: float3[>..] = [];
     let center = 48*113+56;
-    for pass in [Pass.Beauty, Pass.Depth, Pass.Normal, Pass.Albedo, Pass.UV, Pass.Object] {
+    for pass in [Pass.Beauty, Pass.Depth, Pass.Normal, Pass.Albedo, Pass.UV, Pass.Object,
+                 Pass.Geometric, Pass.Position, Pass.Roughness, Pass.Metallic, Pass.Emission] {
         cfg.pass = pass;
         render(s,cfg,out);
         assert(out.len == 113*97);
@@ -26,6 +27,11 @@ fn test_reference() {
             Albedo => paint,
             UV => v(0.5,0.5,0),
             Object => object_color(0),
+            Geometric => v(0.5,0.5,1.0),
+            Position => float3_0,
+            Roughness => rgb(0.5),
+            Metallic => float3_0,
+            Emission => float3_0,
         };
         assert(distance(out[center],expected) < 0.00002);
         assert(out[0] == (if pass == Pass.Beauty { s.environment } else { float3_0 }));

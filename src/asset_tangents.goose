@@ -1,0 +1,91 @@
+// glTF normal maps use a tangent VEC4. Derive a local frame from the same
+// untransformed mesh UVs used by the renderer. Instances share this stream,
+// including instances whose node scale mirrors an axis.
+namespace asset;
+import .asset_common;
+
+struct TangentSum { u: float3 = float3_0, v: float3 = float3_0 }
+
+fn tangent_frame(n: float3, sum: TangentSum) -> float4 {
+    var t = sum.u - n * dot(n, sum.u);
+    let len2 = length_sq(t);
+    if len2 <= 1e-30 || !finite(len2) {
+        // A collapsed chart or an unused vertex has no UV derivative.
+        // Supply a finite perpendicular direction for glTF consumers.
+        let axis = if abs(n.x) < 0.9 { v(1,0,0) } else { v(0,1,0) };
+        t = axis - n * dot(n, axis);
+    }
+    t = normalize(t);
+    let sign: f32 = if dot(cross(n, t), sum.v) < 0.0 { -1.0 } else { 1.0 };
+    return float4 { t.x, t.y, t.z, sign };
+}
+
+fn tangent_stream(s: const Scene&, r: MeshRange, bin: u8[>..]&) {
+    var sums: TangentSum[>..] = [];
+    sums.resize(r.vertex_count, TangentSum {});
+    let positions = s.positions[..];
+    let uvs = s.uvs[..];
+    for f in s.faces[r.first_face..r.first_face+r.face_count] {
+        let ab = positions[f.y] - positions[f.x];
+        let ac = positions[f.z] - positions[f.x];
+        let p = uvs[f.y] - uvs[f.x];
+        let q = uvs[f.z] - uvs[f.x];
+        let det = p.x*q.y - p.y*q.x;
+        if abs(det) < 1e-20 || !finite(det) { continue; }
+        let u = ab*q.y - ac*p.y;
+        let v0 = ac*p.x - ab*q.x;
+        let su = length_sq(u);
+        let sv = length_sq(v0);
+        let area = length(cross(ab, ac));
+        if su <= 1e-30 || sv <= 1e-30 || !finite(su) || !finite(sv) || !finite(area) { continue; }
+        // Weight unit directions by geometric area. A duplicated vertex
+        // at a hard edge or UV seam accumulates its own frame.
+        let signed_area = if det < 0.0 { -area } else { area };
+        let du = u * (signed_area / sqrt(su));
+        let dv = v0 * (signed_area / sqrt(sv));
+        for index in [f.x, f.y, f.z] {
+            let sum .= sums[index - r.first_vertex];
+            sum.u += du;
+            sum.v += dv;
+        }
+    }
+    for &sum, i in sums {
+        let t = tangent_frame(unit_normal(s.normals[r.first_vertex+i]), sum);
+        binary::write_f32le(bin, t.x);
+        binary::write_f32le(bin, t.y);
+        binary::write_f32le(bin, t.z);
+        binary::write_f32le(bin, t.w);
+    }
+}
+
+fn needs_tangents(s: const Scene&, material: i32) -> bool {
+    let id = s.materials[material].normal_texture;
+    if id < 0 || id >= s.textures.len { return false; }
+    match s.textures[id] { Image _ => true, Procedural _ => false }
+}
+
+// Append only the necessary views after the four regular mesh accessors.
+// Return the first free view index for the images.
+fn write_tangents(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
+                  indices: i64[:]) -> i64 {
+    for &item in s.instances {
+        if needs_tangents(s, item.material) { indices[item.mesh] = 0; }
+    }
+    var view = s.meshes.len * 2;
+    var accessor = s.meshes.len * 4;
+    for r, k in s.meshes {
+        if indices[k] < 0 { continue; }
+        let start = bin.len;
+        let size = r.vertex_count * 16;
+        if start + size > 1500000000 { return -1; }
+        tangent_stream(s, r, bin);
+        format(views, ",{\"buffer\":0,\"byteOffset\":", start, ",\"byteLength\":", size,
+               ",\"target\":34962}");
+        format(acc, ",{\"bufferView\":", view, ",\"componentType\":5126,\"count\":",
+               r.vertex_count, ",\"type\":\"VEC4\"}");
+        indices[k] = accessor;
+        accessor++;
+        view++;
+    }
+    return view;
+}

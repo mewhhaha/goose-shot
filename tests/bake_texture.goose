@@ -126,10 +126,33 @@ fn check_errors() {
     assert(s.textures.len == 2 && s.texels.len == 1 && s.texels[0] == v(2,3,4));
 }
 
+// Resetting a shared transform must never shift another texture slot.
+fn check_shared_transform() {
+    var s = Scene {};
+    var m = Mesh {};
+    panel(m);
+    let bump, e = texture_rgb(s, 1, 1, [128,128,255], false);
+    assert(e == "");
+    let checker = pattern_texture(s, Pattern { kind: PatternKind.Checker });
+    let original = Material {
+        texture: checker, normal_texture: bump, normal_scale: 0.6,
+        uv_offset: float2 { 0.25, 0.5 },
+    };
+    instance(s, add_mesh(s, m), Transform {}, original);
+    let bad, err = bake_texture(s, 0, 4, 4);
+    assert(bad == -1 && err != "");
+    assert(s.materials[0] == original && s.textures.len == 2 && s.texels.len == 1);
+    s.materials[0].uv_offset = float2_0;
+    let id, ok = bake_texture(s, 0, 4, 4);
+    assert(id == 2 && ok == "" && s.materials[0].texture == id);
+    assert(s.materials[0].normal_texture == bump && s.materials[0].normal_scale == 0.6);
+}
+
 fn main() {
     check_checker();
     check_world();
     check_padding();
     check_errors();
+    check_shared_transform();
     print("texture bake tests passed");
 }
