@@ -41,10 +41,10 @@ stem=$(basename "$src" .goose)
 exe="build/$stem"
 # Built-in examples import only the local shot package. For user films,
 # let goosew check all package dependencies through its own build cache.
-if [[ $action == build || $custom == 1 || ! -x "$exe" || $src -nt $exe ||
-      ! -f "$exe.src" || $(< "$exe.src") != "$(realpath -- "$src")" ||
-      "$root/scripts/build" -nt $exe || "$root/scripts/setup" -nt $exe ]] ||
-      [[ -n $(find "$root/src" -type f -name '*.goose' -newer "$exe" -print -quit) ]]; then
+if [[ $action == build || $custom == 1 || ! -x "$exe" || $src -nt $exe.src ||
+      ! -f "$exe.src" || $(< "$exe.src") != "${SHOT_DEBUG:-0} $(realpath -- "$src")" ||
+      "$root/scripts/build" -nt $exe.src || "$root/scripts/setup" -nt $exe.src ]] ||
+      [[ -n $(find "$root/src" -type f -name '*.goose' -newer "$exe.src" -print -quit) ]]; then
     "$root/scripts/build" "$src" "$exe"
 fi
 if [[ $action == build ]]; then

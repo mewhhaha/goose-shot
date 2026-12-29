@@ -1,6 +1,6 @@
 # Directing a film
 
-Run `./goose-shot list` for examples and `./goose-shot orbit --help` for the complete film CLI. The launcher rebuilds an example when its source or the library changes. For custom paths it invokes the compiler on each run so external modules stay current. The compiler has its own incremental cache.
+Run `./goose-shot list` for examples and `./goose-shot orbit --help` for the complete film CLI. The launcher rebuilds an example when its source, the library or `SHOT_DEBUG` changes. For custom paths it invokes Goose on each run so external modules stay current. Goose has its own incremental cache. If the Wasm bytes, wtime compiler, flags and last executable still match, `scripts/build` reuses that executable. Delete its `.aot` sidecar and run `./goose-shot build FILM` to force a fresh native compilation.
 
 ## Select and inspect a pose
 

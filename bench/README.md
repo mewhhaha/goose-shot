@@ -71,6 +71,14 @@ casts primary rays through its packed BVH. Both resolve occlusion from the
 point source. Their color samples differ. Bloodshot uses per-pixel scrambled
 Sobol jitter. Goose uses the pixel center at one sample and a rotated grid at
 four samples. Other sample counts use Goose's seeded low-discrepancy sequence.
+Both evaluate coverage at every spatial sample. With a fixed camera, Goose
+prepares projected edges once and rasterizes each sample independently.
+On flat, rough, untextured triangles with one point light, the standard
+Goose pipeline can interpolate smooth lighting over a 17-pixel row segment.
+The endpoints and midpoint anchor the quadratic. Shadows stay per sample.
+To force a separate BRDF evaluation at each lit sample, add `--exact` to
+the Python command or the film CLI. This leaves both sampling patterns intact.
+
 Small differences also follow from shading-normal adjustments, shadow-ray
 offsets and floating-point arithmetic. The largest errors can occur along
 silhouettes and shadow boundaries.
@@ -90,6 +98,11 @@ records setup, the first frame and every subsequent timed frame separately.
   its full CPU `pt_render` path, including per-frame setup, variance
   calculation and copying its four-channel plate. Goose produces RGB.
   Both reuse static scene data and render the whole frame each time.
+  Goose's setup includes its angular light index, surface coefficients,
+  directional energy lookup and projection of the indexed geometry.
+  Its warm-up includes allocation and mapping of the shared output.
+  A warm frame rebuilds all pixel coverage, shading and visibility.
+  No final colors, hit buffers or sample results survive into the next frame.
 - Mesh generation, reads, disk writes, removal of Bloodshot's extra channel
   and Python comparisons are outside the measured frame times.
 
@@ -116,7 +129,7 @@ PSNR, represented by `null` in JSON.
 The defaults are regression limits for this scene. Very small frames and
 other scenes can have different edge coverage. A failed image check sets
 `passed` to false, writes the report and exits with status 1. Invalid inputs
-or a failed renderer exit with status 2. Passing checks gives status 0.
+or a failed renderer exit with status 2. Goose Shot must also produce identical pixel hashes across worker counts. Passing checks gives status 0.
 Timing variation never changes the exit status.
 
 ## Geometry scaling
@@ -183,7 +196,9 @@ wall time within each group of three for the other measurements.
 The Goose script copies the film, fixture reader and current library to a
 fresh directory under `build/`. It calls `scripts/build` for every build,
 passing `--cache-dir` and `--no-daemon` to Goose through the script's
-`GOOSEW` hook. The Wasm and native AOT steps run on every invocation.
+`GOOSEW` hook. Goose checks dependencies on every invocation. The build
+script reuses the native executable for identical Wasm input when the
+wtime binary, flags and previous executable still match their fingerprints.
 It checks that the edited roughness changes the Wasm and that the final
 source matches the original. The Bloodshot script uses a new
 `BLOOD_CACHE_DIR` and calls `./scripts/bloodshot build pottery` in its

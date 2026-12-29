@@ -18,8 +18,25 @@ tmp=$(mktemp -d "$(dirname "$out")/.shot.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 "$goosew" "$src" --target wasm-direct --wasm-memory64 --wasm-sparse-stacks \
     --wasm-stack-reserve 1G --wasm-max-pages 1048576 -O2 "${flags[@]}" -o "$tmp/film.wasm"
-"$aot" "$tmp/film.wasm" --backend x64 --guard-pages --whole-program -o "$tmp/film"
-mv -- "$tmp/film.wasm" "$out.wasm"
-realpath -- "$src" > "$tmp/source"
+
+# Goose tracks edits in imported packages. Keep the last native build when
+# its actual input, flags, compiler and executable all match, even for a
+# custom film. A missing or replaced executable always gets rebuilt.
+aot_flags=(--backend x64 --guard-pages --whole-program --huge-pages)
+signature() {
+    printf '%s\n' "${aot_flags[@]}"
+    sha256sum < "$(command -v "$aot")"
+    sha256sum < "$tmp/film.wasm"
+    sha256sum < "$1"
+}
+if [[ -x "$out" && -f "$out.aot" ]] && signature "$out" > "$tmp/key" && cmp -s "$tmp/key" "$out.aot"; then
+    cmp -s "$tmp/film.wasm" "$out.wasm" || mv -- "$tmp/film.wasm" "$out.wasm"
+else
+    "$aot" "$tmp/film.wasm" "${aot_flags[@]}" -o "$tmp/film"
+    signature "$tmp/film" > "$tmp/key"
+    mv -- "$tmp/film.wasm" "$out.wasm"
+    mv -- "$tmp/film" "$out"
+    mv -- "$tmp/key" "$out.aot"
+fi
+printf '%s %s\n' "${SHOT_DEBUG:-0}" "$(realpath -- "$src")" > "$tmp/source"
 mv -- "$tmp/source" "$out.src"
-mv -- "$tmp/film" "$out"

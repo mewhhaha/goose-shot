@@ -1,6 +1,7 @@
 """Public film commands, container formats, error exits and deterministic seeking."""
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess as sp
@@ -17,6 +18,32 @@ def run(*args, film="orbit", ok=True, allow_fork=True):
     else:
         assert result.returncode == 2 and "goose-shot:" in result.stderr, (args, result.stderr)
     return result.stdout
+
+
+def check_build(tmp):
+    # A custom film can have dependencies outside src/. Check that a
+    # cache hit, a changed import and a stale executable are distinguished.
+    src = tmp / "check.goose"
+    dep = tmp / "part.goose"
+    src.write_text('import .part;\nfn main() { print(message()); }\n')
+    dep.write_text('fn message() -> const u8[:] { "one" }\n')
+    out = tmp / "check"
+    cmd = ["./scripts/build", src, out]
+    sp.run(cmd, check=True)
+    assert sp.check_output([out]).strip() == b"one"
+    stamp = out.stat().st_ino
+    sp.run(cmd, check=True)
+    assert out.stat().st_ino == stamp
+    dep.write_text('fn message() -> const u8[:] { "two" }\n')
+    sp.run(cmd, check=True)
+    assert sp.check_output([out]).strip() == b"two"
+    out.write_bytes(b"stale")
+    sp.run(cmd, check=True)
+    assert sp.check_output([out]).strip() == b"two"
+    opts = dict(os.environ, SHOT_DEBUG="0" if os.environ.get("SHOT_DEBUG") == "1" else "1")
+    sp.run(cmd, check=True, env=opts)
+    assert (tmp / "check.src").read_text().startswith(opts["SHOT_DEBUG"] + " ")
+    assert sp.check_output([out]).strip() == b"two"
 
 
 def check(tmp):
@@ -77,5 +104,7 @@ def check(tmp):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir="build") as directory:
-        check(Path(directory).resolve().relative_to(Path.cwd()))
+        tmp = Path(directory).resolve().relative_to(Path.cwd())
+        check(tmp)
+        check_build(tmp)
     print("film CLI tests passed")
