@@ -78,7 +78,7 @@ For external images, `--map 0=wood.png` modulates the first material. `--environ
 ./goose-shot movie kinetic build/arm.mov --range 10:39 --spp 4
 ```
 
-Movies use the film's frame rate. The launcher streams binary PPM frames to FFmpeg while rendering. Odd dimensions get one pixel of padding for the encoder. Only the encoded file is staged on disk. A successful encode creates the requested file without replacing an existing movie.
+Movies use the film's frame rate. The launcher streams binary PPM frames to FFmpeg while rendering. Odd dimensions get one pixel of padding for the encoder. Only the encoded file is staged on disk. A successful encode creates the requested file without replacing an existing movie. The renderer reports progress on standard error. Use `--quiet` to suppress frame timings.
 
 Use `--pipe` to feed other tools directly. It reserves standard output for the binary frames, so send any messages from your draw function to standard error. For example, to create a WebM with VP9 at Orbit's 24 fps, run
 

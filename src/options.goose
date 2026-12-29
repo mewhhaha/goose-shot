@@ -33,6 +33,7 @@ struct Options {
     aperture: f32 = -1.0,
     shutter: f32 = 0.0, temporal: i64 = 1,
     lint: bool = false, scout: bool = false, quiet: bool = false, pipe: bool = false,
+    progress: bool = false,
 }
 
 fn fail(msg: const u8[:]) {
@@ -47,6 +48,7 @@ fn help(spec: const Film&) {
     print("  --still FILE        PNG or PPM display image, EXR or PFM linear image");
     print("  --stills DIR        Render f000000.png, f000001.png, ...");
     print("  --pipe              Stream binary PPM frames to stdout");
+    print("  --progress          Report streamed frame numbers on stderr");
     print("  --format EXT        png, ppm, exr or pfm for --stills");
     print("  --at fN | Ns        Select one frame or time in seconds");
     print("  --range A:B         Inclusive frame range for a sequence or --lint");
@@ -166,7 +168,8 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if key == "--scout" { opt.scout = true; continue; }
         if key == "--exact" { r.interpolate = false; continue; }
         if key == "--quiet" { opt.quiet = true; continue; }
-        if key == "--pipe" { opt.pipe = true; opt.quiet = true; continue; }
+        if key == "--pipe" { opt.pipe = true; continue; }
+        if key == "--progress" { opt.progress = true; continue; }
         if i >= arguments.len { fail("missing argument, see --help"); }
         let value = arguments[i];
         if value.len == 0 { fail("empty option value"); }
@@ -244,6 +247,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         fail("a still or model export requires one frame");
     }
     if opt.still.len > 0 && opt.directory.len > 0 { fail("choose --still or --stills"); }
+    if opt.progress && !opt.pipe { fail("--progress requires --pipe"); }
     if opt.pipe && (opt.still.len > 0 || opt.directory.len > 0 || opt.model.len > 0 ||
                     format_chosen || opt.scout || opt.picked || opt.lint) {
         fail("--pipe writes only PPM frames. Remove other output options");

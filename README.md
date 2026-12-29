@@ -103,7 +103,7 @@ build/orbit --allow-files . --allow-fork -- --at f12 --size 1920x1080 --still bu
 
 ## Checking a change
 
-Run `./goose-shot test` with Python 3 installed. The test runner builds and executes the Goose suites under wtime, checks every example and exercises the film CLI. With FFmpeg and ffprobe present it also checks a short video. Run `SHOT_DEBUG=1 ./goose-shot test` to enable Goose's extra runtime checks. The benchmark reference is optional and has [additional build dependencies](bench/bloodshot/README.md).
+Run `./goose-shot test` with Python 3 installed. The test runner builds and executes the Goose suites under wtime, validates frame zero of every example and exercises the film CLI. With FFmpeg and ffprobe present it also checks a short video. Use `./goose-shot test --full` to validate every pose of every film. Run `SHOT_DEBUG=1 ./goose-shot test` to enable Goose's extra runtime checks. The benchmark reference is optional and has [additional build dependencies](bench/bloodshot/README.md).
 
 ## Scope
 

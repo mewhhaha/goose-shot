@@ -107,8 +107,10 @@ def check(tmp):
     frames = tmp / "stream"
     clip = ("--range", "1:3", "--size", "293x105", "--spp", "1", "--jobs", "4")
     run("--stills", frames, "--format", "ppm", *clip)
-    stream = sp.check_output(["build/tests/orbit", "--allow-fork", "--", "--pipe", *clip])
-    assert stream == b"".join(p.read_bytes() for p in sorted(frames.glob("*.ppm")))
+    stream = sp.run(["build/tests/orbit", "--allow-fork", "--", "--pipe", "--progress", *clip],
+                    capture_output=True, check=True)
+    assert stream.stdout == b"".join(p.read_bytes() for p in sorted(frames.glob("*.ppm")))
+    assert b"3/3  f3 " in stream.stderr
 
     for bad in [("--size", "999999x999999"), ("--spp", "0"), ("--jobs", "65"),
                 ("--at", "f48"), ("--at", "2s"), ("--at", "0s", "--range", "0:1"),

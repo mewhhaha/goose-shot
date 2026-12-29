@@ -148,7 +148,12 @@ fn film<Draw>(var spec: Film) {
             } else { path.append(opt.still); }
             let err = save_frame(path, spec.render, grade, pixels, opt.pipe);
             if err.len > 0 { fail(err); }
-            if !opt.quiet {
+            if opt.pipe && opt.progress && !opt.quiet {
+                var line: u8[>..] = [];
+                format(line, number-opt.first+1,"/",opt.last-opt.first+1,"  f",number,
+                       "  ",(clock_ns()-tick)/1000000.0," ms\n");
+                write_stderr(line);
+            } else if !opt.pipe && !opt.quiet {
                 print("f",number, "  ",path,"  ", (clock_ns()-tick)/1000000.0," ms");
             }
         }
