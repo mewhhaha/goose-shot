@@ -55,32 +55,41 @@ if [[ $action == build ]]; then
 fi
 film=("$exe" --allow-files . --allow-fork --)
 if [[ $action != movie ]]; then exec "${film[@]}" "$@"; fi
-(( $# )) || fail "Usage: ./goose-shot movie FILM FILE [options]"
-command -v ffmpeg >/dev/null || fail "Install FFmpeg to encode a movie."
-file=$1
-shift
-case "$file" in
-    *.mp4) codec=(-c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart) ;;
-    *.mov) codec=(-c:v prores_ks -profile:v 3 -pix_fmt yuv422p10le) ;;
-    *) fail "Use .mp4 for H.264 or .mov for ProRes." ;;
-esac
-[[ ! -e $file ]] || fail "Output already exists: $file"
-[[ -d $(dirname -- "$file") ]] || fail "Create the destination directory first."
-for arg in "$@"; do
-    case "$arg" in
-        --still|--stills|--pipe|--format|--info|--params|--help|-h|--scout|--export|--pick|--lint|--measure)
-            fail "The movie command manages the frame sequence. Remove $arg." ;;
+# Bash reads complete compound commands before executing them. Keep the
+# render and publication together so editing the launcher during a long
+# encode cannot change which commands run after FFmpeg exits.
+encode_movie() {
+    (( $# )) || fail "Usage: ./goose-shot movie FILM FILE [options]"
+    command -v ffmpeg >/dev/null || fail "Install FFmpeg to encode a movie."
+    file=$1
+    shift
+    case "$file" in
+        *.mp4) codec=(-c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart) ;;
+        *.mov) codec=(-c:v prores_ks -profile:v 3 -pix_fmt yuv422p10le) ;;
+        *) fail "Use .mp4 for H.264 or .mov for ProRes." ;;
     esac
-done
-fps=$("${film[@]}" --info | sed -n 's/.*"fps":\([0-9][0-9]*\).*/\1/p')
-[[ $fps =~ ^[1-9][0-9]*$ ]] || fail "No frame rate in --info."
-stage=$(mktemp -d "$(dirname -- "$file")/.goose-shot.XXXXXXXX")
-trap 'rm -rf -- "$stage"' EXIT
-movie="$stage/film.${file##*.}"
-"${film[@]}" --pipe "$@" |
-    ffmpeg -hide_banner -loglevel error -nostdin -n -f image2pipe -framerate "$fps" -vcodec ppm \
-           -i pipe:0 -an -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2' "${codec[@]}" "file:$movie"
-# Publish the completed file only after both programs succeeded. A link
-# also prevents a race with someone creating the output during rendering.
-ln -- "$movie" "$file"
-printf 'Wrote %s at %s fps\n' "$file" "$fps"
+    [[ ! -e $file ]] || fail "Output already exists: $file"
+    [[ -d $(dirname -- "$file") ]] || fail "Create the destination directory first."
+    stats=(-stats -stats_period 3)
+    for arg in "$@"; do
+        case "$arg" in
+            --quiet) stats=() ;;
+            --still|--stills|--pipe|--format|--info|--params|--help|-h|--scout|--export|--pick|--lint|--measure)
+                fail "The movie command manages the frame sequence. Remove $arg." ;;
+        esac
+    done
+    fps=$("${film[@]}" --info | sed -n 's/.*"fps":\([0-9][0-9]*\).*/\1/p')
+    [[ $fps =~ ^[1-9][0-9]*$ ]] || fail "No frame rate in --info."
+    stage=$(mktemp -d "$(dirname -- "$file")/.goose-shot.XXXXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    movie="$stage/film.${file##*.}"
+    "${film[@]}" --pipe "$@" |
+        ffmpeg -hide_banner -loglevel error "${stats[@]}" -nostdin -n -f image2pipe -framerate "$fps" -vcodec ppm \
+               -i pipe:0 -an -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2' "${codec[@]}" "file:$movie"
+    # Publish the completed file only after both programs succeeded. A link
+    # also prevents a race with someone creating the output during rendering.
+    ln -- "$movie" "$file"
+    printf 'Wrote %s at %s fps\n' "$file" "$fps"
+    exit 0
+}
+encode_movie "$@"
