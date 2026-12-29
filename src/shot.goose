@@ -39,14 +39,12 @@ fn render(s: const Scene&, cfg: Render, dst: float3[>..]&) {
     let count = cfg.width * cfg.height;
     dst.clear();
     if cfg.pass == Pass.Depth {
-        var depth: f32[>..] = [];
         let cam = view(s.camera, cfg.width, cfg.height);
-        render_depth(w, cam, depth, cfg.jobs);
-        for d in depth[GUARD..GUARD+count] { dst.push(rgb(d)); }
+        render_depth(shaders.plan, shaders.offsets, shaders.order, cam, cfg.jobs);
+        for d in depth_pages.storage[GUARD..GUARD+count] { dst.push(rgb(d)); }
     } else {
-        var samples: float3[>..] = [];
-        expose(s, w, tree, grid, lut, shaders, cfg, samples);
-        dst.append(samples[GUARD..GUARD+count]);
+        expose(s, w, tree, grid, lut, shaders, cfg);
+        dst.append(color_pages.storage[GUARD..GUARD+count]);
     }
 }
 

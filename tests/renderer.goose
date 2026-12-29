@@ -1,0 +1,129 @@
+import shot from "../src";
+
+fn front() -> Camera { Camera { eye: v(0,0,3), aim: float3_0, fov: 50 } }
+
+fn test_reference() {
+    // At the centre, radiance from a Lambertian plane lit at normal
+    // incidence is albedo * intensity / (pi * distance squared).
+    var s = Scene {};
+    s.camera = front();
+    var m = Mesh {};
+    panel(m);
+    let paint = v(0.17,0.41,0.71);
+    instance(s,add_mesh(s,m),Transform {},Material { albedo: paint, ior: 1.0 });
+    point_light(s,s.camera.eye,rgb(28.27433388));
+    var cfg = Render { width: 113, height: 97, spp: 1, jobs: 4 };
+    var out: float3[>..] = [];
+    let center = 48*113+56;
+    for pass in [Pass.Beauty, Pass.Depth, Pass.Normal, Pass.Albedo, Pass.UV, Pass.Object] {
+        cfg.pass = pass;
+        render(s,cfg,out);
+        assert(out.len == 113*97);
+        let expected = match pass {
+            Beauty => paint,
+            Depth => rgb(3),
+            Normal => v(0.5,0.5,1.0),
+            Albedo => paint,
+            UV => v(0.5,0.5,0),
+            Object => object_color(0),
+        };
+        assert(distance(out[center],expected) < 0.00002);
+        assert(out[0] == (if pass == Pass.Beauty { s.environment } else { float3_0 }));
+    }
+    assert(validate(s) == "");
+    s.materials[0].metallic = -0.1;
+    assert(validate(s) != "");
+    s.materials[0].metallic = 0.1;
+    s.camera.aim = s.camera.eye;
+    assert(validate(s) != "");
+    s.camera = front();
+    s.instances[0].transform.scale.x = 0.0;
+    assert(validate(s) != "");
+}
+
+fn test_clipping() {
+    var s = Scene {};
+    s.camera = Camera { eye: float3_0, aim: v(0,0,-1), near: 0.7, fov: 65 };
+    var m = Mesh {};
+    // The first face crosses the near plane and the second crosses the eye.
+    for p in [v(-0.88,-0.73,-1.31),v(0.5,-0.4,-1.92),v(-0.053,0.41,-0.28),
+              v(0.69,0.76,-1.1),v(0.543,-0.12,0.15),v(-0.35,0.31,-2.14)] {
+        mesh_vertex(m,p,v(0,0,1),float2_0);
+    }
+    mesh_face(m,0,1,2);
+    mesh_face(m,3,4,5);
+    instance(s,add_mesh(s,m),Transform {},Material {});
+    var w = World {};
+    bake(w,s);
+    var tree = Tree {};
+    build_tree(tree,w);
+    let cfg = Render { width: 133, height: 123, pass: Pass.Depth, jobs: 4 };
+    var depth: float3[>..] = [];
+    render(s,cfg,depth);
+    let cam = view(s.camera,cfg.width,cfg.height);
+    var hits = 0;
+    for y in cfg.height {
+        for x in cfg.width {
+            let dir = camera_ray(cam,x,y);
+            let hit = trace(tree,cam.eye + dir*cam.near,dir,1.0e20,-1,false);
+            let d = depth[y*cfg.width+x].x;
+            if hit.id < 0 { assert(d == 0.0); }
+            else {
+                hits += 1;
+                assert(d >= cam.near && abs(d-(hit.t+cam.near)) < 0.00001);
+            }
+        }
+    }
+    assert(hits > 200 && hits < depth.len-200);
+}
+
+fn test_reproducibility() {
+    var s = Scene {};
+    s.camera = front();
+    s.camera.aperture = 0.03;
+    var m = Mesh {};
+    uv_sphere(m,0.67,32,14);
+    instance(s,add_mesh(s,m),at(v(0.13,0,0)),Material { clearcoat: 0.4 });
+    area_light(s,v(-1,2,2),float3_0,v(0,1,0),2,2,rgb(37));
+    var cfg = Render { width: 97, height: 101, spp: 3, bounces: 3, seed: 11 };
+    var a: float3[>..] = [];
+    var b: float3[>..] = [];
+    render(s,cfg,a);
+    cfg.jobs = 4;
+    render(s,cfg,b);
+    assert(a == b);
+    for p in b { assert(nonnegative(p)); }
+    cfg.seed = 13;
+    render(s,cfg,b);
+    assert(a != b);
+    cfg.pass = Pass.Depth;
+    render(s,cfg,a);
+    cfg.jobs = 1;
+    render(s,cfg,b);
+    assert(a == b);
+}
+
+fn test_interpolation() {
+    var s = Scene {};
+    s.camera = front();
+    s.camera.fov = 4;
+    var floor = Mesh {};
+    rectangle(floor,float3_0,v(3,0,0),v(0,2,0));
+    instance(s,add_mesh(s,floor),Transform {},Material { metallic: 0.2, roughness: 0.54 });
+    point_light(s,v(0,2,4),v(77,83,65));
+    var cfg = Render { width: 215,height: 101,spp: 4, jobs: 3 };
+    var a: float3[>..] = [];
+    var b: float3[>..] = [];
+    render(s,cfg,a);
+    cfg.interpolate = false;
+    render(s,cfg,b);
+    for p,i in a { assert(distance(p,b[i]) < 0.00001); }
+}
+
+fn main() {
+    test_reference();
+    test_clipping();
+    test_reproducibility();
+    test_interpolation();
+    print("renderer tests passed");
+}

@@ -48,6 +48,7 @@ fn help(spec: const Film&) {
     print("  --at fN | Ns        Select one frame or time in seconds");
     print("  --range A:B         Inclusive frame range for --stills or --lint");
     print("  --size WxH          Output resolution");
+    print("  --exact             Disable smooth-span interpolation");
     print("  --spp N             Samples per pixel");
     print("  --bounces N         1 for direct light, higher for indirect paths");
     print("  --jobs N            Worker processes, 1 to 64");
@@ -151,6 +152,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         }
         if key == "--lint" { opt.lint = true; continue; }
         if key == "--scout" { opt.scout = true; continue; }
+        if key == "--exact" { r.interpolate = false; continue; }
         if key == "--quiet" { opt.quiet = true; continue; }
         if i >= arguments.len { fail("missing argument, see --help"); }
         let value = arguments[i];

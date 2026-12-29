@@ -4,10 +4,10 @@
 import .world;
 import .jobs;
 
-// Stride interleaves rows across workers. A crop can start at any row.
-// Every worker has its own compact depth and identity buffers.
-struct Band { top: i64, end: i64, stride: i64 = 1 }
-fn rows(band: Band) -> i64 { (band.end - band.top + band.stride - 1) / band.stride }
+// Work in compact horizontal strips. Keeping the surface ID and depth
+// adjacent avoids separate memory streams when testing overlapping layers.
+struct Visible { q: f32, id: i32 }
+struct Band { top: i64, end: i64 }
 
 fn screen(cam: const View&, p: double3) -> double3 {
     let q = 1.0 / p.z;
@@ -20,67 +20,49 @@ fn span_limit(x: f64, bound: i64) -> i64 {
     return ceil(x) as i64;
 }
 
-// Empty ids selects the depth-only pass. Double precision for clipping and
-// edge setup prevents cracks on triangles that extend far off screen.
-fn scan_triangle(cam: const View&, band: Band, depth: f32[:], ids: i32[:], id: i32,
-                 var a: double3, var b: double3, var c: double3) {
-    if a.y > b.y { swap(a, b); }
-    if b.y > c.y { swap(b, c); }
-    if a.y > b.y { swap(a, b); }
-    if c.y <= band.top || a.y >= band.end { return; }
-    let first = max(band.top, span_limit(a.y, band.end));
-    let end = span_limit(c.y, band.end);
-    if first >= end { return; }
-    let ab = b - a;
-    let ac = c - a;
-    let area = ab.x * ac.y - ab.y * ac.x;
-    if abs(area) < 1.0e-18 { return; }
-    let dx = (ab.z * ac.y - ab.y * ac.z) / area;
-    let dy = (ac.z * ab.x - ac.x * ab.z) / area;
-    let step = dx as f32;
-    let long_slope = ac.x / ac.y;
-    let mid = clamp(span_limit(b.y, band.end), first, end);
-    for half in 2 {
-        let lo = if half == 0 { first } else { mid };
-        let hi = if half == 0 { mid } else { end };
-        if lo >= hi { continue; }
-        let start = if half == 0 { a } else { b };
-        let stop = if half == 0 { b } else { c };
-        let slope = (stop.x - start.x) / (stop.y - start.y);
-        let start_row = (lo - band.top + band.stride - 1) / band.stride;
-        let end_row = (hi - band.top + band.stride - 1) / band.stride;
-        for index in start_row..end_row {
-            let y = band.top + index * band.stride;
-            let x0 = a.x + (y - a.y) * long_slope;
-            let x1 = start.x + (y - start.y) * slope;
-            let l = span_limit(min(x0, x1), cam.width);
-            let r = span_limit(max(x0, x1), cam.width);
-            if l >= r { continue; }
-            let off = index * cam.width;
-            let row = depth[off + l..off + r];
-            let q0 = (a.z + (l - a.x) * dx + (y - a.y) * dy) as f32;
-            if ids.len == 0 {
-                for &q, x in row { let next = q0 + step * x; if next > q { q = next; } }
-            } else {
-                let faces = ids[off + l..off + r];
-                for &q, x in row {
-                    let next = q0 + step * x;
-                    if next > q { q = next; faces[x] = id; }
-                }
-            }
-        }
-    }
-}
-
 fn clip_edge(a: double3, b: double3, z: f64) -> double3 {
     let t = (z - a.z) / (b.z - a.z);
     double3 { a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, z }
 }
 
-fn rasterize(w: const World&, cam: const View&, band: Band, depth: f32[:], ids: i32[:]) {
-    assert(depth.len == rows(band) * cam.width);
-    assert(ids.len == 0 || ids.len == depth.len);
-    for &d in depth { d = 0.0; }
+// Fixed-lens films can reuse edge equations across all subpixel samples.
+// Keep the triangles in submission order in each band, including duplicates
+// at band boundaries. Only pixel visibility is rebuilt for each exposure.
+let TILE_H = 24;
+struct EdgeSetup {
+    ax: f64, ay: f64, az: f64, bx: f64, by: f64, cy: f64,
+    dx: f64, dy: f64, ac: f64, ab: f64, bc: f64, left: bool, id: i32,
+}
+struct TileRange { lo: i64, hi: i64 }
+
+fn plan_triangle(width: i64, height: i64, plan: EdgeSetup[>..]&, offsets: i32[:], zones: TileRange[>..]&,
+                 id: i32, var a: double3, var b: double3, var c: double3) {
+    if a.y > b.y { swap(a,b); }
+    if b.y > c.y { swap(b,c); }
+    if a.y > b.y { swap(a,b); }
+    if c.y < -0.5 || a.y > height-0.5 { return; }
+    if max(a.x,max(b.x,c.x)) < -0.5 || min(a.x,min(b.x,c.x)) > width-0.5 { return; }
+    let ab = b-a;
+    let ac = c-a;
+    let area = ab.x*ac.y - ab.y*ac.x;
+    if abs(area) < 1.0e-18 { return; }
+    let dx = (ab.z*ac.y - ab.y*ac.z) / area;
+    let dy = (ac.z*ab.x - ac.x*ab.z) / area;
+    let top = if b.y == a.y { 0.0 } else { ab.x/ab.y };
+    let bot = if c.y == b.y { 0.0 } else { (c.x-b.x)/(c.y-b.y) };
+    plan.push(EdgeSetup { a.x,a.y,a.z,b.x,b.y,c.y, dx,dy, ac.x/ac.y,top,bot,area > 0.0,id });
+    let lo = clamp((a.y-0.5) as! i64 / TILE_H,0,offsets.len-2);
+    let hi = clamp((c.y+0.5) as! i64 / TILE_H + 1,1,offsets.len-1);
+    zones.push(TileRange { lo,hi });
+    for j in lo..hi { offsets[j] += 1; }
+}
+
+fn plan_tiles(w: const World&, cam: const View&, plan: EdgeSetup[>..]&, offsets: i32[>..]&, order: i32[>..]&) {
+    plan.clear();
+    offsets.clear();
+    order.clear();
+    offsets.resize((cam.height+TILE_H-1)/TILE_H+1, 0);
+    var zones: TileRange[>..] = [];
     var points: double3[>..] = [];
     var projected: double3[>..] = [];
     for vert in w.vertices {
@@ -96,7 +78,7 @@ fn rasterize(w: const World&, cam: const View&, band: Band, depth: f32[:], ids: 
         let b = projected[i.y];
         let c = projected[i.z];
         if a.z > 0.0 && b.z > 0.0 && c.z > 0.0 {
-            scan_triangle(cam, band, depth, ids, k as i32, a, b, c);
+            plan_triangle(cam.width, cam.height, plan, offsets, zones, k as i32, a, b, c);
         } else if a.z > 0.0 || b.z > 0.0 || c.z > 0.0 {
             // Sutherland-Hodgman clipping against the near plane. Depending
             // on which vertices survive, this leaves a triangle or a quad.
@@ -113,30 +95,107 @@ fn rasterize(w: const World&, cam: const View&, band: Band, depth: f32[:], ids: 
                 prev = curr;
             }
             for j in 2..poly.len {
-                scan_triangle(cam, band, depth, ids, k as i32, poly[0], poly[j-1], poly[j]);
+                plan_triangle(cam.width, cam.height, plan, offsets, zones, k as i32, poly[0], poly[j-1], poly[j]);
+            }
+        }
+    }
+    var count: i32 = 0;
+    for &offset in offsets { count += offset; offset = count; }
+    order.resize(count,0);
+    for step in zones.len {
+        let i = zones.len-step-1;
+        let z = zones[i];
+        for j in z.lo..z.hi {
+            offsets[j] -= 1;
+            order[offsets[j]] = i as i32;
+        }
+    }
+}
+
+// Projection uses double precision for shared edges and near-plane clipping.
+// For a pinhole exposure only the sample offset changes between passes.
+// Depth and RGB use the same half-open pixel rule.
+fn rasterize_tile(cam: const View&, band: Band, offset: float2, hits: Visible[:], depth: f32[:],
+                  edges: const EdgeSetup[:], order: const i32[:]) {
+    assert(max(depth.len,hits.len) == (band.end-band.top)*cam.width);
+    for &d in depth { d = 0.0; }
+    for &h in hits { h.q = 0.0; }
+    let ox: f64 = offset.x;
+    let oy: f64 = offset.y;
+    for k in order {
+        let e .= edges[k];
+        let ay = e.ay+oy;
+        let cy = e.cy+oy;
+        let first = max(band.top,span_limit(ay,band.end));
+        let end = span_limit(cy,band.end);
+        if first >= end { continue; }
+        let ax = e.ax+ox;
+        let by = e.by+oy;
+        let mid = clamp(span_limit(by,band.end),first,end);
+        let step = e.dx as f32;
+        for half in 2 {
+            let lo = if half == 0 { first } else { mid };
+            let hi = if half == 0 { mid } else { end };
+            if lo >= hi { continue; }
+            let sx = if half == 0 { ax } else { e.bx+ox };
+            let sy = if half == 0 { ay } else { by };
+            let slope = if half == 0 { e.ab } else { e.bc };
+            for y in lo..hi {
+                let x0 = ax+(y-ay)*e.ac;
+                let x1 = sx+(y-sy)*slope;
+                let l = span_limit(if e.left { x0 } else { x1 },cam.width);
+                let r = span_limit(if e.left { x1 } else { x0 },cam.width);
+                if l >= r { continue; }
+                let base = (y-band.top)*cam.width;
+                let q0 = (e.az+(l-ax)*e.dx+(y-ay)*e.dy) as f32;
+                if hits.len == 0 {
+                    for &d,x in depth[base+l..base+r] {
+                        let q = q0+step*x;
+                        if q > d { d = q; }
+                    }
+                } else {
+                    for &hit,x in hits[base+l..base+r] {
+                        let q = q0+step*x;
+                        if q > hit.q { hit.q = q; hit.id = e.id; }
+                    }
+                }
             }
         }
     }
 }
 
-fn depth_pass(w: const World&, cam: const View&, depth: f32[:]) {
-    var none: i32[0] = [];
-    rasterize(w, cam, Band { 0, cam.height, 1 }, depth, none);
-    for &q in depth { if q > 0.0 { q = 1.0 / q; } }
+root struct DepthBuffer {
+    storage: f32[>..] = [],
+    jobs: i64 = 0,
 }
 
-fn render_depth(w: const World&, cam: const View&, storage: f32[>..]&, jobs: i64) {
-    let count = cam.width * cam.height;
-    storage.resize(count + 2 * GUARD, 0.0);
-    var n = min(cam.height, jobs);
-    if n > 1 && share_depth(storage, 4) == 0 { n = 1; }
-    let pixels = storage[GUARD..GUARD+count];
-    workers(n) { lane, total =>
-        let y0 = lane * cam.height / total;
-        let y1 = (lane + 1) * cam.height / total;
-        var none: i32[0] = [];
-        let dst = pixels[y0 * cam.width..y1 * cam.width];
-        rasterize(w, cam, Band { y0, y1, 1 }, dst, none);
-        for &q in dst { if q > 0.0 { q = 1.0 / q; } }
+// A shared page remains shared across later forks. Keep the allocation
+// live for the process lifetime, even between films of different sizes.
+var depth_pages = DepthBuffer {};
+
+fn render_depth(edges: const EdgeSetup[:], offsets: const i32[:], order: const i32[:],
+                cam: const View&, jobs: i64) {
+    let dst .= depth_pages;
+    let count = cam.width*cam.height;
+    let tiles = offsets.len-1;
+    var n = min(jobs,tiles);
+    if dst.storage.len < count + 2*GUARD || dst.jobs != n {
+        dst.storage.resize(max(dst.storage.len,count + 2*GUARD), 0.0);
+        if n > 1 && share_depth(dst.storage,4) == 0 { n = 1; }
+        dst.jobs = n;
+    }
+    let pixels = dst.storage[GUARD..GUARD+count];
+    workers(n) { lane,total =>
+        var none: Visible[0] = [];
+        var tile = lane;
+        while tile < tiles {
+            let top = tile*TILE_H;
+            let end = min(top+TILE_H,cam.height);
+            let tile_depth = pixels[top*cam.width..end*cam.width];
+            rasterize_tile(cam,Band { top,end },float2_0,none,tile_depth,edges,
+                           order[offsets[tile]..offsets[tile+1]]);
+            for &q in tile_depth { if q > 0.0 { q = 1.0/q; } }
+            tile += total;
+        }
     };
 }

@@ -23,11 +23,59 @@ fn make_terms(dst: Term[>..]&, f: const Finish&, lut: const Energy&) {
     }
 }
 
+fn point_color(mat: const Finish&, m: const Material&, material: i32, terms: const Term[:],
+               lamp: const Light&, weight: f32, dx: f32, dy: f32, dz: f32,
+               to_x: f32, to_y: f32, to_z: f32, var nv: f32, var nl: f32) -> float3 {
+    if nv < 0.0 { nl = -nl; nv = -nv; }
+    if nl <= 0.0 { return float3_0; }
+    let inv2 = 1.0 / max(1.0e-8, to_x*to_x + to_y*to_y + to_z*to_z);
+    let il = sqrt(inv2);
+    nl *= il;
+
+    let scale = inv2 * weight;
+    var diffuse = nl * INV_PI;
+    var spec: f32 = 0.0;
+    var coat: f32 = 0.0;
+    var comp: f32 = 0.0;
+    var p5: f32 = 0.0;
+    if mat.dielectric > 0.0 || m.metallic > 0.0 || mat.coat > 0.0 {
+        let iv = 1.0 / sqrt(dx*dx + dy*dy + dz*dz);
+        nv = clamp(nv * iv, 0.00001, 1.0);
+        let vl = -(dx*to_x + dy*to_y + dz*to_z) * iv * il;
+        let vh = sqrt(max(1.0e-16, 0.5 + 0.5 * vl));
+        let nh = min(1.0, (nv + nl) * 0.5 / vh);
+        p5 = fifth(1.0 - vh);
+        let u = sqrt(nv)*27.0;
+        let k = min(26, u as! i64);
+        let j = material*28 + k;
+        let a .= terms[j];
+        let b .= terms[j+1];
+        comp = a.compensation + (u-k)*(b.compensation-a.compensation);
+        let substrate = a.substrate + (u-k)*(b.substrate-a.substrate);
+        diffuse *= min(substrate, (1.0 - mat.dielectric)*(1.0 - mat.tail*p5));
+        spec = specular(nv, nl, nh, mat.a2);
+        if mat.coat > 0.0 {
+            let c = mat.coat * (0.04 + 0.96*p5);
+            coat = c * specular(nv, nl, nh, mat.coat_a2);
+            spec *= 1.0 - c;
+            diffuse *= 1.0 - c;
+        }
+    }
+    let r = mat.f0.x;
+    let g = mat.f0.y;
+    let b = mat.f0.z;
+    let red = scale*lamp.intensity.x*(diffuse*mat.kd.x + spec*(1.0+r*comp)*(r+(1.0-r)*p5) + coat);
+    let green = scale*lamp.intensity.y*(diffuse*mat.kd.y + spec*(1.0+g*comp)*(g+(1.0-g)*p5) + coat);
+    let blue = scale*lamp.intensity.z*(diffuse*mat.kd.z + spec*(1.0+b*comp)*(b+(1.0-b)*p5) + coat);
+
+    return float3 { red, green, blue };
+}
+
 // Use scalar expressions inside the loop. The standalone Wasm ABI would
 // otherwise materialize each intermediate vector in linear memory.
 fn point_strip(s: const Scene&, grid: const ShadowGrid&, patches: const Patch[:],
                finishes: const Finish[:], terms: const Term[:], cam: const View&, band: Band,
-               q: const f32[:], ids: const i32[:], out: float3[:], weight: f32) {
+               hits: const Visible[:], out: float3[:], weight: f32, interpolate: bool) {
     let lamp = s.lights[0];
     let lx = lamp.center.x;
     let ly = lamp.center.y;
@@ -39,26 +87,121 @@ fn point_strip(s: const Scene&, grid: const ShadowGrid&, patches: const Patch[:]
     let ex = cam.eye.x;
     let ey = cam.eye.y;
     let ez = cam.eye.z;
-    for index in rows(band) {
-        let y = band.top + index*band.stride;
+    for index in band.end-band.top {
+        let y = band.top + index;
         let row = index * cam.width;
         let output = out[y*cam.width..(y+1)*cam.width];
         let sy = (cam.cy - y) * inv_f;
         let ax = cam.forward.x + cam.up.x * sy;
         let ay = cam.forward.y + cam.up.y * sy;
         let az = cam.forward.z + cam.up.z * sy;
-        for x in cam.width {
+        var x = -1;
+        while x < cam.width-1 {
+            x += 1;
             let i = row + x;
             let dst .= output[x];
-            if q[i] == 0.0 {
+            if hits[i].q == 0.0 {
                 dst.x += s.environment.x * weight;
                 dst.y += s.environment.y * weight;
                 dst.z += s.environment.z * weight;
                 continue;
             }
-            let id = ids[i];
+            let id = hits[i].id;
             let f .= patches[id];
             let m .= s.materials[f.material];
+
+            // Interpolate only the slowly varying, unshadowed response on
+            // flat, rough, untextured triangles. Keep coverage and shadow
+            // tests at the actual sample location. Endpoints and the
+            // midpoint define a quadratic advanced by forward differences.
+            if interpolate && f.flat && x+16 < cam.width && hits[i+16].q > 0.0 && hits[i+16].id == id &&
+               m.roughness >= 0.35 && m.clearcoat == 0.0 &&
+               cam.focal >= 1024.0 && abs(hits[i+16].q - hits[i].q) < 0.02*hits[i].q {
+                var full = true;
+                for &pk in hits[i+1..i+16] { if pk.id != id || pk.q == 0.0 { full = false; break; } }
+                if full {
+                    let mat .= finishes[f.material];
+                    let sx = x - cam.cx;
+                    let nx = f.normal.x;
+                    let ny = f.normal.y;
+                    let nz = f.normal.z;
+                    var light = [float3_0; 3];
+                    var outside = 15;
+                    var first = float3_0;
+                    for j in 3 {
+                        let dx = ax + (sx + j*8) * rx;
+                        let dy = ay + (sx + j*8) * ry;
+                        let dz = az + (sx + j*8) * rz;
+                        let t = 1.0 / hits[i+j*8].q;
+                        let tx = lx - (ex + t*dx);
+                        let ty = ly - (ey + t*dy);
+                        let tz = lz - (ez + t*dz);
+                        let nv = -(nx*dx + ny*dy + nz*dz);
+                        let nl = nx*tx + ny*ty + nz*tz;
+                        if j == 0 { first = v(tx,ty,tz); }
+                        if j == 2 {
+                            let last = v(tx,ty,tz);
+                            if length_sq(first-last) > 0.0009*length_sq(last) {
+                                full = false;
+                                break;
+                            }
+                        }
+                        if abs(nv) < 0.08 || nl*nl < 0.0025*(tx*tx+ty*ty+tz*tz) {
+                            full = false;
+                            break;
+                        }
+                        if grid.planar && j != 1 {
+                            let proj_x = grid.sx*(tx/ty)+grid.tx;
+                            let proj_z = grid.sz*(tz/ty)+grid.tz;
+                            if proj_x > -0.01 { outside &= 14; }
+                            if proj_x < grid.size+0.01 { outside &= 13; }
+                            if proj_z > -0.01 { outside &= 11; }
+                            if proj_z < grid.size+0.01 { outside &= 7; }
+                        }
+                        light[j] = point_color(mat,m,f.material,terms,lamp,weight,dx,dy,dz,tx,ty,tz,nv,nl);
+                    }
+                    if full {
+                        var r = light[0].x;
+                        var g = light[0].y;
+                        var b = light[0].z;
+                        let rr = (light[2].x+r-2.0*light[1].x)*0.015625;
+                        let gg = (light[2].y+g-2.0*light[1].y)*0.015625;
+                        let bb = (light[2].z+b-2.0*light[1].z)*0.015625;
+                        var dr = (light[1].x-r)*0.125-rr*3.5;
+                        var dg = (light[1].y-g)*0.125-gg*3.5;
+                        var db = (light[1].z-b)*0.125-bb*3.5;
+                        if outside == 0 || !grid.planar {
+                            for &target,j in output[x..x+17] {
+                                let t = 1.0 / hits[i+j].q;
+                                let px = ex + t*(ax + (sx+j)*rx);
+                                let py = ey + t*(ay + (sx+j)*ry);
+                                let pz = ez + t*(az + (sx+j)*rz);
+                                if !blocked_xyz(grid,px,py,pz,id) {
+                                    target.x += r;
+                                    target.y += g;
+                                    target.z += b;
+                                }
+                                target.x += m.emission.x*weight;
+                                target.y += m.emission.y*weight;
+                                target.z += m.emission.z*weight;
+                                r += dr; g += dg; b += db;
+                                dr += rr; dg += gg; db += bb;
+                            }
+                        } else {
+                            r += m.emission.x*weight; g += m.emission.y*weight; b += m.emission.z*weight;
+                            for &target in output[x..x+17] {
+                                target.x += r;
+                                target.y += g;
+                                target.z += b;
+                                r += dr; g += dg; b += db;
+                                dr += rr; dg += gg; db += bb;
+                            }
+                        }
+                        x += 16;
+                        continue;
+                    }
+                }
+            }
             dst.x += m.emission.x * weight;
             dst.y += m.emission.y * weight;
             dst.z += m.emission.z * weight;
@@ -66,7 +209,7 @@ fn point_strip(s: const Scene&, grid: const ShadowGrid&, patches: const Patch[:]
             let dx = ax + sx * rx;
             let dy = ay + sx * ry;
             let dz = az + sx * rz;
-            let t = 1.0 / q[i];
+            let t = 1.0 / hits[i].q;
             let px = ex + t*dx;
             let py = ey + t*dy;
             let pz = ez + t*dz;
@@ -94,45 +237,11 @@ fn point_strip(s: const Scene&, grid: const ShadowGrid&, patches: const Patch[:]
             var nl = nx*to_x + ny*to_y + nz*to_z;
             if nv < 0.0 { nl = -nl; nv = -nv; }
             if nl <= 0.0 || blocked_xyz(grid, px, py, pz, id) { continue; }
-            let inv2 = 1.0 / max(1.0e-8, to_x*to_x + to_y*to_y + to_z*to_z);
-            let il = sqrt(inv2);
-            nl *= il;
-            let mat .= finishes[f.material];
-            let scale = inv2 * weight;
-            var diffuse = nl * INV_PI;
-            var spec: f32 = 0.0;
-            var coat: f32 = 0.0;
-            var comp: f32 = 0.0;
-            var p5: f32 = 0.0;
-            if mat.dielectric > 0.0 || m.metallic > 0.0 || mat.coat > 0.0 {
-                let iv = 1.0 / sqrt(dx*dx + dy*dy + dz*dz);
-                nv = clamp(nv * iv, 0.00001, 1.0);
-                let vl = -(dx*to_x + dy*to_y + dz*to_z) * iv * il;
-                let vh = sqrt(max(1.0e-16, 0.5 + 0.5 * vl));
-                let nh = min(1.0, (nv + nl) * 0.5 / vh);
-                p5 = fifth(1.0 - vh);
-                let u = sqrt(nv)*27.0;
-                let k = min(26, u as! i64);
-                let j = f.material*28 + k;
-                let a .= terms[j];
-                let b .= terms[j+1];
-                comp = a.compensation + (u-k)*(b.compensation-a.compensation);
-                let substrate = a.substrate + (u-k)*(b.substrate-a.substrate);
-                diffuse *= min(substrate, (1.0 - mat.dielectric)*(1.0 - mat.tail*p5));
-                spec = specular(nv, nl, nh, mat.a2);
-                if mat.coat > 0.0 {
-                    let c = mat.coat * (0.04 + 0.96*p5);
-                    coat = c * specular(nv, nl, nh, mat.coat_a2);
-                    spec *= 1.0 - c;
-                    diffuse *= 1.0 - c;
-                }
-            }
-            let r = mat.f0.x;
-            let g = mat.f0.y;
-            let b = mat.f0.z;
-            dst.x += scale*lamp.intensity.x*(diffuse*mat.kd.x + spec*(1.0+r*comp)*(r+(1.0-r)*p5) + coat);
-            dst.y += scale*lamp.intensity.y*(diffuse*mat.kd.y + spec*(1.0+g*comp)*(g+(1.0-g)*p5) + coat);
-            dst.z += scale*lamp.intensity.z*(diffuse*mat.kd.z + spec*(1.0+b*comp)*(b+(1.0-b)*p5) + coat);
+            let m1 .= finishes[f.material];
+            let direct = point_color(m1,m,f.material,terms,lamp,weight,dx,dy,dz,to_x,to_y,to_z,nv,nl);
+            dst.x += direct.x;
+            dst.y += direct.y;
+            dst.z += direct.z;
         }
     }
 }

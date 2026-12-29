@@ -25,8 +25,6 @@ fn main() {
     assert((depth_only && spp == 1) || a[1] == "rgb" || a[1] == "lambert");
     var scene = Scene {};
     fixture(scene, a[2], a[1] == "lambert");
-    var depth: f32[>..] = [];
-    var pixels: float3[>..] = [];
     let cfg = Render { width: width, height: height, spp: spp, jobs: jobs,
                        pass: if depth_only { Pass.Depth } else { Pass.Beauty } };
     var tree = Tree {};
@@ -41,15 +39,15 @@ fn main() {
     var timings: f64[>..] = [];
     for i in runs + 1 {
         let t = clock_ns();
-        if depth_only { render_depth(w, cam, depth, jobs); }
-        else { expose(scene, w, tree, grid, lut, shaders, cfg, pixels); }
+        if depth_only { render_depth(shaders.plan, shaders.offsets, shaders.order, cam, jobs); }
+        else { expose(scene, w, tree, grid, lut, shaders, cfg); }
         timings.push((clock_ns() - t) / 1000000.0);
     }
     var raw: u8[>..] = [];
     if depth_only {
-        for d in depth[GUARD..GUARD+width*height] { binary::write_f32le(raw, d); }
+        for d in depth_pages.storage[GUARD..GUARD+width*height] { binary::write_f32le(raw, d); }
     } else {
-        for p in pixels[GUARD..GUARD+width*height] {
+        for p in color_pages.storage[GUARD..GUARD+width*height] {
             binary::write_f32le(raw, p.x);
             binary::write_f32le(raw, p.y);
             binary::write_f32le(raw, p.z);

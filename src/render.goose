@@ -19,9 +19,13 @@ struct Render {
     jobs: i64 = 1,
     pass: Pass = Pass.Beauty,
     depth_range: f32 = 20.0,
+    interpolate: bool = true,
 }
 
 root struct Shading {
+    plan: EdgeSetup[>..] = [],
+    offsets: i32[>..] = [],
+    order: i32[>..] = [],
     lights: Emitter[>..] = [],
     patches: Patch[>..] = [],
     terms: Term[>..] = [],
@@ -31,6 +35,11 @@ root struct Shading {
 fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGrid&,
            lut: Energy&, shaders: Shading&) {
     bake(w, s);
+    shaders.offsets.clear();
+    if s.camera.aperture == 0.0 || cfg.spp == 1 || cfg.pass == Pass.Depth {
+        let cam = view(s.camera, cfg.width, cfg.height);
+        plan_tiles(w,cam,shaders.plan,shaders.offsets,shaders.order);
+    }
     if cfg.pass == Pass.Depth { return; }
     shaders.patches.clear();
     shaders.terms.clear();
@@ -212,20 +221,20 @@ fn object_color(key: i32) -> float3 {
 
 fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
                lut: const Energy&, shaders: const Shading&, cfg: Render, cam: const View&,
-               band: Band, sample: i64, q: const f32[:], ids: const i32[:], out: float3[:]) {
+               band: Band, sample: i64, hits: const Visible[:], out: float3[:]) {
     let spp: f32 = cfg.spp;
     let weight = 1.0 / spp;
     if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 {
-        point_strip(s, grid, shaders.patches, shaders.finishes, shaders.terms, cam, band, q, ids, out, weight);
+        point_strip(s, grid, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out, weight, cfg.interpolate);
         return;
     }
-    for index in rows(band) {
-        let y = band.top + index*band.stride;
+    for index in band.end-band.top {
+        let y = band.top + index;
         let row = index * cam.width;
         let output = out[y*cam.width..(y+1)*cam.width];
         for x in cam.width {
             let i = row + x;
-            if q[i] == 0.0 {
+            if hits[i].q == 0.0 {
                 if cfg.pass == Pass.Beauty {
                     let bg = if s.environment_texture < 0 { s.environment }
                              else { environment_color(s, unit(camera_ray(cam, x, y))) };
@@ -233,11 +242,11 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
                 }
                 continue;
             }
-            let id = ids[i];
+            let id = hits[i].id;
             let f .= w.facets[id];
             let d .= shaders.patches[id];
             let dir = camera_ray(cam, x, y);
-            let p = cam.eye + dir / q[i];
+            let p = cam.eye + dir / hits[i].q;
             let delta = p - w.vertices[f.idx.x].p;
             let pt = surface(w, id, p, dir, dot(delta, d.du), dot(delta, d.dv));
             let m .= s.materials[f.material];
@@ -258,28 +267,63 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
     }
 }
 
+// Own the shared memory across exposures, including in the raw CPU harness.
+// This stores only the output. Every sample rebuilds pixel visibility.
+root struct ColorBuffer {
+    storage: float3[>..] = [],
+    jobs: i64 = 0,
+}
+
+// Never share a temporary data stack. Otherwise a later fork can share
+// private tile scratch when the compiler reuses the same stack.
+var color_pages = ColorBuffer {};
+
 fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
-          lut: const Energy&, shaders: const Shading&, cfg: Render, storage: float3[>..]&) {
+          lut: const Energy&, shaders: const Shading&, cfg: Render) {
+    let dst .= color_pages;
     let count = cfg.width * cfg.height;
-    storage.resize(count + 2 * GUARD, float3_0);
-    var n = min(cfg.height, cfg.jobs);
-    if n > 1 && share_rgb(storage, 12) == 0 { n = 1; }
-    let pixels = storage[GUARD..GUARD+count];
+    let tiles = (cfg.height+TILE_H-1) / TILE_H;
+    var n = min(tiles, cfg.jobs);
+    if dst.storage.len < count + 2*GUARD || dst.jobs != n {
+        dst.storage.resize(max(dst.storage.len,count + 2*GUARD), float3_0);
+        if n > 1 && share_rgb(dst.storage,12) == 0 { n = 1; }
+        dst.jobs = n;
+    }
+    let pixels = dst.storage[GUARD..GUARD+count];
     workers(n) { lane, total =>
-        let band = Band { lane, cfg.height, total };
-        for index in rows(band) {
-            let y = lane + index*total;
-            for &p in pixels[y*cfg.width..(y+1)*cfg.width] { p = float3_0; }
-        }
-        var q: f32[>..] = [];
-        var ids: i32[>..] = [];
-        q.resize(rows(band)*cfg.width, 0.0);
-        ids.resize(q.len, 0);
+        var storage: Visible[>..] = [];
+        storage.resize(cfg.width*min(TILE_H,cfg.height), Visible {0.0,0});
+        var none: f32[0] = [];
+        var edges: EdgeSetup[>..] = [];
+        var offsets: i32[>..] = [];
+        var order: i32[>..] = [];
+        let fixed = shaders.offsets.len != 0;
         for sample in cfg.spp {
-            let cam = view(s.camera, cfg.width, cfg.height, pixel_sample(sample, cfg.spp, cfg.seed),
-                           lens_sample(sample, cfg.spp, cfg.seed));
-            rasterize(w, cam, band, q, ids);
-            shade_strip(s, w, tree, grid, lut, shaders, cfg, cam, band, sample, q, ids, pixels);
+            let pixel = pixel_sample(sample,cfg.spp,cfg.seed);
+            let cam = view(s.camera,cfg.width,cfg.height,pixel,lens_sample(sample,cfg.spp,cfg.seed));
+            let jitter = float2 { cam.cx-0.5*(cfg.width-1), cam.cy-0.5*(cfg.height-1) };
+            // Changing the lens moves the origin. Reproject for this sample
+            // so the perspective and the physical focus plane agree.
+            if !fixed { plan_tiles(w,cam,edges,offsets,order); }
+            var tile = lane;
+            while tile < tiles {
+                let top = tile*TILE_H;
+                let end = min(top+TILE_H,cfg.height);
+                let band = Band { top, end };
+                let hits = storage[..cfg.width*(end-top)];
+                if sample == 0 {
+                    for &p in pixels[top*cfg.width..end*cfg.width] { p = float3_0; }
+                }
+                if fixed {
+                    let start = shaders.offsets[tile];
+                    let finish = shaders.offsets[tile+1];
+                    rasterize_tile(cam,band,jitter,hits,none,shaders.plan,shaders.order[start..finish]);
+                } else {
+                    rasterize_tile(cam,band,float2_0,hits,none,edges,order[offsets[tile]..offsets[tile+1]]);
+                }
+                shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels);
+                tile += total;
+            }
         }
     };
 }
