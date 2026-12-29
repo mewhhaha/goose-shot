@@ -1,0 +1,74 @@
+/// Optional full-film cross-check for the native Scene3D timing harness.
+namespace bloodshot.pottery
+
+@derive(Copy)
+priv struct Pottery {
+    mesh: bloodshot.MeshId
+}
+
+impl bloodshot.Painter for Pottery {
+    fn draw(p: Pottery, _sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.stack("pottery", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _layer =>
+            stage.scene3d.begin(bloodshot.Camera3D {
+                eye: bloodshot.v3(2.0, 3.0, 7.0), target: bloodshot.v3(0.0, 0.9, 0.0)
+                fov_y_deg: 30.0, focus_distance: 7.0
+            }, bloodshot.Trace3D {
+                spp: 4u32, bounces: 1u32, min_spp: 1u32, firefly_limit: 0.0, sample_key: .Some(0u64)
+            })
+            stage.scene3d.instance(p.mesh, bloodshot.Transform3D {}, bloodshot.Material3D {
+                albedo: bloodshot.v3(0.219, 0.415, 0.36), roughness: 0.55, base_ior: 1.5
+            })
+            stage.scene3d.point_light(p.mesh, bloodshot.PointLight3D {
+                position: bloodshot.v3(-3.0, 5.0, 4.0)
+                intensity: bloodshot.v3(100.0, 90.0, 80.0), softening2: 1.0e-8
+            })
+        }
+    }
+}
+
+priv fn film() -> bloodshot.Scene<Pottery> needs { std.sys.Fs } fails { bloodshot.Error } {
+    let raw = try { std.sys.Fs.read("target/pottery.mesh")? } catch {
+        std.sys.IoError { .. } => fail bloodshot.err(.Io, "cannot read target/pottery.mesh")
+    }
+    let bytes = raw.view_of()
+    if bytes.len < 8 { fail bloodshot.err(.Io, "missing fixture header") }
+    let n = std.bytes.load_u32_le(bytes, 0).to_u64()
+    let count = std.bytes.load_u32_le(bytes, 4).to_u64()
+    if n == 0 || n > 2_097_152 || count == 0 || count > 12_582_912 ||
+       count % 3 != 0 || bytes.len != 8 + n*32 + count*4 {
+        fail bloodshot.err(.Io, "invalid fixture size")
+    }
+    let geometry = bloodshot.Geometry3D {}
+    geometry.vertices.reserve(8*n)
+    for i in 0..(8*n) {
+        geometry.vertices.push(std.f32.from_bits(std.bytes.load_u32_le(bytes, 8 + i*4)))
+    }
+    geometry.indices.reserve(count)
+    for i in 0..count {
+        let index = std.bytes.load_u32_le(bytes, 8 + n*32 + i*4)
+        if index.to_u64() >= n { fail bloodshot.err(.Io, "invalid vertex index") }
+        geometry.indices.push(index)
+    }
+    geometry.spans = [0u32, n.to_u32(), 0u32, count.to_u32()]
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Pottery")
+    seq.seek(bloodshot.ms(1000))
+    bloodshot.Scene<Pottery> {
+        title: "Pottery", duration_ns: bloodshot.ms(1000)
+        rig: Pottery { mesh: bloodshot.MeshId { index: 0u32 } }, geometry: move geometry
+        spec: bloodshot.CanvasSpec.hd1080p60(), tl: seq.compile_timeline()?, audio: []
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try {
+            bloodshot.run_cli(film()?)
+        } catch {
+            e => {
+                std.sys.Stdio.eprintln("Pottery failed with ${e.detail}")
+                1u8
+            }
+        }
+    }
+}

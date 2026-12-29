@@ -1,0 +1,170 @@
+namespace asset;
+import .asset_primitives;
+
+fn column(a: f32[:], i: i64) -> float4 { float4 { a[i], a[i + 1], a[i + 2], a[i + 3] } }
+
+fn node_matrix(node: json::Node?) -> float4x4, bool {
+    let m = json::member(node, "matrix");
+    let translate_key = json::member(node, "translation");
+    let rotate_key = json::member(node, "rotation");
+    let scale_key = json::member(node, "scale");
+    if m {
+        var a: f32[16] = [0.0; 16];
+        if translate_key || rotate_key || scale_key || !numbers(m, a) ||
+           a[3] != 0.0 || a[7] != 0.0 || a[11] != 0.0 || a[15] != 1.0 {
+            return float4x4_identity, false;
+        }
+        return [column(a, 0), column(a, 4), column(a, 8), column(a, 12)], true;
+    }
+    var t: f32[3] = [0.0; 3];
+    var q: f32[4] = [0.0, 0.0, 0.0, 1.0];
+    var k: f32[3] = [1.0; 3];
+    if !numbers(translate_key, t) || !numbers(rotate_key, q) || !numbers(scale_key, k) {
+        return float4x4_identity, false;
+    }
+    let tr = Transform { v(t[0], t[1], t[2]), floatq { q[0], q[1], q[2], q[3] }, v(k[0], k[1], k[2]) };
+    return matrix(tr), valid_transform(tr);
+}
+
+// Non-uniform scale followed by a child rotation may introduce shear. Keep
+// ordinary TRS instances shared, only baking when the axes are not orthogonal.
+fn decompose(m: float4x4) -> Transform, bool {
+    let a = to3x3(m);
+    let det = determinant(a);
+    if !finite(det) || det == 0.0 { return Transform {}, false; }
+    let k = v(length(a[0]) * sign(det), length(a[1]), length(a[2]));
+    let basis: float3x3 = [a[0] / k.x, a[1] / k.y, a[2] / k.z];
+    if abs(dot(basis[0], basis[1])) > 0.00001 || abs(dot(basis[0], basis[2])) > 0.00001 ||
+       abs(dot(basis[1], basis[2])) > 0.00001 { return Transform {}, false; }
+    let tr = Transform { xyz(m[3]), normalize(quat_cast(basis)), k };
+    return tr, valid_transform(tr);
+}
+
+fn place_parts(s: Scene&, world: float4x4, parts: const Primitive[:]) -> const u8[:] {
+    let transform, simple = decompose(world);
+    for part in parts {
+        if simple {
+            s.instances.push(Instance { part.mesh, part.material, transform });
+        } else {
+            var baked = Mesh {};
+            let err = bake(baked, s, s.meshes[part.mesh], world);
+            if err.len != 0 { return err; }
+            let id = add_mesh(s, baked);
+            s.instances.push(Instance { id, part.material, Transform {} });
+        }
+    }
+    return "";
+}
+
+struct Visit { id: i64, parent: float4x4 }
+
+fn read_nodes(s: Scene&, root: json::Node&, meshes: const Span[:],
+              parts: const Primitive[:]) -> const u8[:] {
+    let node_list = json::member(root, "nodes");
+    let scenes = json::member(root, "scenes");
+    if !node_list && !scenes { return place_parts(s, float4x4_identity, parts); }
+
+    var nodes: json::Node?[>..] = [];
+    var node = array_first(node_list);
+    while node {
+        if !object(node) { return "invalid glTF node"; }
+        nodes.push(node);
+        node .= node.next;
+    }
+    var child: bool[>..] = [];
+    child.resize(nodes.len, false);
+    for n in nodes {
+        let list = json::member(n, "children");
+        if list && array_len(list) < 0 { return "invalid glTF node children"; }
+        var c = array_first(list);
+        while c {
+            let id = integer(c);
+            if id < 0 || id >= nodes.len || child[id] { return "invalid glTF child index or parent"; }
+            child[id] = true;
+            c .= c.next;
+        }
+    }
+    var queue: Visit[>..] = [];
+    if scenes {
+        let id = integer(json::member(root, "scene"), 0);
+        if id < 0 || id >= array_len(scenes) { return "glTF scene index out of bounds"; }
+        var scene = array_first(scenes);
+        for i in id { if scene { scene .= scene.next; } }
+        var entry = array_first(json::member(scene, "nodes"));
+        while entry {
+            let index = integer(entry);
+            if index < 0 || index >= nodes.len || child[index] { return "invalid glTF root node"; }
+            queue.push(Visit { index, float4x4_identity });
+            entry .= entry.next;
+        }
+    } else {
+        for i in nodes.len { if !child[i] { queue.push(Visit { i, float4x4_identity }); } }
+    }
+
+    var seen: bool[>..] = [];
+    seen.resize(nodes.len, false);
+    var head = 0;
+    while head < queue.len {
+        let entry = queue[head];
+        head++;
+        if seen[entry.id] { return "cycle or repeated root in glTF scene"; }
+        seen[entry.id] = true;
+        let n = nodes[entry.id];
+        let local, ok = node_matrix(n);
+        if !ok { return "invalid glTF node transform"; }
+        let world = mul(entry.parent, local);
+        let id = integer(json::member(n, "mesh"));
+        if id != -1 {
+            if id < 0 || id >= meshes.len { return "glTF mesh index out of bounds"; }
+            let span = meshes[id];
+            let err = place_parts(s, world, parts[span.start..span.end]);
+            if err.len != 0 { return err; }
+        }
+        var c = array_first(json::member(n, "children"));
+        while c {
+            queue.push(Visit { integer(c), world });
+            c .= c.next;
+        }
+    }
+    if !scenes && queue.len != nodes.len { return "cyclic glTF node hierarchy"; }
+    if s.instances.len == 0 { return "glTF scene contains no mesh instances"; }
+    return "";
+}
+
+fn read_gltf(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:]) -> const u8[:] {
+    var doc: json::Node[>..] = [];
+    var decoded: u8[>..] = [];
+    let root, message = json::parse(text, doc, decoded);
+    guard root else { return "invalid glTF JSON"; }
+    let version, valid = json::as_string(json::member(json::member(root, "asset"), "version"));
+    if !valid || version != "2.0" { return "expected a glTF 2.0 asset"; }
+    var ext = array_first(json::member(root, "extensionsRequired"));
+    while ext {
+        let key, ok = json::as_string(ext);
+        if !ok || (key != "KHR_materials_ior" && key != "KHR_materials_clearcoat" &&
+                   key != "KHR_materials_transmission" && key != "KHR_materials_emissive_strength") {
+            return "unsupported required glTF extension";
+        }
+        ext .= ext.next;
+    }
+    var storage: u8[>..] = [];
+    var buffers: Buffer[>..] = [];
+    var views: View[>..] = [];
+    var meshes: Span[>..] = [];
+    var parts: Primitive[>..] = [];
+    let buffer_err = load_buffers(root, path, bin, storage, buffers);
+    if buffer_err.len != 0 { return buffer_err; }
+    let view_err = load_views(root, buffers, bin, storage, views);
+    if view_err.len != 0 { return view_err; }
+    let mat_err = read_materials(s, root);
+    if mat_err.len != 0 { return mat_err; }
+    let mesh_err = read_primitives(s, root, views, parts, meshes);
+    if mesh_err.len != 0 { return mesh_err; }
+    return read_nodes(s, root, meshes, parts);
+}
+
+fn read_glb(s: Scene&, path: const u8[:], data: const u8[:]) -> const u8[:] {
+    let text, bin, ok = glb_chunks(data);
+    if !ok { return "invalid GLB 2.0 header or chunk range"; }
+    return read_gltf(s, path, text, bin);
+}

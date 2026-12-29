@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Install the two pinned, user-local tools. No system changes or C compiler.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ $(uname -sm) != "Linux x86_64" ]]; then
+    echo "The shared-memory renderer currently targets wtime on Linux x86-64." >&2
+    exit 1
+fi
+mkdir -p .tools
+tmp=$(mktemp -d .tools/download.XXXXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+
+install_tool() {
+    local name=$1 version=$2 asset=$3 sha=$4 strip=$5 binary=$6
+    local dest=".tools/$name-$version"
+    if [[ -x "$dest/$binary" ]]; then return; fi
+    echo "Installing $name $version"
+    curl -fsSL --retry 3 "https://github.com/mewhhaha/$name/releases/download/$version/$asset" -o "$tmp/$asset"
+    echo "$sha  $tmp/$asset" | sha256sum --check
+    mkdir "$tmp/$name"
+    tar -xzf "$tmp/$asset" --strip-components="$strip" -C "$tmp/$name"
+    test -x "$tmp/$name/$binary"
+    mv "$tmp/$name" "$dest"
+}
+
+install_tool goose-to-wasm v2026.6-35 goose-to-wasm-v2026.6-35-linux-x64.tar.gz \
+    3031d5fd6b13976c18bf4c27ea1fca973a9f5c173fd15617305a548939081695 1 bin/goosew
+install_tool wtime v0.18.59 wtime-aot-v0.18.59-x86_64-unknown-linux-gnu.tar.gz \
+    c3d6761af1bf893e35b3472561c90de052fa955bb7d544d31615cef5c7e2bdec 0 wtime-aot
+.tools/goose-to-wasm-v2026.6-35/bin/goosew --version
+echo "wtime-aot v0.18.59"

@@ -1,0 +1,78 @@
+// Public file API. The extension selects the format. An empty string means
+// success. The source scene is never mutated by an export.
+import .asset_obj;
+import .asset_gltf;
+import .format_path;
+
+fn save_scene(scene: const Scene&, path: const u8[:]) -> const u8[:] {
+    let checked = asset::check_scene(scene);
+    if checked.len != 0 { return checked; }
+    var out: u8[>..] = [];
+    let glb = file_format::has_suffix(path, ".glb");
+    let err = if glb || file_format::has_suffix(path, ".gltf") { asset::write_gltf(out, scene, glb) }
+              else if file_format::has_suffix(path, ".obj") { asset::write_obj(out, scene) }
+              else { "expected a .glb, .gltf or .obj file" };
+    if err.len != 0 { return err; }
+    if !write_file_atomic(path, out) { return "unable to write model file"; }
+    return "";
+}
+
+fn save_mesh(mesh: const Mesh&, path: const u8[:]) -> const u8[:] {
+    var scene = Scene {};
+    let id = add_mesh(scene, mesh);
+    instance(scene, id, Transform {}, Material {});
+    return save_scene(scene, path);
+}
+
+fn read_model_file(s: Scene&, path: const u8[:]) -> const u8[:] {
+    var data: u8[>..] = [];
+    if !read_file(path, data) { return "unable to read model file"; }
+    if file_format::has_suffix(path, ".glb") { return asset::read_glb(s, path, data); }
+    if file_format::has_suffix(path, ".gltf") { return asset::read_gltf(s, path, data, ""); }
+    if file_format::has_suffix(path, ".obj") { return asset::read_obj(s, data); }
+    return "expected a .glb, .gltf or .obj file";
+}
+
+// Import geometry and materials, leaving the current camera and lighting in
+// place. Parse into scratch storage so a failed load preserves the caller.
+fn load_scene(scene: Scene&, path: const u8[:]) -> const u8[:] {
+    var s = Scene {};
+    let err = read_model_file(s, path);
+    if err.len != 0 { return err; }
+    scene.positions.clear();
+    scene.normals.clear();
+    scene.uvs.clear();
+    scene.faces.clear();
+    scene.meshes.clear();
+    scene.materials.clear();
+    scene.instances.clear();
+    scene.positions.append(s.positions);
+    scene.normals.append(s.normals);
+    scene.uvs.append(s.uvs);
+    scene.faces.append(s.faces);
+    scene.meshes.append(s.meshes);
+    scene.materials.append(s.materials);
+    scene.instances.append(s.instances);
+    return "";
+}
+
+// Combine all visible objects into one indexed mesh in world coordinates.
+fn load_mesh(mesh: Mesh&, path: const u8[:]) -> const u8[:] {
+    var s = Scene {};
+    let err = read_model_file(s, path);
+    if err.len != 0 { return err; }
+    var world = Mesh {};
+    for item in s.instances {
+        let failed = asset::bake(world, s, s.meshes[item.mesh], asset::matrix(item.transform));
+        if failed.len != 0 { return failed; }
+    }
+    mesh.positions.clear();
+    mesh.normals.clear();
+    mesh.uvs.clear();
+    mesh.faces.clear();
+    mesh.positions.append(world.positions);
+    mesh.normals.append(world.normals);
+    mesh.uvs.append(world.uvs);
+    mesh.faces.append(world.faces);
+    return "";
+}

@@ -1,0 +1,39 @@
+// wtime x64 forks share read-only world data through copy-on-write. Only
+// whole pages inside a shared slice are mapped, so reserve a page of
+// padding on both ends. The parent joins all children before reading pixels.
+import os;
+import vec;
+
+extern fn wt_fork() -> i64;
+extern fn wt_fork_wait(handle: i64) -> i64;
+extern fn share_rgb(buf: float3[:], stride: i64) -> i32 = "wt_memory_share";
+extern fn share_depth(buf: f32[:], stride: i64) -> i32 = "wt_memory_share";
+
+let GUARD = 1024;
+
+fn workers<F>(count: i64) {
+    if count <= 1 {
+        F(0, 1);
+        return;
+    }
+    assert(count <= 64);
+    flush_stdout();
+    var children: i64[..64] = [];
+    for i in 1..count {
+        let handle = wt_fork();
+        if handle == 0 {
+            F(i, count);
+            exit(0);
+        }
+        if handle < 0 { break; }
+        children.push(handle);
+    }
+    // A denied or failed fork simply leaves its share for the parent.
+    F(0, count);
+    for i in children.len + 1..count { F(i, count); }
+    var ok = true;
+    for child in children {
+        if wt_fork_wait(child) != 0 { ok = false; }
+    }
+    if !ok { abort("render worker exited before completing its pixels"); }
+}

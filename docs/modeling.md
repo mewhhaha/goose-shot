@@ -1,0 +1,155 @@
+# Modeling in Goose
+
+A `Mesh` holds indexed triangles in a right-handed space with Y up. Builders
+append geometry. Put several shapes in one mesh to move them together, or add
+them separately for different materials. `add_mesh` stores a copy in the scene
+and returns an ID you can instance many times.
+
+Here's a turned vessel and a brass band. The shallow return to the center
+creates the inside of the vessel. The profile uses `(radius, height)` pairs.
+
+```goose
+import shot from "../src";
+
+fn draw(s: Scene&, f: Frame) {
+    var cup = Mesh {};
+    let profile = [float2 { 0, 0 }, float2 { 0.47, 0 }, float2 { 0.55, 0.12 },
+                   float2 { 0.73, 1.1 }, float2 { 0.70, 1.13 }, float2 { 0.65, 1.1 },
+                   float2 { 0.48, 0.17 }, float2 { 0, 0.13 }];
+    lathe_profile(cup, profile, 96, 50.0, true);
+    instance(s, add_mesh(s, cup), Transform {}, Material {
+        albedo: v(0.13, 0.34, 0.32), clearcoat: 0.5
+    });
+
+    var band = Mesh {};
+    ring(band, 0.54, 0.58, 0.051, 0.006, 96);
+    instance(s, add_mesh(s, band), at(v(0, 0.16, 0)), Material {
+        albedo: v(0.85, 0.5, 0.14), metallic: 1.0, roughness: 0.17
+    });
+    point_light(s, v(-2.0, 3, 3), v(45, 40, 35));
+}
+
+fn main() { film(Film { title: "Turned vessel" }, draw); }
+```
+
+All sizes are in scene units. The first and last columns of a closed UV chart
+can refer to the same physical seam through distinct indices. The top of
+a texture has V = 0. A vertex at index `i` carries `positions[i]`,
+`normals[i]` and `uvs[i]`. Each `int3` in `faces` gives three zero-based
+indices in counterclockwise order as seen from the front.
+
+## Shape builders
+
+All rows below take `m: Mesh&` first. Dimensions use `f32`, counts use `i64`.
+Supply positive sizes and at least three radial sides.
+
+| Call | Geometry |
+| --- | --- |
+| `panel(m)` | Unit XY square facing +Z |
+| `plane(m, width, depth)` | Centered XZ rectangle facing +Y |
+| `rectangle(m, center, u, v)` | Full edge vectors, normal along `cross(u, v)` |
+| `cyclorama(m, width, front, back, radius, height)` | Floor at Y = 0 from Z = front, a curved cove, then a vertical wall at Z = back |
+| `box(m, size)` | Centered box with full side lengths in a `float3` |
+| `rounded_box(m, size, radius, segments)` | Same bounds with rounded edges and corners |
+| `cylinder(m, radius, height, segments, cap)` | Centered Y cylinder with optional planar ends |
+| `sphere(m, radius, subdivisions)` | UV sphere with 8 × 2ⁿ latitude bands and twice as many sides. Level 0 has 224 triangles, level 6 has 1,046,528 |
+| `uv_sphere(m, radius, sides, bands)` | Explicit radial and latitude counts |
+| `torus(m, major, minor, sides, bands)` | Centerline radius followed by tube radius |
+| `ring(m, inner, outer, height, bevel, segments)` | Annulus with a rectangular section and rounded corners |
+| `lathe(m, path, segments)` | Smooth Y revolution with uniform V steps per profile point |
+| `lathe_profile(m, path, segments, crease_deg, arc_uv)` | Split normals where the turn exceeds the threshold in degrees. Enable `arc_uv` for uniform spacing by profile distance |
+
+Walk a lathe profile up the outside and down the inside. Repeat its first
+point at the end to close a loop. A zero radius creates a fan at the axis.
+For a cyclorama, leave room for both flat spans by choosing
+`front > back + radius` and `height > radius`.
+
+## Curves and surfaces
+
+A sweep transports the circular section along its path. It distributes any
+remaining rotation over the length of a closed loop. For a varying radius,
+pass `SweepPoint { center, radius }` records instead of centers and omit the
+separate radius argument.
+
+```goose
+var tube = Mesh {};
+let knots = [v(-1.0, 0, 0), v(-0.2, 1, 0), v(0.4, 0.6, 0.4), v(1, 0, 0)];
+let path = spline(knots, 12, false);
+sweep(tube, path, 0.05, 16, true);
+```
+
+`spline(points, steps, closed)` samples a Catmull–Rom curve through the
+specified controls. For a closed curve, give each control once. The result
+ends with the first sample, so a sweep will close without caps. Avoid
+instant reversals and keep the tube radius smaller than the local bend.
+
+Use `loft(m, points, columns, LoftOptions {})` to connect supplied profiles.
+Flatten rows into one `float3` array with `columns` points per row. Set
+`closed_u: false` for an open sheet or `closed_v: true` to join the final row
+back to the start. Give each closed dimension once, without the repeated
+seam. The option `cap: true` closes planar convex ends with a triangle fan.
+Arrange rows so that the tangent along each row crossed with the tangent
+toward the next row points out.
+
+## Editing
+
+`subdivide(m, levels)` splits each triangle into four per pass, sharing edge
+midpoints and preserving UV seams. Give a low-resolution shape more vertices
+before bending it. `twist(m, radians_per_unit)` rotates it around Y according
+to height and transforms the normals along with the surface.
+
+```goose
+var column = Mesh {};
+rounded_box(column, v(0.5, 2, 0.5), 0.06, 3);
+subdivide(column, 3);
+twist(column, 1.1);
+```
+
+Use `recompute_normals(m)` after editing positions by hand. It averages
+area-weighted face normals at each shared index. Split edges retain
+independent shading.
+
+## Boolean sculpture
+
+See [Estuary](../examples/estuary.goose) for a complete film. Its limestone
+form has two through-holes, one threaded with a swept copper loop. The film
+caches the stone mesh because the camera moves around a stationary subject.
+Try `--set roughness=0.24` for a more polished surface.
+
+A signed distance function is negative inside a solid. Subtract the center
+from the query point to position a shape. This example blends a rounded box
+and a sphere and drills a vertical hole.
+
+```goose
+var part = Mesh {};
+let report = sdf::surface(part, -float3_1, float3_1, 96) { p =>
+    let body = sdf::box(p, v(0.6, 0.4, 0.6), 0.1);
+    let foot = sdf::sphere(p + v(0, 0.3, 0), 0.48);
+    let bore = sdf::cylinder(p, 0.18, 1.0);
+    sdf::smooth_subtract(sdf::smooth_union(body, foot, 0.16), bore, 0.08)
+};
+print(report.vertices, " vertices, ", report.triangles, " triangles");
+```
+
+- `sdf::sphere(p, radius)`, `sdf::box(p, half_extents, rounding)`,
+  `sdf::cylinder(p, radius, half_height)`, `sdf::torus(p, major, minor)`
+  and `sdf::capsule(p, start, end, radius)` return distances.
+- `sdf::union(a, b)`, `sdf::intersect(a, b)` and `sdf::subtract(a, b)` combine
+  two distances. The `smooth_union`, `smooth_intersect` and `smooth_subtract`
+  variants take a third argument for blend width in scene units.
+  `sdf::shell(distance, thickness)` builds a shell centered on the surface.
+- `sdf::surface` uses surface nets. It samples eight-cell tiles near the
+  surface, places one vertex per mixed-sign cell and joins them across
+  sign-changing edges. Temporary storage uses two layers of cell indices
+  and pairs of sample planes for active tiles. The returned report contains
+  `tiles`, `active_tiles`, `samples`, `vertices` and `triangles`.
+- For independent axis counts, replace `96` with
+  `sdf::Grid { cells: int3 { 96, 64, 96 } }`. Leave a margin of empty cells
+  around a closed object. The surface stops at the grid boundary. Features
+  thinner than a cell can disappear or create ambiguous connections. Use
+  several cells across the smallest detail. UVs are projected onto XY.
+- The callback must return finite, repeatable values. By default, distances
+  may change by at most one unit per unit of movement. This bound lets the
+  mesher reject empty tiles. For faster-changing custom fields set
+  `lipschitz` on the grid to a valid upper bound. Use `lipschitz: 0.0`
+  to sample every tile when the bound is unknown.

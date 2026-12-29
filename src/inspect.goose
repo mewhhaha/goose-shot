@@ -1,0 +1,72 @@
+import .interchange;
+import .render;
+
+fn nonnegative(x: float3) -> bool { finite3(x) && x.x >= 0.0 && x.y >= 0.0 && x.z >= 0.0 }
+fn normalized(x: f32) -> bool { x >= 0.0 && x <= 1.0 }
+
+fn validate(s: const Scene&) -> const u8[:] {
+    let checked = asset::check_scene(s);
+    if checked.len > 0 { return checked; }
+    let c = s.camera;
+    if !finite3(c.eye) || !finite3(c.aim) || !finite3(c.up) || length_sq(c.aim - c.eye) < 1.0e-12 ||
+        !is_finite(c.fov) || c.fov <= 0.0 || c.fov >= 179.99 || !is_finite(c.near) || c.near <= 0.0 ||
+        !is_finite(c.aperture) || c.aperture < 0.0 || !is_finite(c.focus) || c.focus <= 0.0 {
+        return "invalid camera or lens";
+    }
+    if !nonnegative(s.environment) || !is_finite(s.exposure) || s.exposure < 0.0 {
+        return "invalid environment or exposure";
+    }
+    for &m in s.materials {
+        if !nonnegative(m.albedo) || !nonnegative(m.emission) || !normalized(m.roughness) ||
+            !normalized(m.metallic) || !normalized(m.clearcoat) || !normalized(m.coat_roughness) ||
+            !normalized(m.transmission) || !is_finite(m.ior) || m.ior < 1.0 {
+            return "invalid material color, IOR or lobe weight";
+        }
+    }
+    for &l in s.lights {
+        if !finite3(l.center) || !nonnegative(l.intensity) || !finite3(l.u) || !finite3(l.v) {
+            return "invalid light";
+        }
+        if (l.u != float3_0 || l.v != float3_0) && length_sq(cross(l.u,l.v)) == 0.0 {
+            return "area light must have two independent half-edges";
+        }
+    }
+    return "";
+}
+
+fn scout(s: const Scene&, cam: const View&, number: i64) {
+    for inst, i in s.instances {
+        let t = inst.transform;
+        let r = s.meshes[inst.mesh];
+        var box = Bounds {};
+        var behind = 0;
+        for local in s.positions[r.first_vertex..r.first_vertex+r.vertex_count] {
+            let p = project(cam, rotate(t.rotation, local*t.scale) + t.translation);
+            if p.z < cam.near { behind += 1; continue; }
+            box.lo = min3(box.lo,p);
+            box.hi = max3(box.hi,p);
+        }
+        if behind == r.vertex_count {
+            print("f",number," object ",i," behind camera");
+        } else {
+            let clipped = behind > 0 || box.lo.x < -0.5 || box.lo.y < -0.5 ||
+                          box.hi.x >= cam.width-0.5 || box.hi.y >= cam.height-0.5;
+            print("f",number," object ",i," bounds [",box.lo.x,",",box.lo.y,"] [",
+                  box.hi.x,",",box.hi.y,"] clipped=",clipped);
+        }
+    }
+}
+
+fn pick(s: const Scene&, cam: const View&, x: i64, y: i64) {
+    var w = World {};
+    bake(w, s);
+    var tree = Tree {};
+    build_tree(tree, w);
+    let ray = camera_ray(cam,x,y);
+    let h = trace(tree, cam.eye + ray*cam.near, ray, 1.0e30, -1, false);
+    if h.id < 0 { print("background"); return; }
+    let f = w.facets[h.id];
+    let pt = surface(w, h.id, cam.eye + ray*(h.t+cam.near), ray, h.u, h.v);
+    print("object=", f.object, " material=", f.material, " triangle=", h.id,
+          " depth=", h.t+cam.near, " position=", pt.p, " normal=", pt.n, " uv=", pt.uv);
+}

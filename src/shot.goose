@@ -1,0 +1,117 @@
+// Public entry point. A film is a Goose function of time and parameters.
+import .mesh;
+import .sdf;
+import .sim;
+import .options;
+import .inspect;
+import .image;
+import .texture_io;
+
+fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:]) -> const u8[:] {
+    if file_format::has_suffix(path, ".pfm") || file_format::has_suffix(path, ".exr") {
+        return save_linear(path, cfg.width, cfg.height, pixels);
+    }
+    var display = grade;
+    if cfg.pass != Pass.Beauty {
+        display = Grade { curve: if cfg.pass == Pass.Albedo { Curve.SRGB } else { Curve.Linear } };
+    }
+    if cfg.pass == Pass.Depth {
+        for &p in pixels {
+            if p.x > 0.0 { p = rgb(max(0.0, 1.0 - p.x / cfg.depth_range)); }
+        }
+    }
+    var bytes: u8[>..] = [];
+    develop(pixels, cfg.width, cfg.height, display, bytes);
+    return save_rgb(path, cfg.width, cfg.height, bytes);
+}
+
+// Render a validated scene without the CLI. Result is camera-linear RGB.
+// The depth pass stores positive axial distances in all three channels.
+fn render(s: const Scene&, cfg: Render, dst: float3[>..]&) {
+    var w = World {};
+    var tree = Tree {};
+    var grid = ShadowGrid {};
+    var lut = Energy {};
+    var shaders = Shading {};
+    prepare(s, cfg, w, tree, grid, lut, shaders);
+    let count = cfg.width * cfg.height;
+    dst.clear();
+    if cfg.pass == Pass.Depth {
+        var depth: f32[>..] = [];
+        let cam = view(s.camera, cfg.width, cfg.height);
+        render_depth(w, cam, depth, cfg.jobs);
+        for d in depth[GUARD..GUARD+count] { dst.push(rgb(d)); }
+    } else {
+        var samples: float3[>..] = [];
+        expose(s, w, tree, grid, lut, shaders, cfg, samples);
+        dst.append(samples[GUARD..GUARD+count]);
+    }
+}
+
+fn film<Draw>(var spec: Film) {
+    assert(spec.frames > 0 && spec.fps > 0);
+    var opt = Options {};
+    var arguments = args();
+    parse_options(spec, opt, arguments);
+    let write = opt.still.len > 0 || opt.directory.len > 0;
+    if opt.directory.len > 0 && !make_dir(opt.directory) { fail("unable to create frame directory"); }
+    let start = clock_ns();
+    for number in opt.first..opt.last+1 {
+        let tick = clock_ns();
+        let passes = if write { opt.temporal } else { 1 };
+        var pixels: float3[>..] = [];
+        var sum: float3[>..] = [];
+        var grade = spec.grade;
+        for step in passes {
+            var s = Scene {};
+            let offset: f32 = if passes == 1 { 0.0 } else { (step+0.5)*opt.shutter/(360.0*passes) };
+            let seconds = (number + offset) / spec.fps;
+            Draw(s, Frame { number, seconds, spec.fps, spec.frames, spec.params });
+            if opt.input.len > 0 {
+                let err = load_scene(s, opt.input);
+                if err.len > 0 { fail(err); }
+            }
+            if opt.aperture >= 0.0 { s.camera.aperture = opt.aperture; }
+            let err = validate(s);
+            if err.len > 0 { fail(err); }
+            var cfg = spec.render;
+            cfg.seed += step as u32;
+            if step == 0 {
+                grade.exposure *= s.exposure;
+                let cam = view(s.camera, cfg.width, cfg.height);
+                if opt.scout { scout(s, cam, number); }
+                if opt.picked { pick(s, cam, opt.x, opt.y); }
+                if opt.model.len > 0 {
+                    let failure = save_scene(s, opt.model);
+                    if failure.len > 0 { fail(failure); }
+                }
+            }
+            if write {
+                render(s, cfg, pixels);
+                if passes > 1 {
+                    if step == 0 { sum.resize(pixels.len, float3_0); }
+                    for p,i in pixels { sum[i] += p; }
+                }
+            }
+        }
+        if write {
+            if passes > 1 {
+                for p,i in sum { pixels[i] = p / passes; }
+            }
+            var path: u8[>..] = [];
+            if opt.directory.len > 0 {
+                format(path, opt.directory, "/f");
+                format_int(path, number, 10, 6, '0');
+                format(path, ".", opt.extension);
+            } else { path.append(opt.still); }
+            let err = save_frame(path, spec.render, grade, pixels);
+            if err.len > 0 { fail(err); }
+            if !opt.quiet {
+                print("f",number, "  ",path,"  ", (clock_ns()-tick)/1000000.0," ms");
+            }
+        }
+    }
+    if opt.lint && !opt.quiet {
+        print(spec.title, "  checked ", opt.last-opt.first+1, " frames in ", (clock_ns()-start)/1000000.0, " ms");
+    }
+}

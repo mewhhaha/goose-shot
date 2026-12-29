@@ -1,0 +1,262 @@
+// Display transform for scene-linear RGB. Keep the original plate available
+// for compositing, EXR output and trying different grades on a still.
+import .trig;
+import vec;
+import binary;
+
+enum Curve { ACES, SRGB, Linear }
+
+struct Grade {
+    exposure: f32 = 1.0,
+    vignette: f32 = 0.0,
+    bloom: f32 = 0.0,
+    bloom_radius: f32 = 12.0,
+    threshold: f32 = 1.0,
+    curve: Curve = Curve.ACES,
+    denoise: f32 = 0.0,
+    denoise_range: f32 = 0.20,
+}
+
+struct GradeStep { edge: f32, code: u8 }
+
+// Invert each of the 255 byte-rounding thresholds once. In linear light, the
+// input to the sRGB transfer is either the exposed channel or the result
+// of Krzysztof Narkowicz's ACES filmic fit. Take the positive quadratic
+// root of x(2.51x+0.03) / (x(2.43x+0.59)+0.14) = y.
+fn grade_edge(code: i64, curve: Curve) -> f32 {
+    let v: f32 = code;
+    let x = (v + 0.5) / 255.0;
+    if curve == Curve.Linear { return x; }
+    let y = if x <= 0.04045 { x / 12.92 } else { trig::pow((x + 0.055) / 1.055, 2.4) };
+    if curve == Curve.SRGB { return y; }
+    let a = 2.51 - 2.43*y;
+    let b = 0.59*y - 0.03;
+    (b + sqrt(b*b + 0.56*a*y)) / (2.0*a)
+}
+
+// A positive f32's exponent and top seven mantissa bits give 128 slots
+// per stop. All three curves have at most one transition in each slot
+// between 2^-13 and 8. One comparison resolves even near-black boundaries.
+inline fn grade_slot(x: f32) -> i64 {
+    clamp(((binary::bits_of_f32(x) >> 16) as i64) - 114*128, 0, 2047)
+}
+
+fn grade_table(curve: Curve, table: GradeStep[:]) {
+    var start = 0;
+    for code in 255 {
+        let edge = grade_edge(code, curve);
+        let end = grade_slot(edge) + 1;
+        assert(end > start);
+        for i in start..end { table[i] = GradeStep { edge, code as u8 }; }
+        start = end;
+    }
+    for i in start..table.len { table[i] = GradeStep { 0.0, 254 }; }
+}
+
+inline fn grade_byte(x: f32, table: const GradeStep[:]) -> u8 {
+    if !(x > 0.0) { return 0; }
+    let step .= table[grade_slot(x)];
+    step.code + (if x >= step.edge { 1 } else { 0 })
+}
+
+// Compact bilateral filter. Spatial weights [1 2 1] x [1 2 1] and a
+// squared range weight attenuate noisy neighbors. Test RGB distance so
+// equally bright surfaces of different colors remain separate.
+fn grade_filter(src: const float3[:], width: i64, height: i64, strength: f32,
+                tolerance: f32, dst: float3[:]) {
+    let scale = 0.25 / max(1.0e-12, tolerance*tolerance);
+    for y in height {
+        let lo = max(0, y-1);
+        let hi = min(height, y+2);
+        for x in width {
+            let i = y*width+x;
+            let c .= src[i];
+            let k = scale / (c.x*c.x + c.y*c.y + c.z*c.z + 0.0012);
+            var weight: f32 = 0.0;
+            var r: f32 = 0.0;
+            var g: f32 = 0.0;
+            var b: f32 = 0.0;
+            let first = max(0, x-1);
+            let end = min(width, x+2);
+            for j in lo..hi {
+                let row = j*width;
+                let wy: f32 = if y == j { 2.0 } else { 1.0 };
+                for u in first..end {
+                    let p .= src[row+u];
+                    let dr = p.x-c.x;
+                    let dg = p.y-c.y;
+                    let db = p.z-c.z;
+                    let t = 1.0 - k*(dr*dr + dg*dg + db*db);
+                    if t <= 0.0 { continue; }
+                    let w = wy*t*t*(if x == u { 2.0 } else { 1.0 });
+                    weight += w;
+                    r += dr*w;
+                    g += dg*w;
+                    b += db*w;
+                }
+            }
+            let a = strength / weight;
+            dst[i] = float3 { c.x+r*a, c.y+g*a, c.z+b*a };
+        }
+    }
+}
+
+struct BloomTap { a: i64, b: i64, t: f32 }
+root struct BloomGrid {
+    x: BloomTap[>..] = [],
+    y: BloomTap[>..] = [],
+    light: float3[>..] = [],
+}
+
+// Linear weights for both projecting highlights onto the blur lattice
+// and reconstructing the halo. Track total weight per cell so a uniform
+// field stays uniform at the borders and on odd-sized frames.
+fn bloom_axis(src: i64, count: i64, stride: i64, taps: BloomTap[>..]&, norm: f32[>..]&) {
+    norm.resize(count, 0.0);
+    taps.resize(src, BloomTap { 0, 0, 0.0 });
+    let scale: f32 = count / (src as f32);
+    for i in src {
+        let pos = max(0.0, (i + 0.5)*scale - 0.5);
+        let a = min(count-1, pos as i64);
+        let b = min(count-1, a+1);
+        let t: f32 = pos-a;
+        norm[a] += 1.0-t;
+        norm[b] += t;
+        taps[i] = BloomTap { a*stride, b*stride, t };
+    }
+    for &w in norm { w = 1.0 / w; }
+}
+
+// Sample a Gaussian out to three standard deviations. The lattice pitch
+// grows with the requested radius, keeping the kernel small at any size.
+fn bloom_blur(src: const float3[:], dst: float3[:], count: i64, lines: i64,
+              stride: i64, line_step: i64, radius: f32) {
+    let n = min(count-1, ceil(1.5*radius) as i64);
+    var kernel: f32[>..] = [];
+    var sum: f32 = 1.0;
+    let k = -2.88539008 / max(radius*radius, 1.0e-12);
+    for i in 1..n+1 {
+        let w = trig::exp2(k*i*i);
+        kernel.push(w);
+        sum += 2.0*w;
+    }
+    let inv = 1.0 / sum;
+    for y in lines {
+        let row = y*line_step;
+        for x in count {
+            let i = row+x*stride;
+            var p = src[i];
+            for w, j in kernel {
+                let a = row + max(0, x-j-1)*stride;
+                let b = row + min(count-1, x+j+1)*stride;
+                p += (src[a] + src[b]) * w;
+            }
+            dst[i] = p * inv;
+        }
+    }
+}
+
+fn bloom_prepare(src: const float3[:], width: i64, height: i64, grade: Grade, grid: BloomGrid&) {
+    let radius = min(grade.bloom_radius, 2.0*max(width, height));
+    let pitch = max(1, (radius / 3.0) as i64);
+    let w = (width + pitch - 1) / pitch;
+    let h = (height + pitch - 1) / pitch;
+    var nx: f32[>..] = [];
+    var ny: f32[>..] = [];
+    bloom_axis(width, w, 1, grid.x, nx);
+    bloom_axis(height, h, w, grid.y, ny);
+    grid.light.resize(w*h, float3_0);
+    // Threshold in exposed light, with one gain per pixel to retain hue.
+    let cutoff = max(0.0, grade.threshold) / grade.exposure;
+    var visible = false;
+    for y in height {
+        let v = grid.y[y];
+        for x in width {
+            let p .= src[y*width+x];
+            let peak = max(p.x, max(p.y, p.z));
+            if !(peak > cutoff) { continue; }
+            visible = true;
+            let u = grid.x[x];
+            let light = float3 { max(0.0,p.x), max(0.0,p.y), max(0.0,p.z) } * ((1.0 - cutoff/peak) * grade.bloom);
+            let top = light * (1.0 - v.t);
+            let bottom = light * v.t;
+            grid.light[v.a+u.a] += top * (1.0-u.t);
+            grid.light[v.a+u.b] += top * u.t;
+            grid.light[v.b+u.a] += bottom * (1.0-u.t);
+            grid.light[v.b+u.b] += bottom * u.t;
+        }
+    }
+    if !visible { grid.light.clear(); return; }
+    for y in h {
+        for x in w { grid.light[y*w+x] *= nx[x]*ny[y]; }
+    }
+    var tmp: float3[>..] = [];
+    tmp.resize(w*h, float3_0);
+    bloom_blur(grid.light, tmp, w, h, 1, w, radius*w/width);
+    bloom_blur(tmp, grid.light, h, w, w, 1, radius*h/height);
+}
+
+fn grade_display(src: const float3[:], width: i64, height: i64, grade: Grade, dst: u8[:]) {
+    var table: GradeStep[2048] = [GradeStep { 0.0, 0 }; 2048];
+    grade_table(grade.curve, table);
+    let exposure = max(0.0, grade.exposure);
+    let vignette = clamp(grade.vignette, 0.0, 1.0);
+    var grid = BloomGrid {};
+    if grade.bloom > 0.0 && grade.bloom_radius > 0.0 && exposure > 0.0 {
+        bloom_prepare(src, width, height, grade, grid);
+    }
+    let glow = grid.light.len > 0;
+    if !glow && vignette == 0.0 {
+        for &p, i in src {
+            dst[3*i] = grade_byte(p.x*exposure, table);
+            dst[3*i+1] = grade_byte(p.y*exposure, table);
+            dst[3*i+2] = grade_byte(p.z*exposure, table);
+        }
+        return;
+    }
+    let cx: f32 = width-1;
+    let cy: f32 = height-1;
+    let inv = 1.0 / max(1.0, cx*cx + cy*cy);
+    let loss = vignette*inv*inv;
+    for y in height {
+        let dy = 2*y - cy;
+        let row = y*width;
+        let input = src[row..row+width];
+        let output = dst[row*3..(row+width)*3];
+        let zero = BloomTap { 0, 0, 0.0 };
+        let v = if glow { grid.y[y] } else { zero };
+        for &p, x in input {
+            let dx = 2*x - cx;
+            let r2 = dx*dx + dy*dy;
+            let gain = exposure * (1.0 - loss*r2*r2);
+            var r = p.x;
+            var g = p.y;
+            var b = p.z;
+            if glow {
+                let u .= grid.x[x];
+                let top = lerp(grid.light[v.a+u.a], grid.light[v.a+u.b], u.t);
+                let bottom = lerp(grid.light[v.b+u.a], grid.light[v.b+u.b], u.t);
+                let halo = lerp(top, bottom, v.t);
+                r += halo.x;
+                g += halo.y;
+                b += halo.z;
+            }
+            output[3*x] = grade_byte(r*gain, table);
+            output[3*x+1] = grade_byte(g*gain, table);
+            output[3*x+2] = grade_byte(b*gain, table);
+        }
+    }
+}
+
+fn develop(src: const float3[:], width: i64, height: i64, grade: Grade, out: u8[>..]&) {
+    assert(width > 0 && height > 0 && src.len/width == height && src.len%width == 0);
+    out.resize(3*src.len, 0);
+    if grade.denoise > 0.0 && grade.denoise_range > 0.0 {
+        var filtered: float3[>..] = [];
+        filtered.resize(src.len, float3_0);
+        grade_filter(src, width, height, min(grade.denoise, 1.0), grade.denoise_range, filtered);
+        grade_display(filtered, width, height, grade, out);
+    } else {
+        grade_display(src, width, height, grade, out);
+    }
+}

@@ -1,0 +1,214 @@
+import .animation;
+import .render;
+import .grade;
+import .format_path;
+import os;
+import json;
+
+struct Film {
+    title: const u8[:],
+    frames: i64 = 120,
+    fps: i64 = 60,
+    render: Render = Render { jobs: 4 },
+    params: Param[..32] = [],
+    grade: Grade = Grade {},
+}
+
+struct Options {
+    still: const u8[:] = "",
+    directory: const u8[:] = "",
+    extension: const u8[:] = "png",
+    model: const u8[:] = "",
+    input: const u8[:] = "",
+    first: i64 = 0, last: i64 = -1,
+    picked: bool = false, x: i64 = 0, y: i64 = 0,
+    aperture: f32 = -1.0,
+    shutter: f32 = 0.0, temporal: i64 = 1,
+    lint: bool = false, scout: bool = false, quiet: bool = false,
+}
+
+fn fail(msg: const u8[:]) {
+    write_stderr("goose-shot: ");
+    write_stderr(msg);
+    write_stderr("\n");
+    exit(2);
+}
+
+fn help(spec: const Film&) {
+    print(spec.title, "   ", spec.frames, " frames at ", spec.fps, " fps");
+    print("  --still FILE        PNG or PPM display image, EXR or PFM linear image");
+    print("  --stills DIR        Render f000000.png, f000001.png, ...");
+    print("  --format EXT        png, ppm, exr or pfm for --stills");
+    print("  --at fN | Ns        Select one frame or time in seconds");
+    print("  --range A:B         Inclusive frame range for --stills or --lint");
+    print("  --size WxH          Output resolution");
+    print("  --spp N             Samples per pixel");
+    print("  --bounces N         1 for direct light, higher for indirect paths");
+    print("  --jobs N            Worker processes, 1 to 64");
+    print("  --seed N            Reproducible sample key");
+    print("  --pass NAME         beauty, depth, normal, albedo, object or uv");
+    print("  --depth-range D     Distance mapped to black in a display depth image");
+    print("  --aperture R        Lens radius, zero for pinhole");
+    print("  --shutter DEG       Motion blur over a fraction of a frame, 0 to 360");
+    print("  --temporal N        Time samples across the shutter");
+    print("  --exposure N        Linear display gain");
+    print("  --denoise N         Edge-aware filter strength, 0 to 1");
+    print("  --curve NAME        aces, srgb or linear");
+    print("  --params            Show adjustable parameters");
+    print("  --set NAME=VALUE    Override a parameter without rebuilding");
+    print("  --export FILE       Export this pose to GLB, glTF or OBJ");
+    print("  --input FILE        Replace geometry from GLB, glTF or OBJ");
+    print("  --lint              Check scene data over the selected frames");
+    print("  --scout             Report projected object bounds without rendering");
+    print("  --pick X,Y          Inspect the centre ray of one pixel");
+    print("  --info              Print title and defaults as JSON");
+    print("  --quiet             Omit frame timings");
+}
+
+fn integer(s: u8[:], lo: i64, hi: i64) -> i64 {
+    let n, ok = parse_int(s);
+    if !ok || n < lo || n > hi { fail("expected an integer in the supported range"); }
+    return n;
+}
+
+fn decimal(s: u8[:], lo: f32, hi: f32) -> f32 {
+    let x, ok = parse_flt(s);
+    if !ok || !is_finite(x) || x < lo || x > hi { fail("expected a finite number in the supported range"); }
+    return x as f32;
+}
+
+fn pair(s: u8[:], sep: u8) -> i64, i64 {
+    let k = position(s, sep);
+    if k <= 0 || k + 1 >= s.len { fail("expected two separated integers"); }
+    return integer(s[..k], 0, 100000000), integer(s[k+1..], 0, 100000000);
+}
+
+fn frame_at(s: u8[:], spec: const Film&) -> i64 {
+    if s.len > 0 && s[0] == 'f' { return integer(s[1..], 0, spec.frames-1); }
+    if s.len > 0 && s[s.len-1] == 's' {
+        let t, ok = parse_flt(s[..s.len-1]);
+        if !ok || !is_finite(t) || t < 0.0 || t * spec.fps >= spec.frames {
+            fail("time is outside the film");
+        }
+        return floor(t * spec.fps + 1.0e-9) as i64;
+    }
+    return integer(s, 0, spec.frames-1);
+}
+
+fn override_param(spec: Film&, value: u8[:]) {
+    let eq = position(value, '=');
+    if eq <= 0 || eq+1 == value.len { fail("expected --set name=value"); }
+    for &p in spec.params {
+        if p.name == value[..eq] {
+            p.value = decimal(value[eq+1..], p.low, p.high);
+            return;
+        }
+    }
+    fail("unknown parameter, use --params to list controls");
+}
+
+fn parse_pass(name: const u8[:]) -> Pass {
+    if name == "beauty" { return Pass.Beauty; }
+    if name == "depth" { return Pass.Depth; }
+    if name == "normal" { return Pass.Normal; }
+    if name == "albedo" { return Pass.Albedo; }
+    if name == "object" { return Pass.Object; }
+    if name == "uv" { return Pass.UV; }
+    fail("unknown pass");
+    return Pass.Beauty;
+}
+
+fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
+    let r .= spec.render;
+    var selected = false;
+    var i = 1;
+    while i < arguments.len {
+        let key = arguments[i];
+        i += 1;
+        if key == "--help" || key == "-h" { help(spec); exit(0); }
+        if key == "--info" {
+            var line: u8[>..] = [];
+            format(line, "{\"title\":");
+            json::format_string(line, spec.title);
+            format(line, ",\"frames\":", spec.frames, ",\"fps\":", spec.fps, ",\"width\":", r.width,
+                   ",\"height\":", r.height, ",\"spp\":", r.spp, ",\"bounces\":", r.bounces, "}");
+            print(line);
+            exit(0);
+        }
+        if key == "--params" {
+            for p in spec.params { print(p.name,"=",p.value,"  [",p.low,", ",p.high,"]"); }
+            exit(0);
+        }
+        if key == "--lint" { opt.lint = true; continue; }
+        if key == "--scout" { opt.scout = true; continue; }
+        if key == "--quiet" { opt.quiet = true; continue; }
+        if i >= arguments.len { fail("missing argument, see --help"); }
+        let value = arguments[i];
+        if value.len == 0 { fail("empty option value"); }
+        i += 1;
+        if key == "--still" { opt.still = value; }
+        else if key == "--stills" { opt.directory = value; }
+        else if key == "--export" { opt.model = value; }
+        else if key == "--input" { opt.input = value; }
+        else if key == "--format" { opt.extension = value; }
+        else if key == "--pass" { r.pass = parse_pass(value); }
+        else if key == "--set" { override_param(spec, value); }
+        else if key == "--size" {
+            let w, h = pair(value, 'x');
+            r.width = w;
+            r.height = h;
+        } else if key == "--pick" {
+            let x, y = pair(value, ',');
+            opt.picked = true;
+            opt.x = x;
+            opt.y = y;
+        } else if key == "--range" {
+            let begin, end = pair(value, ':');
+            if selected { fail("use only one frame selection"); }
+            opt.first = begin;
+            opt.last = end;
+            selected = true;
+        } else if key == "--at" {
+            if selected { fail("use only one frame selection"); }
+            opt.first = frame_at(value, spec);
+            opt.last = opt.first;
+            selected = true;
+        } else if key == "--curve" {
+            if value == "aces" { spec.grade.curve = Curve.ACES; }
+            else if value == "linear" { spec.grade.curve = Curve.Linear; }
+            else if value == "srgb" { spec.grade.curve = Curve.SRGB; }
+            else { fail("unknown display curve"); }
+        }
+        else if key == "--spp" { r.spp = integer(value, 1, 65536); }
+        else if key == "--bounces" { r.bounces = integer(value, 1, 64); }
+        else if key == "--jobs" { r.jobs = integer(value, 1, 64); }
+        else if key == "--seed" { r.seed = integer(value, 0, 4294967295) as u32; }
+        else if key == "--depth-range" { r.depth_range = decimal(value, 0.000001, 1.0e15); }
+        else if key == "--aperture" { opt.aperture = decimal(value, 0.0, 100000.0); }
+        else if key == "--exposure" { spec.grade.exposure = decimal(value, 0.0, 1.0e6); }
+        else if key == "--denoise" { spec.grade.denoise = decimal(value, 0.0, 1.0); }
+        else if key == "--shutter" { opt.shutter = decimal(value, 0.0, 360.0); }
+        else if key == "--temporal" { opt.temporal = integer(value, 1, 256); }
+        else { fail("unknown option, see --help"); }
+    }
+    if !selected {
+        opt.last = if opt.directory.len > 0 || opt.lint { spec.frames - 1 } else { opt.first };
+    }
+    if opt.first < 0 || opt.first > opt.last || opt.last >= spec.frames { fail("invalid frame range"); }
+    if opt.last != opt.first && (opt.still.len > 0 || opt.model.len > 0) {
+        fail("a still or model export requires one frame");
+    }
+    if opt.still.len > 0 && opt.directory.len > 0 { fail("choose --still or --stills"); }
+    if opt.extension != "png" && opt.extension != "ppm" && opt.extension != "pfm" && opt.extension != "exr" {
+        fail("unknown sequence format");
+    }
+    if r.width <= 0 || r.height <= 0 || r.width > 32768 || r.height > 32768 || r.width*r.height > 33554432 {
+        fail("invalid size, maximum 33554432 pixels");
+    }
+    if opt.x >= r.width || opt.y >= r.height { fail("pixel lies outside the image"); }
+    if opt.shutter > 0.0 && opt.temporal == 1 { opt.temporal = 4; }
+    if opt.temporal > 1 && opt.shutter == 0.0 { opt.shutter = 180.0; }
+    if opt.still.len == 0 && opt.directory.len == 0 && opt.model.len == 0 && !opt.scout && !opt.picked && !opt.lint {
+        opt.still = "still.png";
+    }
+}

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Compile any Goose Shot film to Wasm64 and then a native, standalone ELF.
+set -euo pipefail
+base=$(cd "$(dirname "$0")/.." && pwd)
+export PATH="$base/.tools/goose-to-wasm-v2026.6-35/bin:$base/.tools/wtime-v0.18.59:$PATH"
+goosew=${GOOSEW:-goosew}
+aot=${WTIME_AOT_BIN:-wtime-aot}
+if ! command -v "$goosew" >/dev/null || ! command -v "$aot" >/dev/null; then
+    echo "Install the compilers first with ./scripts/setup" >&2
+    exit 1
+fi
+src=${1:-examples/celadon.goose}
+out=${2:-build/$(basename "$src" .goose)}
+mkdir -p "$(dirname "$out")"
+"$goosew" "$src" --target wasm-direct --wasm-memory64 --wasm-sparse-stacks \
+    --wasm-stack-reserve 1G --wasm-max-pages 1048576 -O2 -o "$out.wasm"
+"$aot" "$out.wasm" --backend x64 --guard-pages --whole-program -o "$out"

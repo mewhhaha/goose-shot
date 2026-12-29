@@ -1,0 +1,107 @@
+import grade from "../src";
+
+fn check_curves() {
+    let patch = [float3 { -1.0, 0.0, 0.001 }, float3 { 0.0031308, 0.01, 0.05 },
+                 float3 { 0.18, 0.5, 1.0 }, float3 { 2.0, 4.0, 8.0 }];
+    let linear: u8[12] = [0,0,0, 1,3,13, 46,128,255, 255,255,255];
+    let srgb: u8[12] = [0,0,3, 10,25,63, 118,188,255, 255,255,255];
+    let aces: u8[12] = [0,0,1, 3,12,59, 141,206,232, 245,252,255];
+    var out: u8[>..] = [];
+    develop(patch, 4, 1, Grade {}, out);
+    assert(out == aces);
+    develop(patch, 2, 2, Grade { curve: Curve.SRGB }, out);
+    assert(out == srgb);
+    develop(patch, 1, 4, Grade { curve: Curve.Linear }, out);
+    assert(out == linear);
+    develop([float3 { 0.09, 0.25, 0.5 }], 1, 1, Grade { exposure: 2.0 }, out);
+    assert(out == aces[6..9]);
+    develop(patch, 4, 1, Grade { exposure: 0.0, bloom: 1.0 }, out);
+    for byte in out { assert(byte == 0); }
+}
+
+// Test every byte transition on both sides, including the boundary
+// between adjacent logarithmic lookup slots.
+fn check_table() {
+    var table: GradeStep[2048] = [GradeStep { 0.0, 0 }; 2048];
+    for curve in [Curve.ACES, Curve.SRGB, Curve.Linear] {
+        grade_table(curve, table);
+        assert(grade_byte(-1.0, table) == 0 && grade_byte(65000.0, table) == 255);
+        for i in 255 {
+            let edge = grade_edge(i, curve);
+            let before = binary::f32_of_bits(binary::bits_of_f32(edge)-1);
+            assert(grade_byte(before, table) == i && grade_byte(edge, table) == i+1);
+        }
+    }
+}
+
+fn check_vignette() {
+    var out: u8[>..] = [];
+    let grade = Grade { curve: Curve.Linear, vignette: 0.5 };
+    develop([float3_1; 9], 3, 3, grade, out);
+    assert(out[0] == 128 && out[3] == 223 && out[12] == 255);
+    for i in 27 { assert(out[i] == out[26-i]); }
+    develop([float3_1], 1, 1, grade, out);
+    assert(out[0] == 255);
+}
+
+fn check_bloom() {
+    // A uniform colored frame stays uniform, including its borders.
+    var out: u8[>..] = [];
+    let field = [float3 { 0.8, 0.4, 0.2 }; 17*11];
+    let grade = Grade { curve: Curve.Linear, exposure: 0.5, threshold: 0.1, bloom: 0.5 };
+    develop(field, 17, 11, grade, out);
+    for i in 17*11 {
+        assert(out[3*i] == 140 && out[3*i+1] == 70 && out[3*i+2] == 35);
+    }
+    // A centered impulse produces a symmetric halo with no blue leak.
+    var input = [float3_0; 21*17];
+    let center = 8*21+10;
+    input[center] = float3 { 8.0, 4.0, 0.0 };
+    for radius in [4.0, 12.0, 60.0] {
+        develop(input, 21, 17, Grade { curve: Curve.Linear, bloom: 1.0, bloom_radius: radius as f32 }, out);
+        let x = 3*(center+1);
+        assert(out[x] > 0 && out[x] >= out[x+1] && out[x+2] == 0);
+        assert(out[x] >= out[x+3] && out[x+3] >= out[x+6]);
+        for i in input.len { assert(out[3*i] == out[3*(input.len-i-1)]); }
+    }
+    assert(input[center] == float3 { 8.0, 4.0, 0.0 } && input[center+1] == float3_0);
+    develop(input, 21, 17, Grade { threshold: 8.0, bloom: 2.0 }, out);
+    assert(out[3*(center+1)] == 0);
+    develop(input, 21, 17, Grade { bloom_radius: 0.0, bloom: 2.0 }, out);
+    assert(out[3*(center+1)] == 0);
+    develop([float3_1], 1, 1, grade, out);
+    assert(out[0] == 179);
+}
+
+fn check_denoise() {
+    var out: u8[>..] = [];
+    var input = [float3_0; 7*5];
+    for &p, i in input {
+        p = if i%7 < 4 { float3_1 * (if i%2 == 0 { 0.47 } else { 0.53 }) }
+            else { float3 { 0.0, 0.5, 1.0 } };
+    }
+    let grade = Grade { curve: Curve.Linear, denoise: 1.0 };
+    develop(input, 7, 5, grade, out);
+    for i in input.len {
+        let p = 3*i;
+        if i%7 < 4 {
+            assert(out[p] > 120 && out[p] < 135);
+            assert(out[p] == out[p+1] && out[p+1] == out[p+2]);
+        } else {
+            assert(out[p] == 0 && out[p+1] == 128 && out[p+2] == 255);
+        }
+    }
+    develop(input, 7, 5, Grade { curve: Curve.Linear, denoise: 1.0, denoise_range: 0.0 }, out);
+    assert(out[0] == 120 && out[3] == 135);
+    develop([float3 { 0.0, 0.5, 1.0 }], 1, 1, grade, out);
+    assert(out[0] == 0 && out[1] == 128 && out[2] == 255);
+}
+
+fn main() {
+    check_curves();
+    check_table();
+    check_vignette();
+    check_bloom();
+    check_denoise();
+    print("grade tests passed");
+}

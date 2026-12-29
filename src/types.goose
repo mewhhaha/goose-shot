@@ -1,0 +1,111 @@
+// Goose Shot uses a right-handed coordinate system with Y up.
+// Geometry is indexed and shared. Each face addresses three vertices.
+import std;
+import vec;
+import quat;
+
+root struct Mesh {
+    positions: float3[>..] = [],
+    normals: float3[>..] = [],
+    uvs: float2[>..] = [],
+    faces: int3[>..] = [],
+}
+
+struct MeshRange {
+    first_vertex: i64,
+    vertex_count: i64,
+    first_face: i64,
+    face_count: i64,
+}
+
+struct Transform {
+    translation: float3 = float3_0,
+    rotation: floatq = floatq_identity,
+    scale: float3 = float3_1,
+}
+
+struct Material {
+    albedo: float3 = float3 { 0.6, 0.6, 0.6 },
+    roughness: f32 = 0.5,
+    metallic: f32 = 0.0,
+    emission: float3 = float3_0,
+    ior: f32 = 1.5,
+    clearcoat: f32 = 0.0,
+    coat_roughness: f32 = 0.15,
+    transmission: f32 = 0.0,
+}
+
+struct Instance {
+    mesh: i32,
+    material: i32,
+    transform: Transform = Transform {},
+}
+
+struct Camera {
+    eye: float3 = float3 { 0.0, 1.5, 5.0 },
+    aim: float3 = float3 { 0.0, 0.8, 0.0 },
+    up: float3 = float3 { 0.0, 1.0, 0.0 },
+    fov: f32 = 36.0,     // vertical degrees
+    near: f32 = 0.001,
+    focus: f32 = 5.0,
+    aperture: f32 = 0.0, // lens radius in scene units
+}
+
+struct Light {
+    center: float3,
+    intensity: float3,
+    // Half-edges for a rectangle, zero for a point source.
+    u: float3 = float3_0,
+    v: float3 = float3_0,
+}
+
+root struct Scene {
+    positions: float3[>..] = [],
+    normals: float3[>..] = [],
+    uvs: float2[>..] = [],
+    faces: int3[>..] = [], // global indices, even for the second mesh
+    meshes: MeshRange[>..] = [],
+    materials: Material[>..] = [],
+    instances: Instance[>..] = [],
+    lights: Light[>..] = [],
+    camera: Camera = Camera {},
+    environment: float3 = float3 { 0.05, 0.06, 0.08 },
+    exposure: f32 = 1.0,
+}
+
+fn v(x: f32, y: f32, z: f32) -> float3 { float3 { x, y, z } }
+fn at(p: float3) -> Transform { Transform { translation: p } }
+
+fn add_mesh(s: Scene&, mesh: const Mesh&) -> i32 {
+    let base = s.positions.len;
+    let id = s.meshes.len as i32;
+    s.meshes.push(MeshRange { base, mesh.positions.len, s.faces.len, mesh.faces.len });
+    s.positions.append(mesh.positions);
+    s.normals.append(mesh.normals);
+    s.uvs.append(mesh.uvs);
+    let b = base as i32;
+    for f in mesh.faces {
+        s.faces.push(int3 { f.x + b, f.y + b, f.z + b });
+    }
+    return id;
+}
+
+fn instance(s: Scene&, mesh: i32, transform: Transform, material: Material) {
+    let id = s.materials.len as i32;
+    s.materials.push(material);
+    s.instances.push(Instance { mesh, id, transform });
+}
+
+fn clear_scene(s: Scene&) {
+    s.positions.clear();
+    s.normals.clear();
+    s.uvs.clear();
+    s.faces.clear();
+    s.meshes.clear();
+    s.materials.clear();
+    s.instances.clear();
+    s.lights.clear();
+    s.camera = Camera {};
+    s.environment = v(0.05, 0.06, 0.08);
+    s.exposure = 1.0;
+}

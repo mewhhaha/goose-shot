@@ -1,0 +1,167 @@
+namespace asset;
+import .asset_common;
+import dictionary;
+import base64;
+
+// The GLB and embedded glTF writers share accessor and material generation.
+let GLB_MAGIC: u32 = 0x46546c67;
+let GLB_JSON: u32 = 0x4e4f534a;
+let GLB_BIN: u32 = 0x004e4942;
+
+fn align4(out: u8[>..]&, padding: u8) {
+    while out.len % 4 != 0 { out.push(padding); }
+}
+
+fn write3(out: u8[>..]&, p: float3) {
+    binary::write_f32le(out, p.x);
+    binary::write_f32le(out, p.y);
+    binary::write_f32le(out, p.z);
+}
+
+// Interleave attributes, use 16-bit indices when possible, and keep each
+// view aligned. The maximum representable index is reserved by glTF.
+fn geometry(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&) -> bool {
+    for r, k in s.meshes {
+        let start = bin.len;
+        let small = r.vertex_count <= 65535;
+        let size = r.face_count * (if small { 6 } else { 12 });
+        if start + 32 * r.vertex_count + size > 1500000000 { return false; }
+        var lo = s.positions[r.first_vertex];
+        var hi = lo;
+        for i in r.first_vertex..r.first_vertex + r.vertex_count {
+            let p = s.positions[i];
+            lo = v(min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z));
+            hi = v(max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z));
+            write3(bin, p);
+            write3(bin, unit_normal(s.normals[i]));
+            binary::write_f32le(bin, s.uvs[i].x);
+            binary::write_f32le(bin, s.uvs[i].y);
+        }
+        let offset = bin.len;
+        for f in s.faces[r.first_face..r.first_face + r.face_count] {
+            for j in [f.x, f.y, f.z] {
+                let idx = j - r.first_vertex;
+                if small { binary::write_u16le(bin, idx as u16); }
+                else { binary::write_u32le(bin, idx as u32); }
+            }
+        }
+        align4(bin, 0);
+        if k != 0 { views.push(','); acc.push(','); }
+        format(views, "{\"buffer\":0,\"byteOffset\":", start, ",\"byteLength\":", offset - start,
+               ",\"byteStride\":32,\"target\":34962},{\"buffer\":0,\"byteOffset\":", offset,
+               ",\"byteLength\":", size, ",\"target\":34963}");
+        let a = k * 2;
+        format(acc, "{\"bufferView\":", a, ",\"componentType\":5126,\"count\":", r.vertex_count,
+               ",\"type\":\"VEC3\",\"min\":[", lo.x, ",", lo.y, ",", lo.z, "],\"max\":[",
+               hi.x, ",", hi.y, ",", hi.z, "]},");
+        format(acc, "{\"bufferView\":", a, ",\"byteOffset\":12,\"componentType\":5126,\"count\":",
+               r.vertex_count, ",\"type\":\"VEC3\"},");
+        format(acc, "{\"bufferView\":", a, ",\"byteOffset\":24,\"componentType\":5126,\"count\":",
+               r.vertex_count, ",\"type\":\"VEC2\"},");
+        format(acc, "{\"bufferView\":", a + 1, ",\"componentType\":", if small { 5123 } else { 5125 },
+               ",\"count\":", r.face_count * 3, ",\"type\":\"SCALAR\"}");
+    }
+    return true;
+}
+
+fn fraction(x: f32) -> bool { finite(x) && x >= 0.0 && x <= 1.0 }
+fn valid_material(m: Material) -> bool {
+    fraction(m.albedo.x) && fraction(m.albedo.y) && fraction(m.albedo.z) &&
+    fraction(m.metallic) && fraction(m.roughness) && fraction(m.clearcoat) &&
+    fraction(m.coat_roughness) && fraction(m.transmission) &&
+    finite(m.ior) && m.ior >= 1.0 && finite(m.emission) &&
+    m.emission.x >= 0.0 && m.emission.y >= 0.0 && m.emission.z >= 0.0
+}
+
+fn write_materials(out: u8[>..]&, s: const Scene&) -> bool {
+    out.append(",\"materials\":[");
+    for m, i in s.materials {
+        if !valid_material(m) { return false; }
+        if i != 0 { out.push(','); }
+        let c = m.albedo;
+        let e = m.emission;
+        let strength = max(max(e.x, e.y), max(e.z, 1.0));
+        let color = e / strength;
+        format(out, "{\"pbrMetallicRoughness\":{\"baseColorFactor\":[", c.x, ",", c.y, ",", c.z,
+               ",1],\"roughnessFactor\":", m.roughness, ",\"metallicFactor\":", m.metallic,
+               "},\"emissiveFactor\":[", color.x, ",", color.y, ",", color.z, "]");
+        format(out, ",\"extensions\":{\"KHR_materials_ior\":{\"ior\":", m.ior,
+               "},\"KHR_materials_transmission\":{\"transmissionFactor\":", m.transmission,
+               "},\"KHR_materials_clearcoat\":{\"clearcoatFactor\":", m.clearcoat,
+               ",\"clearcoatRoughnessFactor\":", m.coat_roughness,
+               "},\"KHR_materials_emissive_strength\":{\"emissiveStrength\":", strength, "}}}");
+    }
+    out.append("],\"extensionsUsed\":[\"KHR_materials_ior\",\"KHR_materials_transmission\",");
+    out.append("\"KHR_materials_clearcoat\",\"KHR_materials_emissive_strength\"]");
+    return true;
+}
+
+fn write_instances(out: u8[>..]&, s: const Scene&) {
+    // glTF attaches the material to the primitive. Variants reuse the same
+    // vertex/index accessors and repeated instances share one mesh record.
+    var variants = dictionary<i64, i64> {};
+    var meshes: u8[>..] = [];
+    out.append(",\"scene\":0,\"scenes\":[{\"nodes\":[");
+    for i in s.instances.len {
+        if i != 0 { out.push(','); }
+        format(out, i);
+    }
+    out.append("]}],\"nodes\":[");
+    for item, i in s.instances {
+        let key = ((item.mesh as i64) << 32) | item.material;
+        let next = variants.count;
+        let id = variants.get_or_insert(key, next);
+        if id == next {
+            if id != 0 { meshes.push(','); }
+            let a = (item.mesh as i64) * 4;
+            format(meshes, "{\"primitives\":[{\"attributes\":{\"POSITION\":", a, ",\"NORMAL\":", a + 1,
+                   ",\"TEXCOORD_0\":", a + 2, "},\"indices\":", a + 3, ",\"material\":", item.material, "}]}");
+        }
+        if i != 0 { out.push(','); }
+        let t = item.transform.translation;
+        let q = normalize(item.transform.rotation);
+        let k = item.transform.scale;
+        format(out, "{\"mesh\":", id, ",\"translation\":[", t.x, ",", t.y, ",", t.z, "],\"rotation\":[",
+               q.x, ",", q.y, ",", q.z, ",", q.w, "],\"scale\":[", k.x, ",", k.y, ",", k.z, "]}");
+    }
+    out.append("],\"meshes\":[");
+    out.append(meshes);
+    out.push(']');
+}
+
+fn write_gltf(out: u8[>..]&, s: const Scene&, glb: bool) -> const u8[:] {
+    var bin: u8[>..] = [];
+    var views: u8[>..] = [];
+    var acc: u8[>..] = [];
+    if !geometry(s, bin, views, acc) { return "glTF geometry exceeds the buffer limit"; }
+    var text: u8[>..] = [];
+    text.append("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Goose Shot\"}");
+    write_instances(text, s);
+    if !write_materials(text, s) { return "invalid glTF material factors"; }
+    text.append(",\"bufferViews\":[");
+    text.append(views);
+    text.append("],\"accessors\":[");
+    text.append(acc);
+    format(text, "],\"buffers\":[{\"byteLength\":", bin.len);
+    if !glb {
+        out.append(text);
+        out.append(",\"uri\":\"data:application/octet-stream;base64,");
+        base64::encode(out, bin);
+        out.append("\"}]}\n");
+        return "";
+    }
+    text.append("}]}");
+    align4(text, ' ');
+    let size = 28 + text.len + bin.len;
+    if size > 2147483647 { return "GLB exceeds the file size limit"; }
+    binary::write_u32le(out, GLB_MAGIC);
+    binary::write_u32le(out, 2);
+    binary::write_u32le(out, size as u32);
+    binary::write_u32le(out, text.len as u32);
+    binary::write_u32le(out, GLB_JSON);
+    out.append(text);
+    binary::write_u32le(out, bin.len as u32);
+    binary::write_u32le(out, GLB_BIN);
+    out.append(bin);
+    return "";
+}

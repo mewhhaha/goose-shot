@@ -1,0 +1,105 @@
+// Camera and object transforms. Local meshes stay indexed in the authoring
+// scene. Bake once per pose so every sample can reuse the same world data.
+import .types;
+import .trig;
+
+fn unit(a: float3) -> float3 { a * (1.0 / sqrt(max(length_sq(a), 1.0e-32))) }
+fn rgb(x: f32) -> float3 { float3 { x, x, x } }
+fn peak(a: float3) -> f32 { max(a.x, max(a.y, a.z)) }
+fn luminance(a: float3) -> f32 { dot(a, v(0.2126, 0.7152, 0.0722)) }
+fn finite3(a: float3) -> bool { is_finite(a.x) && is_finite(a.y) && is_finite(a.z) }
+fn spin(axis: float3, angle: f32) -> floatq {
+    let a = unit(axis) * trig::sin(angle * 0.5);
+    floatq { a.x, a.y, a.z, trig::cos(angle * 0.5) }
+}
+
+fn point_light(s: Scene&, center: float3, intensity: float3) {
+    s.lights.push(Light { center: center, intensity: intensity });
+}
+
+// One-sided Lambertian panel. The last argument is total flux, so changing
+// the size alters the penumbra while preserving integrated power.
+fn area_light(s: Scene&, center: float3, aim: float3, up: float3,
+              width: f32, height: f32, flux: float3) {
+    let n = unit(aim - center);
+    var u = unit(cross(up, n));
+    if length_sq(u) < 0.5 {
+        u = unit(cross(if abs(n.x) < 0.9 { v(1,0,0) } else { v(0,0,1) }, n));
+    }
+    assert(width > 0.0 && height > 0.0 && length_sq(n) > 0.5);
+    s.lights.push(Light { center, flux / 3.14159265, u * (width * 0.5),
+                          cross(n, u) * (height * 0.5) });
+}
+
+struct Vertex { p: float3, n: float3, uv: float2 }
+struct Facet { idx: int3, material: i32, object: i32, normal: float3 }
+
+root struct World {
+    vertices: Vertex[>..] = [],
+    facets: Facet[>..] = [],
+}
+
+fn bake(w: World&, s: const Scene&) {
+    w.vertices.clear();
+    w.facets.clear();
+    for obj, id in s.instances {
+        let mesh = s.meshes[obj.mesh];
+        let xf = obj.transform;
+        let rot = normalize(xf.rotation);
+        let inv = float3_1 / xf.scale;
+        let flipped = xf.scale.x * xf.scale.y * xf.scale.z < 0.0;
+        let offset = w.vertices.len - mesh.first_vertex;
+        for i in mesh.first_vertex..mesh.first_vertex + mesh.vertex_count {
+            let p = rotate(rot, s.positions[i] * xf.scale) + xf.translation;
+            let n = unit(rotate(rot, s.normals[i] * inv));
+            w.vertices.push(Vertex { p, n, s.uvs[i] });
+        }
+        for f in s.faces[mesh.first_face..mesh.first_face + mesh.face_count] {
+            let a = (f.x + offset) as i32;
+            var b = (f.y + offset) as i32;
+            var c = (f.z + offset) as i32;
+            if flipped { swap(b, c); }
+            let p = w.vertices[a].p;
+            let n = cross(w.vertices[b].p - p, w.vertices[c].p - p);
+            if length_sq(n) > 1.0e-30 {
+                w.facets.push(Facet { int3 { a, b, c }, obj.material, id as i32, unit(n) });
+            }
+        }
+    }
+}
+
+struct View {
+    eye: float3, right: float3, up: float3, forward: float3,
+    width: i64, height: i64, focal: f32, cx: f32, cy: f32, near: f32,
+}
+
+// Moving the lens offsets the projection centre in the opposite direction
+// to the ray shift. Objects in the focus plane stay fixed.
+fn view(c: Camera, width: i64, height: i64,
+        pixel: float2 = float2 { 0.5, 0.5 }, lens: float2 = float2_0) -> View {
+    let f = unit(c.aim - c.eye);
+    var r = unit(cross(f, c.up));
+    if length_sq(r) < 0.5 {
+        r = unit(cross(f, if abs(f.z) < 0.9 { v(0,0,1) } else { v(1,0,0) }));
+    }
+    let u = cross(r, f);
+    let scale: f32 = height;
+    let focal = scale * 0.5 / trig::tan(c.fov * 0.00872664626);
+    let delta = lens * c.aperture;
+    let shift = delta * (focal / max(c.focus, c.near));
+    let cx: f32 = width;
+    return View { c.eye + r * delta.x + u * delta.y, r, u, f, width, height, focal,
+                  cx * 0.5 - pixel.x + shift.x, scale * 0.5 - pixel.y - shift.y, c.near };
+}
+
+fn camera_ray(cam: const View&, x: f32, y: f32) -> float3 {
+    cam.forward + cam.right * ((x - cam.cx) / cam.focal) + cam.up * ((cam.cy - y) / cam.focal)
+}
+
+// Depth is measured along the optical axis. The first pixel centre is (0,0).
+fn project(cam: const View&, p: float3) -> float3 {
+    let q = p - cam.eye;
+    let z = dot(cam.forward, q);
+    let k = cam.focal / max(z, cam.near);
+    v(cam.cx + dot(cam.right, q) * k, cam.cy - dot(cam.up, q) * k, z)
+}
