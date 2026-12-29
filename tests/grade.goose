@@ -102,6 +102,19 @@ fn check_denoise() {
     firefly[5] = float3_1;
     develop(firefly, 3, 3, grade, out);
     assert(out[12] == 255 && out[15] == 255);
+    // A red impulse has too little total energy to stand out in the
+    // brightness test. Preserve it when an adjacent pixel supports it.
+    var red = [float3 { 0.25, 0.25, 0.25 }; 9];
+    red[4].x = 0.59;
+    develop(red, 3, 3, grade, out);
+    assert(out[12] == 64 && out[13] == 64 && out[14] == 64);
+    red[5].x = 0.59;
+    develop(red, 3, 3, grade, out);
+    assert(out[12] == 150 && out[15] == 150);
+    // A single-channel peak along an edge must not pick up a halo.
+    red[5] = float3_0;
+    develop(red, 3, 3, grade, out);
+    assert(out[12] == 150 && out[13] == 64 && out[14] == 64);
     develop([float3 { 0.0, 0.5, 1.0 }], 1, 1, grade, out);
     assert(out[0] == 0 && out[1] == 128 && out[2] == 255);
 }

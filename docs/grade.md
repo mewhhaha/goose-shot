@@ -40,6 +40,11 @@ keeps diagnostic passes independent of the beauty grade.
 | `denoise_range` | 0.20 | Relative RGB tolerance. Higher values smooth more color variation. Zero disables filtering |
 | `despeckle` | true | When denoising, soften an isolated bright pixel that has weak support and exceeds every neighbor. Set false to preserve single-pixel highlights. |
 
+The filter also checks individual color channels in smooth areas, where a
+single red or blue outlier may be visible even when the total brightness
+looks plausible. Isolated peaks fade with the square of the remaining
+unfiltered fraction. Adjacent matching highlights protect each other.
+
 For low-sample previews, try `Grade { denoise: 0.65, denoise_range: 0.25 }`.
 The 3×3 bilateral filter averages close colors more strongly near the center,
 and rejects neighbors beyond twice the local tolerance. A small floor lets it

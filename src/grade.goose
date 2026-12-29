@@ -100,21 +100,35 @@ fn grade_filter(src: const float3[:], width: i64, height: i64, strength: f32,
             // neighborhood. A bilateral filter by itself preserves it as
             // an edge. Require both a weak local match and a single peak
             // above every neighbor before treating it as an impulse.
-            if despeckle && weight < 8.0 && (end-first)*(hi-lo) >= 4 {
+            if despeckle && weight < 10.0 && (end-first)*(hi-lo) >= 4 {
                 var brightest: f32 = 0.0;
+                var high = float3_0;
+                var darkest: f32 = 1.0e30;
                 var mean = float3_0;
                 for j in lo..hi {
                     for u in first..end {
                         if j == y && u == x { continue; }
                         let v .= src[j*width+u];
                         brightest = max(brightest,v.x+v.y+v.z);
+                        darkest = min(darkest,v.x+v.y+v.z);
+                        high.x = max(high.x,v.x); high.y = max(high.y,v.y); high.z = max(high.z,v.z);
                         mean += v;
                     }
                 }
                 let intensity = c.x+c.y+c.z;
                 mean /= (end-first)*(hi-lo)-1;
-                if intensity > brightest*1.35+0.006 && intensity > 1.65*(mean.x+mean.y+mean.z) {
-                    dst[i] = lerp(c,mean,strength);
+                let light = mean.x+mean.y+mean.z;
+                // A colored caustic can stand out in just one channel.
+                // Apply the softer threshold only on a smooth background,
+                // or an isolated sample at an edge could inherit its color.
+                let spike = (c.x > high.x*1.15+0.002 && c.x > mean.x*1.25) ||
+                            (c.y > high.y*1.15+0.002 && c.y > mean.y*1.25) ||
+                            (c.z > high.z*1.15+0.002 && c.z > mean.z*1.25);
+                if (intensity > brightest*1.5+0.006 && intensity > 1.65*light) ||
+                   (spike && intensity > light*1.055 && brightest <= light*1.18+0.002 && darkest >= light*0.82-0.002) {
+                    // A tiny fraction of a very bright path can still
+                    // saturate the display. Fade isolated peaks faster.
+                    dst[i] = lerp(mean,c,(1.0-strength)*(1.0-strength));
                     continue;
                 }
             }
