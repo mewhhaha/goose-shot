@@ -2,14 +2,17 @@
 import .mesh;
 import .sdf;
 import .sim;
+import .rigid;
 import .rig;
+import .groom;
 import .water;
 import .options;
 import .inspect;
 import .image;
 import .texture_io;
+import .bake_texture;
 
-fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:]) -> const u8[:] {
+fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], pipe: bool = false) -> const u8[:] {
     if file_format::has_suffix(path, ".pfm") || file_format::has_suffix(path, ".exr") {
         return save_linear(path, cfg.width, cfg.height, pixels);
     }
@@ -24,8 +27,20 @@ fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:]) -
     }
     var bytes: u8[>..] = [];
     develop(pixels, cfg.width, cfg.height, display, bytes);
+    if pipe {
+        var header: u8[>..] = [];
+        format(header, "P6\n", cfg.width, " ", cfg.height, "\n255\n");
+        write_stdout(header);
+        write_stdout(bytes);
+        flush_stdout();
+        return "";
+    }
     return save_rgb(path, cfg.width, cfg.height, bytes);
 }
+
+// Directional albedo depends only on roughness and viewing angle. Reuse
+// the integral across a film, including shutter samples and random seeks.
+var film_energy = Energy {};
 
 // Render a validated scene without the CLI. Result is camera-linear RGB.
 // The depth pass stores positive axial distances in all three channels.
@@ -33,9 +48,8 @@ fn render(s: const Scene&, cfg: Render, dst: float3[>..]&) {
     var w = World {};
     var tree = Tree {};
     var grid = ShadowGrid {};
-    var lut = Energy {};
     var shaders = Shading {};
-    prepare(s, cfg, w, tree, grid, lut, shaders);
+    prepare(s, cfg, w, tree, grid, film_energy, shaders);
     let count = cfg.width * cfg.height;
     dst.clear();
     if cfg.pass == Pass.Depth {
@@ -43,7 +57,7 @@ fn render(s: const Scene&, cfg: Render, dst: float3[>..]&) {
         render_depth(shaders.plan, shaders.offsets, shaders.order, cam, cfg.jobs);
         for d in depth_pages.storage[GUARD..GUARD+count] { dst.push(rgb(d)); }
     } else {
-        expose(s, w, tree, grid, lut, shaders, cfg);
+        expose(s, w, tree, grid, film_energy, shaders, cfg);
         dst.append(color_pages.storage[GUARD..GUARD+count]);
     }
 }
@@ -53,7 +67,7 @@ fn film<Draw>(var spec: Film) {
     var opt = Options {};
     var arguments = args();
     parse_options(spec, opt, arguments);
-    let write = opt.still.len > 0 || opt.directory.len > 0;
+    let write = opt.still.len > 0 || opt.directory.len > 0 || opt.pipe;
     if opt.directory.len > 0 && !make_dir(opt.directory) { fail("unable to create frame directory"); }
     let start = clock_ns();
     for number in opt.first..opt.last+1 {
@@ -118,7 +132,7 @@ fn film<Draw>(var spec: Film) {
                 format_int(path, number, 10, 6, '0');
                 format(path, ".", opt.extension);
             } else { path.append(opt.still); }
-            let err = save_frame(path, spec.render, grade, pixels);
+            let err = save_frame(path, spec.render, grade, pixels, opt.pipe);
             if err.len > 0 { fail(err); }
             if !opt.quiet {
                 print("f",number, "  ",path,"  ", (clock_ns()-tick)/1000000.0," ms");

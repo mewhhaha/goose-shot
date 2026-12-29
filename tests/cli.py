@@ -83,11 +83,19 @@ def check(tmp):
     run("--at", "f12", "--environment", tmp / "pfm/f000012.pfm", "--env-strength", "0.2",
         "--env-rotation", "123", "--map", f"0={tmp}/f000012.png", "--size", "33x21",
         "--bounces", "2", "--still", tmp / "mapped.png")
+    # Each frame exceeds a standard 64 KiB pipe buffer. Compare the full
+    # binary stream, including zeros, with independently saved files.
+    frames = tmp / "stream"
+    clip = ("--range", "1:3", "--size", "293x105", "--spp", "1", "--jobs", "4")
+    run("--stills", frames, "--format", "ppm", *clip)
+    stream = sp.check_output(["build/tests/orbit", "--allow-fork", "--", "--pipe", *clip])
+    assert stream == b"".join(p.read_bytes() for p in sorted(frames.glob("*.ppm")))
 
     for bad in [("--size", "999999x999999"), ("--spp", "0"), ("--jobs", "65"),
                 ("--at", "f48"), ("--at", "2s"), ("--at", "0s", "--range", "0:1"),
                 ("--range", "3:1"), ("--pick", "640,359"), ("--pass", "flat"),
                 ("--set", "missing=1"), ("--map", "521=bad.png"), ("--format", "mp4"),
+                ("--pipe", "--scout"), ("--pipe", "--format", "png"),
                 ("--exposure", "NaN"), ("--still",), ("--unknown", "1")]:
         run(*bad, ok=False)
     run("--set", "glaze=0.01", "--lint", film="celadon", ok=False)
@@ -100,6 +108,13 @@ def check(tmp):
         video, = json.loads(meta)["streams"]
         assert video["nb_frames"] == "4" and video["avg_frame_rate"] == "24/1"
         assert video["codec_name"] == "h264" and video["width"] == 92 and video["height"] == 62
+        # A failed film must not publish a partial movie, and an existing
+        # movie must survive a repeat command.
+        original = path.read_bytes()
+        for out in (path, tmp / "failed.mov"):
+            cmd = ["./goose-shot", "movie", "orbit", out, "--at", "f99"]
+            assert sp.run(cmd, capture_output=True).returncode != 0
+        assert path.read_bytes() == original and not (tmp / "failed.mov").exists()
 
 
 if __name__ == "__main__":

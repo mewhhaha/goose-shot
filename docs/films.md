@@ -73,11 +73,18 @@ For external images, `--map 0=wood.png` modulates the first material. `--environ
 ./goose-shot movie kinetic build/arm.mov --range 10:39 --spp 4
 ```
 
-Movies use the film's frame rate. The launcher writes a temporary sequence of binary PPM files, invokes FFmpeg, then removes that sequence. Budget about three bytes per pixel per frame of temporary disk space. Odd dimensions get one pixel of padding for the encoder. Existing movie files are preserved.
+Movies use the film's frame rate. The launcher streams binary PPM frames to FFmpeg while rendering. Odd dimensions get one pixel of padding for the encoder. Only the encoded file is staged on disk. A successful encode creates the requested file without replacing an existing movie.
+
+Use `--pipe` to feed other tools directly. It reserves standard output for the binary frames, so send any messages from your draw function to standard error. For example, to create a WebM with VP9 at Orbit's 24 fps, run
+
+```sh
+./goose-shot orbit --range 0:23 --pipe | \
+    ffmpeg -f image2pipe -framerate 24 -vcodec ppm -i pipe:0 -an -c:v libvpx-vp9 build/orbit.webm
+```
 
 ## Rendering and parallelism
 
-The CPU renderer transforms indexed vertices once per pose. It clips and bins projected triangles in strips of 24 rows and computes perspective-correct surface points. A fixed pinhole camera can reuse projected edges across all spatial samples. For a finite aperture it reprojects from each lens position. A binned bounding-volume hierarchy handles secondary rays. A single fixed point light can use an angular index with conservative coverage bounds and exact candidate tests.
+The CPU renderer transforms indexed vertices once per pose. It clips and bins projected triangles in strips of 16 rows and computes perspective-correct surface points. A fixed pinhole camera can reuse projected edges across all spatial samples. For a finite aperture it reprojects from each lens position. A binned bounding-volume hierarchy handles secondary rays. A single fixed point light can use an angular index with conservative coverage bounds and exact candidate tests.
 
 For one direct point source, sufficiently long spans of a flat, rough, untextured surface can interpolate smooth lighting quadratically across 17 pixels. The endpoints and midpoint anchor the response. Coverage and occlusion remain per sample. Use `--exact` or `Render { interpolate: false }` to disable this approximation.
 

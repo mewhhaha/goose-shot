@@ -30,7 +30,7 @@ struct Options {
     picked: bool = false, x: i64 = 0, y: i64 = 0,
     aperture: f32 = -1.0,
     shutter: f32 = 0.0, temporal: i64 = 1,
-    lint: bool = false, scout: bool = false, quiet: bool = false,
+    lint: bool = false, scout: bool = false, quiet: bool = false, pipe: bool = false,
 }
 
 fn fail(msg: const u8[:]) {
@@ -44,9 +44,10 @@ fn help(spec: const Film&) {
     print(spec.title, "   ", spec.frames, " frames at ", spec.fps, " fps");
     print("  --still FILE        PNG or PPM display image, EXR or PFM linear image");
     print("  --stills DIR        Render f000000.png, f000001.png, ...");
+    print("  --pipe              Stream binary PPM frames to stdout");
     print("  --format EXT        png, ppm, exr or pfm for --stills");
     print("  --at fN | Ns        Select one frame or time in seconds");
-    print("  --range A:B         Inclusive frame range for --stills or --lint");
+    print("  --range A:B         Inclusive frame range for a sequence or --lint");
     print("  --size WxH          Output resolution");
     print("  --exact             Disable smooth-span interpolation");
     print("  --spp N             Samples per pixel");
@@ -132,6 +133,7 @@ fn parse_pass(name: const u8[:]) -> Pass {
 fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     let r .= spec.render;
     var selected = false;
+    var format_chosen = false;
     var i = 1;
     while i < arguments.len {
         let key = arguments[i];
@@ -154,6 +156,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if key == "--scout" { opt.scout = true; continue; }
         if key == "--exact" { r.interpolate = false; continue; }
         if key == "--quiet" { opt.quiet = true; continue; }
+        if key == "--pipe" { opt.pipe = true; opt.quiet = true; continue; }
         if i >= arguments.len { fail("missing argument, see --help"); }
         let value = arguments[i];
         if value.len == 0 { fail("empty option value"); }
@@ -171,7 +174,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--environment" { opt.sky = value; }
         else if key == "--env-rotation" { opt.sky_rotation = decimal(value,-36000,36000)*0.017453293; }
         else if key == "--env-strength" { opt.sky_gain = decimal(value,0,1.0e8); }
-        else if key == "--format" { opt.extension = value; }
+        else if key == "--format" { opt.extension = value; format_chosen = true; }
         else if key == "--pass" { r.pass = parse_pass(value); }
         else if key == "--set" { override_param(spec, value); }
         else if key == "--size" {
@@ -213,13 +216,17 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else { fail("unknown option, see --help"); }
     }
     if !selected {
-        opt.last = if opt.directory.len > 0 || opt.lint { spec.frames - 1 } else { opt.first };
+        opt.last = if opt.directory.len > 0 || opt.lint || opt.pipe { spec.frames - 1 } else { opt.first };
     }
     if opt.first < 0 || opt.first > opt.last || opt.last >= spec.frames { fail("invalid frame range"); }
     if opt.last != opt.first && (opt.still.len > 0 || opt.model.len > 0) {
         fail("a still or model export requires one frame");
     }
     if opt.still.len > 0 && opt.directory.len > 0 { fail("choose --still or --stills"); }
+    if opt.pipe && (opt.still.len > 0 || opt.directory.len > 0 || opt.model.len > 0 ||
+                    format_chosen || opt.scout || opt.picked || opt.lint) {
+        fail("--pipe writes only PPM frames. Remove other output options");
+    }
     if opt.extension != "png" && opt.extension != "ppm" && opt.extension != "pfm" && opt.extension != "exr" {
         fail("unknown sequence format");
     }
@@ -229,7 +236,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     if opt.x >= r.width || opt.y >= r.height { fail("pixel lies outside the image"); }
     if opt.shutter > 0.0 && opt.temporal == 1 { opt.temporal = 4; }
     if opt.temporal > 1 && opt.shutter == 0.0 { opt.shutter = 180.0; }
-    if opt.still.len == 0 && opt.directory.len == 0 && opt.model.len == 0 && !opt.scout && !opt.picked && !opt.lint {
+    if !opt.pipe && opt.still.len == 0 && opt.directory.len == 0 && opt.model.len == 0 && !opt.scout && !opt.picked && !opt.lint {
         opt.still = "still.png";
     }
 }
