@@ -33,20 +33,20 @@ Only movie encoding requires FFmpeg. For the full film, `./goose-shot render orb
 
 ## Performance
 
-On the 1080p pottery study, Goose Shot rendered shaded frames **10.62× to 12.03× faster** than Bloodshot's Linux CPU renderer after warm-up. These medians cover seven renders of 21,026 triangles under one point light on an AMD EPYC 9V74.
+On the 1080p pottery study, Goose Shot rendered shaded frames **13.43× to 16.65× faster** than Bloodshot's Linux CPU renderer after warm-up. These medians cover seven renders of 21,026 triangles under one point light on an AMD EPYC 9V74.
 
 | CPUs | Samples per pixel | Bloodshot | Goose Shot | Speedup |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 1 | 1,410.22 ms | 132.79 ms | 10.62× |
-| 1 | 4 | 5,291.62 ms | 497.32 ms | 10.64× |
-| 4 | 1 | 439.79 ms | 40.55 ms | 10.85× |
-| 4 | 4 | 1,719.63 ms | 142.92 ms | 12.03× |
+| 1 | 1 | 1,352.60 ms | 85.81 ms | 15.76× |
+| 1 | 4 | 5,375.59 ms | 322.94 ms | 16.65× |
+| 4 | 1 | 399.36 ms | 29.44 ms | 13.57× |
+| 4 | 4 | 1,507.66 ms | 112.26 ms | 13.43× |
 
-Goose Shot rasterizes primary visibility. For flat, rough, untextured surfaces it can interpolate smooth lighting. It resolves shadow edges at each sample and skips checks where an entire triangle or span is clear. Disabling interpolation with `--exact` yielded 7.54× to 9.15× on this scene. The two renderers use different subpixel patterns. At four samples the linear images agreed to 56.32 dB PSNR.
+Goose Shot rasterizes primary visibility. For flat, rough, untextured surfaces it can interpolate smooth lighting. It resolves shadow edges at each sample and skips checks where an entire triangle or span is clear. Disabling interpolation with `--exact` yielded 10.92× to 11.76× on this scene. The two renderers use different subpixel patterns. At four samples the linear images agreed to 56.32 dB PSNR.
 
-The [Skyline study](bench/results/README.md#a-second-scene) used 59,774 triangles and measured 8.81× to 10.19× for shaded frames. These tests cover static, direct-light scenes. Performance varies with scene, resolution, hardware and setup costs.
+The [Skyline study](bench/results/README.md#a-second-scene) used 59,774 triangles and measured 10.75× to 13.01× for shaded frames. Across the two studies, 8 of 8 shaded cases reached 10× after warm-up and 5 of 8 did so including setup. These tests cover static, direct-light scenes. Performance varies with scene, resolution and hardware.
 
-The Goose film built in 0.544 seconds with an empty compiler cache, 0.062 seconds with no change and 0.612 seconds after changing roughness. See [measurements and limitations](bench/results/README.md) for first frames, smaller previews, software versions and raw trials.
+The Goose film built in 0.548 seconds with an empty compiler cache, 0.048 seconds with no change and 0.413 seconds after changing roughness. See [measurements and limitations](bench/results/README.md) for first frames, smaller previews, software versions and raw trials.
 
 ## Write a film
 

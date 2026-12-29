@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Check every selected case against a speed target in saved compare.py reports."""
+
+import argparse
+import json
+import math
+from pathlib import Path
+import statistics
+import sys
+
+
+def times(record, trials):
+    samples = record["times_ms"]
+    if not isinstance(samples, list) or not samples or len(samples) != trials:
+        raise ValueError("invalid number of trials")
+    if any(not math.isfinite(t) or t <= 0 for t in samples):
+        raise ValueError("invalid trial timings")
+    setup, warmup = record["setup_ms"], record["warmup_ms"]
+    if min(setup, warmup) < 0 or not math.isfinite(setup + warmup) or setup + warmup <= 0:
+        raise ValueError("invalid first frame time")
+    median = statistics.median(samples)
+    if not math.isclose(median, record["median_ms"]) or not math.isclose(setup + warmup, record["first_frame_ms"]):
+        raise ValueError("recorded times disagree with raw observations")
+    return median, setup + warmup
+
+
+def cases(report, mode):
+    if report["format_version"] != 1 or report["passed"] is not True:
+        raise ValueError("expected a passing compare.py v1 report")
+    seen = False
+    for run in report["runs"]:
+        if run["mode"] != mode:
+            continue
+        seen = True
+        a, b = run["bloodshot"], run["goose_shot"]
+        if run["failures"] or not b["matches_first_cpu_count"]:
+            raise ValueError("image checks failed")
+        if any(a[k] != b[k] for k in ("width", "height", "mode", "spp", "vertices", "triangles")):
+            raise ValueError("mismatched render settings")
+        # Version 1 added jobs_requested when the timing loop became
+        # part of the film CLI. Older reports still record CPU affinity.
+        n = len(set(run["cpus"]))
+        if mode != b["mode"] or run["spp"] != b["spp"] or run["cores"] != n or b.get("jobs_requested", n) != n:
+            raise ValueError("mismatched case label")
+        a_warm, a_first = times(a, report["trials"])
+        b_warm, b_first = times(b, report["trials"])
+        warm, first = a_warm / b_warm, a_first / b_first
+        if not math.isclose(warm, run["speedup"]) or not math.isclose(first, run["first_frame_speedup"]):
+            raise ValueError("recorded speedup disagrees with raw observations")
+        label = f"{b['width']}x{b['height']}  {run['cores']} CPU  {mode}  {b['spp']} spp"
+        yield label, warm, first
+    if not seen:
+        raise ValueError(f"no {mode} cases")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("reports", nargs="+", type=Path)
+    parser.add_argument("--minimum", type=float, default=10.0, help="required speedup for every case (default 10)")
+    parser.add_argument("--mode", choices=["depth", "rgb", "lambert"], default="rgb")
+    parser.add_argument("--first-frame", action="store_true", help="test setup plus warm-up instead of median time")
+    args = parser.parse_args()
+    if not math.isfinite(args.minimum) or args.minimum <= 0:
+        parser.error("--minimum must be finite and positive")
+    passed = count = 0
+    print("Checking", "first frames" if args.first_frame else "warm medians", f"against {args.minimum:g}x")
+    for path in args.reports:
+        try:
+            rows = list(cases(json.loads(path.read_text()), args.mode))
+        except (OSError, KeyError, TypeError, ValueError, OverflowError) as error:
+            parser.error(f"{path} ({error})")
+        for label, warm, first in rows:
+            ratio = first if args.first_frame else warm
+            ok = ratio >= args.minimum
+            count += 1
+            passed += ok
+            print(f"{path.name}  {label}  {ratio:.4f}x  {'PASS' if ok else 'BELOW'}")
+    print(f"{passed}/{count} cases reached the target")
+    return 0 if passed == count else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

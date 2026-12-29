@@ -21,3 +21,4 @@ for src in examples/*.goose; do
     "$exe" --allow-files . --allow-fork -- "${selection[@]}" --lint
 done
 python3 tests/cli.py
+python3 tests/benchmarks.py

@@ -166,6 +166,26 @@ masks. The chosen tolerance applies to the 1080p pottery test.
 python3 bench/check_interpolation.py build/raw build/raw-exact --max-error 0.00001
 ```
 
+## Check a speed target
+
+The comparison itself only checks image quality and consistency. Use
+[check_speed.py](check_speed.py) on the saved JSON to test a specific
+speedup. It works with Python 3 and the reports alone. Run these commands
+from the repository root after measuring both scenes.
+
+```sh
+python3 bench/check_speed.py build/report.json build/report-skyline.json
+python3 bench/check_speed.py --first-frame --minimum 10 build/report.json
+```
+
+By default, every `rgb` case in each file must reach 10× after warm-up.
+Use `--minimum N` to change the target, `--mode depth` or `--mode lambert`
+to select a different pass and `--first-frame` to include setup. The tool
+recalculates each ratio from the individual observations before comparing
+it at full precision. It exits with status 0 when all selected cases meet
+the target, 1 when any fall below it, or 2 for an invalid report, failed
+image checks or an absent pass.
+
 ## Check point-light shadows
 
 The [acceleration test](../tests/accel.goose) also runs without Bloodshot.
@@ -287,6 +307,32 @@ its own film audit and Linux presentation path, which requires a Vulkan
 adapter even with CPU tracing. A PNG timing includes process startup,
 grading and encoding. Compare independent renderers with the raw test
 above, which checks scene-linear images before either display transform.
+
+## Time the Celadon port
+
+This additional test runs the original Bloodshot flagship film and its
+[Goose port](../docs/from-bloodshot.md). It records wall time from process
+launch to a finished PNG for frame 57. Use the same Linux build and Vulkan
+setup as the [complete film check](bloodshot/README.md#check-the-full-film).
+Set `BLOODSHOT` to the checkout path. Adjust the CPU list for your machine.
+
+```sh
+(cd "$BLOODSHOT" && ./scripts/bloodshot build celadon)
+./scripts/build examples/celadon.goose
+taskset -c 0-3 python3 bench/time_celadon.py "$BLOODSHOT" --trials 3 \
+    --save-images build/celadon-comparison >build/celadon.json
+```
+
+The [script](time_celadon.py) alternates which film runs first. It requests
+four samples per pixel and five bounces at 640 × 360 and 1920 × 1080.
+Each process receives the same CPU set. Both films use the lens, two panels
+and environment from the original study. Bloodshot uses the authored
+filtering and cinema grade, a 1× backing scale and CPU tracing.
+Goose uses its own bloom and vignette with a denoising strength of 0.95.
+Both request a still without shutter blur. Their sampling, materials,
+filters and display transforms differ. The script records the PNG hashes
+and checks dimensions. It measures the complete tools and makes no
+cross-engine image equivalence claim.
 
 ## Versions and scope
 
