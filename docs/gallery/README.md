@@ -1,0 +1,33 @@
+# Films made in Goose
+
+Every still here comes from the Goose renderer. Run `./scripts/gallery` in
+the repository root to reproduce all nine in `build/gallery/`. It uses
+four workers, 0.95 denoising strength and the film's own lighting, camera,
+exposure and grade. It takes several minutes on a four-CPU machine.
+
+[![Tide, three glowing lanterns on a rippled pool](tide.png)](../../examples/tide.goose)
+
+[Tide](../../examples/tide.goose) uses a simulated pool to float lanterns
+on three crossing waves. Frame 0, 960 × 540, 96 samples and two bounces.
+
+| [Kinetic](../../examples/kinetic.goose) · frame 27 | [Puff](../../examples/puff.goose) · frame 21 |
+| --- | --- |
+| ![An articulated lamp with a brass lens hovering above a dial](kinetic.png) | ![A chick with a windblown crest and thousands of fine gold strands](puff.png) |
+| [Cascade](../../examples/cascade.goose) · frame 40 | [Silk](../../examples/silk.goose) · frame 31 |
+| ![Porcelain dominoes falling in an arc](cascade.png) | ![A blue cloth draped over a sphere](silk.png) |
+| [Celadon](../../examples/celadon.goose) · frame 57 | [Endgame](../../examples/endgame.goose) · frame 29 |
+| ![A lathed ceramic cup with a green glaze](celadon.png) | ![Chess pieces on a marble board](endgame.png) |
+| [Estuary](../../examples/estuary.goose) · frame 38 | [Orbit](../../examples/orbit.goose) · frame 12 |
+| ![A carved limestone sculpture](estuary.png) | ![A blue torus wrapped around a floating orange sphere](orbit.png) |
+
+## Motion
+
+[Download Kinetic as a three-second MP4](kinetic.mp4). The animation
+uses inverse kinematics to guide a lens around a dial. A skinned cable
+follows the joints. The clip has 90 silent frames at 30 fps.
+
+```sh
+./goose-shot movie kinetic build/kinetic.mp4 --size 640x360 --spp 4
+```
+
+[Direct a film](../films.md) · [Return to the project](../../README.md)

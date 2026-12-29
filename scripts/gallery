@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Reproduce the repository stills with the public film interface.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dest=${1:-build/gallery}
+mkdir -p "$dest"
+
+still() {
+    local name=$1 frame=$2 size=$3 spp=$4 bounces=$5
+    ./goose-shot "$name" --at "f$frame" --size "$size" --spp "$spp" --bounces "$bounces" \
+        --denoise 0.95 --jobs 4 --still "$dest/$name.png"
+}
+
+still tide     0 960x540 96 2
+still kinetic 27 640x360 64 2
+still celadon 57 640x360 80 3
+still silk    31 640x360 64 2
+still estuary 38 640x360 64 2
+still endgame 29 640x360 64 2
+still puff    21 640x360 48 2
+still cascade 40 640x360 48 2
+still orbit   12 640x360 32 2
