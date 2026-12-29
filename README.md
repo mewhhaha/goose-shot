@@ -44,7 +44,7 @@ On the 1080p pottery study, Goose Shot rendered shaded frames **10.68× to 11.67
 
 Goose Shot rasterizes primary visibility. For flat, rough, untextured surfaces it can interpolate smooth lighting. It resolves shadow edges at each sample and skips checks where an entire triangle or span is clear. Disabling interpolation with `--exact` yielded 7.80× to 8.65× on this scene. The two renderers use different subpixel patterns. At four samples the linear images agreed to 56.32 dB PSNR.
 
-The Goose film built in 0.470 seconds with an empty compiler cache. Editing roughness and rebuilding took a median 0.476 seconds. See [measurements and limitations](bench/results/README.md) for first frames, smaller previews, cold builds and raw logs. These results cover a static direct-light scene. Performance varies with scene, resolution and hardware.
+The Goose film built in 0.470 seconds with an empty compiler cache. Editing roughness and rebuilding took a median 0.476 seconds. See [measurements and limitations](bench/results/README.md) for first frames, smaller previews, cold builds and raw logs. These results cover a static direct-light scene. A second 1080p study with [59,774 triangles](bench/results/README.md#a-second-scene) measured 8.42× to 9.33× for shaded frames. Performance varies with scene, resolution and hardware.
 
 ## Write a film
 

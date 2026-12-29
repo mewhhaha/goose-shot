@@ -47,6 +47,26 @@ little-endian float32 buffer, ordered left to right from the top row.
 Otherwise the temporary files are removed. A saved 1080p color frame
 uses 24,883,200 bytes. Use `python3 bench/compare.py --help` for all options.
 
+## Architectural study
+
+[Skyline](scenes/skyline.goose) builds 21 towers and rotundas, stairs, an
+arcade and 30 trees in Goose. The extra occluders, shadows and fine
+silhouettes test how well the renderer handles a second type of geometry.
+The script bakes 46,577 vertices and 59,774 triangles in the same format as
+the pottery. Both engines use the existing material, camera and light.
+The optional preview uses the same loader as the timed Goose renderer.
+
+```sh
+./scripts/build bench/scenes/skyline.goose
+build/skyline --allow-files . -- build/skyline.mesh build/skyline.png
+python3 bench/compare.py --mesh build/skyline.mesh --size 1920x1080 --trials 7 \
+    --cores 1 4 --modes depth rgb --spp 1 4 --json build/report-skyline.json
+```
+
+At small preview sizes, the engines' different sample locations can
+cause the color test to fail on thin silhouettes. Leave the thresholds
+unchanged to compare both scenes at the measured size.
+
 ## What runs
 
 The [input generator](bloodshot/fixture.c) revolves three vessel profiles

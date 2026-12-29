@@ -69,7 +69,36 @@ At [320 × 180](320x180.json), shaded speedups ranged from 1.80× to
 resolutions. At small sizes there are fewer pixels per triangle, and
 worker startup accounts for a larger share of the total time.
 
-## Image checks
+## A second scene
+
+[Skyline](../scenes/skyline.goose) uses the same one-light setup for
+59,774 architectural and landscape triangles. It has more overlapping
+surfaces and thin silhouettes. Here is a 640 × 360 preview from the
+shared input. Measurements below are at 1920 × 1080.
+
+![Stepped towers and trees above an arcade](skyline.png)
+
+The [first seven-trial run](skyline-627948c.json) at
+[627948c](https://github.com/mewhhaha/goose-shot/tree/627948c832aff43159a93aeae12df4b6ead79881)
+met the same image tolerances. The table gives steady-state medians.
+
+| CPUs | Pass | Samples per pixel | Bloodshot ms | Goose Shot ms | Speedup |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | Depth | 1 | 598.76 | 36.39 | 16.45× |
+| 1 | Shaded | 1 | 1,668.47 | 179.55 | 9.29× |
+| 1 | Shaded | 4 | 6,427.25 | 688.53 | 9.33× |
+| 4 | Depth | 1 | 180.36 | 17.60 | 10.25× |
+| 4 | Shaded | 1 | 495.62 | 57.32 | 8.65× |
+| 4 | Shaded | 4 | 1,864.35 | 221.31 | 8.42× |
+
+All 1,554,760 hits and 518,840 misses agreed. Mean absolute depth error
+was 4.91 × 10⁻⁷ scene units. The worst depth difference was 0.245 units.
+Color PSNR was 40.43 dB at one sample and 51.00 dB at four. Both renderers
+produced identical bytes across worker counts for their own image.
+The [generator and comparison commands](../README.md#architectural-study)
+can reproduce this case.
+
+## Pottery image checks
 
 Every one of the 2,073,600 hit/miss decisions in the depth pass agreed.
 The mean absolute depth error across the image was 3.53 × 10⁻⁷ scene
