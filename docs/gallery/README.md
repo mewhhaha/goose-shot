@@ -20,11 +20,17 @@ on three crossing waves. Frame 0, 960 × 540, 96 samples and two bounces.
 | [Estuary](../../examples/estuary.goose) · frame 38 | [Orbit](../../examples/orbit.goose) · frame 12 |
 | ![A carved limestone sculpture](estuary.png) | ![A blue torus wrapped around a floating orange sphere](orbit.png) |
 
+[Port Celadon from Bloodshot](../from-bloodshot.md) walks through the cup
+study. [Open the full frame](celadon.png) to inspect the green glaze and
+soft shadows at 1920 × 1080, 48 samples per pixel and five bounces.
+
 ## Motion
 
 [Download Kinetic as a three-second MP4](kinetic.mp4). The animation
 uses inverse kinematics to guide a lens around a dial. A skinned cable
 follows the joints. The clip has 90 silent frames at 30 fps, rendered at 16 samples per pixel.
+The clip was rendered with the [earlier denoiser](https://github.com/mewhhaha/goose-shot/tree/00906ab).
+Running the same command now uses the current filter.
 
 ```sh
 ./goose-shot movie kinetic build/kinetic.mp4 --size 640x360 --spp 16 \
