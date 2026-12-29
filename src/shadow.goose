@@ -3,6 +3,10 @@
 // actual receiver position. No shadow depth is sampled or interpolated.
 import .accel;
 
+fn shadow_coefficients(c: double3) -> float3 {
+    float3 { c.x as! f32, c.y as! f32, c.z as! f32 }
+}
+
 struct Blocker {
     face: i32,
     plane: float3,
@@ -122,11 +126,17 @@ fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64) {
         // In the basis (a, b-a, c-a), a ray d hits the triangle before
         // the receiver if its first coordinate exceeds 1 and its other
         // two are positive and sum to at most the first.
-        let e = b - a;
-        let h = c - a;
-        let det = dot(a, cross(e, h));
+        // Near a shared edge these coordinates almost cancel. Compute
+        // the inverse basis in double precision, then round it just once
+        // to keep the per-ray test and its memory footprint small.
+        let va = double3 { a.x, a.y, a.z };
+        let e = double3 { b.x, b.y, b.z } - va;
+        let h = double3 { c.x, c.y, c.z } - va;
+        let det = dot(va, cross(e,h));
         if abs(det) < 1.0e-25 { continue; }
-        grid.blockers.push(Blocker { id as i32, plane, cross(h, a) / det, cross(a, e) / det });
+        let u = shadow_coefficients(cross(h,va)/det);
+        let v = shadow_coefficients(cross(va,e)/det);
+        grid.blockers.push(Blocker { id as i32, plane, u, v });
         if grid.planar {
             for p in [a, b, c] {
                 let x = p.x / p.y;

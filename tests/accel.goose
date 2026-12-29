@@ -1,4 +1,5 @@
 import shadow from "../src";
+import os;
 
 fn triangle(w: World&, a: float3, b: float3, c: float3) {
     let n = unit(cross(b-a, c-a));
@@ -138,8 +139,8 @@ fn check_rays() {
 // Exercise angular bins and reduced per-face candidate sets on overlapping,
 // randomly oriented triangles. Test from both sides of the world using
 // the double-precision plane intersection above as an independent oracle.
-fn check_shadows() {
-    var seed: u32 = 15743;
+fn check_shadows(run: i64) {
+    var seed: u32 = 15743 + (run as u32)*1231239;
     var w = World {};
     for i in 124 {
         let c = point(seed);
@@ -176,6 +177,13 @@ fn check_shadows() {
 fn main() {
     check_limits();
     check_rays();
-    check_shadows();
+    var arguments = args();
+    if arguments.len == 2 && arguments[1] == "--stress" {
+        for run in 2000 { check_shadows(run); }
+        print("3,968,000 shadow queries matched the independent reference");
+    } else {
+        // Include triangles with hits close to angular bin and face edges.
+        for run in [0,101,802,997,1503,1514] { check_shadows(run); }
+    }
     print("acceleration tests passed");
 }

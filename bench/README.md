@@ -155,6 +155,20 @@ other scenes can have different edge coverage. A failed image check sets
 or a failed renderer exit with status 2. Goose Shot must also produce identical pixel hashes across worker counts. Passing checks gives status 0.
 Timing variation never changes the exit status.
 
+## Check point-light shadows
+
+The [acceleration test](../tests/accel.goose) also runs without Bloodshot.
+Its optional stress mode compares 3,968,000 point-light queries to
+double-precision ray and triangle intersections. Each of 2,000 deterministic
+scenes contains 124 triangles. The test visits four positions on every
+triangle from each of four light positions. The usual test suite includes
+a smaller set of seeds covering near-edge cases.
+
+```sh
+./scripts/build tests/accel.goose build/tests/accel
+build/tests/accel -- --stress
+```
+
 ## Check the full film outputs
 
 The following optional verification uses FFmpeg 8 and the two compiled
