@@ -155,6 +155,17 @@ other scenes can have different edge coverage. A failed image check sets
 or a failed renderer exit with status 2. Goose Shot must also produce identical pixel hashes across worker counts. Passing checks gives status 0.
 Timing variation never changes the exit status.
 
+To isolate the effect of lighting interpolation, run the same comparison
+twice. Save default buffers with `--save-images build/raw`, then use
+`--exact --save-images build/raw-exact` for the second run. Keep both
+directories separate from previous comparisons. The following command
+checks the matching Goose RGB buffers and reports any difference in lit
+masks. The chosen tolerance applies to the 1080p pottery test.
+
+```sh
+python3 bench/check_interpolation.py build/raw build/raw-exact --max-error 0.00001
+```
+
 ## Check point-light shadows
 
 The [acceleration test](../tests/accel.goose) also runs without Bloodshot.
