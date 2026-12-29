@@ -21,6 +21,27 @@ def run(*args, film="orbit", ok=True, allow_fork=True):
     return result.stdout
 
 
+def check_template(tmp):
+    # The source can live in a nested directory with spaces. Build it
+    # directly into this temporary directory to leave user films alone.
+    src = tmp / "new films/desk.goose"
+    sp.run(["./goose-shot", "new", src, "kinetic"], check=True, capture_output=True)
+    lib = os.path.relpath("src", src.parent)
+    initial = src.read_bytes()
+    assert f'import shot from "{lib}";'.encode() in initial
+    assert sp.run(["./goose-shot", "new", src], capture_output=True).returncode == 2
+    assert src.read_bytes() == initial
+    out = tmp / "desk"
+    sp.run(["./scripts/build", src, out], check=True)
+    assert json.loads(sp.check_output([out, "--", "--info"]))["title"] == "Kinetic"
+    starter = tmp / "orbit-copy.goose"
+    sp.run(["./goose-shot", "new", starter], check=True, capture_output=True)
+    assert 'title: "Orbit"' in starter.read_text()
+    for path, name in [(tmp / "missing.goose", "unknown"), (tmp / "wrong.ext", "orbit")]:
+        result = sp.run(["./goose-shot", "new", path, name], capture_output=True)
+        assert result.returncode == 2 and not path.exists()
+
+
 def check_build(tmp):
     # A custom film can have dependencies outside src/. Check that a
     # cache hit, a changed import and a stale executable are distinguished.
@@ -143,5 +164,6 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir="build") as directory:
         tmp = Path(directory).resolve().relative_to(Path.cwd())
         check(tmp)
+        check_template(tmp)
         check_build(tmp)
     print("film CLI tests passed")

@@ -2,6 +2,15 @@
 
 Run `./goose-shot list` for examples and `./goose-shot orbit --help` for the complete film CLI. The launcher rebuilds an example when its source, the library or `SHOT_DEBUG` changes. For custom paths it invokes Goose on each run so external modules stay current. Goose has its own incremental cache. If the Wasm bytes, wtime compiler, flags and last executable still match, `scripts/build` reuses that executable. Delete its `.aot` sidecar and run `./goose-shot build FILM` to force a fresh native compilation.
 
+## Start a film
+
+```sh
+./goose-shot new films/river.goose tide
+./goose-shot films/river.goose --at f20 --size 480x270 --spp 2 --still build/river.png
+```
+
+This copies Tide and sets its import relative to `films/`. Choose any name from `./goose-shot list` as the second argument or omit it to start from Orbit. The copy keeps the title, parameters and defaults of the example. Change them in `main` and edit the geometry, lights and camera in `draw`. Keeping the film in the same relative location as `src/` lets the import travel with the project.
+
 ## Select and inspect a pose
 
 ```sh

@@ -47,7 +47,14 @@ The Goose film built in 0.470 seconds with an empty compiler cache. Editing roug
 
 ## Write a film
 
-Save this as `examples/pearl.goose`, then run `./goose-shot examples/pearl.goose --at f24 --still build/pearl.png`.
+Start with a working example. The `new` command copies Orbit by default. Give it a different example name to use that film instead. It creates parent directories, adjusts the library import and leaves existing files alone.
+
+```sh
+./goose-shot new films/desk.goose kinetic
+./goose-shot films/desk.goose --at f27 --still build/desk.png
+```
+
+For a smaller film, save this as `examples/pearl.goose`, then run `./goose-shot examples/pearl.goose --at f24 --still build/pearl.png`.
 
 ```goose
 import shot from "../src";

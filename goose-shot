@@ -8,6 +8,7 @@ Goose Shot    Code-first 3D films in Goose
 
   ./goose-shot setup                     Install pinned Goose and wtime compilers
   ./goose-shot list                      List example films
+  ./goose-shot new FILE.goose [EXAMPLE]  Start a film from Orbit or another example
   ./goose-shot build FILM                Emit build/FILM and build/FILM.wasm
   ./goose-shot FILM [options]            Build if necessary and run a film
   ./goose-shot movie FILM FILE [options] Encode .mp4 (H.264) or .mov (ProRes)
@@ -26,6 +27,7 @@ case "${1:-}" in
     ""|-h|--help|help) usage; exit 0 ;;
     setup) exec "$root/scripts/setup" ;;
     list) for f in "$root"/examples/*.goose; do basename "$f" .goose; done; exit 0 ;;
+    new) shift; exec "$root/scripts/new" "$@" ;;
     test) shift; exec "$root/scripts/test" "$@" ;;
     build|movie|run|render) action=$1; shift ;;
 esac
@@ -37,8 +39,9 @@ case "$name" in
     *.goose) src=$name; custom=1 ;;
     *) src="$root/examples/$name.goose" ;;
 esac
+if [[ $src == -* ]]; then src="./$src"; fi
 [[ -f $src ]] || fail "No such film: $src"
-stem=$(basename "$src" .goose)
+stem=$(basename -- "$src" .goose)
 exe="build/$stem"
 # Built-in examples import only the local shot package. For user films,
 # let goosew check all package dependencies through its own build cache.

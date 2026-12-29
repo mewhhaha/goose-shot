@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Copy a working film and point its import back to this checkout.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+fail() { printf '%s\n' "$*" >&2; exit 2; }
+(( $# >= 1 && $# <= 2 )) || fail "Usage: ./goose-shot new FILE.goose [EXAMPLE]"
+dest=$1
+example=${2:-orbit}
+[[ $dest == *.goose && $(basename -- "$dest") != .goose ]] ||
+    fail "Choose a filename ending in .goose"
+[[ $example =~ ^[a-zA-Z0-9_-]+$ && -f "$root/examples/$example.goose" ]] ||
+    fail "No such example. See ./goose-shot list"
+[[ ! -e $dest && ! -L $dest ]] || fail "File already exists: $dest"
+dir=$(dirname -- "$dest")
+mkdir -p -- "$dir"
+lib=$(realpath --relative-to="$dir" -- "$root/src")
+[[ $lib != *$'\n'* && $lib != *'"'* && $lib != *'\'* ]] ||
+    fail "The library path contains a character that needs escaping in Goose."
+if [[ $lib != .* ]]; then lib="./$lib"; fi
+temp=$(mktemp -- "$dir/.goose-shot.XXXXXXXX")
+trap 'rm -f -- "$temp"' EXIT
+found=0
+while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line == 'import shot from "../src";' ]]; then
+        printf 'import shot from "%s";\n' "$lib"
+        found=1
+    else
+        printf '%s\n' "$line"
+    fi
+done < "$root/examples/$example.goose" > "$temp"
+(( found == 1 )) || fail "The example does not have a standard shot import."
+ln -T -- "$temp" "$dest"
+printf 'Created %s from %s\n' "$dest" "$example"
+printf 'Try  %q %q --at f0 --still build/first.png\n' "$root/goose-shot" "$dest"
