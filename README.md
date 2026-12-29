@@ -1,6 +1,10 @@
 # Goose Shot
 
-Write a 3D film as a Goose function of time. Build it into one Linux executable, render a still, export a posed mesh or send a frame sequence to FFmpeg.
+Write a 3D film as a Goose function of time. Build it into one Linux executable, render a still, export a posed mesh or stream a movie to FFmpeg.
+
+[![Tide, three glowing paper lanterns reflected in a simulated pool](docs/gallery/tide.png)](examples/tide.goose)
+
+[Nine example renders](docs/gallery/README.md) · [Kinetic, a three-second film](docs/gallery/kinetic.mp4) · [Measured performance](bench/results/README.md)
 
 Goose Shot takes its code-first workflow from [Bloodshot](https://github.com/anomalyco/bloodshot). The scene, modeling tools, CPU renderer, image codecs and film CLI are written in Goose. [goose-to-wasm](https://github.com/mewhhaha/goose-to-wasm) emits Wasm64 and [wtime](https://github.com/mewhhaha/wtime) compiles it ahead of time to x86-64. The resulting film runs without either compiler, a C toolchain or a GPU.
 
@@ -24,6 +28,21 @@ Ask a film for its parameters and adjust them without recompiling. Frames are ze
 ```
 
 Only movie encoding requires FFmpeg. Use `.mp4` for H.264 and `.mov` for ProRes. The launcher grants a film access to the current directory and permission to start rendering workers. Run trusted films from your project directory.
+
+## Performance
+
+On the 1080p pottery study, Goose Shot rendered shaded frames **10.68× to 11.67× faster** than Bloodshot's Linux CPU renderer after warm-up. These medians cover seven renders of 21,026 triangles under one point light on an AMD EPYC 9V74.
+
+| CPUs | Samples per pixel | Bloodshot | Goose Shot | Speedup |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 1,452.07 ms | 124.44 ms | 11.67× |
+| 1 | 4 | 6,043.45 ms | 535.34 ms | 11.29× |
+| 4 | 1 | 452.12 ms | 42.34 ms | 10.68× |
+| 4 | 4 | 1,744.88 ms | 153.95 ms | 11.33× |
+
+Goose Shot rasterizes primary visibility. For flat, rough, untextured surfaces it can interpolate smooth lighting while testing coverage and shadows at each sample. Disabling interpolation with `--exact` yielded 7.80× to 8.65× on this scene. The two renderers use different subpixel patterns. At four samples the linear images agreed to 56.32 dB PSNR.
+
+The Goose film built in 0.470 seconds with an empty compiler cache. Editing roughness and rebuilding took a median 0.476 seconds. See [measurements and limitations](bench/results/README.md) for first frames, smaller previews, cold builds and raw logs. These results cover a static direct-light scene. Performance varies with scene, resolution and hardware.
 
 ## Write a film
 
@@ -56,6 +75,10 @@ build/orbit --allow-files . --allow-fork -- --at f12 --size 1920x1080 --still bu
 
 ## Explore the examples
 
+| [Kinetic](examples/kinetic.goose) | [Puff](examples/puff.goose) |
+| --- | --- |
+| ![An articulated lamp pointing at a dial](docs/gallery/kinetic.png) | ![A windblown chick with golden fur](docs/gallery/puff.png) |
+
 | Film | Frame | What to look at |
 | --- | --- | --- |
 | [Orbit](examples/orbit.goose) | 12 | A rotating torus, a sphere and a point light |
@@ -65,12 +88,15 @@ build/orbit --allow-files . --allow-fork -- --at f12 --size 1920x1080 --still bu
 | [Estuary](examples/estuary.goose) | 38 | A carved sculpture made with signed distance fields |
 | [Endgame](examples/endgame.goose) | 29 | Marble and wood on a chessboard |
 | [Tide](examples/tide.goose) | 0 | Paper lanterns reflected in a simulated water surface |
+| [Cascade](examples/cascade.goose) | 40 | One impulse felling a row of porcelain dominoes |
+| [Puff](examples/puff.goose) | 21 | A chick with thousands of animated strands and a combed crest |
 
 ## Guides
 
 - [Film controls, cameras and rendering](docs/films.md)
-- [Modeling and sculpting](docs/modeling.md), [rigging](docs/rigging.md), [cloth and particles](docs/simulation.md), [water](docs/water.md)
-- [Textures and environments](docs/textures.md), [grading](docs/grade.md), [image formats](docs/images.md)
+- [Modeling and sculpting](docs/modeling.md), [rigging](docs/rigging.md), [hair and fur](docs/groom.md)
+- [Cloth and particles](docs/simulation.md), [rigid bodies](docs/rigid.md), [water](docs/water.md)
+- [Textures and environments](docs/textures.md), [texture baking](docs/bake_texture.md), [grading](docs/grade.md), [image formats](docs/images.md)
 - [GLB, glTF and OBJ interchange](docs/interchange.md)
 - [Reproducing the CPU and build benchmarks](bench/README.md)
 
@@ -80,6 +106,6 @@ Run `./goose-shot test` with Python 3 installed. The test runner builds and exec
 
 ## Scope
 
-This is a CPU implementation of the 3D film workflow. It supports point and area lights, GGX reflection, clearcoat, ideal refraction, indirect light, motion blur and depth of field. The initial release targets Linux x86-64. Model exchange covers static poses and PNG base color maps. The hardware GPU backends, full OpenPBR material set, animated glTF import, 2D editor and audio tools in Bloodshot are outside this release.
+This is a CPU implementation of the 3D film workflow. It supports point and area lights, GGX reflection, clearcoat, ideal refraction, indirect light, motion blur and depth of field. The initial release targets Linux x86-64. Model exchange covers static poses with PNG base color, emission, normal and metallic-roughness maps on one UV set. The hardware GPU backends, full OpenPBR material set, animated glTF import, 2D editor and audio tools in Bloodshot are outside this release.
 
 [MIT license](LICENSE) · [Attribution](NOTICE)

@@ -5,6 +5,9 @@ Measure the time to render the same static pottery scene in Goose Shot and
 linear output as well as recording elapsed time. It uses Python 3.8+ and the
 standard library on Linux x86-64. Run the commands from the Goose Shot root.
 
+[Recorded results](results/README.md) include all frame times, image errors,
+the independent plate check and measurements at a smaller resolution.
+
 ## Build and run
 
 1. Run `./scripts/setup` and `./scripts/build bench/render.goose`.
@@ -132,6 +135,30 @@ other scenes can have different edge coverage. A failed image check sets
 or a failed renderer exit with status 2. Goose Shot must also produce identical pixel hashes across worker counts. Passing checks gives status 0.
 Timing variation never changes the exit status.
 
+## Check the full film outputs
+
+The following optional verification uses FFmpeg 8 and the two compiled
+pottery films. Follow the [full film setup](bloodshot/README.md#check-the-full-film)
+and `./scripts/build bench/pottery.goose` first. Use a fresh plate directory.
+The raw benchmark command above needs `--save-images build/raw` and four
+CPUs among its tested counts. The script compares the same renderer's
+linear channels at its native EXR precision. No PNG colors enter this check.
+
+```sh
+mkdir -p build/plates
+for s in 1 4; do
+    build/pottery --allow-files . --allow-fork -- --at f0 --spp "$s" --jobs 4 \
+        --size 1920x1080 --still "build/plates/goose-$s.exr"
+    (
+        cd "$BLOODSHOT"
+        BLOODSHOT_TRACE=cpu BLOODSHOT_SPP="$s" ./target/pottery --at f0 \
+            --size 1920x1080 --scale 1 --negative --stills "target/goose-check-$s"
+    )
+    cp "$BLOODSHOT/target/goose-check-$s/f0.exr" "build/plates/blood-$s.exr"
+done
+python3 bench/check_plates.py build/raw build/plates >build/plate-check.json
+```
+
 ## Geometry scaling
 
 Use the same generator and resolution at each density. With `s` segments
@@ -178,10 +205,13 @@ worker count, use the same number of CPU IDs and Goose jobs.
 cmp build/bloodshot/pottery.mesh "$BLOODSHOT/target/pottery.mesh"
 taskset -c 0-3 bench/time-goose.sh 1920x1080 4 >build/cli-goose.log 2>&1
 taskset -c 0-3 bench/bloodshot/time-cli.sh "$BLOODSHOT" >build/cli-bloodshot.log 2>&1
+python3 bench/cli_results.py "$BLOODSHOT" >build/cli.json
 ```
 
 Each script reports elapsed wall time, user CPU and system CPU time in
-seconds. The first build is a single observation with an empty compiler
+seconds. For the standard four-worker run, `cli_results.py` checks the
+mesh and all PNG dimensions and digests before calculating the medians.
+The first build is a single observation with an empty compiler
 cache. Tool installation, mesh generation, source staging and shell script
 setup are excluded. There is no system page-cache flush. Use the median
 wall time within each group of three for the other measurements.

@@ -1,0 +1,34 @@
+{
+  "bloodshot-rgb-1spp-4cpu": {
+    "channels": 6220800,
+    "precision": "binary16",
+    "mismatches": 0,
+    "max_absolute_before_rounding": 0.00024241209030151367,
+    "raw_sha256": "6c8aecb87e65e6518efbae8dd20a5afda4577e294cf719a0b43703b1899343e2",
+    "exr_sha256": "d794ee60a0c0f912083b9293431c07f010b63d0411296f4b3ab3b95a0da4f7f4"
+  },
+  "goose_shot-rgb-1spp-4cpu": {
+    "channels": 6220800,
+    "precision": "binary32",
+    "mismatches": 0,
+    "max_absolute_before_rounding": 0.0,
+    "raw_sha256": "0cfd37ece58c25c7ef15e8f7bc87f594542508cce58758a8291ebd6e7c76bcde",
+    "exr_sha256": "5dc1fdb276cf7b390d7f6c23eeba489ef194888b897eedb04d33c667b170d298"
+  },
+  "bloodshot-rgb-4spp-4cpu": {
+    "channels": 6220800,
+    "precision": "binary16",
+    "mismatches": 0,
+    "max_absolute_before_rounding": 0.00024366378784179688,
+    "raw_sha256": "33879ba53952b893e872a4cfe9bdb4787bf34694ec0f532822245bf13c3a5667",
+    "exr_sha256": "536d2db4509496bac54e453b4eb90c6d4ab2c639cfbcc94f7bc18738a8a1a038"
+  },
+  "goose_shot-rgb-4spp-4cpu": {
+    "channels": 6220800,
+    "precision": "binary32",
+    "mismatches": 0,
+    "max_absolute_before_rounding": 0.0,
+    "raw_sha256": "93172d9d926176ca6caf419472b99a5953ad8188a715f42fcd0334988dd949a3",
+    "exr_sha256": "522c6a40204eadd9c7179ad6b4c1b82a61dd18024e741995aa62c6ea624e9934"
+  }
+}
