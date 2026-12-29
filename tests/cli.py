@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import statistics
 import subprocess as sp
 import tempfile
 
@@ -54,6 +55,18 @@ def check(tmp):
     assert "checked 48 frames" in run("--lint")
     assert "object 0 bounds" in run("--scout")
     assert " material=" in run("--size", "97x65", "--pick", "48,32")
+    results = run("--measure", "4", "--range", "10:11", "--size", "99x63", "--jobs", "2",
+                  "--spp", "4", "--pass", "depth")
+    assert len(results.splitlines()) == 2
+    for frame, line in enumerate(results.splitlines(), start=10):
+        data = json.loads(line)
+        assert (data["frame"], data["spp"], data["mode"]) == (frame, 1, "depth")
+        assert data["triangles"] > 0 and data["jobs_requested"] == 2
+        assert len(data["times_ms"]) == 4 and min(data["times_ms"]) > 0
+        assert abs(statistics.median(data["times_ms"]) - data["median_ms"]) < 1e-8
+        assert abs(data["setup_ms"] + data["warmup_ms"] - data["first_frame_ms"]) < 1e-8
+    timed = json.loads(run("--measure", "3", "--size", "65x55", "--spp", "1", "--exact"))
+    assert timed["mode"] == "beauty" and len(timed["times_ms"]) == 3
     run("--at", "0.5s", "--set", "glaze=0.05", "--lint", film="celadon")
 
     args = ("--size", "97x83", "--spp", "4", "--bounces", "2")
@@ -102,6 +115,7 @@ def check(tmp):
                 ("--range", "3:1"), ("--pick", "640,359"), ("--pass", "flat"),
                 ("--set", "missing=1"), ("--map", "521=bad.png"), ("--format", "mp4"),
                 ("--map", "0.unknown=bad.png"), ("--pipe", "--scout"), ("--pipe", "--format", "png"),
+                ("--measure", "0"), ("--measure", "1", "--pipe"), ("--measure", "1", "--shutter", "60"),
                 ("--exposure", "NaN"), ("--still",), ("--unknown", "1")]:
         run(*bad, ok=False)
     run("--set", "glaze=0.01", "--lint", film="celadon", ok=False)

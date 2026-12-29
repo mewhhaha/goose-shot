@@ -87,6 +87,29 @@ Use `--pipe` to feed other tools directly. It reserves standard output for the b
     ffmpeg -f image2pipe -framerate 24 -vcodec ppm -i pipe:0 -an -c:v libvpx-vp9 build/orbit.webm
 ```
 
+## Measure a pose
+
+Every film exposes the timing routine used by the CPU benchmark. Try
+this before and after a geometry change.
+
+```sh
+./goose-shot orbit --at f12 --size 1920x1080 --spp 1 --jobs 4 --measure 7
+./goose-shot orbit --range 8:12 --pass depth --jobs 1 --measure 5
+```
+
+`--measure N` prints one JSON record per selected frame. Each record
+contains the transformed vertex and triangle counts, `setup_ms`, the first
+exposure's `warmup_ms`, their sum in `first_frame_ms`, all N warm timings
+and their median. Preparation includes projecting geometry and building the
+lighting and visibility structures. Each timed exposure computes all pixels
+from scratch. This measures rendering after the Goose draw function runs.
+It excludes compilation, scene validation, image grading and file I/O.
+
+Use 1 to 1,000 trials. The selected frame defaults to zero. A depth pass
+always uses one centered sample. `jobs_requested` is the worker limit.
+Small frames and runtime permissions can reduce the actual count. For
+a pose measurement omit shutter sampling, exports and other output modes.
+
 ## Rendering and parallelism
 
 The CPU renderer transforms indexed vertices once per pose. It clips and bins projected triangles in strips of 16 rows and computes perspective-correct surface points. A fixed pinhole camera can reuse projected edges across all spatial samples. For a finite aperture it reprojects from each lens position. A binned bounding-volume hierarchy handles secondary rays. A single fixed point light can use an angular index with conservative coverage bounds and exact candidate tests.

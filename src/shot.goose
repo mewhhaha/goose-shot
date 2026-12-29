@@ -8,6 +8,7 @@ import .groom;
 import .water;
 import .options;
 import .inspect;
+import .measure;
 import .image;
 import .texture_io;
 import .bake_texture;
@@ -113,6 +114,12 @@ fn film<Draw>(var spec: Film) {
             cfg.seed += step as u32;
             if step == 0 {
                 grade.exposure *= s.exposure;
+                if opt.trials > 0 {
+                    var timings = Timings {};
+                    measure(s,cfg,opt.trials,timings);
+                    print_timings(timings,cfg,number,pass_name(cfg.pass));
+                    continue;
+                }
                 let cam = view(s.camera, cfg.width, cfg.height);
                 if opt.scout { scout(s, cam, number); }
                 if opt.picked { pick(s, cam, opt.x, opt.y); }

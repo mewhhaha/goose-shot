@@ -28,6 +28,7 @@ struct Options {
     model: const u8[:] = "",
     input: const u8[:] = "",
     first: i64 = 0, last: i64 = -1,
+    trials: i64 = 0,
     picked: bool = false, x: i64 = 0, y: i64 = 0,
     aperture: f32 = -1.0,
     shutter: f32 = 0.0, temporal: i64 = 1,
@@ -74,6 +75,7 @@ fn help(spec: const Film&) {
     print("  --env-rotation DEG  Y rotation of the environment");
     print("  --env-strength N    Linear environment gain");
     print("  --lint              Check scene data over the selected frames");
+    print("  --measure N         Report setup, first frame and N warm timings as JSON");
     print("  --scout             Report projected object bounds without rendering");
     print("  --pick X,Y          Inspect the centre ray of one pixel");
     print("  --info              Print title and defaults as JSON");
@@ -231,6 +233,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--denoise" { spec.grade.denoise = decimal(value, 0.0, 1.0); }
         else if key == "--shutter" { opt.shutter = decimal(value, 0.0, 360.0); }
         else if key == "--temporal" { opt.temporal = integer(value, 1, 256); }
+        else if key == "--measure" { opt.trials = integer(value,1,1000); }
         else { fail("unknown option, see --help"); }
     }
     if !selected {
@@ -254,6 +257,13 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     if opt.x >= r.width || opt.y >= r.height { fail("pixel lies outside the image"); }
     if opt.shutter > 0.0 && opt.temporal == 1 { opt.temporal = 4; }
     if opt.temporal > 1 && opt.shutter == 0.0 { opt.shutter = 180.0; }
+    if opt.trials > 0 {
+        if opt.still.len > 0 || opt.directory.len > 0 || opt.model.len > 0 || opt.pipe ||
+           opt.scout || opt.picked || opt.lint || opt.temporal != 1 {
+            fail("--measure needs a fixed pose without shutter or other output options");
+        }
+        return;
+    }
     if !opt.pipe && opt.still.len == 0 && opt.directory.len == 0 && opt.model.len == 0 && !opt.scout && !opt.picked && !opt.lint {
         opt.still = "still.png";
     }

@@ -15,6 +15,7 @@ Goose Shot    Code-first 3D films in Goose
 
 FILM is an example name or a .goose path. Run from your project directory.
   ./goose-shot orbit --at f12 --still build/orbit.png
+  ./goose-shot orbit --at f12 --measure 5 --spp 1
   ./goose-shot celadon --help
   ./goose-shot movie orbit build/orbit.mp4 --size 640x360 --spp 4
 HELP
@@ -67,7 +68,7 @@ esac
 [[ -d $(dirname -- "$file") ]] || fail "Create the destination directory first."
 for arg in "$@"; do
     case "$arg" in
-        --still|--stills|--pipe|--format|--info|--params|--help|-h|--scout|--export|--pick|--lint)
+        --still|--stills|--pipe|--format|--info|--params|--help|-h|--scout|--export|--pick|--lint|--measure)
             fail "The movie command manages the frame sequence. Remove $arg." ;;
     esac
 done

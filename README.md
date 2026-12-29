@@ -23,6 +23,7 @@ Ask a film for its parameters and adjust them without recompiling. Frames are ze
 ```sh
 ./goose-shot celadon --params
 ./goose-shot celadon --at f57 --set glaze=0.16 --export build/cup.glb
+./goose-shot orbit --at f12 --size 1920x1080 --spp 1 --measure 5
 ./goose-shot orbit --range 0:23 --size 640x360 --stills build/frames
 ./goose-shot movie orbit build/orbit.mp4 --size 640x360 --spp 4
 ```
@@ -40,7 +41,7 @@ On the 1080p pottery study, Goose Shot rendered shaded frames **10.68× to 11.67
 | 4 | 1 | 452.12 ms | 42.34 ms | 10.68× |
 | 4 | 4 | 1,744.88 ms | 153.95 ms | 11.33× |
 
-Goose Shot rasterizes primary visibility. For flat, rough, untextured surfaces it can interpolate smooth lighting while testing coverage and shadows at each sample. Disabling interpolation with `--exact` yielded 7.80× to 8.65× on this scene. The two renderers use different subpixel patterns. At four samples the linear images agreed to 56.32 dB PSNR.
+Goose Shot rasterizes primary visibility. For flat, rough, untextured surfaces it can interpolate smooth lighting. It resolves shadow edges at each sample and skips checks where an entire triangle or span is clear. Disabling interpolation with `--exact` yielded 7.80× to 8.65× on this scene. The two renderers use different subpixel patterns. At four samples the linear images agreed to 56.32 dB PSNR.
 
 The Goose film built in 0.470 seconds with an empty compiler cache. Editing roughness and rebuilding took a median 0.476 seconds. See [measurements and limitations](bench/results/README.md) for first frames, smaller previews, cold builds and raw logs. These results cover a static direct-light scene. Performance varies with scene, resolution and hardware.
 
