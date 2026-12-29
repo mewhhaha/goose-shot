@@ -73,8 +73,10 @@ worker startup accounts for a larger share of the total time.
 
 Every one of the 2,073,600 hit/miss decisions in the depth pass agreed.
 The mean absolute depth error across the image was 3.53 × 10⁻⁷ scene
-units. The color comparison measures the actual linear float RGB buffers,
-before encoding or clipping, with a reference peak of 1 for PSNR.
+units. The color comparison measures the linear float RGB buffers before
+display transforms, with a reference peak of 1 for PSNR. Bloodshot limits
+its native output to [0, 65000]. The comparison applies no additional
+clipping. Both images peaked below 0.58.
 
 | Samples per pixel | Mean absolute channel error | Worst channel | PSNR | Pixels with differing lit masks |
 | ---: | ---: | ---: | ---: | ---: |
@@ -131,3 +133,36 @@ comparison above isolates the renderer more closely.
   Linux CPU sources built with Clang 20.1.8, `-O3 -march=native`.
   Blood 0.0.23-f3fc22cb0 for the separate film, wgpu-native v29.0.1.1 and
   FFmpeg 8.1.3. We made no changes to the upstream renderer.
+
+## Reproduce the recorded versions
+
+The [benchmark guide](../README.md) runs against the current sources.
+To reproduce the specific binaries above, use a full checkout and an
+empty directory for a snapshot. The renderer sources are identical at
+the two measured revisions. Rebuilding the renderer at `dc3bd32` produced
+the same SHA-256 digest as the recorded executable. The two Python
+postprocessors arrived with the results.
+
+```sh
+snapshot=$(mktemp -d)
+git archive dc3bd32c1fe56f7c9e5b6b7ac7d3ba895382b1dc | tar -xf - -C "$snapshot"
+cp bench/check_plates.py bench/cli_results.py "$snapshot/bench/"
+cd "$snapshot"
+./scripts/setup
+./scripts/build bench/render.goose
+sha256sum build/render
+```
+
+In the snapshot, follow the [reference setup](../bloodshot/README.md).
+Then run these commands on a host with CPU IDs 0 through 3 available.
+The [full film and build steps](../README.md#film-builds-and-iteration)
+use the same snapshot.
+
+```sh
+python3 bench/compare.py --size 1920x1080 --trials 7 --cores 1 4 --cpus 0,1,2,3 \
+    --modes depth rgb --spp 1 4 --json build/report.json --save-images build/raw
+python3 bench/compare.py --size 1920x1080 --trials 5 --cores 1 4 --cpus 0,1,2,3 \
+    --modes rgb --spp 1 4 --exact --json build/report-exact.json --save-images build/raw-exact
+python3 bench/compare.py --size 320x180 --trials 7 --cores 1 4 --cpus 0,1,2,3 \
+    --modes depth rgb --spp 1 4 --json build/report-preview.json
+```

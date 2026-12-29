@@ -58,7 +58,7 @@ def main():
     mesh = identify(Path("build/bloodshot/pottery.mesh"))
     if identify(args.bloodshot / "target/pottery.mesh")["sha256"] != mesh["sha256"]:
         parser.error("the two mesh files differ")
-    if "size 1920x1080, jobs 4" not in args.goose_log.read_text():
+    if "size 1920x1080, jobs 4" not in args.goose_log.read_text().splitlines():
         parser.error("expected a standard four-worker Goose run")
     try:
         blood = collect(args.bloodshot_log, args.bloodshot)
