@@ -1,0 +1,222 @@
+# CPU renderer comparison
+
+Measure the time to render the same static pottery scene in Goose Shot and
+[Bloodshot](https://github.com/anomalyco/bloodshot). The script checks the
+linear output as well as recording elapsed time. It uses Python 3.8+ and the
+standard library on Linux x86-64. Run the commands from the Goose Shot root.
+
+## Build and run
+
+1. Run `./scripts/setup` and `./scripts/build bench/render.goose`.
+2. Follow [Build the reference](bloodshot/README.md#build-the-reference)
+   to check out Bloodshot, install the native build dependencies and run
+   `make -C bench/bloodshot -j4`. This creates `build/bloodshot/reference`
+   and `build/bloodshot/pottery.mesh`. The Blood compiler is optional for
+   this comparison.
+3. Start with a low-resolution correctness check.
+
+```sh
+python3 bench/compare.py --size 320x180 --trials 2 --modes depth rgb lambert \
+    --json build/check.json
+```
+
+For steady-state measurements, close unrelated CPU-intensive programs and
+allow both processes the same CPU set. This example uses the standard
+resolution, five timed frames and two CPU counts.
+
+```sh
+python3 bench/compare.py --size 1920x1080 --trials 5 --cores 1 4 \
+    --modes depth rgb --spp 1 4 --json build/report.json
+```
+
+`--cores` counts logical CPUs. By default the script runs on one and four,
+or only one if fewer than four are available. Each pair inherits exactly the
+same affinity mask. Bloodshot sizes its worker pool from that mask. Goose
+receives the same count and permission to fork. With `--cpus 0,2,4,6`, the
+one-CPU test uses 0 and the four-CPU test uses all four listed IDs. Choose
+IDs from the process's allowed set, preferably on separate physical cores.
+A CPU quota can limit throughput even if more logical CPUs are visible.
+
+Use `--renderer`, `--reference` and `--mesh` to substitute local paths.
+`--json -` prints only JSON to standard output and sends the table to
+standard error. `--save-images build/raw` keeps each program's last
+little-endian float32 buffer, ordered left to right from the top row.
+Otherwise the temporary files are removed. A saved 1080p color frame
+uses 24,883,200 bytes. Use `python3 bench/compare.py --help` for all options.
+
+## What runs
+
+The [input generator](bloodshot/fixture.c) revolves three vessel profiles
+with 144 radial segments and adds a tabletop. Both programs load the same
+binary mesh, including vertex normals. At the default density this gives
+10,522 vertices and 21,026 triangles. The camera looks from `(2, 3, 7)`
+toward `(0, 0.9, 0)` with Y up, 30° vertical field of view, focus distance 7
+and zero aperture. The background and environment are black.
+
+| Pass | Output | Work |
+| --- | --- | --- |
+| `depth` | One camera-axis distance per pixel, zero for misses | Closest primary surface at each pixel center, always one sample |
+| `rgb` | Interleaved scene-linear RGB | One bounce of direct lighting with diffuse and dielectric GGX reflection, hard shadows and IOR 1.5 |
+| `lambert` | Interleaved scene-linear RGB | The same one-bounce scene with IOR 1 to isolate the diffuse lobe |
+
+Color uses albedo `(0.219, 0.415, 0.36)`, roughness 0.55 and metallic 0.
+A point source at `(-3, 5, 4)` emits intensity `(100, 90, 80)` divided by
+squared distance. Bloodshot adds its required softening term of
+`1e-8` to the denominator. Goose clamps the denominator to a minimum of
+`1e-8`. All visible geometry is far from this limit. Exposure is one.
+There is no display grading, denoising, frame history or adaptive sampling.
+
+Goose uses perspective rasterization for primary visibility. Bloodshot
+casts primary rays through its packed BVH. Both resolve occlusion from the
+point source. Their color samples differ. Bloodshot uses per-pixel scrambled
+Sobol jitter. Goose uses the pixel center at one sample and a rotated grid at
+four samples. Other sample counts use Goose's seeded low-discrepancy sequence.
+Small differences also follow from shading-normal adjustments, shadow-ray
+offsets and floating-point arithmetic. The largest errors can occur along
+silhouettes and shadow boundaries.
+
+## Timing and checks
+
+Each case starts a fresh process for each renderer, sequentially. The launch
+order alternates across cases and reverses for the next CPU count. The two
+harnesses measure elapsed time internally, after loading the mesh. The JSON
+records setup, the first frame and every subsequent timed frame separately.
+
+- `median_ms` is the median of `times_ms`, after one separately measured
+  warm-up in the same process. `speedup` divides Bloodshot's median by Goose Shot's.
+- `first_frame_ms` adds setup and warm-up. `first_frame_speedup` compares
+  these sums. Scene preparation can matter more on small frames.
+- The depth test uses Bloodshot's `pt_primary` and `pt_hit`. Color uses
+  its full CPU `pt_render` path, including per-frame setup, variance
+  calculation and copying its four-channel plate. Goose produces RGB.
+  Both reuse static scene data and render the whole frame each time.
+- Mesh generation, reads, disk writes, removal of Bloodshot's extra channel
+  and Python comparisons are outside the measured frame times.
+
+The script validates frame dimensions, sample and mesh counts, byte lengths,
+finite output and the presence of visible pixels. The table shows mean
+absolute error (MAE), maximum absolute error and the number of differing
+mask pixels. The full report also lists root mean square error (RMSE),
+buffer hashes and whether each output matched that renderer's first CPU count.
+
+| Check | Default limit | Definition |
+| --- | --- | --- |
+| `--max-depth-mae` | 0.0001 | Mean distance error where both programs hit geometry, in scene units |
+| `--max-miss-rate` | 0.00001 | Fraction of all pixels where exactly one program hit geometry |
+| `--max-rgb-mae` | 0.003 | Mean absolute channel error across the entire linear RGB frame |
+| `--min-psnr` | 38 dB | RGB peak signal-to-noise ratio, computed as −20 log₁₀(RMSE) with unit peak and no clipping |
+
+The table's depth MAE includes misses. The gate checks common hits and
+hit/miss agreement separately. Color masks count pixels whose largest
+channel exceeds 0.0001. `foreground_mae` averages over the union of the two
+color masks. These masks include effects of lighting and shadows, so only
+the depth mask measures geometric coverage. Identical images have infinite
+PSNR, represented by `null` in JSON.
+
+The defaults are regression limits for this scene. Very small frames and
+other scenes can have different edge coverage. A failed image check sets
+`passed` to false, writes the report and exits with status 1. Invalid inputs
+or a failed renderer exit with status 2. Passing checks gives status 0.
+Timing variation never changes the exit status.
+
+## Geometry scaling
+
+Use the same generator and resolution at each density. With `s` segments
+the counts are `73*s+10` vertices and `146*s+2` triangles. For example,
+these commands compare primary visibility with increasing triangle counts.
+
+```sh
+for s in 24 144 1024; do
+    mesh="build/bloodshot/pottery-$s.mesh"
+    build/bloodshot/fixture "$mesh" "$s"
+    python3 bench/compare.py --mesh "$mesh" --modes depth --cores 1 \
+        --trials 5 --json "build/depth-$s.json" || break
+done
+```
+
+## Film builds and iteration
+
+The two optional CLI tests use the same pottery mesh, direct lighting,
+one-second duration at 60 fps and first-frame camera as the rendering test.
+[pottery.goose](pottery.goose) uses the normal film API and decodes the
+mesh once per process. The CLI script needs the two Goose tools, a C11
+compiler and Make for the shared mesh. It can run independently of Bloodshot.
+
+To check the Goose film and run the short version of the timing script,
+use these commands from the repository root.
+
+```sh
+./scripts/setup
+make -C bench/bloodshot fixture
+./scripts/build bench/pottery.goose
+build/pottery --allow-fork --allow-files . -- --lint
+build/pottery --allow-fork --allow-files . -- --still build/pottery.png \
+    --size 320x180 --spp 4 --at f0 --jobs 4
+bench/time-goose.sh 320x180 4 >build/cli-goose-check.log 2>&1
+```
+
+For paired measurements use the [full Bloodshot setup](bloodshot/README.md#check-the-full-film)
+first, including the copied study in a disposable checkout. Set `BLOODSHOT`
+to its absolute path. Choose four available logical CPUs and run the
+scripts sequentially. `taskset` is part of util-linux. If changing the
+worker count, use the same number of CPU IDs and Goose jobs.
+
+```sh
+cmp build/bloodshot/pottery.mesh "$BLOODSHOT/target/pottery.mesh"
+taskset -c 0-3 bench/time-goose.sh 1920x1080 4 >build/cli-goose.log 2>&1
+taskset -c 0-3 bench/bloodshot/time-cli.sh "$BLOODSHOT" >build/cli-bloodshot.log 2>&1
+```
+
+Each script reports elapsed wall time, user CPU and system CPU time in
+seconds. The first build is a single observation with an empty compiler
+cache. Tool installation, mesh generation, source staging and shell script
+setup are excluded. There is no system page-cache flush. Use the median
+wall time within each group of three for the other measurements.
+
+1. Rebuild the same source three times.
+2. Change roughness from 0.55 to 0.54, then 0.56 and back to 0.55, rebuilding after each edit.
+3. Launch the film three times to lint the 60 frames.
+4. Launch three separate processes for each of 1 and 4 spp to produce PNGs
+   of frame zero. The script compares the three outputs at each sample
+   count byte for byte and prints their SHA-256 digest.
+
+The Goose script copies the film, fixture reader and current library to a
+fresh directory under `build/`. It calls `scripts/build` for every build,
+passing `--cache-dir` and `--no-daemon` to Goose through the script's
+`GOOSEW` hook. The Wasm and native AOT steps run on every invocation.
+It checks that the edited roughness changes the Wasm and that the final
+source matches the original. The Bloodshot script uses a new
+`BLOOD_CACHE_DIR` and calls `./scripts/bloodshot build pottery` in its
+checkout. Both scripts delete their private compiler caches at exit and
+retain the PNGs in the directory printed at the start of the log.
+
+These results describe the complete tools, including differences in their
+validation, build systems and display pipelines. Goose copies the static
+scene arrays into each frame and validates their contents. Bloodshot uses
+its own film audit and Linux presentation path, which requires a Vulkan
+adapter even with CPU tracing. A PNG timing includes process startup,
+grading and encoding. Compare independent renderers with the raw test
+above, which checks scene-linear images before either display transform.
+
+## Versions and scope
+
+- [scripts/setup](../scripts/setup) pins
+  [goose-to-wasm v2026.6-35](https://github.com/mewhhaha/goose-to-wasm/releases/tag/v2026.6-35)
+  and [wtime-aot v0.18.59](https://github.com/mewhhaha/wtime/releases/tag/v0.18.59)
+  by release and SHA-256. [scripts/build](../scripts/build) selects optimized
+  Wasm64 and the x64 backend. The workload is in [render.goose](render.goose)
+  and [fixture.goose](fixture.goose).
+- The [reference harness](bloodshot/reference.c) uses the unmodified Linux
+  C renderer at [anomalyco/bloodshot c5612c0](https://github.com/anomalyco/bloodshot/tree/c5612c0df46951f28f5bdbe543177db1345400e1).
+  Its [Makefile](bloodshot/Makefile) selects C23, `-O3` and `-march=native`.
+  CPU tracing is forced. The reference was checked with Clang 20.1.8.
+- Save the two checkout revisions and compiler versions with published
+  numbers. The JSON identifies both executables and the mesh by SHA-256
+  and records the OS, CPU model, affinity, CPU quota where available and
+  exact command line. It cannot infer source revisions from arbitrary binaries.
+
+A depth speedup only describes primary visibility. Color results describe
+this direct-light scene at the selected geometry, resolution and sample
+count. Neither pass measures indirect lighting, GPU throughput, interactive
+playback, video encoding or compilation. See the [full Blood film check](bloodshot/README.md#check-the-full-film)
+for independent EXR validation and separate CLI build and iteration timings.
