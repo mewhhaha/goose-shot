@@ -108,6 +108,19 @@ sample counts, the largest channel difference on this scene was
 8.64e-07. The lit masks matched. This check compares only the two Goose
 settings. It is separate from the cross-engine errors above.
 
+The same [per-sample shading test on Skyline](skyline-exact-dc48efa.json)
+used five timed frames. It reached 9.22× to 11.49×. Between the two Goose
+settings the maximum channel difference was 8.64e-07, the largest mean
+absolute error was 6.84e-09 and the lit masks matched.
+[View the Skyline buffer checks](skyline-interpolation-dc48efa.json).
+
+| CPUs | Samples per pixel | Bloodshot | Goose Shot | Speedup |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 1,644.25 ms | 162.56 ms | 10.11× |
+| 1 | 4 | 6,420.08 ms | 558.72 ms | 11.49× |
+| 4 | 1 | 481.92 ms | 52.29 ms | 9.22× |
+| 4 | 4 | 1,879.22 ms | 197.76 ms | 9.50× |
+
 At [320 × 180](preview-dc48efa.json), Pottery's shaded speedups were
 3.03× to 6.87× with defaults. The smaller image still requires the
 same geometry and leaves less work per worker.
@@ -159,8 +172,9 @@ term when all three colors share the same Fresnel response. For bounded
 pixel and table coordinates it converts integral floating-point values
 by extracting the significand at a scale where the spacing is exactly one.
 
-Every Goose Shot output buffer in these four renderer studies had the
-same SHA-256 digest as the corresponding run on ed2be70. See also the
+Every Goose Shot output buffer in the four original renderer studies had the
+same SHA-256 digest as the corresponding run on ed2be70. Skyline with
+per-sample shading is new. See also the
 [first set of trials](first-run.md). Paired timings on a shared cloud
 host vary between runs.
 
@@ -170,7 +184,9 @@ Start from the repository root. See the [benchmark guide](../README.md)
 and [Bloodshot build instructions](../bloodshot/README.md) to build the
 native reference and its pottery fixture. The renderer and scene sources
 for these tables are at [dc48efa](https://github.com/mewhhaha/goose-shot/tree/dc48efaf963db6a803be731fa3edb351d78dd69a).
-Substitute CPU IDs available on your machine for 0–3.
+Use the Python scripts shipped with this report. They include checks
+added after the renderer revision. Substitute CPU IDs available on
+your machine for 0–3.
 
 ```sh
 ./scripts/setup
@@ -188,6 +204,10 @@ python3 bench/compare.py --renderer build/render-release --size 1920x1080 --tria
 python3 bench/compare.py --renderer build/render-release --size 1920x1080 --trials 5 \
     --cores 1 4 --cpus 0,1,2,3 --modes rgb --spp 1 4 --exact \
     --json build/pottery-exact-release.json --save-images build/pottery-exact-release
+python3 bench/compare.py --renderer build/render-release --size 1920x1080 --trials 5 \
+    --cores 1 4 --cpus 0,1,2,3 --modes rgb --spp 1 4 --exact --mesh build/skyline.mesh \
+    --json build/skyline-exact-release.json --save-images build/skyline-exact-release
+python3 bench/check_interpolation.py build/skyline-release-1080 build/skyline-exact-release
 python3 bench/compare.py --renderer build/render-release --size 320x180 --trials 7 \
     --cores 1 4 --cpus 0,1,2,3 --modes depth rgb --spp 1 4 --json build/preview-release.json
 python3 bench/check_interpolation.py build/pottery-release-1080 build/pottery-exact-release \

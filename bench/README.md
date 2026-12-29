@@ -329,7 +329,8 @@ Each process receives the same CPU set. Both films use the lens, two panels
 and environment from the original study. Bloodshot uses the authored
 filtering and cinema grade, a 1× backing scale and CPU tracing.
 Goose uses its own bloom and vignette with a denoising strength of 0.95.
-Both request a still without shutter blur. Their sampling, materials,
+Both commands explicitly set the shutter angle to zero. A bare Bloodshot
+`--still` preserves camera motion during exposure. Sampling, materials,
 filters and display transforms differ. The script records the PNG hashes
 and checks dimensions. It measures the complete tools and makes no
 cross-engine image equivalence claim.

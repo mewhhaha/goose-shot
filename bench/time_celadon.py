@@ -28,10 +28,11 @@ def run(engine, root, size, jobs, trial, save):
         cmd = [executable]
         if goose:
             cmd.extend(["--allow-files", ".", "--allow-fork", "--", "--jobs", str(jobs),
-                        "--spp", "4", "--bounces", "5", "--seed", "191", "--denoise", "0.95"])
+                        "--spp", "4", "--bounces", "5", "--seed", "191", "--denoise", "0.95",
+                        "--shutter", "0"])
         else:
             env.update(BLOODSHOT_TRACE="cpu", BLOODSHOT_SPP="4", BLOODSHOT_BOUNCES="5")
-            cmd.extend(["--scale", "1"])
+            cmd.extend(["--scale", "1", "--shutter-deg", "0"])
         cmd.extend(["--at", "f57", "--size", size, "--still", str(path.relative_to(root))])
         start = time.perf_counter_ns()
         subprocess.run(cmd, cwd=root, env=env, stdout=sys.stderr, check=True)
@@ -62,7 +63,7 @@ def main():
     results = {
         "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "host": host(), "frame": 57, "samples_per_pixel": 4, "bounces": 5, "workers": jobs,
-        "trials": args.trials, "format": "PNG",
+        "trials": args.trials, "format": "PNG", "shutter_degrees": 0,
         "scope": "Process start through finished still, including each film's own grade and filtering",
         "executables": {}, "sources": {}, "runs": [],
     }
