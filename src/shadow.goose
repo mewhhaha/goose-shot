@@ -10,7 +10,12 @@ struct Blocker {
     v: float3,
 }
 
+// A face with just a handful of possible occluders can test them
+// directly. Larger or incomplete lists fall back to the angular grid.
+struct Occluders { indices: i32[..4] = [] }
+
 root struct ShadowGrid {
+    local: Occluders[>..] = [],
     origin: float3 = float3_0,
     size: i64 = 0,
     sx: f32 = 0.0, sz: f32 = 0.0,
@@ -82,6 +87,7 @@ inline fn bin_coord(x: f32, z: f32, n: i64) -> i64 {
 fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64) {
     assert(n >= 2 && n <= 2048);
     grid.origin = origin;
+    grid.local.clear();
     grid.unoccluded.clear();
     grid.unoccluded.resize(w.facets.len,false);
     grid.size = n;
@@ -230,6 +236,7 @@ fn certify(grid: ShadowGrid&, w: const World&, cells: const Coverage[:]) {
         points.push(Support {a,h,c});
         allowed[b.face] = true;
     }
+    grid.local.resize(w.facets.len, Occluders {});
     let vertices = points[..];
     let stamp = last[..];
     // A dense cluster of overlapping surfaces can have quadratically
@@ -268,10 +275,20 @@ fn certify(grid: ShadowGrid&, w: const World&, cells: const Coverage[:]) {
                 let t .= vertices[index];
                 let p = other.plane;
                 if dot(p,t.a) <= 1.0 && dot(p,t.b) <= 1.0 && dot(p,t.c) <= 1.0 { continue; }
-                allowed[receiver] = false;
-                break;
+                let candidates .= grid.local[receiver].indices;
+                if candidates.len == 4 {
+                    allowed[receiver] = false;
+                    break;
+                }
+                candidates.push(k);
             }
         }
+    }
+    // A partial list cannot prove visibility. Only a complete, empty
+    // list certifies a whole face as unoccluded.
+    for &entry,i in grid.local {
+        if !allowed[i] { entry.indices.clear(); }
+        else if entry.indices.len > 0 { allowed[i] = false; }
     }
 }
 
@@ -295,6 +312,12 @@ inline fn blocked_xyz(grid: const ShadowGrid&, px: f32, py: f32, pz: f32, id: i3
     let dz = pz - grid.origin.z;
     let n = grid.size;
     if grid.blockers.len == 0 { return false; }
+    if id >= 0 && id < grid.local.len && grid.local[id].indices.len > 0 {
+        for k in grid.local[id].indices {
+            if covers(grid.blockers[k],dx,dy,dz,id) { return true; }
+        }
+        return false;
+    }
     var cell = 0;
     if grid.planar {
         let inv = 1.0 / dy;

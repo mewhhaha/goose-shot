@@ -18,8 +18,14 @@ fn compare_occlusion() {
     for pos in [v(2.7,3.8,1.3),v(3,0.91,2),v(0,-2.1,3)] {
         shadow_grid(grid,w,pos,96);
         var lit = 0;
+        var reduced = 0;
         for &f,i in w.facets {
-            if grid.size == 0 || !grid.unoccluded[i] { continue; }
+            if grid.size == 0 { continue; }
+            let compact = i < grid.local.len && grid.local[i].indices.len > 0;
+            if compact {
+                assert(!grid.unoccluded[i]);
+                reduced += 1;
+            }
             let a = w.vertices[f.idx.x].p;
             let b = w.vertices[f.idx.y].p;
             let c = w.vertices[f.idx.z].p;
@@ -27,11 +33,13 @@ fn compare_occlusion() {
                 let center = (a+b+c)/3.0;
                 let p = if k == 0 { center } else { lerp(center,[a,b,c][k-1],0.85) };
                 let hit = trace(tree,pos,p-pos,0.99999,i as i32,true);
-                assert(hit.id < 0);
+                if grid.unoccluded[i] { assert(hit.id < 0); }
+                else { assert(blocked(grid,p,i as i32) == (hit.id >= 0)); }
             }
-            lit += 1;
+            if grid.unoccluded[i] { lit += 1; }
         }
-        if pos.y > 3.0 { assert(lit > 100); }
+        if pos.y > 3.0 { assert(lit > 100 && reduced > 100); }
+        if !grid.planar { assert(grid.local.len == 0); }
         var obscured = 0;
         for i in 4096 {
             let code = (i as u32)*2;
@@ -42,6 +50,35 @@ fn compare_occlusion() {
             if grid.size > 0 { assert(blocked(grid,p,-1) == (hit.id >= 0)); }
         }
         if pos.y > 0.0 { assert(obscured > 50); }
+    }
+}
+
+// The fifth possible occluder must discard the whole local list. Reuse
+// the same grid in both directions so stale entries are also detected.
+fn receiver_lists() {
+    var grid = ShadowGrid {};
+    var w = World {};
+    for count in [1,2,3,1,0] {
+        var scene = Scene {};
+        var mesh = Mesh {};
+        plane(mesh,8,8);
+        // Keep the receiver off the far supporting plane of the scene.
+        rectangle(mesh,v(0,-1,0),v(1,0,0),v(0,0,-1));
+        for i in count {
+            rectangle(mesh,v(i-2,1,1.5),v(0.25,0,0),v(0,0,-0.25));
+        }
+        instance(scene,add_mesh(scene,mesh),Transform {},Material {});
+        bake(w,scene);
+        shadow_grid(grid,w,v(0,4,0),64);
+        assert(grid.planar && grid.size > 0);
+        let expected = if count > 2 { 0 } else { count*2 };
+        assert(grid.local[0].indices.len == expected);
+        assert(grid.unoccluded[0] == (count == 0));
+        for i in 3 {
+            let p = v(i-1.97,0,1.54)*(4.0/3.0);
+            assert(blocked(grid,p,0) == (i < count));
+            assert(blocked(grid,p,-1) == (i < count));
+        }
     }
 }
 
@@ -212,6 +249,7 @@ fn main() {
     terminal(unit(v(0.70710678,0,0.70710678)),0.24);
     terminal(unit(v(0.8660254,0,0.5)),0.24);
     compare_occlusion();
+    receiver_lists();
     test_glass();
     test_lighting();
     print("lighting tests passed");

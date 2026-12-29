@@ -81,7 +81,11 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
     }
     grid.size = 0;
     if point {
-        shadow_grid(grid, w, s.lights[0].center, 384);
+        // Scale angular bins with geometry density. Cap the table at
+        // 512 squared and avoid paying for a large grid on small scenes.
+        let count: f32 = w.facets.len;
+        let size = clamp((ceil(sqrt(6.0*count)/64.0) as i64)*64,128,512);
+        shadow_grid(grid, w, s.lights[0].center, size);
     }
     if (grid.size == 0 && s.lights.len > 0) || cfg.bounces > 1 {
         build_tree(tree, w);

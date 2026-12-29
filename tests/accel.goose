@@ -1,4 +1,4 @@
-import accel from "../src";
+import shadow from "../src";
 
 fn triangle(w: World&, a: float3, b: float3, c: float3) {
     let n = unit(cross(b-a, c-a));
@@ -135,8 +135,47 @@ fn check_rays() {
     assert(hits > 80 && hits < 500);
 }
 
+// Exercise angular bins and reduced per-face candidate sets on overlapping,
+// randomly oriented triangles. Test from both sides of the world using
+// the double-precision plane intersection above as an independent oracle.
+fn check_shadows() {
+    var seed: u32 = 15743;
+    var w = World {};
+    for i in 124 {
+        let c = point(seed);
+        let a = c+point(seed)*0.39;
+        let b = c+point(seed)*0.39;
+        let d = c+point(seed)*0.39;
+        triangle(w,a,b,d);
+    }
+    var grid = ShadowGrid {};
+    var shadowed = 0;
+    var clear = 0;
+    var compact = 0;
+    for origin in [v(2.4,4.3,1.3),v(-1.3,-4.7,1.1),v(0,5,0),v(-2,3.8,-1.7)] {
+        shadow_grid(grid,w,origin,64);
+        assert(grid.planar && grid.size == 64);
+        for &face,i in w.facets {
+            let a = w.vertices[face.idx.x].p;
+            let b = w.vertices[face.idx.y].p;
+            let c = w.vertices[face.idx.z].p;
+            if grid.local[i].indices.len != 0 { compact += 1; }
+            let center = (a+b+c)/3.0;
+            for p in [center,lerp(center,a,0.9),lerp(center,b,0.9),lerp(center,c,0.9)] {
+                let id = i as i32;
+                let h = reference(w,origin,p-origin,0.999999,id);
+                let occluded = !grid.unoccluded[i] && blocked(grid,p,id);
+                assert(occluded == (h.id >= 0));
+                if occluded { shadowed += 1; } else { clear += 1; }
+            }
+        }
+    }
+    assert(compact > 0 && shadowed > 0 && clear > 0);
+}
+
 fn main() {
     check_limits();
     check_rays();
+    check_shadows();
     print("acceleration tests passed");
 }
