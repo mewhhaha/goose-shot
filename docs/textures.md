@@ -26,9 +26,9 @@ let grain = pattern_texture(s, Pattern {
     a: v(0.026, 0.006, 0.002), b: v(0.27, 0.073, 0.019),
     scale: v(1.8, 0.75, 1.8), offset: v(0.58, 0, 0.19)
 });
-var block = Mesh {};
-rounded_box(block, v(1.7, 1.2, 1.2), 0.08, 4);
-instance(s, add_mesh(s, block), at(v(0, 0.6, 0)), Material {
+var wood_block = Mesh {};
+rounded_box(wood_block, v(1.7, 1.2, 1.2), 0.08, 4);
+instance(s, add_mesh(s, wood_block), at(v(0, 0.6, 0)), Material {
     texture: grain, albedo: float3_1, roughness: 0.39, clearcoat: 0.21
 });
 point_light(s, v(-2.0, 3, 3), v(92, 83, 75));

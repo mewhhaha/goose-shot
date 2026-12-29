@@ -1,5 +1,5 @@
 // Scene-owned image maps and procedural pigments. Convert sRGB to linear
-// light once, before filtering, rather than doing it at every surface hit.
+// light once at load time, before filtering.
 import .types;
 import .trig;
 import .texture_io;
@@ -211,13 +211,18 @@ fn texture::pattern(t: Pattern, uv: float2, position: float3) -> float3 {
     let uv_space = t.use_uv || t.kind == PatternKind.Checker;
     let coord = if uv_space { v(uv.x, uv.y, 0) } else { position };
     let p = coord * t.scale + t.offset;
-    if !finite3(p) { return t.a; }
+    // At 2^24 an f32 can no longer resolve adjacent lattice coordinates.
+    // Keep out-of-range values away from the floor-to-integer conversions.
+    if !(abs(p.x) < 16777216.0 && abs(p.y) < 16777216.0 && abs(p.z) < 16777216.0) {
+        return t.a;
+    }
     let factor = match t.kind {
         Checker => if (fract(p.x) < 0.5) == (fract(p.y) < 0.5) { 0.0 } else { 1.0 },
         Noise => cloud(p, t.seed),
         Marble => marble(p, t.seed, t.warp),
         Wood => wood(p, t.seed, t.warp),
     };
+    if !is_finite(factor) { return t.a; }
     return lerp(t.a, t.b, factor);
 }
 

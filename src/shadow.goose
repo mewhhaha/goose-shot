@@ -39,8 +39,8 @@ fn add_spans(cells: Coverage[>..]&, grid: ShadowGrid&, index: i32, near: f32, fa
     let ac = (c.x-a.x) / max(c.y-a.y,1.0e-20);
     let ab = (b.x-a.x) / max(b.y-a.y,1.0e-20);
     let bc = (c.x-b.x) / max(c.y-b.y,1.0e-20);
-    let top = clamp((a.y-0.001) as i64,0,n-1);
-    let bot = clamp((c.y+0.001) as i64,0,n-1);
+    let top = clamp((a.y-0.001) as! i64,0,n-1);
+    let bot = clamp((c.y+0.001) as! i64,0,n-1);
     for row in top..bot+1 {
         let y: f32 = row;
         let y0 = max(y, a.y);
@@ -56,14 +56,14 @@ fn add_spans(cells: Coverage[>..]&, grid: ShadowGrid&, index: i32, near: f32, fa
             l = min(a.x,min(b.x,c.x));
             r = max(a.x,max(b.x,c.x));
         }
-        let start = row*n + clamp((l-0.001) as i64,0,n-1);
-        let stop = row*n + clamp((r+0.001) as i64,0,n-1)+1;
+        let start = row*n + clamp((l-0.001) as! i64,0,n-1);
+        let stop = row*n + clamp((r+0.001) as! i64,0,n-1)+1;
         cells.push(Coverage {start, stop, index, near});
         if y0 <= y && y1 >= y+1.0 {
             let xl = max(min(x0,x2),min(x1,x3));
             let xr = min(max(x0,x2),max(x1,x3));
-            let inner = row*n + clamp(ceil(xl+0.001) as i64,0,n);
-            let last = row*n + clamp(floor(xr-0.001) as i64,0,n);
+            let inner = row*n + clamp(ceil(xl+0.001) as! i64,0,n);
+            let last = row*n + clamp(floor(xr-0.001) as! i64,0,n);
             if inner < last {
                 for &q in grid.far[inner..last] { q = min(q,far); }
             }
@@ -75,7 +75,7 @@ fn add_spans(cells: Coverage[>..]&, grid: ShadowGrid&, index: i32, near: f32, fa
 // bounded square, including receivers exactly on the horizon.
 inline fn bin_coord(x: f32, z: f32, n: i64) -> i64 {
     let k: f32 = n;
-    min(n-1, (k * 0.5 * (1.0 + x / max(z + abs(x), 1.0e-30))) as i64)
+    min(n-1, (k * 0.5 * (1.0 + x / max(z + abs(x), 1.0e-30))) as! i64)
 }
 
 fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64) {
@@ -225,7 +225,7 @@ inline fn blocked_xyz(grid: const ShadowGrid&, px: f32, py: f32, pz: f32, id: i3
         let x = dx * inv * grid.sx + grid.tx;
         let z = dz * inv * grid.sz + grid.tz;
         if x < 0.0 || x >= n || z < 0.0 || z >= n { return false; }
-        cell = x as i64 + (z as i64) * n;
+        cell = x as! i64 + (z as! i64) * n;
         if abs(dy) > grid.far[cell]*1.00001 { return true; }
     } else {
         let y = abs(dy);

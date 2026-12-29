@@ -117,7 +117,7 @@ fn bloom_axis(src: i64, count: i64, stride: i64, taps: BloomTap[>..]&, norm: f32
     let scale: f32 = count / (src as f32);
     for i in src {
         let pos = max(0.0, (i + 0.5)*scale - 0.5);
-        let a = min(count-1, pos as i64);
+        let a = min(count-1, pos as! i64);
         let b = min(count-1, a+1);
         let t: f32 = pos-a;
         norm[a] += 1.0-t;
@@ -131,7 +131,7 @@ fn bloom_axis(src: i64, count: i64, stride: i64, taps: BloomTap[>..]&, norm: f32
 // grows with the requested radius, keeping the kernel small at any size.
 fn bloom_blur(src: const float3[:], dst: float3[:], count: i64, lines: i64,
               stride: i64, line_step: i64, radius: f32) {
-    let n = min(count-1, ceil(1.5*radius) as i64);
+    let n = min(count-1, ceil(1.5*radius) as! i64);
     var kernel: f32[>..] = [];
     var sum: f32 = 1.0;
     let k = -2.88539008 / max(radius*radius, 1.0e-12);
@@ -158,7 +158,7 @@ fn bloom_blur(src: const float3[:], dst: float3[:], count: i64, lines: i64,
 
 fn bloom_prepare(src: const float3[:], width: i64, height: i64, grade: Grade, grid: BloomGrid&) {
     let radius = min(grade.bloom_radius, 2.0*max(width, height));
-    let pitch = max(1, (radius / 3.0) as i64);
+    let pitch = max(1, (radius / 3.0) as! i64);
     let w = (width + pitch - 1) / pitch;
     let h = (height + pitch - 1) / pitch;
     var nx: f32[>..] = [];

@@ -86,7 +86,7 @@ fn integrate_row(lut: Energy&, row: i64) {
 }
 
 fn prepare_energy(lut: Energy&, rough: f32) {
-    let j = min(26, (rough * 27.0) as i64);
+    let j = min(26, (rough * 27.0) as! i64);
     integrate_row(lut, j);
     integrate_row(lut, j+1);
 }
@@ -94,8 +94,8 @@ fn prepare_energy(lut: Energy&, rough: f32) {
 fn energy(lut: const Energy&, nv: f32, rough: f32) -> float2 {
     let x = sqrt(min(1.0, nv)) * 27.0;
     let y = rough * 27.0;
-    let ix = min(26, x as i64);
-    let iy = min(26, y as i64);
+    let ix = min(26, x as! i64);
+    let iy = min(26, y as! i64);
     let k = 28*iy + ix;
     let a = lerp(lut.data[k], lut.data[k+1], x-ix);
     let b = lerp(lut.data[k+28], lut.data[k+29], x-ix);

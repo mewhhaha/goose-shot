@@ -29,6 +29,7 @@ fn check_files() {
     let bad, error = load_texture(s, "build/map-broken.png");
     assert(bad == -1 && error.len > 0);
     assert(load_environment(s, "build/map-broken.png").len > 0);
+    assert(load_environment(s, sky, 0.0, -0.5).len > 0);
     let broken, msg = texture_rgb(s, 1, 1, pixels);
     assert(broken == -1 && msg.len > 0);
     let negative, invalid = texture_linear(s, 1, 1, [v(-0.2, 0, 0)]);
@@ -123,6 +124,7 @@ fn check_patterns() {
         assert(v0 == v1 && v0.x >= 0.0 && v0.x <= 1.0);
         let v2 = material_color(s, m, float2_0, q + v(0.1, 0.2, 0.3));
         assert(v0 != v2);
+        assert(material_color(s, m, float2_0, q * 1.0e30) == map.a);
     }
     let tex = pattern_texture(s, Pattern { kind: PatternKind.Noise, use_uv: true });
     m.texture = tex;

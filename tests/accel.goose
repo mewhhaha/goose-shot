@@ -1,0 +1,142 @@
+import accel from "../src";
+
+fn triangle(w: World&, a: float3, b: float3, c: float3) {
+    let n = unit(cross(b-a, c-a));
+    let i = w.vertices.len as i32;
+    w.vertices.push(Vertex { a, n, float2_0 });
+    w.vertices.push(Vertex { b, n, float2_0 });
+    w.vertices.push(Vertex { c, n, float2_0 });
+    w.facets.push(Facet { int3 { i, i+1, i+2 }, 0, 0, n });
+}
+
+fn check_limits() {
+    var w = World {};
+    var tree = Tree {};
+    let o = v(0.25, 0.125, 0);
+    let d = v(0, 0, 2);
+    build_tree(tree, w);
+    assert(trace(tree, o, d, 8, -1, true).id == -1);
+
+    // High side first in the tree. A nearest hit still needs the low side.
+    for i in 12 {
+        let z: f32 = 12 - i;
+        triangle(w, v(0,0,z), v(1,0,z), v(0,1,z));
+    }
+    build_tree(tree, w);
+    let h = trace(tree, o, d, 8, -1, false);
+    assert(h.id == 11 && h.t == 0.5 && h.u == 0.25 && h.v == 0.125);
+    let back = trace(tree, o + v(0,0,13), -d, 8, -1, false);
+    assert(back.id == 0 && back.t == 0.5);
+    assert(trace(tree, o, d, 8, 11, false).id == 10);
+    assert(trace(tree, o, d, 1, 11, true).id == -1);
+    assert(trace(tree, o, d, 0.5, -1, false).id == -1);
+    assert(trace(tree, o, d, 0.50001, -1, true).id == 11);
+    assert(trace(tree, o + v(0,0,1), d, 2, -1, false).id == 10);
+    assert(trace(tree, o, -d, 2, -1, false).id == -1);
+    assert(trace(tree, v(1,1,0), d, 2, -1, false).id == -1);
+    assert(trace(tree, v(0,0,0), d, 2, -1, false).id == 11);
+    assert(trace(tree, v(1,0,0), v(-0.0,0,1), 2, -1, true).id == 11);
+    assert(trace(tree, o, v(1,0,0), 2, -1, false).id == -1);
+    assert(trace(tree, o, float3_0, 8, -1, true).id == -1);
+
+    w.vertices.clear();
+    w.facets.clear();
+    build_tree(tree, w);
+    assert(tree.nodes.len == 0 && tree.triangles.len == 0);
+
+    // Unsplittable, identical centers should terminate as a single leaf.
+    for i in 80 { triangle(w, v(0,0,1), v(1,0,1), v(0,1,1)); }
+    build_tree(tree, w);
+    assert(tree.nodes.len == 1 && tree.triangles.len == 80);
+    assert(trace(tree, o, d, 1, 0, true).id == 1);
+}
+
+fn wide(a: float3) -> double3 { double3 { a.x, a.y, a.z } }
+
+// Independent reference. Intersect each facet's infinite plane, then
+// use oriented areas to compute the barycentric weights in double precision.
+fn reference(w: const World&, origin: float3, dir: float3, limit: f32, ignore: i32) -> Hit {
+    let o = wide(origin);
+    let d = wide(dir);
+    var h = Hit { t: limit };
+    for &f, i in w.facets {
+        if i == ignore { continue; }
+        let a = wide(w.vertices[f.idx.x].p);
+        let b = wide(w.vertices[f.idx.y].p) - a;
+        let c = wide(w.vertices[f.idx.z].p) - a;
+        let n = cross(b, c);
+        let denom = dot(d, n);
+        if abs(denom) < 1e-20 { continue; }
+        let t = dot(a - o, n) / denom;
+        if t <= 1e-6 || t >= h.t { continue; }
+        let p = o + d*t - a;
+        let u = dot(cross(p, c), n) / dot(n, n);
+        let v = dot(cross(b, p), n) / dot(n, n);
+        if u >= 0.0 && v >= 0.0 && u+v <= 1.0 {
+            h = Hit { i as i32, t as! f32, u as! f32, v as! f32 };
+        }
+    }
+    return h;
+}
+
+fn sample(seed: u32&) -> f32 {
+    seed ^= seed << 13;
+    seed ^= seed >> 17;
+    seed ^= seed << 5;
+    (seed >> 8) * (1.0 / 8388608.0) - 1.0
+}
+
+fn point(seed: u32&) -> float3 {
+    let x = sample(seed);
+    let y = sample(seed);
+    let z = sample(seed);
+    v(x, y, z)
+}
+
+fn check_rays() {
+    var seed: u32 = 91234;
+    var w = World {};
+    var tree = Tree {};
+    for i in 144 {
+        let center = point(seed);
+        let a = center + point(seed) * 0.35;
+        let b = center + point(seed) * 0.35;
+        let c = center + point(seed) * 0.35;
+        triangle(w, a, b, c);
+    }
+    build_tree(tree, w);
+    assert(tree.nodes.len > 1 && tree.nodes[0].skip == tree.nodes.len);
+    assert(tree.triangles.len == w.facets.len);
+    var covered = 0;
+    for &node, i in tree.nodes {
+        assert(node.skip > i && node.skip <= tree.nodes.len);
+        if node.first == node.end { continue; }
+        assert(node.skip == i + 1 && node.first == covered);
+        covered = node.end;
+    }
+    assert(covered == tree.triangles.len);
+
+    var hits = 0;
+    for i in 512 {
+        let origin = point(seed) * 2.0;
+        let direction = point(seed) - origin;
+        let limit: f32 = if i % 4 == 0 { 0.75 } else { 3.0 };
+        let ignore = (i % w.facets.len) as i32;
+        let nearest = trace(tree, origin, direction, limit, ignore, false);
+        let visible = trace(tree, origin, direction, limit, ignore, true);
+        let h = reference(w, origin, direction, limit, ignore);
+        assert(nearest.id == h.id && (visible.id >= 0) == (h.id >= 0));
+        if h.id < 0 { continue; }
+        hits++;
+        assert(visible.t > 0.0 && visible.t < limit && visible.id != ignore);
+        assert(abs(nearest.t - h.t) < 0.00005);
+        assert(abs(nearest.u - h.u) < 0.00005 && abs(nearest.v - h.v) < 0.00005);
+    }
+    assert(hits > 80 && hits < 500);
+}
+
+fn main() {
+    check_limits();
+    check_rays();
+    print("acceleration tests passed");
+}

@@ -13,7 +13,7 @@ struct Term { compensation: f32, substrate: f32 }
 
 fn make_terms(dst: Term[>..]&, f: const Finish&, lut: const Energy&) {
     let y = f.rough * 27.0;
-    let j = min(26, y as i64);
+    let j = min(26, y as! i64);
     for i in 28 {
         let k = 28*j + i;
         let e = lerp(lut.data[k], lut.data[k+28], y-j);
@@ -112,7 +112,7 @@ fn point_strip(s: const Scene&, grid: const ShadowGrid&, patches: const Patch[:]
                 let nh = min(1.0, (nv + nl) * 0.5 / vh);
                 p5 = fifth(1.0 - vh);
                 let u = sqrt(nv)*27.0;
-                let k = min(26, u as i64);
+                let k = min(26, u as! i64);
                 let j = f.material*28 + k;
                 let a .= terms[j];
                 let b .= terms[j+1];

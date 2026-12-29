@@ -1,6 +1,6 @@
-// A flat bounding volume hierarchy for shadow and indirect rays. Splits use
-// binned surface area costs. Each node stores the first index past its entire
-// subtree, so traversal needs neither recursion nor a per-ray stack.
+// Nodes follow depth-first order. A miss jumps over an entire subtree
+// through skip. Interiors have first == end, leaves own a contiguous range
+// of triangles. Rays need neither recursion nor a stack.
 import .world;
 
 struct Bounds {
@@ -10,7 +10,7 @@ struct Bounds {
 struct Bin { box: Bounds = Bounds {}, count: i64 = 0 }
 struct Primitive { box: Bounds, center: float3, id: i32 }
 struct Triangle { p: float3, e1: float3, e2: float3, id: i32 }
-struct Node { lo: float3, skip: i32, hi: float3, first: i32, end: i32 }
+struct Node { corners: float3[2], skip: i32, first: i32, end: i32 }
 
 root struct Tree {
     nodes: Node[>..] = [],
@@ -20,94 +20,143 @@ root struct Tree {
 fn min3(a: float3, b: float3) -> float3 { v(min(a.x,b.x), min(a.y,b.y), min(a.z,b.z)) }
 fn max3(a: float3, b: float3) -> float3 { v(max(a.x,b.x), max(a.y,b.y), max(a.z,b.z)) }
 fn combine(a: Bounds, b: Bounds) -> Bounds { Bounds { min3(a.lo,b.lo), max3(a.hi,b.hi) } }
-fn area_cost(b: Bounds) -> f32 {
-    let d = b.hi - b.lo;
-    if d.x < 0.0 { return 0.0; }
-    d.x * d.y + d.x * d.z + d.y * d.z
-}
+fn area_cost(b: Bounds) -> f32 { box_cost(b) }
 fn coordinate(p: float3, k: i64) -> f32 { if k == 0 { p.x } else if k == 1 { p.y } else { p.z } }
-
 fn bucket(p: float3, axis: i64, base: f32, scale: f32) -> i64 {
-    min(11, max(0, ((coordinate(p, axis) - base) * scale) as i64))
+    bin_index(coordinate(p, axis), base, scale)
 }
 
+// Keep the hot loops scalar. Passing each intermediate box through the
+// Wasm ABI would materialize many temporary 24-byte values.
+inline fn include_box(dst: Bounds&, box: const Bounds&) {
+    if box.lo.x < dst.lo.x { dst.lo.x = box.lo.x; }
+    if box.lo.y < dst.lo.y { dst.lo.y = box.lo.y; }
+    if box.lo.z < dst.lo.z { dst.lo.z = box.lo.z; }
+    if box.hi.x > dst.hi.x { dst.hi.x = box.hi.x; }
+    if box.hi.y > dst.hi.y { dst.hi.y = box.hi.y; }
+    if box.hi.z > dst.hi.z { dst.hi.z = box.hi.z; }
+}
+
+inline fn box_cost(b: const Bounds&) -> f32 {
+    let x = b.hi.x - b.lo.x;
+    if x < 0.0 { return 0.0; }
+    let y = b.hi.y - b.lo.y;
+    let z = b.hi.z - b.lo.z;
+    x*y + x*z + y*z
+}
+
+inline fn bin_index(x: f32, base: f32, factor: f32) -> i64 {
+    let index = ((x - base) * factor) as! i32;
+    if index < 0 { 0 } else if index > 11 { 11 } else { index }
+}
+
+inline fn split_coord(p: const Primitive&, axis: i64) -> f32 {
+    if axis == 0 { p.center.x } else if axis == 1 { p.center.y } else { p.center.z }
+}
+
+// Only move a pair when both primitives are on the wrong side.
+fn split_at(parts: Primitive[:], axis: i64, pos: f32) -> i64 {
+    var head = 0;
+    var tail = parts.len;
+    while head < tail {
+        while head < tail && split_coord(parts[head], axis) < pos { head++; }
+        while head < tail && split_coord(parts[tail-1], axis) >= pos { tail--; }
+        if head >= tail { break; }
+        tail--;
+        swap(parts[head], parts[tail]);
+        head++;
+    }
+    return head;
+}
+
+// Evaluate 12 bins on the longest centroid axis. Near the leaves, a
+// midpoint split avoids spending more time filling bins than tracing rays.
 fn partition(parts: Primitive[:], box: Bounds, centers: Bounds) -> i64 {
-    var best = area_cost(box) * (parts.len - 1);
-    var axis = -1;
+    let wx = centers.hi.x - centers.lo.x;
+    let wy = centers.hi.y - centers.lo.y;
+    let wz = centers.hi.z - centers.lo.z;
+    let axis = if wx >= wy && wx >= wz { 0 } else if wy >= wz { 1 } else { 2 };
+    let start = coordinate(centers.lo, axis);
+    let width = if axis == 0 { wx } else if axis == 1 { wy } else { wz };
+    if width <= 0.0 { return 0; }
+    if parts.len <= 64 || width < 1.0e-15 {
+        return split_at(parts, axis, start + width * 0.5);
+    }
+    let scale = 12.0 / width;
+    var bins = [Bin {}; 12];
+    for &p in parts {
+        let index = bin_index(split_coord(p, axis), start, scale);
+        let bin .= bins[index];
+        include_box(bin.box, p.box);
+        bin.count++;
+    }
+    var cost: f32[11] = [0.0; 11];
+    var left = Bounds {};
+    var n = 0;
+    for i in 11 {
+        let bin .= bins[i];
+        include_box(left, bin.box);
+        n += bin.count;
+        cost[i] = box_cost(left) * n;
+    }
+    // A branch must save at least one intersection over testing the leaf.
+    var best = box_cost(box) * (parts.len - 1);
     var cut = 0;
-    var base: f32 = 0.0;
-    var scale: f32 = 0.0;
-    for k in 3 {
-        let start = coordinate(centers.lo, k);
-        let width = coordinate(centers.hi, k) - start;
-        if width < 1.0e-15 { continue; }
-        let step = 12.0 / width;
-        var bins = [Bin {}; 12];
-        for &p in parts {
-            let b .= bins[bucket(p.center, k, start, step)];
-            b.box = combine(b.box, p.box);
-            b.count += 1;
-        }
-        var cost: f32[11] = [0.0; 11];
-        var left = Bounds {};
-        var n = 0;
-        for i in 11 {
-            left = combine(left, bins[i].box);
-            n += bins[i].count;
-            cost[i] = area_cost(left) * n;
-        }
-        var right = Bounds {};
-        n = 0;
-        for i in 11 {
-            let j = 11 - i;
-            right = combine(right, bins[j].box);
-            n += bins[j].count;
-            let value = cost[j-1] + area_cost(right) * n;
-            if n > 0 && n < parts.len && value < best {
-                best = value;
-                axis = k;
-                cut = j;
-                base = start;
-                scale = step;
-            }
+    var right = Bounds {};
+    n = 0;
+    for i in 11 {
+        let j = 11 - i;
+        let bin .= bins[j];
+        include_box(right, bin.box);
+        n += bin.count;
+        let value = cost[j-1] + box_cost(right) * n;
+        if n > 0 && n < parts.len && value < best {
+            best = value;
+            cut = j;
         }
     }
-    if axis < 0 { return 0; }
-    var i = 0;
-    var j = parts.len;
-    while i < j {
-        if bucket(parts[i].center, axis, base, scale) < cut {
-            i += 1;
-        } else {
-            j -= 1;
-            swap(parts[i], parts[j]);
-        }
-    }
-    return i;
+    if cut == 0 { return 0; }
+    return split_at(parts, axis, start + cut / scale);
 }
 
 recursive fn build_branch(tree: Tree&, w: const World&, parts: Primitive[:], level: i64) {
     var box = Bounds {};
     var centers = Bounds {};
     for &p in parts {
-        box = combine(box, p.box);
-        centers.lo = min3(centers.lo, p.center);
-        centers.hi = max3(centers.hi, p.center);
+        include_box(box, p.box);
+        if p.center.x < centers.lo.x { centers.lo.x = p.center.x; }
+        if p.center.y < centers.lo.y { centers.lo.y = p.center.y; }
+        if p.center.z < centers.lo.z { centers.lo.z = p.center.z; }
+        if p.center.x > centers.hi.x { centers.hi.x = p.center.x; }
+        if p.center.y > centers.hi.y { centers.hi.y = p.center.y; }
+        if p.center.z > centers.hi.z { centers.hi.z = p.center.z; }
     }
-    let padding = max3(rgb(1.0e-6), max3(-box.lo, box.hi) * 0.000001);
+    // Round outwards even on axes where all vertices are coplanar.
+    let px: f32 = max(1.0, max(-box.lo.x,box.hi.x)) * 0.000001;
+    let py: f32 = max(1.0, max(-box.lo.y,box.hi.y)) * 0.000001;
+    let pz: f32 = max(1.0, max(-box.lo.z,box.hi.z)) * 0.000001;
+    let lo = float3 { box.lo.x - px, box.lo.y - py, box.lo.z - pz };
+    let hi = float3 { box.hi.x + px, box.hi.y + py, box.hi.z + pz };
     let at = tree.nodes.len;
     let first = tree.triangles.len as i32;
-    tree.nodes.push(Node { box.lo - padding, 0, box.hi + padding, first, first });
+    tree.nodes.push(Node { [lo, hi], 0, first, first });
     var split = 0;
     if parts.len > 4 && level < 48 { split = partition(parts, box, centers); }
     if split > 0 && split < parts.len {
-        build_branch(tree, w, parts[..split], level+1);
+        // The high side comes first for the default +Z, Y-up camera.
         build_branch(tree, w, parts[split..], level+1);
+        build_branch(tree, w, parts[..split], level+1);
     } else {
+        let vertices = w.vertices[..];
+        let faces = w.facets[..];
         for &p in parts {
-            let f = w.facets[p.id].idx;
-            let a = w.vertices[f.x].p;
-            tree.triangles.push(Triangle { a, w.vertices[f.y].p - a, w.vertices[f.z].p - a, p.id });
+            let f .= faces[p.id].idx;
+            let a .= vertices[f.x].p;
+            let b .= vertices[f.y].p;
+            let c .= vertices[f.z].p;
+            let e1 = float3 { b.x - a.x, b.y - a.y, b.z - a.z };
+            let e2 = float3 { c.x - a.x, c.y - a.y, c.z - a.z };
+            tree.triangles.push(Triangle { a, e1, e2, p.id });
         }
         tree.nodes[at].end = tree.triangles.len as i32;
     }
@@ -115,16 +164,20 @@ recursive fn build_branch(tree: Tree&, w: const World&, parts: Primitive[:], lev
 }
 
 fn build_tree(tree: Tree&, w: const World&) {
+    let vertices = w.vertices[..];
+    let faces = w.facets[..];
     tree.nodes.clear();
     tree.triangles.clear();
-    if w.facets.len == 0 { return; }
+    if faces.len == 0 { return; }
     var parts: Primitive[>..] = [];
-    for &f, i in w.facets {
-        let a = w.vertices[f.idx.x].p;
-        let b = w.vertices[f.idx.y].p;
-        let c = w.vertices[f.idx.z].p;
-        let box = Bounds { min3(min3(a, b), c), max3(max3(a, b), c) };
-        parts.push(Primitive { box, (box.lo + box.hi) * 0.5, i as i32 });
+    for &f, i in faces {
+        let a .= vertices[f.idx.x].p;
+        let b .= vertices[f.idx.y].p;
+        let c .= vertices[f.idx.z].p;
+        let lo = float3 { min(min(a.x,b.x),c.x), min(min(a.y,b.y),c.y), min(min(a.z,b.z),c.z) };
+        let hi = float3 { max(max(a.x,b.x),c.x), max(max(a.y,b.y),c.y), max(max(a.z,b.z),c.z) };
+        let center = float3 { (lo.x+hi.x)*0.5, (lo.y+hi.y)*0.5, (lo.z+hi.z)*0.5 };
+        parts.push(Primitive { Bounds { lo, hi }, center, i as i32 });
     }
     build_branch(tree, w, parts, 0);
 }
@@ -136,48 +189,79 @@ struct Hit {
     v: f32 = 0.0,
 }
 
-inline fn reciprocal(d: f32) -> f32 {
-    if abs(d) < 1.0e-30 { 1.0e30 } else { 1.0 / d }
-}
+// Signed zero gives signed infinity. The interval tests below use strict
+// comparisons so 0 * infinity at a parallel boundary never rejects a ray.
+inline fn reciprocal(d: f32) -> f32 { 1.0 / d }
 
 // Möller-Trumbore with two-sided triangles. Ignore the originating facet
 // for visibility to avoid self-intersection at grazing angles.
 fn trace(tree: const Tree&, origin: float3, dir: float3, limit: f32,
          ignore: i32, any_hit: bool) -> Hit {
-    let inv = v(reciprocal(dir.x), reciprocal(dir.y), reciprocal(dir.z));
-    var hit = Hit { t: limit };
+    let nodes = tree.nodes[..];
+    let triangles = tree.triangles[..];
+    let ox = origin.x;
+    let oy = origin.y;
+    let oz = origin.z;
+    let dx = dir.x;
+    let dy = dir.y;
+    let dz = dir.z;
+    let ix = reciprocal(dx);
+    let iy = reciprocal(dy);
+    let iz = reciprocal(dz);
+    // Select the near and far corners once per ray, outside the node loop.
+    let sx = if ix < 0.0 { 1 } else { 0 };
+    let sy = if iy < 0.0 { 1 } else { 0 };
+    let sz = if iz < 0.0 { 1 } else { 0 };
+    var id: i32 = -1;
+    var max_t = limit;
+    var hu: f32 = 0.0;
+    var hv: f32 = 0.0;
     var i = 0;
-    while i < tree.nodes.len {
-        let node .= tree.nodes[i];
-        let tx = (node.lo.x - origin.x) * inv.x;
-        let ux = (node.hi.x - origin.x) * inv.x;
-        let ty = (node.lo.y - origin.y) * inv.y;
-        let uy = (node.hi.y - origin.y) * inv.y;
-        let tz = (node.lo.z - origin.z) * inv.z;
-        let uz = (node.hi.z - origin.z) * inv.z;
-        let near = max(max(min(tx,ux), min(ty,uy)), max(min(tz,uz), 0.0));
-        let far = min(min(max(tx,ux), max(ty,uy)), min(max(tz,uz), hit.t));
-        if far < near { i = node.skip; continue; }
+    while i < nodes.len {
+        let node .= nodes[i];
+        let lx = (node.corners[sx].x - ox) * ix;
+        let ly = (node.corners[sy].y - oy) * iy;
+        let lz = (node.corners[sz].z - oz) * iz;
+        let hx = (node.corners[1-sx].x - ox) * ix;
+        let hy = (node.corners[1-sy].y - oy) * iy;
+        let hz = (node.corners[1-sz].z - oz) * iz;
+        // The three slabs and the active [0, max_t] segment intersect
+        // exactly when no pair of intervals is disjoint.
+        if lx > hy || ly > hx || lz > hx || lx > hz || ly > hz || lz > hy ||
+           hx < 0.0 || hy < 0.0 || hz < 0.0 || lx > max_t || ly > max_t || lz > max_t {
+            i = node.skip;
+            continue;
+        }
         i += 1;
+        if node.first == node.end { continue; }
         for j in node.first..node.end {
-            let tri .= tree.triangles[j];
+            let tri .= triangles[j];
             if tri.id == ignore { continue; }
-            let p = cross(dir, tri.e2);
-            let d = dot(p, tri.e1);
-            if abs(d) < 1.0e-20 { continue; }
-            let r = 1.0 / d;
-            let a = origin - tri.p;
-            let u = dot(a, p) * r;
+            let px = dy * tri.e2.z - dz * tri.e2.y;
+            let py = dz * tri.e2.x - dx * tri.e2.z;
+            let pz = dx * tri.e2.y - dy * tri.e2.x;
+            let det = px * tri.e1.x + py * tri.e1.y + pz * tri.e1.z;
+            if abs(det) < 1.0e-20 { continue; }
+            let inv = 1.0 / det;
+            let ax = ox - tri.p.x;
+            let ay = oy - tri.p.y;
+            let az = oz - tri.p.z;
+            let u = (ax * px + ay * py + az * pz) * inv;
             if u < 0.0 || u > 1.0 { continue; }
-            let q = cross(a, tri.e1);
-            let b = dot(dir, q) * r;
-            if b < 0.0 || b + u > 1.0 { continue; }
-            let t = dot(tri.e2, q) * r;
-            if t > 1.0e-6 && t < hit.t {
-                hit = Hit { tri.id, t, u, b };
-                if any_hit { return hit; }
+            let qx = ay * tri.e1.z - az * tri.e1.y;
+            let qy = az * tri.e1.x - ax * tri.e1.z;
+            let qz = ax * tri.e1.y - ay * tri.e1.x;
+            let bary_v = (dx * qx + dy * qy + dz * qz) * inv;
+            if bary_v < 0.0 || bary_v + u > 1.0 { continue; }
+            let t = (tri.e2.x * qx + tri.e2.y * qy + tri.e2.z * qz) * inv;
+            if t > 1.0e-6 && t < max_t {
+                id = tri.id;
+                max_t = t;
+                hu = u;
+                hv = bary_v;
+                if any_hit { return Hit { id, max_t, hu, hv }; }
             }
         }
     }
-    return hit;
+    return Hit { id, max_t, hu, hv };
 }
