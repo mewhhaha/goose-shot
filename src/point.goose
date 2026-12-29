@@ -23,9 +23,20 @@ fn make_terms(dst: Term[>..]&, f: const Finish&, lut: const Energy&) {
     }
 }
 
-fn point_color(mat: const Finish&, material: i32, terms: const Term[:],
-               lamp: const Light&, weight: f32, dx: f32, dy: f32, dz: f32,
+// Keep the hot functions within wtime's fast calling convention. A slice
+// expands into multiple Wasm parameters, so pass these views together.
+// The record is built once per strip and borrows the existing scene data.
+struct PointData {
+    lamp: Light, weight: f32,
+    facets: const Facet[:], patches: const Patch[:], finishes: const Finish[:], terms: const Term[:],
+}
+
+fn point_color(data: const PointData&, material: i32, dx: f32, dy: f32, dz: f32,
                to_x: f32, to_y: f32, to_z: f32, var nv: f32, var nl: f32) -> float3 {
+    let mat .= data.finishes[material];
+    let terms = data.terms;
+    let lamp .= data.lamp;
+    let weight = data.weight;
     if nv < 0.0 { nl = -nl; nv = -nv; }
     if nl <= 0.0 { return float3_0; }
     let inv2 = 1.0 / max(1.0e-8, to_x*to_x + to_y*to_y + to_z*to_z);
@@ -46,12 +57,12 @@ fn point_color(mat: const Finish&, material: i32, terms: const Term[:],
         let nh = min(1.0, (nv + nl) * 0.5 / vh);
         p5 = fifth(1.0 - vh);
         let u = sqrt(nv)*27.0;
-        let k = min(26, u as! i64);
-        let j = material*28 + k;
+        let cell = min(26.0, floor(u));
+        let j = material*28 + small_index(cell);
         let a .= terms[j];
         let b .= terms[j+1];
-        comp = a.compensation + (u-k)*(b.compensation-a.compensation);
-        let substrate = a.substrate + (u-k)*(b.substrate-a.substrate);
+        comp = a.compensation + (u-cell)*(b.compensation-a.compensation);
+        let substrate = a.substrate + (u-cell)*(b.substrate-a.substrate);
         diffuse *= min(substrate, (1.0 - mat.dielectric)*(1.0 - mat.tail*p5));
         if mat.glossy { spec = specular(nv, nl, nh, mat.a2); }
         if mat.coat > 0.0 {
@@ -64,6 +75,14 @@ fn point_color(mat: const Finish&, material: i32, terms: const Term[:],
     let r = mat.f0.x;
     let g = mat.f0.y;
     let b = mat.f0.z;
+    // A dielectric has the same Fresnel response in all three channels.
+    if r == g && g == b {
+        let reflection = spec*(1.0+r*comp)*(r+(1.0-r)*p5);
+        let red = scale*lamp.intensity.x*(diffuse*mat.kd.x + reflection + coat);
+        let green = scale*lamp.intensity.y*(diffuse*mat.kd.y + reflection + coat);
+        let blue = scale*lamp.intensity.z*(diffuse*mat.kd.z + reflection + coat);
+        return float3 { red, green, blue };
+    }
     let red = scale*lamp.intensity.x*(diffuse*mat.kd.x + spec*(1.0+r*comp)*(r+(1.0-r)*p5) + coat);
     let green = scale*lamp.intensity.y*(diffuse*mat.kd.y + spec*(1.0+g*comp)*(g+(1.0-g)*p5) + coat);
     let blue = scale*lamp.intensity.z*(diffuse*mat.kd.z + spec*(1.0+b*comp)*(b+(1.0-b)*p5) + coat);
@@ -71,14 +90,24 @@ fn point_color(mat: const Finish&, material: i32, terms: const Term[:],
     return float3 { red, green, blue };
 }
 
-// Use scalar expressions inside the loop. The standalone Wasm ABI would
-// otherwise materialize each intermediate vector in linear memory.
 fn point_strip(s: const Scene&, grid: const ShadowGrid&, facets: const Facet[:], patches: const Patch[:],
                finishes: const Finish[:], terms: const Term[:], cam: const View&, band: Band,
                hits: const Visible[:], out: float3[:], weight: f32, interpolate: bool) {
+    let data = PointData { s.lights[0], weight, facets, patches, finishes, terms };
+    point_rows(s, grid, data, cam, band, hits, out, interpolate);
+}
+
+// Use scalar expressions inside the loop. The standalone Wasm ABI would
+// otherwise materialize each intermediate vector in linear memory.
+fn point_rows(s: const Scene&, grid: const ShadowGrid&, data: const PointData&, cam: const View&, band: Band,
+              hits: const Visible[:], out: float3[:], interpolate: bool) {
+    let weight = data.weight;
+    let facets = data.facets;
+    let patches = data.patches;
     let black = s.environment == float3_0;
     let safe = grid.unoccluded[..];
-    let lamp = s.lights[0];
+    let lamp .= data.lamp;
+    let materials = s.materials[..];
     let lx = lamp.center.x;
     let ly = lamp.center.y;
     let lz = lamp.center.z;
@@ -111,7 +140,7 @@ fn point_strip(s: const Scene&, grid: const ShadowGrid&, facets: const Facet[:],
             }
             let id = hits[i].id;
             let f .= patches[id];
-            let m .= s.materials[f.material];
+            let m .= materials[f.material];
 
             // Interpolate only the slowly varying, unshadowed response on
             // flat, rough, untextured triangles. Keep coverage and shadow
@@ -123,7 +152,6 @@ fn point_strip(s: const Scene&, grid: const ShadowGrid&, facets: const Facet[:],
                 var full = true;
                 for &pk in hits[i+1..i+16] { if pk.id != id || pk.q == 0.0 { full = false; break; } }
                 if full {
-                    let mat .= finishes[f.material];
                     let sx = x - cam.cx;
                     let nx = f.normal.x;
                     let ny = f.normal.y;
@@ -161,7 +189,7 @@ fn point_strip(s: const Scene&, grid: const ShadowGrid&, facets: const Facet[:],
                             if proj_z > -0.01 { outside &= 11; }
                             if proj_z < grid.size+0.01 { outside &= 7; }
                         }
-                        light[j] = point_color(mat,f.material,terms,lamp,weight,dx,dy,dz,tx,ty,tz,nv,nl);
+                        light[j] = point_color(data,f.material,dx,dy,dz,tx,ty,tz,nv,nl);
                     }
                     if full {
                         var r = light[0].x;
@@ -249,8 +277,7 @@ fn point_strip(s: const Scene&, grid: const ShadowGrid&, facets: const Facet[:],
             var nl = nx*to_x + ny*to_y + nz*to_z;
             if nv < 0.0 { nl = -nl; nv = -nv; }
             if nl <= 0.0 || (!safe[id] && blocked_xyz(grid, px, py, pz, id)) { continue; }
-            let m1 .= finishes[f.material];
-            let direct = point_color(m1,f.material,terms,lamp,weight,dx,dy,dz,to_x,to_y,to_z,nv,nl);
+            let direct = point_color(data,f.material,dx,dy,dz,to_x,to_y,to_z,nv,nl);
             dst.x += direct.x;
             dst.y += direct.y;
             dst.z += direct.z;

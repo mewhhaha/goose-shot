@@ -2,6 +2,14 @@
 // scene. Bake once per pose so every sample can reuse the same world data.
 import .types;
 import .trig;
+import binary;
+
+// For integral f32 coordinates in [0, 2^23), adding 2^23 puts the
+// integer in the significand. Spacing here is exactly one. This avoids
+// a general float-to-i64 conversion call in the inner loops on wtime.
+inline fn small_index(integral: f32) -> i64 {
+    (binary::bits_of_f32(8388608.0 + integral) & 0x7fffff) as i64
+}
 
 fn unit(a: float3) -> float3 { a * (1.0 / sqrt(max(length_sq(a), 1.0e-32))) }
 fn rgb(x: f32) -> float3 { float3 { x, x, x } }

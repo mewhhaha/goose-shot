@@ -334,7 +334,7 @@ inline fn blocked_xyz(grid: const ShadowGrid&, px: f32, py: f32, pz: f32, id: i3
         let x = dx * inv * grid.sx + grid.tx;
         let z = dz * inv * grid.sz + grid.tz;
         if x < 0.0 || x >= n || z < 0.0 || z >= n { return false; }
-        cell = x as! i64 + (z as! i64) * n;
+        cell = small_index(floor(x)) + small_index(floor(z)) * n;
         if abs(dy) > grid.far[cell]*1.00001 { return true; }
     } else {
         let y = abs(dy);

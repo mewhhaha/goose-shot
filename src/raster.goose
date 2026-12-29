@@ -3,6 +3,7 @@
 // affine on a projected plane, so the inner loop is a multiply-add and max.
 import .world;
 import .jobs;
+import binary;
 
 // Work in compact horizontal strips. Keeping the surface ID and depth
 // adjacent avoids separate memory streams when testing overlapping layers.
@@ -14,10 +15,14 @@ fn screen(cam: const View&, p: double3) -> double3 {
     double3 { cam.cx + p.x * q, cam.cy - p.y * q, q }
 }
 
-fn span_limit(x: f64, bound: i64) -> i64 {
+inline fn span_limit(x: f64, bound: i64) -> i64 {
     if x <= 0.0 { return 0; }
     if x >= bound { return bound; }
-    return ceil(x) as i64;
+    // Wtime's general f64-to-integer cast is expensive. At 2^52 the
+    // f64 spacing is exactly one. Adding an integer pixel coordinate
+    // puts it in the low bits without rounding (axes are <= 32768).
+    let bias = 4503599627370496.0;
+    return binary::bits_of_f64(bias + ceil(x)) as! u32;
 }
 
 fn clip_edge(a: double3, b: double3, z: f64) -> double3 {

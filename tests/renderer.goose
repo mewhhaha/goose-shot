@@ -47,6 +47,23 @@ fn test_reference() {
     assert(validate(s) != "");
 }
 
+fn test_bounds() {
+    // Compare the bounded hot-loop conversions with ordinary integer
+    // conversions across all supported rows, columns and lookup indices.
+    for i in 32769 {
+        let x: f32 = i;
+        assert(small_index(x) == i);
+        let center: f64 = i;
+        for dx in [-0.99999, -0.5, -0.00000001, 0.0, 0.00000001, 0.5, 0.99999] {
+            let q = center+dx;
+            let expected = clamp(ceil(q) as i64,0,32768);
+            assert(span_limit(q,32768) == expected);
+        }
+    }
+    assert(small_index(8388607.0) == 8388607);
+    assert(span_limit(-1.0e30,151) == 0 && span_limit(1.0e30,151) == 151);
+}
+
 fn test_clipping() {
     var s = Scene {};
     s.camera = Camera { eye: float3_0, aim: v(0,0,-1), near: 0.7, fov: 65 };
@@ -128,6 +145,7 @@ fn test_interpolation() {
 
 fn main() {
     test_reference();
+    test_bounds();
     test_clipping();
     test_reproducibility();
     test_interpolation();
