@@ -1,4 +1,4 @@
-// One PNG can supply both color and data. Cache by image and transfer
+// One image can supply both color and data. Cache by source and transfer
 // curve so sharing a source never applies sRGB decoding to a normal map.
 namespace asset;
 import .asset_buffers;
@@ -10,9 +10,14 @@ struct ImageSource {
     data: i32 = -2,
 }
 
-fn read_png(s: Scene&, bytes: const u8[:], srgb: bool) -> i32, const u8[:] {
+fn unpack_image(bytes: const u8[:], jpg: bool, rgb: u8[>..]&) -> i64, i64, const u8[:] {
+    if jpg { return jpeg::decode(bytes, rgb); }
+    return png::decode(bytes, rgb);
+}
+
+fn read_pixels(s: Scene&, bytes: const u8[:], srgb: bool, jpg: bool) -> i32, const u8[:] {
     var rgb: u8[>..] = [];
-    let width, height, err = png::decode(bytes, rgb);
+    let width, height, err = unpack_image(bytes, jpg, rgb);
     if err.len != 0 { return -1, err; }
     return texture_rgb(s, width, height, rgb, srgb);
 }
@@ -27,31 +32,41 @@ fn read_image(s: Scene&, node: json::Node?, path: const u8[:],
         return -1, "invalid glTF image source";
     }
     // Preserve the material factor for image formats we cannot decode.
-    if valid && mime != "image/png" { return -1, ""; }
+    var jpg = mime == "image/jpeg" || mime == "image/jpg";
+    if valid && mime != "image/png" && !jpg { return -1, ""; }
     if !source {
         if view < 0 || view >= views.len || views[view].stride != 0 {
             return -1, "invalid glTF image buffer view";
         }
         if !valid { return -1, "missing glTF image MIME type"; }
-        return read_png(s, views[view].bytes, srgb);
+        return read_pixels(s, views[view].bytes, srgb, jpg);
     }
     let uri, ok = json::as_string(source);
     if !ok || uri.len == 0 { return -1, "invalid glTF image URI"; }
     var bytes: u8[>..] = [];
     if starts_with(uri, "data:") {
         let header, payload, comma = split_once(uri, ',');
-        if header != "data:image/png;base64" {
-            if valid || starts_with(header, "data:image/png") { return -1, "invalid glTF PNG data URI"; }
+        let media, encoding, semicolon = split_once(header, ';');
+        let jpeg_uri = media == "data:image/jpeg" || media == "data:image/jpg";
+        if media != "data:image/png" && !jpeg_uri {
+            if valid { return -1, "invalid glTF image data URI"; }
             return -1, "";
         }
-        if !comma || !base64::decode(bytes, payload) { return -1, "invalid glTF PNG data URI"; }
+        if valid && jpeg_uri != jpg { return -1, "glTF image MIME type disagrees with data URI"; }
+        jpg = jpeg_uri;
+        if !comma || !semicolon || encoding != "base64" || !base64::decode(bytes, payload) {
+            return -1, "invalid glTF image data URI";
+        }
     } else {
         var filename: u8[>..] = [];
         if !local_uri(path, uri, filename) { return -1, "invalid glTF image path"; }
-        if !valid && !file_format::has_suffix(filename, ".png") { return -1, ""; }
-        if !read_file(filename, bytes) { return -1, "unable to read glTF PNG"; }
+        if !valid {
+            jpg = texture_file::is_jpeg(filename);
+            if !jpg && !file_format::has_suffix(filename, ".png") { return -1, ""; }
+        }
+        if !read_file(filename, bytes) { return -1, "unable to read glTF image"; }
     }
-    return read_png(s, bytes, srgb);
+    return read_pixels(s, bytes, srgb, jpg);
 }
 
 fn read_map(s: Scene&, info: json::Node?, path: const u8[:], views: const View[:],

@@ -73,7 +73,7 @@ Image maps repeat across both axes, including negative UVs. Bilinear
 filtering blends the four nearest texel centers in linear light. The first
 center is at `(0.5 / width, 0.5 / height)`.
 
-- `load_texture(s, path)` decodes PNG or P6 PPM color as sRGB. Use
+- `load_texture(s, path)` decodes PNG, JPEG or P6 PPM color as sRGB. Use
   `load_texture(s, path, false)` for bytes already in linear space. Alpha
   does not control opacity. Radiance HDR, RGBE and PFM maps always use
   linear RGB and can contain values above one.
@@ -90,8 +90,10 @@ Images are limited to 65,535 pixels per axis and 67,108,864 pixels total.
 
 The four material texture slots share UVs, scale, rotation and offset.
 Each slot accepts a scene texture index or `-1` for its constant value.
-Sample PNG and PPM data maps with `load_texture(s, path, false)` to
-preserve the numeric values. HDR and PFM are always read as linear.
+Sample PNG, JPEG and PPM data maps with `load_texture(s, path, false)` to
+preserve the numeric values. For normal or roughness maps, a lossless
+format such as PNG avoids JPEG compression artifacts. HDR and PFM are
+always read as linear.
 
 | Material field | CLI assignment | Interpretation |
 | --- | --- | --- |

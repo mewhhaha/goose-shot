@@ -22,6 +22,7 @@ Ask a film for its parameters and adjust them without recompiling. Frames are ze
 
 ```sh
 ./goose-shot celadon --params
+./goose-shot orbit --qa --qa-object 1 --qa-margin 12 --qa-strict
 ./goose-shot celadon --at f57 --set glaze=0.16 --export build/cup.glb
 ./goose-shot orbit --at f12 --size 1920x1080 --spp 1 --measure 5
 ./goose-shot orbit --range 0:23 --size 640x360 --stills build/frames
@@ -101,7 +102,7 @@ build/orbit --allow-files . --allow-fork -- --at f12 --size 1920x1080 --still bu
 
 ## Guides
 
-- [Film controls, cameras and rendering](docs/films.md)
+- [Film controls, cameras and rendering](docs/films.md), [framing and continuity checks](docs/qa.md)
 - [Modeling and sculpting](docs/modeling.md), [rigging](docs/rigging.md), [hair and fur](docs/groom.md)
 - [Cloth and particles](docs/simulation.md), [rigid bodies](docs/rigid.md), [water](docs/water.md)
 - [Textures and environments](docs/textures.md), [texture baking](docs/bake_texture.md), [grading](docs/grade.md), [image formats](docs/images.md)
@@ -114,6 +115,6 @@ Run `./goose-shot test` with Python 3 installed. The test runner builds and exec
 
 ## Scope
 
-This is a CPU implementation of the 3D film workflow. It supports point and area lights, GGX reflection, clearcoat, ideal refraction, indirect light, motion blur and depth of field. The initial release targets Linux x86-64. Model exchange covers static poses with PNG base color, emission, normal and metallic-roughness maps on one UV set. The hardware GPU backends, full OpenPBR material set, animated glTF import, 2D editor and audio tools in Bloodshot are outside this release.
+This is a CPU implementation of the 3D film workflow. It supports point and area lights, GGX reflection, clearcoat, ideal refraction, indirect light, motion blur and depth of field. The initial release targets Linux x86-64. Model exchange covers static poses with PNG or JPEG base color, emission, normal and metallic-roughness maps on one UV set. The hardware GPU backends, full OpenPBR material set, animated glTF import, 2D editor and audio tools in Bloodshot are outside this release.
 
 [MIT license](LICENSE) · [Attribution](NOTICE)

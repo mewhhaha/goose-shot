@@ -61,6 +61,12 @@ fn main() {
   standard bit depths, including Adam7 interlacing. Alpha is dropped.
   Grayscale becomes RGB. For 16-bit samples the reader keeps the high byte.
   Returned values remain in the file's encoding. Profiles are ignored.
+- **JPEG** accepts `.jpg` and `.jpeg` files with 8-bit Huffman-coded
+  sequential or progressive scans. Grayscale, RGB and YCbCr become RGB8.
+  The decoder handles integral subsampling ratios including 4:4:4, 4:2:2
+  and 4:2:0, separate or interleaved components, and restart markers.
+  It ignores EXIF orientation and ICC profiles. CMYK, YCCK, 12-bit samples,
+  arithmetic coding and lossless JPEG return errors. JPEG is input only.
 - **PPM** accepts binary P6 with a maximum from 1 to 65535. Samples are
   converted to 8 bits per channel.
 - **Radiance HDR** accepts `.hdr` and `.rgbe` with RGBE pixels, including
@@ -73,7 +79,8 @@ fn main() {
 Input dimensions are limited to 65,535 per axis and 67,108,864 pixels in
 total. Budget memory for input bytes, temporary storage and decoded pixels.
 PNG decoding checks chunk CRCs, the zlib checksum and the exact filtered
-scanline size before handing pixels to the caller.
+scanline size before handing pixels to the caller. Progressive JPEG needs
+extra memory for the coefficients retained between scans.
 
 ## Verification
 
@@ -82,8 +89,10 @@ Run the test programs from the repository root.
 ```sh
 ./scripts/build tests/image.goose
 ./scripts/build tests/texture_io.goose
+./scripts/build tests/texture_jpeg.goose
 build/image --allow-files . --
 build/texture_io --allow-files . --
+build/texture_jpeg --allow-files . --
 ```
 
 The tests leave small samples in `build/`. With FFmpeg installed, compare
@@ -105,3 +114,9 @@ The PNG reader was also checked against the
 [2017 PngSuite collection](https://github.com/lunapaint/pngsuite/tree/8cd768dd0d0063195174d0d01cacbd5a7d1e5605).
 All 161 valid files matched the reference RGB bytes after dropping alpha and
 taking the high byte of 16-bit samples. All 14 malformed files returned errors.
+
+The JPEG tests include generated grayscale and color images, split scans,
+progressive refinement, restart boundaries, malformed streams and glTF
+imports. In a separate comparison the decoded RGB bytes matched Pillow's
+libjpeg output for 507 generated images and eight JPEGs from the Khronos
+`DamagedHelmet` and `AlphaBlendModeTest` samples.

@@ -252,7 +252,7 @@ fn check_image_uris() {
     text.append("\"KHR_texture_transform\":{\"texCoord\":1,\"offset\":[0.5,0]}}}}}],");
     text.append("\"textures\":[{\"source\":0}],\"images\":[{\"uri\":\"");
     let start = text.len;
-    for uri in ["paint%20swatch.png", data_uri[..], "optional.jpg",
+    for uri in ["paint%20swatch.png", data_uri[..], "optional.webp",
                 "%2e%2e/outside.png", "data:image/png;base64,YQ=="] {
         text.resize(start);
         text.append(uri);
@@ -261,7 +261,7 @@ fn check_image_uris() {
         let err = load_scene(s, path);
         var geometry = Mesh {};
         assert(load_mesh(geometry, path) == "" && geometry.uvs[0] == float2 { 0.25, 0.5 });
-        if uri == "optional.jpg" {
+        if uri == "optional.webp" {
             assert(err == "" && s.textures.len == 0 && s.materials[0].texture == -1);
         } else if uri == "paint%20swatch.png" || uri == data_uri {
             assert(err == "" && s.textures.len == 1 && s.texels.len == 2);

@@ -59,8 +59,10 @@ are rejected.
 
 ### Material textures
 
-`load_scene` reads PNGs from buffer views, local files or base64
-`data:image/png` URIs. Each material can carry four maps.
+`load_scene` reads [PNG and JPEG images](images.md#load-a-texture) from buffer
+views, local files or base64 data URIs. Use `image/png` or `image/jpeg` as
+the MIME type. Local filenames ending in `.png`, `.jpg` or `.jpeg` can omit
+the MIME type. Each material can carry four maps.
 
 | Goose material field | glTF slot | Pixel values |
 | --- | --- | --- |
@@ -82,18 +84,20 @@ that material. `load_mesh` selects the first requested UV set and skips image
 decoding. The renderer uses bilinear repeat filtering and ignores custom
 glTF sampler settings.
 
-`save_scene` embeds referenced images as 8-bit RGB PNGs. Values above 1
-clip per channel. The writer emits one UV set, `TEXCOORD_0`, and preserves
-the material transform. Meshes with normal maps get object-space tangents
+`save_scene` embeds referenced images as 8-bit RGB PNGs. This preserves the
+decoded samples from JPEG sources without another lossy compression step.
+Values above 1 clip per channel. The writer emits one UV set, `TEXCOORD_0`,
+and preserves the material transform. Meshes with normal maps get object-space tangents
 derived from the untransformed UVs and vertex normals. Imported tangent
 streams are regenerated. Split hard edges and mirrored UV seams into
 separate vertices. Collapsed UV charts receive a perpendicular fallback
 tangent in the exported file.
 
-JPEG and other unsupported formats on import, and procedural textures on
-export, leave the material's constant factors in place. To embed procedural
-base color, [bake it to an image](bake_texture.md) before saving. Occlusion,
-clearcoat and transmission texture slots are omitted.
+Unsupported image formats such as WebP on import and procedural textures
+on export leave the material's constant factors in place. An unreadable PNG
+or JPEG returns an error. To embed procedural base color,
+[bake it to an image](bake_texture.md) before saving. Occlusion, clearcoat
+and transmission texture slots are omitted.
 
 ## Wavefront OBJ
 
@@ -113,11 +117,14 @@ Run the tests from the repository root. They generate their fixtures under
 build/interchange --allow-files . --
 ./scripts/build tests/asset_tangents.goose
 build/asset_tangents --allow-files . --
+./scripts/build tests/texture_jpeg.goose
+build/texture_jpeg --allow-files . --
 ```
 
 The tests cover geometry sharing, PBR factors, mirrors, nested transforms,
-sparse and interleaved accessors, normalized UVs, shared PNG maps, UV
+sparse and interleaved accessors, normalized UVs, shared PNG and JPEG maps, UV
 transforms, local buffers, OBJ seams and malformed inputs. The companion
 `tests/asset_tangents.goose` checks the exported tangent data and PNG color
-metadata. The generated `build/slots.glb`, `build/slots.gltf` and
-`build/tangent-test.glb` can also be checked with the [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator).
+metadata. The generated `build/slots.glb`, `build/slots.gltf`,
+`build/tangent-test.glb`, `build/jpeg-view.glb` and `build/jpeg-round.glb`
+can also be checked with the [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator).
