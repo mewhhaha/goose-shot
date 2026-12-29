@@ -2,6 +2,8 @@
 import .mesh;
 import .sdf;
 import .sim;
+import .rig;
+import .water;
 import .options;
 import .inspect;
 import .image;
@@ -70,6 +72,20 @@ fn film<Draw>(var spec: Film) {
             if opt.input.len > 0 {
                 let err = load_scene(s, opt.input);
                 if err.len > 0 { fail(err); }
+            }
+            for map in opt.maps {
+                if map.material >= s.materials.len { fail("unknown material index for --map"); }
+                let index, issue = load_texture(s,map.path);
+                if issue.len > 0 { fail(issue); }
+                s.materials[map.material].texture = index;
+            }
+            if opt.sky.len > 0 {
+                let issue = load_environment(s, opt.sky, opt.sky_rotation, opt.sky_gain);
+                if issue.len > 0 { fail(issue); }
+            } else {
+                s.environment_rotation += opt.sky_rotation;
+                if s.environment_texture >= 0 { s.environment_strength *= opt.sky_gain; }
+                else { s.environment *= opt.sky_gain; }
             }
             if opt.aperture >= 0.0 { s.camera.aperture = opt.aperture; }
             let err = validate(s);

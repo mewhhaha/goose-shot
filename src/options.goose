@@ -14,7 +14,13 @@ struct Film {
     grade: Grade = Grade {},
 }
 
+struct MapOption { material: i64, path: const u8[:] }
+
 struct Options {
+    sky: const u8[:] = "",
+    sky_rotation: f32 = 0.0,
+    sky_gain: f32 = 1.0,
+    maps: MapOption[..32] = [],
     still: const u8[:] = "",
     directory: const u8[:] = "",
     extension: const u8[:] = "png",
@@ -58,6 +64,10 @@ fn help(spec: const Film&) {
     print("  --set NAME=VALUE    Override a parameter without rebuilding");
     print("  --export FILE       Export this pose to GLB, glTF or OBJ");
     print("  --input FILE        Replace geometry from GLB, glTF or OBJ");
+    print("  --map N=FILE        Modulate material N with a color texture");
+    print("  --environment FILE  Lat-long PNG, PPM, HDR or PFM environment");
+    print("  --env-rotation DEG  Y rotation of the environment");
+    print("  --env-strength N    Linear environment gain");
     print("  --lint              Check scene data over the selected frames");
     print("  --scout             Report projected object bounds without rendering");
     print("  --pick X,Y          Inspect the centre ray of one pixel");
@@ -150,6 +160,15 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--stills" { opt.directory = value; }
         else if key == "--export" { opt.model = value; }
         else if key == "--input" { opt.input = value; }
+        else if key == "--map" {
+            let at = position(value,'=');
+            if at < 1 || at+1 == value.len { fail("expected --map INDEX=FILE"); }
+            if opt.maps.len == 32 { fail("too many material overrides"); }
+            opt.maps.push(MapOption { integer(value[..at],0,2147483647), value[at+1..] });
+        }
+        else if key == "--environment" { opt.sky = value; }
+        else if key == "--env-rotation" { opt.sky_rotation = decimal(value,-36000,36000)*0.017453293; }
+        else if key == "--env-strength" { opt.sky_gain = decimal(value,0,1.0e8); }
         else if key == "--format" { opt.extension = value; }
         else if key == "--pass" { r.pass = parse_pass(value); }
         else if key == "--set" { override_param(spec, value); }
