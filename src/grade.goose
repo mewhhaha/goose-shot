@@ -15,6 +15,7 @@ struct Grade {
     curve: Curve = Curve.ACES,
     denoise: f32 = 0.0,
     denoise_range: f32 = 0.20,
+    despeckle: bool = true,
 }
 
 struct GradeStep { edge: f32, code: u8 }
@@ -63,7 +64,7 @@ inline fn grade_byte(x: f32, table: const GradeStep[:]) -> u8 {
 // squared range weight attenuate noisy neighbors. Test RGB distance so
 // equally bright surfaces of different colors remain separate.
 fn grade_filter(src: const float3[:], width: i64, height: i64, strength: f32,
-                tolerance: f32, dst: float3[:]) {
+                tolerance: f32, despeckle: bool, dst: float3[:]) {
     let scale = 0.25 / max(1.0e-12, tolerance*tolerance);
     for y in height {
         let lo = max(0, y-1);
@@ -93,6 +94,28 @@ fn grade_filter(src: const float3[:], width: i64, height: i64, strength: f32,
                     r += dr*w;
                     g += dg*w;
                     b += db*w;
+                }
+            }
+            // An isolated path can be much brighter than the rest of the
+            // neighborhood. A bilateral filter by itself preserves it as
+            // an edge. Require both a weak local match and a single peak
+            // above every neighbor before treating it as an impulse.
+            if despeckle && weight < 8.0 && (end-first)*(hi-lo) >= 4 {
+                var brightest: f32 = 0.0;
+                var mean = float3_0;
+                for j in lo..hi {
+                    for u in first..end {
+                        if j == y && u == x { continue; }
+                        let v .= src[j*width+u];
+                        brightest = max(brightest,v.x+v.y+v.z);
+                        mean += v;
+                    }
+                }
+                let intensity = c.x+c.y+c.z;
+                mean /= (end-first)*(hi-lo)-1;
+                if intensity > brightest*1.35+0.006 && intensity > 1.65*(mean.x+mean.y+mean.z) {
+                    dst[i] = lerp(c,mean,strength);
+                    continue;
                 }
             }
             let a = strength / weight;
@@ -254,7 +277,7 @@ fn develop(src: const float3[:], width: i64, height: i64, grade: Grade, out: u8[
     if grade.denoise > 0.0 && grade.denoise_range > 0.0 {
         var filtered: float3[>..] = [];
         filtered.resize(src.len, float3_0);
-        grade_filter(src, width, height, min(grade.denoise, 1.0), grade.denoise_range, filtered);
+        grade_filter(src, width, height, min(grade.denoise, 1.0), grade.denoise_range, grade.despeckle, filtered);
         grade_display(filtered, width, height, grade, out);
     } else {
         grade_display(src, width, height, grade, out);

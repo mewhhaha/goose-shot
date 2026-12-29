@@ -93,6 +93,15 @@ fn check_denoise() {
     }
     develop(input, 7, 5, Grade { curve: Curve.Linear, denoise: 1.0, denoise_range: 0.0 }, out);
     assert(out[0] == 120 && out[3] == 135);
+    var firefly = [float3_0; 9];
+    firefly[4] = float3_1;
+    develop(firefly, 3, 3, grade, out);
+    assert(out[12] == 0);
+    develop(firefly, 3, 3, Grade { denoise: 1.0, curve: Curve.Linear, despeckle: false }, out);
+    assert(out[12] == 255);
+    firefly[5] = float3_1;
+    develop(firefly, 3, 3, grade, out);
+    assert(out[12] == 255 && out[15] == 255);
     develop([float3 { 0.0, 0.5, 1.0 }], 1, 1, grade, out);
     assert(out[0] == 0 && out[1] == 128 && out[2] == 255);
 }

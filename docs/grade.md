@@ -38,12 +38,13 @@ keeps diagnostic passes independent of the beauty grade.
 | `threshold` | 1 | Only light above this exposed peak-channel value contributes to the halo |
 | `denoise` | 0 | Blend from the original (0) to a full edge-aware filter pass (1) |
 | `denoise_range` | 0.20 | Relative RGB tolerance. Higher values smooth more color variation. Zero disables filtering |
+| `despeckle` | true | When denoising, soften an isolated bright pixel that has weak support and exceeds every neighbor. Set false to preserve single-pixel highlights. |
 
 For low-sample previews, try `Grade { denoise: 0.65, denoise_range: 0.25 }`.
 The 3×3 bilateral filter averages close colors more strongly near the center,
 and rejects neighbors beyond twice the local tolerance. A small floor lets it
 work in shadows. It uses only one frame and RGB, so fine texture can soften
-and isolated fireflies can survive. Increase samples for final output if
+and clusters of bright samples can survive. Increase samples for final output if
 speckling remains.
 
 ## Using a saved or rendered plate
