@@ -131,5 +131,14 @@ fn main() {
     test_clipping();
     test_reproducibility();
     test_interpolation();
+    var s = Scene {};
+    s.camera = front();
+    var m = Mesh {};
+    panel(m);
+    instance(s,add_mesh(s,m),Transform {},Material {});
+    s.environment = v(0.35,0.07,0.28);
+    var sky: float3[>..] = [];
+    render(s,Render { width: 65, height: 97, spp: 17, jobs: 3 },sky);
+    for y in 97 { assert(sky[65*y] == sky[0]); }
     print("renderer tests passed");
 }

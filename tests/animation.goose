@@ -60,5 +60,16 @@ fn main() {
     test_curves();
     test_trig();
     test_camera();
+    // The inner half of the aperture should see half the light samples
+    // from the left side of a panel, even with a fixed pixel seed.
+    for key in [0,1,191,326] {
+        var quadrant = 0;
+        for i in 4096 {
+            let lens = lens_sample(i,4096,191);
+            let emitter = panel_sample(i,4096,key as u32);
+            if length_sq(lens) < 0.5 && emitter.x < 0.0 { quadrant += 1; }
+        }
+        assert(abs(quadrant-1024) < 12);
+    }
     print("animation tests passed");
 }

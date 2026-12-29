@@ -133,7 +133,84 @@ fn test_lighting() {
     assert(out[0] == float3_0);
 }
 
+// A zero at the first corner is part of the linear combination. Adding
+// an unused map routes the same untextured scene through general shading.
+fn partial_normals() {
+    var s = Scene {};
+    var m = Mesh {};
+    panel(m);
+    m.normals[0] = float3_0;
+    for &n in m.normals[1..] { n = unit(v(1,0,1)); }
+    instance(s,add_mesh(s,m),Transform {}, Material { albedo: float3_1, ior: 1.0 });
+    point_light(s,v(0,0,3),rgb(28.27433388));
+    s.camera = Camera { eye: v(0,0,3), aim: float3_0, fov: 25 };
+    var once: float3[>..] = [];
+    var generic: float3[>..] = [];
+    let cfg = Render { width: 41, height: 41, spp: 1, jobs: 1, interpolate: false };
+    assert(validate(s)=="");
+    render(s,cfg,once);
+    pattern_texture(s,Pattern { kind: PatternKind.Noise });
+    render(s,cfg,generic);
+    var err: f32 = 0.0;
+    for p,i in once { err = max(err,abs(p.x-generic[i].x)); }
+    assert(err < 0.000001);
+}
+
+// The reflected panel straddles the geometric tangent at a 45 degree
+// tilt. Where a BSDF sample cannot contribute, the light sample must
+// keep all its weight. Compare both estimators over the panel.
+fn terminal(normal: float3, rough: f32) {
+    var s = Scene {};
+    var m = Mesh {};
+    panel(m);
+    instance(s,add_mesh(s,m),Transform {}, Material { albedo: float3_1, metallic: 1.0, roughness: rough });
+    let wo = v(0,0,1);
+    let wi = normal*(2.0*dot(normal,wo)) - wo;
+    let pos = v(-0.2, -0.18, 0);
+    area_light(s,pos+wi*2.0,pos,v(0,1,0),1.6,1.6,rgb(8.042477));
+    s.environment = float3_0;
+    let count = 8192;
+    var w = World {};
+    var tree = Tree {};
+    var grid = ShadowGrid {};
+    var lut = Energy {};
+    var shaders = Shading {};
+    let cfg = Render { width: 1, height: 1, spp: count, bounces: 1 };
+    prepare(s,cfg,w,tree,grid,lut,shaders);
+    let pt = SamplePoint {pos,normal,float2_0,wo,true};
+    let f = shaders.finishes[0];
+    let lob = lobes(s.materials[0],f,dot(normal,wo));
+    var reference: f64 = 0.0;
+    var actual: f64 = 0.0;
+    for sample in count {
+        reference += direct(shaders.lights, tree,grid,lut,f,pt,0,wo,lob,false,55,sample,count).x;
+        actual += radiance(s,w,tree,grid,lut,shaders,cfg,pt,0,wo,55,sample).x;
+    }
+    assert(reference/count > 0.90 && abs(reference-actual)/count < 0.01);
+}
+
+fn grazing_metal() {
+    var s = Scene {};
+    var m = Mesh {};
+    panel(m);
+    instance(s,add_mesh(s,m),Transform {},Material { albedo: float3_0, metallic: 1.0, roughness: 0.3 });
+    point_light(s,v(-2.8,0,1.0),rgb(24));
+    s.camera = Camera { eye: v(2.8,0,1), aim: float3_0, fov: 25 };
+    var out: float3[>..] = [];
+    let cfg = Render { width: 3, height: 3, spp: 1 };
+    render(s,cfg,out);
+    let fast = out[4].x;
+    pattern_texture(s,Pattern { kind: PatternKind.Noise });
+    render(s,cfg,out);
+    assert(fast > 9.0 && abs(fast-out[4].x) < 0.0001);
+}
+
 fn main() {
+    grazing_metal();
+    partial_normals();
+    terminal(unit(v(0.5,0,0.8660254)),0.24);
+    terminal(unit(v(0.70710678,0,0.70710678)),0.24);
+    terminal(unit(v(0.8660254,0,0.5)),0.24);
     compare_occlusion();
     test_glass();
     test_lighting();

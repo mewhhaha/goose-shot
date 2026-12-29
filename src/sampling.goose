@@ -43,5 +43,8 @@ fn pixel_sample(i: i64, count: i64, seed: u32) -> float2 {
 fn lens_sample(i: i64, count: i64, seed: u32) -> float2 {
     if count == 1 { return float2_0; }
     let j: f32 = i;
-    disk((j + 0.5) / count, fract(uniform(seed+3) + j * 0.6180339887))
+    // The light sampler stratifies U by i/count. A linear ramp in
+    // squared lens radius would lock those two dimensions together.
+    disk(fract(uniform(seed+4) + j * 0.41421356237),
+         fract(uniform(seed+3) + j * 0.6180339887))
 }

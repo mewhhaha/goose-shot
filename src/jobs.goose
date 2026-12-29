@@ -29,6 +29,9 @@ fn workers<F>(count: i64) {
         children.push(handle);
     }
     // A denied or failed fork simply leaves its share for the parent.
+    // When no child started, a single pass avoids repeating per-worker
+    // setup such as projection through every aperture sample.
+    if children.len == 0 { F(0, 1); return; }
     F(0, count);
     for i in children.len + 1..count { F(i, count); }
     var ok = true;

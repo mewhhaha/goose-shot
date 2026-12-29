@@ -52,7 +52,7 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
         let h = c.p - a.p;
         let scale = 1.0 / length(cross(u,h));
         let flat = a.n == b.n && b.n == c.n;
-        shaders.patches.push(Patch { a.p, if a.n == float3_0 { f.normal } else { a.n }, b.n-a.n, c.n-a.n,
+        shaders.patches.push(Patch { a.p, if flat && a.n == float3_0 { f.normal } else { a.n }, b.n-a.n, c.n-a.n,
                                      cross(h,f.normal)*scale, cross(f.normal,u)*scale, flat, f.material });
     }
     if cfg.pass != Pass.Beauty { return; }
@@ -64,6 +64,7 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
         shaders.lights.push(panel);
     }
     shaders.finishes.clear();
+    let point = s.lights.len == 1 && s.lights[0].u == float3_0;
     for &m in s.materials {
         let f = finish(m);
         shaders.finishes.push(f);
@@ -74,10 +75,12 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
             let last = min(27, (f.rough*27.0) as! i64 + 1);
             for row in last+1 { integrate_row(lut,row); }
         }
-        make_terms(shaders.terms, f, lut);
+        if point && cfg.bounces == 1 && s.textures.len == 0 {
+            make_terms(shaders.terms, f, lut);
+        }
     }
     grid.size = 0;
-    if s.lights.len == 1 && s.lights[0].u == float3_0 {
+    if point {
         shadow_grid(grid, w, s.lights[0].center, 384);
     }
     if (grid.size == 0 && s.lights.len > 0) || cfg.bounces > 1 {
@@ -149,7 +152,10 @@ fn direct(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&, 
         }
         let h = unit(wi + wo);
         let nh = cosine(dot(pt.n,h));
-        if paired && l.area > 0.0 {
+        // A map or interpolated normal can tilt across the tangent.
+        // The BSDF path rejects reflected rays under the actual face,
+        // so the panel estimator carries the full weight there.
+        if paired && l.area > 0.0 && dot(pt.g,wi) > 0.0 {
             scale *= power_heuristic(1.0/(l.area*scale), density(weights,f,nv,nl,nh));
         }
         light += evaluate(f, lut, nv, nl, dot(wo,h), nh) * l.intensity * scale;
@@ -207,6 +213,7 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         let color = swatch.albedo;
         if m.texture >= 0 || m.metallic_roughness_texture >= 0 {
             look.f0 = lerp(rgb(look.dielectric),color,swatch.metallic);
+            look.glossy = look.dielectric > 0.0 || swatch.metallic > 0.0;
             look.kd = color * ((1.0-swatch.metallic)*(1.0-m.transmission));
             look.rough = clamp(swatch.roughness,0.02,1.0);
             look.a2 = sq(sq(look.rough));
@@ -266,7 +273,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
     let spp: f32 = cfg.spp;
     let weight = 1.0 / spp;
     if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 {
-        point_strip(s, grid, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out, weight, cfg.interpolate);
+        point_strip(s, grid, w.facets, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out, weight, cfg.interpolate);
         return;
     }
     for index in band.end-band.top {
@@ -353,12 +360,21 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                 let band = Band { top,end };
                 let hits = storage[..cfg.width*(end-top)];
                 let span = shaders.order[shaders.offsets[tile]..shaders.offsets[tile+1]];
-                for &p in pixels[top*cfg.width..end*cfg.width] { p = float3_0; }
-                if span.len == 0 && (cfg.pass != Pass.Beauty ||
-                   (s.environment_texture < 0 && s.environment == float3_0)) {
+                let targets = pixels[top*cfg.width..end*cfg.width];
+                if span.len == 0 && (cfg.pass != Pass.Beauty || s.environment_texture < 0) {
+                    // Sum in the usual sample order once, so the sky on
+                    // this strip is bit-identical to adjacent background.
+                    var solid = float3_0;
+                    if cfg.pass == Pass.Beauty && s.environment != float3_0 {
+                        let spp: f32 = cfg.spp;
+                        let sky = s.environment*(1.0/spp);
+                        for sample in cfg.spp { solid += sky; }
+                    }
+                    for &p in targets { p = solid; }
                     tile = if dynamic { take_tile() } else { tile+total };
                     continue;
                 }
+                for &p in targets { p = float3_0; }
                 for sample in cfg.spp {
                     let pixel = pixel_sample(sample,cfg.spp,cfg.seed);
                     let cam = view(s.camera,cfg.width,cfg.height,pixel);

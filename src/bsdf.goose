@@ -25,7 +25,7 @@ inline fn specular(nv: f32, nl: f32, nh: f32, a2: f32) -> f32 {
 
 struct Finish {
     f0: float3, kd: float3, a2: f32, dielectric: f32, tail: f32, rough: f32,
-    coat: f32, coat_a2: f32,
+    coat: f32, coat_a2: f32, glossy: bool,
 }
 
 fn finish(m: const Material&) -> Finish {
@@ -34,7 +34,7 @@ fn finish(m: const Material&) -> Finish {
     let f0 = lerp(rgb(d), m.albedo, m.metallic);
     let kd = m.albedo * ((1.0 - m.metallic) * (1.0 - m.transmission));
     return Finish { f0, kd, sq(sq(rough)), d, min(1.0, d * 25.0), rough,
-                    m.clearcoat, sq(sq(max(0.02, m.coat_roughness))) };
+                    m.clearcoat, sq(sq(max(0.02, m.coat_roughness))), d > 0.0 || m.metallic > 0.0 };
 }
 
 // 28 elevation knots, denser near grazing. Only rows actually used by
@@ -104,7 +104,9 @@ fn energy(lut: const Energy&, nv: f32, rough: f32) -> float2 {
 
 fn evaluate(f: const Finish&, lut: const Energy&, nv: f32, nl: f32, vh: f32, nh: f32) -> float3 {
     if nl <= 0.0 { return float3_0; }
-    if f.f0 == float3_0 && f.coat == 0.0 { return f.kd * (nl * INV_PI); }
+    // A black metal still reflects at grazing incidence. A dielectric
+    // index-matched to air has no base reflection even under a top coat.
+    if !f.glossy && f.coat == 0.0 { return f.kd * (nl * INV_PI); }
     let e = energy(lut, nv, f.rough);
     let compensation = (1.0 - e.x) / max(0.0001, e.x);
     let boost = float3_1 + f.f0 * compensation;
@@ -112,7 +114,7 @@ fn evaluate(f: const Finish&, lut: const Energy&, nv: f32, nl: f32, vh: f32, nh:
     let substrate = 1.0 - (1.0 + d * compensation) * (d*e.x + (1.0-d)*f.tail*e.y);
     let p5 = fifth(1.0 - cosine(vh));
     let diffuse = max(0.0, min((1.0 - d)*(1.0 - f.tail*p5), substrate));
-    let fresnel = f.f0 + (float3_1 - f.f0) * p5;
+    let fresnel = if f.glossy { f.f0 + (float3_1 - f.f0) * p5 } else { float3_0 };
     let base = f.kd * (diffuse * nl * INV_PI) + boost * fresnel * specular(nv, nl, nh, f.a2);
     if f.coat <= 0.0 { return base; }
     let coat = f.coat * (0.04 + 0.96 * p5);

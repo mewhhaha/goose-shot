@@ -52,7 +52,7 @@ fn lobes(m: const Material&, f: const Finish&, nv: f32, metallic: f32 = -1.0) ->
     let g = (1.0 - metal)*m.transmission*(1.0 - f.dielectric)*(1.0-f.tail*edge);
     let d = peak(f.kd);
     let r = peak(f.f0);
-    let b = if r > 0.0 { r + (1.0-r)*edge } else { 0.0 };
+    let b = if f.glossy { r + (1.0-r)*edge } else { 0.0 };
     let c = f.coat*(0.04+0.96*edge);
     let k = (1.0-g) / max(0.0000001, b+c+d);
     Lobes { g, b*k, c*k, d*k }
