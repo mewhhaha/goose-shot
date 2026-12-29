@@ -1,5 +1,6 @@
 namespace asset;
 import .asset_primitives;
+import .asset_json;
 
 fn column(a: f32[:], i: i64) -> float4 { float4 { a[i], a[i + 1], a[i + 2], a[i + 3] } }
 
@@ -134,7 +135,7 @@ fn read_nodes(s: Scene&, root: json::Node&, meshes: const Span[:],
 fn read_gltf(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:]) -> const u8[:] {
     var doc: json::Node[>..] = [];
     var decoded: u8[>..] = [];
-    let root, message = json::parse(text, doc, decoded);
+    let root .= gltf_json(text, doc, decoded);
     guard root else { return "invalid glTF JSON"; }
     let version, valid = json::as_string(json::member(json::member(root, "asset"), "version"));
     if !valid || version != "2.0" { return "expected a glTF 2.0 asset"; }
