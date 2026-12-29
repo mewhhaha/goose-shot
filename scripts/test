@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Each test goes through the same guest compiler, runtime and file grants as a film.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build/tests
+for src in tests/*.goose; do
+    exe="build/tests/$(basename "$src" .goose)"
+    scripts/build "$src" "$exe"
+    "$exe" --allow-files . --allow-fork --
+done
+for src in examples/*.goose; do
+    exe="build/tests/$(basename "$src" .goose)"
+    scripts/build "$src" "$exe"
+    "$exe" --allow-files . --allow-fork -- --at f0 --lint
+done
+python3 tests/cli.py

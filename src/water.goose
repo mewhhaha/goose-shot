@@ -118,7 +118,7 @@ fn prepare(s: State&, p: const Pool&) -> bool {
         if !is_finite(d.time) || d.time < 0.0 || !(d.time * hz < 9.22e18)
             || !is_finite(d.center.x) || !is_finite(d.center.y)
             || !mesh_positive(d.radius) || !is_finite(d.speed) { return false; }
-        first = min(first, ceil(d.time * hz) as i64);
+        if d.speed != 0.0 { first = min(first, ceil(d.time * hz) as i64); }
     }
     let dx = p.width / (p.columns - 1);
     let dz = p.depth / (p.rows - 1);

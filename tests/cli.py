@@ -1,0 +1,81 @@
+"""Public film commands, container formats, error exits and deterministic seeking."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess as sp
+import tempfile
+
+
+def run(*args, film="orbit", ok=True, allow_fork=True):
+    cmd = ["build/tests/" + film, "--allow-files", "."]
+    if allow_fork:
+        cmd.append("--allow-fork")
+    result = sp.run([*cmd, "--", *args], capture_output=True, text=True)
+    if ok:
+        assert result.returncode == 0, (args, result.stderr)
+    else:
+        assert result.returncode == 2 and "goose-shot:" in result.stderr, (args, result.stderr)
+    return result.stdout
+
+
+def check(tmp):
+    info = json.loads(run("--info"))
+    assert (info["frames"], info["fps"], info["title"]) == (48, 24, "Orbit")
+    assert "--stills" in run("--help")
+    assert "glaze=" in run("--params", film="celadon")
+    assert "checked 48 frames" in run("--lint")
+    assert "object 0 bounds" in run("--scout")
+    assert " material=" in run("--size", "97x65", "--pick", "48,32")
+    run("--at", "0.5s", "--set", "glaze=0.05", "--lint", film="celadon")
+
+    args = ("--size", "97x83", "--spp", "4", "--bounces", "2")
+    run("--range", "10:12", "--stills", tmp, "--jobs", "4", *args)
+    assert sorted(p.name for p in tmp.iterdir()) == [f"f{n:06}.png" for n in range(10, 13)]
+    expected = (tmp / "f000012.png").read_bytes()
+    assert expected.startswith(b"\x89PNG\r\n\x1a\n")
+    assert expected != (tmp / "f000010.png").read_bytes()
+    for jobs, fork in [(1, True), (4, False)]:
+        path = tmp / f"seek-{jobs}.png"
+        run("--at", "0.5s", "--still", path, "--jobs", str(jobs), *args, allow_fork=fork)
+        assert path.read_bytes() == expected
+    blurred = tmp / "blur.png"
+    run(*args, "--at", "f12", "--still", blurred, "--temporal", "3", "--shutter", "270")
+    assert blurred.read_bytes() != expected
+
+    for suffix in ["glb", "gltf", "obj"]:
+        model = tmp / ("model." + suffix)
+        run("--at", "f12", "--export", model)
+        run("--input", model, "--lint", "--at", "f12")
+
+    for ext, header in [("exr", b"v/1\x01"), ("pfm", b"PF\n97 83\n"), ("ppm", b"P6\n97 83\n")]:
+        directory = tmp / ext
+        run("--at", "f12", "--size", "97x83", "--pass", "depth", "--format", ext,
+            "--stills", directory)
+        assert (directory / ("f000012." + ext)).read_bytes().startswith(header)
+    run("--at", "f12", "--environment", tmp / "pfm/f000012.pfm", "--env-strength", "0.2",
+        "--env-rotation", "123", "--map", f"0={tmp}/f000012.png", "--size", "33x21",
+        "--bounces", "2", "--still", tmp / "mapped.png")
+
+    for bad in [("--size", "999999x999999"), ("--spp", "0"), ("--jobs", "65"),
+                ("--at", "f48"), ("--at", "2s"), ("--at", "0s", "--range", "0:1"),
+                ("--range", "3:1"), ("--pick", "640,359"), ("--pass", "flat"),
+                ("--set", "missing=1"), ("--map", "521=bad.png"), ("--format", "mp4"),
+                ("--exposure", "NaN"), ("--still",), ("--unknown", "1")]:
+        run(*bad, ok=False)
+    run("--set", "glaze=0.01", "--lint", film="celadon", ok=False)
+
+    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+        path = tmp / "clip.mp4"
+        sp.run(["./goose-shot", "movie", "orbit", path, "--quiet", "--size", "91x61",
+                "--range", "18:21", "--spp", "1"], check=True)
+        meta = sp.check_output(["ffprobe", "-loglevel", "error", "-show_streams", "-of", "json", path])
+        video, = json.loads(meta)["streams"]
+        assert video["nb_frames"] == "4" and video["avg_frame_rate"] == "24/1"
+        assert video["codec_name"] == "h264" and video["width"] == 92 and video["height"] == 62
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(dir="build") as directory:
+        check(Path(directory).resolve().relative_to(Path.cwd()))
+    print("film CLI tests passed")

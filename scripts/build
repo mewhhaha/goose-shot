@@ -10,8 +10,16 @@ if ! command -v "$goosew" >/dev/null || ! command -v "$aot" >/dev/null; then
     exit 1
 fi
 src=${1:-examples/celadon.goose}
+flags=()
+if [[ ${SHOT_DEBUG:-0} == 1 ]]; then flags+=(--debug); fi
 out=${2:-build/$(basename "$src" .goose)}
 mkdir -p "$(dirname "$out")"
+tmp=$(mktemp -d "$(dirname "$out")/.shot.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
 "$goosew" "$src" --target wasm-direct --wasm-memory64 --wasm-sparse-stacks \
-    --wasm-stack-reserve 1G --wasm-max-pages 1048576 -O2 -o "$out.wasm"
-"$aot" "$out.wasm" --backend x64 --guard-pages --whole-program -o "$out"
+    --wasm-stack-reserve 1G --wasm-max-pages 1048576 -O2 "${flags[@]}" -o "$tmp/film.wasm"
+"$aot" "$tmp/film.wasm" --backend x64 --guard-pages --whole-program -o "$tmp/film"
+mv -- "$tmp/film.wasm" "$out.wasm"
+realpath -- "$src" > "$tmp/source"
+mv -- "$tmp/source" "$out.src"
+mv -- "$tmp/film" "$out"
