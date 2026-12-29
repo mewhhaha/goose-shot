@@ -4,7 +4,7 @@ import .asset_json;
 
 fn column(a: f32[:], i: i64) -> float4 { float4 { a[i], a[i + 1], a[i + 2], a[i + 3] } }
 
-fn node_matrix(node: json::Node?) -> float4x4, bool {
+fn node_matrix(node: json::Node?, trs: Transform&) -> float4x4, bool {
     let m = json::member(node, "matrix");
     let translate_key = json::member(node, "translation");
     let rotate_key = json::member(node, "rotation");
@@ -23,8 +23,13 @@ fn node_matrix(node: json::Node?) -> float4x4, bool {
     if !numbers(translate_key, t) || !numbers(rotate_key, q) || !numbers(scale_key, k) {
         return float4x4_identity, false;
     }
-    let tr = Transform { v(t[0], t[1], t[2]), floatq { q[0], q[1], q[2], q[3] }, v(k[0], k[1], k[2]) };
-    return matrix(tr), valid_transform(tr);
+    // Exporters sometimes round unit quaternions to three decimals.
+    // Normalize that small error before composing the node hierarchy.
+    let rotation = floatq { q[0], q[1], q[2], q[3] };
+    let q2 = length_sq(rotation);
+    if !finite(q2) || abs(q2 - 1.0) > 0.001 { return float4x4_identity, false; }
+    trs = Transform { v(t[0], t[1], t[2]), normalize(rotation), v(k[0], k[1], k[2]) };
+    return matrix(trs), valid_transform(trs);
 }
 
 // Non-uniform scale followed by a child rotation may introduce shear. Keep
@@ -111,15 +116,23 @@ fn read_nodes(s: Scene&, root: json::Node&, meshes: const Span[:],
         if seen[entry.id] { return "cycle or repeated root in glTF scene"; }
         seen[entry.id] = true;
         let n = nodes[entry.id];
-        let local, ok = node_matrix(n);
+        var trs = Transform {};
+        let local, ok = node_matrix(n, trs);
         if !ok { return "invalid glTF node transform"; }
         let world = mul(entry.parent, local);
         let id = integer(json::member(n, "mesh"));
         if id != -1 {
             if id < 0 || id >= meshes.len { return "glTF mesh index out of bounds"; }
             let span = meshes[id];
-            let err = place_parts(s, world, parts[span.start..span.end]);
-            if err.len != 0 { return err; }
+            let primitives = parts[span.start..span.end];
+            if entry.parent == float4x4_identity && !json::member(n, "matrix") {
+                // Preserve signed scales and avoid roundoff from composing
+                // and decomposing the same local TRS on every round trip.
+                for part in primitives { s.instances.push(Instance { part.mesh, part.material, trs }); }
+            } else {
+                let err = place_parts(s, world, primitives);
+                if err.len != 0 { return err; }
+            }
         }
         var c = array_first(json::member(n, "children"));
         while c {
@@ -132,7 +145,8 @@ fn read_nodes(s: Scene&, root: json::Node&, meshes: const Span[:],
     return "";
 }
 
-fn read_gltf(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:]) -> const u8[:] {
+fn read_gltf(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:],
+             with_maps: bool = true) -> const u8[:] {
     var doc: json::Node[>..] = [];
     var decoded: u8[>..] = [];
     let root .= gltf_json(text, doc, decoded);
@@ -143,7 +157,8 @@ fn read_gltf(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:]) 
     while ext {
         let key, ok = json::as_string(ext);
         if !ok || (key != "KHR_materials_ior" && key != "KHR_materials_clearcoat" &&
-                   key != "KHR_materials_transmission" && key != "KHR_materials_emissive_strength") {
+                   key != "KHR_materials_transmission" && key != "KHR_materials_emissive_strength" &&
+                   key != "KHR_texture_transform") {
             return "unsupported required glTF extension";
         }
         ext .= ext.next;
@@ -157,15 +172,17 @@ fn read_gltf(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:]) 
     if buffer_err.len != 0 { return buffer_err; }
     let view_err = load_views(root, buffers, bin, storage, views);
     if view_err.len != 0 { return view_err; }
-    let mat_err = read_materials(s, root);
+    var uv_sets: i64[>..] = [];
+    let mat_err = read_materials(s, root, path, views, with_maps, uv_sets);
     if mat_err.len != 0 { return mat_err; }
-    let mesh_err = read_primitives(s, root, views, parts, meshes);
+    let mesh_err = read_primitives(s, root, views, uv_sets, parts, meshes);
     if mesh_err.len != 0 { return mesh_err; }
     return read_nodes(s, root, meshes, parts);
 }
 
-fn read_glb(s: Scene&, path: const u8[:], data: const u8[:]) -> const u8[:] {
+fn read_glb(s: Scene&, path: const u8[:], data: const u8[:],
+            with_maps: bool = true) -> const u8[:] {
     let text, bin, ok = glb_chunks(data);
     if !ok { return "invalid GLB 2.0 header or chunk range"; }
-    return read_gltf(s, path, text, bin);
+    return read_gltf(s, path, text, bin, with_maps);
 }

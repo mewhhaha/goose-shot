@@ -1,5 +1,5 @@
 namespace asset;
-import .asset_common;
+import .asset_image_write;
 import dictionary;
 import base64;
 
@@ -73,7 +73,8 @@ fn valid_material(m: Material) -> bool {
     m.emission.x >= 0.0 && m.emission.y >= 0.0 && m.emission.z >= 0.0
 }
 
-fn write_materials(out: u8[>..]&, s: const Scene&) -> bool {
+fn write_materials(out: u8[>..]&, s: const Scene&, indices: const i32[:]) -> bool {
+    var transformed = false;
     out.append(",\"materials\":[");
     for m, i in s.materials {
         if !valid_material(m) { return false; }
@@ -83,8 +84,11 @@ fn write_materials(out: u8[>..]&, s: const Scene&) -> bool {
         let strength = max(max(e.x, e.y), max(e.z, 1.0));
         let color = e / strength;
         format(out, "{\"pbrMetallicRoughness\":{\"baseColorFactor\":[", c.x, ",", c.y, ",", c.z,
-               ",1],\"roughnessFactor\":", m.roughness, ",\"metallicFactor\":", m.metallic,
-               "},\"emissiveFactor\":[", color.x, ",", color.y, ",", color.z, "]");
+               ",1],\"roughnessFactor\":", m.roughness, ",\"metallicFactor\":", m.metallic);
+        if m.texture >= 0 && indices[m.texture] >= 0 {
+            if !write_map(out, m, indices[m.texture], transformed) { return false; }
+        }
+        format(out, "},\"emissiveFactor\":[", color.x, ",", color.y, ",", color.z, "]");
         format(out, ",\"extensions\":{\"KHR_materials_ior\":{\"ior\":", m.ior,
                "},\"KHR_materials_transmission\":{\"transmissionFactor\":", m.transmission,
                "},\"KHR_materials_clearcoat\":{\"clearcoatFactor\":", m.clearcoat,
@@ -92,7 +96,9 @@ fn write_materials(out: u8[>..]&, s: const Scene&) -> bool {
                "},\"KHR_materials_emissive_strength\":{\"emissiveStrength\":", strength, "}}}");
     }
     out.append("],\"extensionsUsed\":[\"KHR_materials_ior\",\"KHR_materials_transmission\",");
-    out.append("\"KHR_materials_clearcoat\",\"KHR_materials_emissive_strength\"]");
+    out.append("\"KHR_materials_clearcoat\",\"KHR_materials_emissive_strength\"");
+    if transformed { out.append(",\"KHR_texture_transform\""); }
+    out.push(']');
     return true;
 }
 
@@ -137,7 +143,11 @@ fn write_gltf(out: u8[>..]&, s: const Scene&, glb: bool) -> const u8[:] {
     var text: u8[>..] = [];
     text.append("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Goose Shot\"}");
     write_instances(text, s);
-    if !write_materials(text, s) { return "invalid glTF material factors"; }
+    var indices: i32[>..] = [];
+    indices.resize(s.textures.len, -1);
+    let maps = write_images(text, s, bin, views, indices);
+    if maps.len != 0 { return maps; }
+    if !write_materials(text, s, indices) { return "invalid glTF material factors or UV transform"; }
     text.append(",\"bufferViews\":[");
     text.append(views);
     text.append("],\"accessors\":[");

@@ -1,11 +1,27 @@
 namespace asset;
-import .asset_buffers;
+import .asset_images;
 
 fn default_gltf_material() -> Material {
     Material { albedo: float3_1, roughness: 1.0, metallic: 1.0, coat_roughness: 0.0 }
 }
 
-fn read_materials(s: Scene&, root: json::Node&) -> const u8[:] {
+fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const View[:],
+                  with_maps: bool, uv_sets: i64[>..]&) -> const u8[:] {
+    var images: ImageSource[>..] = [];
+    var sources: i64[>..] = [];
+    if with_maps {
+        var image = array_first(json::member(root, "images"));
+        while image {
+            images.push(ImageSource { node: image });
+            image .= image.next;
+        }
+        var texture = array_first(json::member(root, "textures"));
+        while texture {
+            let fallback = if object(json::member(texture, "extensions")) { -1 } else { -2 };
+            sources.push(integer(json::member(texture, "source"), fallback));
+            texture .= texture.next;
+        }
+    }
     var item = array_first(json::member(root, "materials"));
     while item {
         let pbr = json::member(item, "pbrMetallicRoughness");
@@ -22,7 +38,7 @@ fn read_materials(s: Scene&, root: json::Node&) -> const u8[:] {
            !numbers(json::member(item, "emissiveFactor"), rgb) {
             return "invalid glTF material colors";
         }
-        let m = Material {
+        var m = Material {
             albedo: v(rgba[0], rgba[1], rgba[2]),
             roughness: scalar(json::member(pbr, "roughnessFactor"), 1.0),
             metallic: scalar(json::member(pbr, "metallicFactor"), 1.0),
@@ -33,6 +49,14 @@ fn read_materials(s: Scene&, root: json::Node&) -> const u8[:] {
             transmission: scalar(json::member(transmission, "transmissionFactor"), 0.0),
         };
         if !valid_material(m) { return "invalid glTF material factors"; }
+        let info = json::member(pbr, "baseColorTexture");
+        let coord = selected_uv(info);
+        if coord < 0 { return "invalid glTF texture coordinate set"; }
+        uv_sets.push(coord);
+        if with_maps {
+            let err = base_color_map(m, s, info, path, views, sources, images);
+            if err.len != 0 { return err; }
+        }
         s.materials.push(m);
         item .= item.next;
     }
@@ -101,7 +125,14 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
 struct Span { start: i64, end: i64 }
 struct Primitive { mesh: i32, material: i32 }
 
-fn read_primitives(s: Scene&, root: json::Node&, views: const View[:],
+fn uv_accessor(attributes: json::Node?, coord: i64) -> i64 {
+    if coord == 0 { return integer(json::member(attributes, "TEXCOORD_0")); }
+    var name: u8[>..] = [];
+    format(name, "TEXCOORD_", coord);
+    return integer(json::member(attributes, name));
+}
+
+fn read_primitives(s: Scene&, root: json::Node&, views: const View[:], uv_sets: const i64[:],
                    parts: Primitive[>..]&, meshes: Span[>..]&) -> const u8[:] {
     var accessors: json::Node?[>..] = [];
     var a = array_first(json::member(root, "accessors"));
@@ -116,10 +147,22 @@ fn read_primitives(s: Scene&, root: json::Node&, views: const View[:],
             let attrs = json::member(item, "attributes");
             let mode = integer(json::member(item, "mode"), 4);
             if mode != 4 && mode != 5 && mode != 6 { return "glTF primitive must contain triangles"; }
+            var material = integer(json::member(item, "material"));
+            if material == -1 {
+                if s.materials.len == default_id { s.materials.push(default_gltf_material()); }
+                material = default_id;
+            } else if material < 0 || material >= default_id {
+                return "glTF material index out of bounds";
+            }
+            let coord = if material < uv_sets.len { uv_sets[material] } else { 0 };
+            let uv = uv_accessor(attrs, coord);
+            if uv < 0 && s.materials[material].texture >= 0 {
+                return "missing glTF base color texture coordinates";
+            }
             let key = PrimitiveKey {
                 integer(json::member(attrs, "POSITION")),
                 integer(json::member(attrs, "NORMAL")),
-                integer(json::member(attrs, "TEXCOORD_0")),
+                uv,
                 integer(json::member(item, "indices")),
                 mode,
             };
@@ -127,13 +170,6 @@ fn read_primitives(s: Scene&, root: json::Node&, views: const View[:],
             if mesh_id == s.meshes.len {
                 let err = read_geometry(s, key, views, accessors);
                 if err.len != 0 { return err; }
-            }
-            var material = integer(json::member(item, "material"));
-            if material == -1 {
-                if s.materials.len == default_id { s.materials.push(default_gltf_material()); }
-                material = default_id;
-            } else if material < 0 || material >= default_id {
-                return "glTF material index out of bounds";
             }
             parts.push(Primitive { mesh_id, material as i32 });
             item .= item.next;

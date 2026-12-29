@@ -24,11 +24,11 @@ fn save_mesh(mesh: const Mesh&, path: const u8[:]) -> const u8[:] {
     return save_scene(scene, path);
 }
 
-fn read_model_file(s: Scene&, path: const u8[:]) -> const u8[:] {
+fn read_model_file(s: Scene&, path: const u8[:], with_maps: bool = true) -> const u8[:] {
     var data: u8[>..] = [];
     if !read_file(path, data) { return "unable to read model file"; }
-    if file_format::has_suffix(path, ".glb") { return asset::read_glb(s, path, data); }
-    if file_format::has_suffix(path, ".gltf") { return asset::read_gltf(s, path, data, ""); }
+    if file_format::has_suffix(path, ".glb") { return asset::read_glb(s, path, data, with_maps); }
+    if file_format::has_suffix(path, ".gltf") { return asset::read_gltf(s, path, data, "", with_maps); }
     if file_format::has_suffix(path, ".obj") { return asset::read_obj(s, data); }
     return "expected a .glb, .gltf or .obj file";
 }
@@ -39,6 +39,8 @@ fn load_scene(scene: Scene&, path: const u8[:]) -> const u8[:] {
     var s = Scene {};
     let err = read_model_file(s, path);
     if err.len != 0 { return err; }
+    let maps = asset::replace_model_maps(scene, s);
+    if maps.len != 0 { return maps; }
     scene.positions.clear();
     scene.normals.clear();
     scene.uvs.clear();
@@ -59,7 +61,7 @@ fn load_scene(scene: Scene&, path: const u8[:]) -> const u8[:] {
 // Combine all visible objects into one indexed mesh in world coordinates.
 fn load_mesh(mesh: Mesh&, path: const u8[:]) -> const u8[:] {
     var s = Scene {};
-    let err = read_model_file(s, path);
+    let err = read_model_file(s, path, false);
     if err.len != 0 { return err; }
     var world = Mesh {};
     for item in s.instances {

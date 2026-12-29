@@ -166,10 +166,117 @@ fn check_gltf() {
     assert(!asset::local_uri(path, "https://example.org/buffer.bin", dest));
 }
 
+fn check_image_maps() {
+    var m = Mesh {};
+    triangle(m);
+    var s = Scene {};
+    let id = add_mesh(s, m);
+    let checker = pattern_texture(s, Pattern { kind: PatternKind.Checker });
+    var pixels: u8[>..] = [];
+    // Every sRGB code should survive the actual linear scene representation.
+    for i in 256 { pixels.append([i as u8, (255-i) as u8, (i % 31) as u8]); }
+    let tex, err = texture_rgb(s, 16, 16, pixels);
+    assert(err == "" && tex == 1);
+    let paint = Material {
+        albedo: v(0.9, 0.7, 0.5), texture: tex, uv_scale: float2 { 2, 0.5 },
+        uv_offset: float2 { -0.5, 0.25 }, uv_rotation: -0.375,
+    };
+    instance(s, id, Transform {}, paint);
+    let mirror = Transform { v(1,2,3), floatq { 0,0.6,0,0.8 }, v(1,-2.0,3) };
+    instance(s, id, mirror, Material { texture: tex });
+    instance(s, id, at(v(4,5,6)), Material { texture: checker });
+    var copy = Scene {};
+    // The existing environment follows unrelated texels in the buffer.
+    let old, old_error = texture_rgb(copy, 1, 1, [1,2,3]);
+    let sky, sky_error = texture_linear(copy, 2, 1, [v(2,3,4), v(5,6,7)]);
+    assert(old_error == "" && old == 0 && sky_error == "" && sky == 1);
+    copy.environment_texture = sky;
+    copy.environment_rotation = 0.75;
+    copy.environment_strength = 1.5;
+    for path in ["build/paint.glb", "build/paint.gltf"] {
+        assert(save_scene(s, path) == "");
+        assert(load_scene(copy, path) == "");
+        assert(copy.textures.len == 2 && copy.texels.len == 258);
+        assert(copy.environment_texture == 0 && copy.environment_rotation == 0.75);
+        assert(copy.environment_strength == 1.5 && copy.texels[0] == v(2,3,4) && copy.texels[1] == v(5,6,7));
+        assert(copy.texels[2..] == s.texels);
+        assert(copy.materials[0] == paint && copy.materials[1].texture == 1);
+        assert(copy.materials[2].texture == -1);
+        assert(copy.instances[1].transform == mirror);
+        assert(copy.uvs == s.uvs);
+        let uv = float2 { 0.3, 0.4 };
+        assert(material_color(copy, copy.materials[0], uv, float3_0) == material_color(s, paint, uv, float3_0));
+    }
+    // A bad model map cannot replace a working file or destroy a scene.
+    s.materials[0].texture = 9;
+    assert(save_scene(s, "build/paint.glb") != "");
+    assert(load_scene(copy, "build/paint.glb") == "");
+    var bytes: u8[>..] = [];
+    assert(read_file("build/paint.glb", bytes));
+    // The PNG follows a padded triangle in the GLB binary chunk.
+    let image = 28 + binary::u32le(bytes, 12) + 104;
+    assert(bytes[image+12..image+16] == "IHDR");
+    bytes[image+29] ^= 1;
+    assert(write_file("build/bad-paint.glb", bytes));
+    assert(load_scene(copy, "build/bad-paint.glb") != "");
+    assert(copy.textures.len == 2 && copy.materials[0] == paint && copy.texels[2..] == s.texels);
+    assert(load_mesh(m, "build/bad-paint.glb") == "" && m.faces.len == 3);
+}
+
+fn check_image_uris() {
+    var png_bytes: u8[>..] = [];
+    png::encode(png_bytes, 2, 1, [255,0,0, 0,255,0]);
+    assert(write_file("build/paint swatch.png", png_bytes));
+    var data_uri: u8[>..] = [];
+    data_uri.append("data:image/png;base64,");
+    base64::encode(data_uri, png_bytes);
+
+    var bin: u8[>..] = [];
+    for p in [v(0,0,0), v(1,0,0), v(0,1,0)] { asset::write3(bin, p); }
+    for p in [float2 { 0.25, 0.5 }, float2 { 0.75, 0.5 }, float2 { 0.5, 0.5 }] {
+        binary::write_f32le(bin, p.x);
+        binary::write_f32le(bin, p.y);
+    }
+    assert(write_file("build/maps.bin", bin));
+    let path = "build/maps.gltf";
+    var s = Scene {};
+    var text: u8[>..] = [];
+    text.append("{\"asset\":{\"version\":\"2.0\"},\"extensionsRequired\":[\"KHR_texture_transform\"],");
+    text.append("\"extensionsUsed\":[\"KHR_texture_transform\"],\"buffers\":[{\"uri\":\"maps.bin\",\"byteLength\":60}],");
+    text.append("\"bufferViews\":[{\"buffer\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":24}],");
+    text.append("\"accessors\":[{\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"bufferView\":0},");
+    text.append("{\"componentType\":5126,\"count\":3,\"type\":\"VEC2\",\"bufferView\":1}],");
+    text.append("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"TEXCOORD_1\":1},\"material\":0}]}],");
+    text.append("\"nodes\":[{\"mesh\":0,\"rotation\":[0,0,0.707,0.707]}],\"scenes\":[{\"nodes\":[0]}],");
+    text.append("\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0,\"extensions\":{");
+    text.append("\"KHR_texture_transform\":{\"texCoord\":1,\"offset\":[0.5,0]}}}}}],");
+    text.append("\"textures\":[{\"source\":0}],\"images\":[{\"uri\":\"");
+    let start = text.len;
+    for uri in ["paint%20swatch.png", data_uri[..], "optional.jpg",
+                "%2e%2e/outside.png", "data:image/png;base64,YQ=="] {
+        text.resize(start);
+        text.append(uri);
+        text.append("\"}]}");
+        assert(write_file(path, text));
+        let err = load_scene(s, path);
+        var geometry = Mesh {};
+        assert(load_mesh(geometry, path) == "" && geometry.uvs[0] == float2 { 0.25, 0.5 });
+        if uri == "optional.jpg" {
+            assert(err == "" && s.textures.len == 0 && s.materials[0].texture == -1);
+        } else if uri == "paint%20swatch.png" || uri == data_uri {
+            assert(err == "" && s.textures.len == 1 && s.texels.len == 2);
+            assert(s.uvs[0] == float2 { 0.25, 0.5 });
+            assert(material_color(s, s.materials[0], s.uvs[0], float3_0) == v(0,1,0));
+        } else { assert(err != ""); }
+    }
+}
+
 fn main() {
     check_round_trip();
     check_obj();
     check_glb_errors();
     check_gltf();
+    check_image_maps();
+    check_image_uris();
     print("interchange tests passed");
 }

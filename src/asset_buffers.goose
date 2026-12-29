@@ -203,11 +203,13 @@ fn sparse_stream(views: const View[:], sparse: json::Node&, base: Stream,
        !check_range(io, stride * count, iv.bytes.len) ||
        !check_range(vo, width * count, vv.bytes.len) { return Stream {}; }
     let overrides = Stream { iv.bytes[io..], count, stride, kind };
-    data.resize(width * base.count, 0);
     if base.bytes.len > 0 {
         for row in base.count {
-            for b in width { data[row * width + b] = base.bytes[row * base.stride + b]; }
+            let at = row * base.stride;
+            data.append(base.bytes[at..at + width]);
         }
+    } else {
+        for i in width * base.count { data.push(0); }
     }
     var previous = -1;
     for row in count {

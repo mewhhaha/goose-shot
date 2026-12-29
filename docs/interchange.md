@@ -21,7 +21,7 @@ fn main() {
 
 | Function | What it does |
 | --- | --- |
-| `load_scene(scene, path)` | Load geometry, material factors and object placements. Keep the existing camera, lighting and exposure. |
+| `load_scene(scene, path)` | Replace geometry, materials, model textures and object placements. Keep the existing camera, lighting, environment map and exposure. |
 | `save_scene(scene, path)` | Write the current modeled objects and their placements. |
 | `load_mesh(mesh, path)` | Flatten the selected scene into one indexed mesh in world coordinates. |
 | `save_mesh(mesh, path)` | Write a mesh at the origin with a default material. |
@@ -36,8 +36,9 @@ winding of reflected objects.
 
 `.glb` stores a binary chunk. `.gltf` writes one self-contained JSON document
 with an embedded base64 buffer. The reader also supports local relative buffer
-URIs, including percent-encoded filenames. Keep referenced buffers inside the
-model directory. Absolute paths, parent traversal and network URLs are rejected.
+and image URIs, including percent-encoded filenames. Keep referenced files
+inside the model directory. Absolute paths, parent traversal and network URLs
+are rejected.
 
 - Import indexed or non-indexed triangles, strips and fans. Accessors may be
   interleaved or sparse. Positions and normals use float32, UVs can also use
@@ -49,11 +50,32 @@ model directory. Absolute paths, parent traversal and network URLs are rejected.
   Base color, metallic, roughness, emission, IOR, transmission and clearcoat
   factors round-trip. Keep all color and unit factors in the range [0, 1],
   emission nonnegative and IOR at least 1.
-- The adapter covers static geometry and constant material factors. It omits
-  image textures, vertex colors, alpha, morphs, skinning, animation, cameras,
-  lighting and render-specific settings. Required extensions outside the four
-  supported material extensions produce an error. For compressed assets,
-  export uncompressed triangle geometry first.
+- Supported extensions are `KHR_materials_ior`, `KHR_materials_transmission`,
+  `KHR_materials_clearcoat`, `KHR_materials_emissive_strength` and
+  `KHR_texture_transform`. Other required extensions produce an error.
+- The adapter omits vertex colors, alpha, morphs, skinning, animation, cameras,
+  lighting and render-specific settings. Export uncompressed triangle geometry
+  first for assets with compressed mesh data.
+
+### Base color textures
+
+`load_scene` reads PNGs referenced by a material's `baseColorTexture` from
+buffer views, local files or base64 `data:image/png` URIs. It converts sRGB
+pixels to linear light before filtering and applying the base color factor.
+Materials sharing an image reuse one copy of its texels. Loading a new scene
+can change texture indices, including the index of the retained environment.
+
+Each primitive uses the texture's selected `TEXCOORD_n` set. Scale, rotation
+and offset from `KHR_texture_transform` apply in that order. The renderer
+uses bilinear repeat filtering for all material maps and ignores custom glTF
+sampler settings. `load_mesh` flattens geometry without decoding images.
+
+`save_scene` embeds referenced images as 8-bit RGB PNGs in the same file.
+Values above 1 clip to white per channel. The writer emits one UV set,
+`TEXCOORD_0`, and preserves per-material UV transforms. JPEG and other
+unsupported image formats on import, and procedural textures on export,
+leave the material's constant base color factor in place. Other texture
+slots, including normal, metallic-roughness and emission maps, are omitted.
 
 ## Wavefront OBJ
 
@@ -74,6 +96,7 @@ build/interchange --allow-files . --
 ```
 
 The tests cover geometry sharing, PBR factors, mirrors, nested transforms,
-sparse and interleaved accessors, normalized UVs, local buffers, OBJ seams
-and malformed inputs. The exported `build/round.GLb` and `build/round.gltf`
+sparse and interleaved accessors, normalized UVs, shared PNG maps, UV
+transforms, local buffers, OBJ seams and malformed inputs. The exported
+`build/round.GLb`, `build/round.gltf`, `build/paint.glb` and `build/paint.gltf`
 can also be checked with the [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator).
