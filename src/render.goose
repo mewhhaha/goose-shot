@@ -27,6 +27,7 @@ root struct Shading {
     offsets: i32[>..] = [],
     order: i32[>..] = [],
     lights: Emitter[>..] = [],
+    has_panels: bool = false,
     patches: Patch[>..] = [],
     terms: Term[>..] = [],
     finishes: Finish[>..] = [],
@@ -56,7 +57,12 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
     }
     if cfg.pass != Pass.Beauty { return; }
     shaders.lights.clear();
-    for &l in s.lights { shaders.lights.push(emitter(l)); }
+    shaders.has_panels = false;
+    for &l in s.lights {
+        let panel = emitter(l);
+        if panel.area > 0.0 { shaders.has_panels = true; }
+        shaders.lights.push(panel);
+    }
     shaders.finishes.clear();
     for &m in s.materials {
         let f = finish(m);
@@ -115,7 +121,7 @@ fn emitter(l: const Light&) -> Emitter {
 // multiplied by area, canceling the uniform area PDF.
 fn direct(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&, lut: const Energy&,
           f: const Finish&, pt: const SamplePoint&, id: i32, wo: float3, weights: const Lobes&,
-          more: bool, key: u32, sample: i64, spp: i64) -> float3 {
+          paired: bool, key: u32, sample: i64, spp: i64) -> float3 {
     var light = float3_0;
     let nv = clamp(dot(pt.n, wo), 0.00001, 1.0);
     for &l, i in lights {
@@ -143,7 +149,7 @@ fn direct(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&, 
         }
         let h = unit(wi + wo);
         let nh = cosine(dot(pt.n,h));
-        if more && l.area > 0.0 {
+        if paired && l.area > 0.0 {
             scale *= power_heuristic(1.0/(l.area*scale), density(weights,f,nv,nl,nh));
         }
         light += evaluate(f, lut, nv, nl, dot(wo,h), nh) * l.intensity * scale;
@@ -173,6 +179,20 @@ fn reflect_panels(lights: const Emitter[:], p: float3, path: const Scatter&, lim
     sum
 }
 
+// On the last bounce there is no continuation ray to balance a panel
+// sample. A sharp highlight can be far smaller than the panel. Add one
+// visible-normal sample for those lobes, testing visibility only if the
+// reflected ray would actually reach an emitter.
+fn terminal_panel(tree: const Tree&, lights: const Emitter[:], pt: const SamplePoint&,
+                  id: i32, path: const Scatter&) -> float3 {
+    if path.pdf <= 0.0 || dot(pt.g,path.wi) <= 0.0 { return float3_0; }
+    let sum = reflect_panels(lights,pt.p,path,1.0e30);
+    if sum == float3_0 { return float3_0; }
+    let hit = trace(tree,pt.p + pt.g*0.00001,path.wi,1.0e30,id,false);
+    if hit.id < 0 { return sum; }
+    reflect_panels(lights,pt.p,path,hit.t)
+}
+
 fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
             lut: const Energy&, shaders: const Shading&, cfg: Render, var pt: SamplePoint,
             var id: i32, var wo: float3, key: u32, sample: i64) -> float3 {
@@ -193,14 +213,25 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         }
         if m.normal_texture >= 0 { pt.n = mapped_normal(s,m,w,id,pt.uv,pt.p,pt.n,wo); }
         let more = bounce+1 < cfg.bounces;
-        let weights = lobes(m,look,dot(pt.n,wo),swatch.metallic);
-        let light = direct(shaders.lights, tree, grid, lut, look, pt, id, wo, weights, more,
+        var weights = lobes(m,look,dot(pt.n,wo),swatch.metallic);
+        let sharp = !more && shaders.has_panels &&
+                    ((weights.base > 0.0 && look.rough < 0.35) ||
+                     (weights.coat > 0.0 && m.coat_roughness < 0.35));
+        if sharp {
+            let base = weights.base / (weights.base+weights.coat);
+            weights = Lobes { 0.0,base,1.0-base,0.0 };
+        }
+        let light = direct(shaders.lights, tree, grid, lut, look, pt, id, wo, weights, more || sharp,
                            key + (bounce as u32)*0x36ab29d7, sample, cfg.spp);
         result += throughput * (swatch.emission + light);
-        if !more { break; }
+        if !more && !sharp { break; }
         let path = scatter(m,look,lut,weights,pt.n,wo,pt.front,color,state);
         throughput *= path.weight;
         if peak(throughput) <= 0.0 || !finite3(throughput) { break; }
+        if sharp {
+            result += throughput * terminal_panel(tree,shaders.lights,pt,id,path);
+            break;
+        }
         // Keep long, dim paths unbiased by dividing surviving weights by
         // the probability of continuing.
         if bounce >= 3 {

@@ -111,6 +111,26 @@ fn test_lighting() {
     cfg.bounces = 2;
     render(s,cfg,out);
     assert(abs(out[0].x-expected) < 0.005);
+    // A nearly specular white metal should return the radiance of the
+    // panel it reflects. A uniform panel sample alone is unlikely to
+    // hit its tiny lobe in a 16-sample exposure.
+    s.materials[0] = Material { metallic: 1.0, albedo: float3_1, roughness: 0.04 };
+    cfg.bounces = 1;
+    cfg.spp = 16;
+    var radiance_sum = 0.0;
+    for i in 12 {
+        cfg.seed = i as u32;
+        render(s,cfg,out);
+        // A single reflected sample can miss the edge of the source.
+        assert(abs(out[0].x-1.0) < 0.075);
+        radiance_sum += out[0].x;
+    }
+    assert(abs(radiance_sum/12.0-1.0) < 0.01);
+    // A blocker behind the camera can still hide a reflected panel.
+    s.camera.eye = v(0,0,0.6);
+    instance(s, 0, at(v(0,0,1.0)), Material {});
+    render(s,cfg,out);
+    assert(out[0] == float3_0);
 }
 
 fn main() {

@@ -44,7 +44,7 @@ Colors are linear RGB. `point_light(s, position, intensity)` follows inverse-squ
 
 `Material` exposes albedo, metallic, roughness, emission, IOR, clearcoat, coat roughness and transmission. Use `ior: 1.0` on a matte dielectric for pure diffuse reflection. Transmission is ideal refraction with an air boundary and entry tint. Use consistent outward winding on closed volumes and allow enough bounces to leave them. Shadow rays treat geometry as opaque. Nested media, rough transmission and refractive caustics are unsupported.
 
-At one bounce, the renderer counts visible emission and direct point or area light. The environment is visible on a miss. Select two or more bounces for indirect illumination, reflected geometry and light from the environment. The path pass samples diffuse and visible GGX normals. It combines panel and material samples with multiple importance sampling, then uses Russian roulette on long paths. Increase samples for small sources, glossy highlights and deep paths.
+At one bounce, the renderer counts visible emission and direct point or area light. The environment is visible on a miss. Select two or more bounces for indirect illumination, reflected geometry and light from the environment. The path pass samples diffuse and visible GGX normals. It combines panel and material samples with multiple importance sampling, then uses Russian roulette on long paths. Sharp surfaces also sample reflected panels on the final bounce so a tiny highlight can be resolved without tracing another full path. Increase samples for small sources, glossy highlights and deep paths.
 
 ```sh
 ./goose-shot tide --at f0 --bounces 3 --spp 32 --denoise 0.9 --still build/tide.png
