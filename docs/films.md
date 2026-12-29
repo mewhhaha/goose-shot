@@ -1,0 +1,86 @@
+# Directing a film
+
+Run `./goose-shot list` for examples and `./goose-shot orbit --help` for the complete film CLI. The launcher rebuilds an example when its source or the library changes. For custom paths it invokes the compiler on each run so external modules stay current. The compiler has its own incremental cache.
+
+## Select and inspect a pose
+
+```sh
+./goose-shot celadon --info
+./goose-shot celadon --lint
+./goose-shot celadon --range 12:20 --scout
+./goose-shot celadon --at 0.95s --size 640x360 --pick 320,180
+./goose-shot celadon --at f57 --set lift=200 --set key_x=-3.1 --still build/lift.png
+```
+
+`--info` is JSON. `--lint` builds and checks geometry, material and camera data for every selected frame. `--scout` reports projected instance bounds and whether vertices fall outside the view. Clipping is normal for studio floors and backdrops. `--pick` traces a pinhole ray and prints the object, material, triangle, axial depth, shading normal and UV. Use these commands before committing to a long render.
+
+A film defines `frames` and `fps`. The draw function receives a fresh `Scene` and a `Frame` with the zero-based frame number, time in seconds, frame rate, duration in frames and parameter table. Animate continuous motion with `f.time`. For stepped animation, use `f.number`. `progress(f)` runs from 0 to 1 inclusive.
+
+```goose
+let keys = [
+    Key<float3> { time: 0.0, value: v(-2,1,1) },
+    Key<float3> { time: 0.5, value: v(0,2,0), curve: Ease.Linear },
+    Key<float3> { time: 1.0, value: v(3,1,0) }
+];
+let position = track(f.time,keys);
+```
+
+List keys in increasing seconds. Each key sets the outgoing easing. The hold, linear, smooth, in and out modes use `Ease.Hold`, `Ease.Linear`, `Ease.Smooth`, `Ease.In` and `Ease.Out`. For custom timing use `bezier(t,x1,y1,x2,y2)`. The helper solves the time coordinate of the cubic before evaluating its value.
+
+## Frame the shot
+
+The world is right-handed with Y up. `Camera.fov` is vertical in degrees. The camera looks from `eye` to `aim`. `near` clips triangles against the image plane. `focus` is axial distance, and `aperture` is a lens radius. `photograph(eye, aim, focus, sensor_height, focal, stop)` computes the lens from a sensor and f-stop. Use the same length units for sensor height, focal length and scene coordinates. `orbit(aim, radius, yaw, rise, fov)` takes yaw in radians.
+
+```sh
+./goose-shot orbit --at f12 --aperture 0 --spp 4 --still build/sharp.png
+./goose-shot orbit --at f12 --shutter 180 --temporal 6 --spp 4 --still build/moving.png
+```
+
+A positive shutter angle enables motion blur. Each temporal sample rebuilds the scene at the midpoint of a slice of the exposure, starting at the nominal frame time. Specifying just the angle selects four time samples. Specifying just the count uses a 180° shutter. Spatial samples and temporal samples multiply. One spatial sample uses the center of the pixel and lens. Depth always uses one pinhole sample per time.
+
+## Illuminate the scene
+
+Colors are linear RGB. `point_light(s, position, intensity)` follows inverse-square falloff. `area_light(s, center, aim, up, width, height, flux)` is a one-sided rectangular emitter with total flux in each channel. Changing its dimensions changes the penumbra while preserving flux. The panels contribute to reflections and lighting but stay invisible to the camera. Add emissive geometry for visible light fixtures.
+
+`Material` exposes albedo, metallic, roughness, emission, IOR, clearcoat, coat roughness and transmission. Use `ior: 1.0` on a matte dielectric for pure diffuse reflection. Transmission is ideal refraction with an air boundary and entry tint. Use consistent outward winding on closed volumes and allow enough bounces to leave them. Shadow rays treat geometry as opaque. Nested media, rough transmission and refractive caustics are unsupported.
+
+At one bounce, the renderer counts visible emission and direct point or area light. The environment is visible on a miss. Select two or more bounces for indirect illumination, reflected geometry and light from the environment. The path pass samples diffuse and visible GGX normals. It combines panel and material samples with multiple importance sampling, then uses Russian roulette on long paths. Increase samples for small sources, glossy highlights and deep paths.
+
+```sh
+./goose-shot tide --at f0 --bounces 3 --spp 32 --denoise 0.9 --still build/tide.png
+./goose-shot orbit --at f12 --export build/orbit.glb
+./goose-shot orbit --input build/orbit.glb --at f12 --still build/imported.png
+```
+
+For external images, `--map 0=wood.png` modulates the first material. `--environment studio.hdr --env-rotation 45 --env-strength 1.3` sets a latitude-longitude background with a Y rotation in degrees. See the [texture guide](textures.md) for image conventions.
+
+## Choose an output
+
+`--still FILE` defaults to frame zero. `--stills DIR` defaults to the whole film. `--range 10:19` includes both endpoints. Sequence names have six digits and preserve original frame numbers. Use `--format png`, `ppm`, `exr` or `pfm`. PNG and PPM carry display RGB. EXR and PFM hold linear floating-point values before grading. `--exposure` is a multiplier. See [grading](grade.md).
+
+| Pass | Output |
+| --- | --- |
+| `beauty` | Shaded radiance |
+| `albedo` | Base color after material texture lookup |
+| `normal` | World-space shading normal mapped from −1…1 to 0…1 |
+| `depth` | Positive distance along the optical axis, zero on a miss. PNG and PPM show near as white, fading to black at `--depth-range` |
+| `object` | A deterministic color per instance |
+| `uv` | Fractional texture coordinates in red and green |
+
+```sh
+./goose-shot silk --at f31 --pass normal --still build/normals.png
+./goose-shot estuary --at f38 --pass depth --still build/depth.exr
+./goose-shot movie kinetic build/arm.mov --range 10:39 --spp 4
+```
+
+Movies use the film's frame rate. The launcher writes a temporary sequence of binary PPM files, invokes FFmpeg, then removes that sequence. Budget about three bytes per pixel per frame of temporary disk space. Odd dimensions get one pixel of padding for the encoder. Existing movie files are preserved.
+
+## Rendering and parallelism
+
+The CPU renderer transforms indexed vertices once per pose. It clips and bins projected triangles in strips of 24 rows and computes perspective-correct surface points. A fixed pinhole camera can reuse projected edges across all spatial samples. For a finite aperture it reprojects from each lens position. A binned bounding-volume hierarchy handles secondary rays. A single fixed point light can use an angular index with conservative coverage bounds and exact candidate tests.
+
+For one direct point source, sufficiently long spans of a flat, rough, untextured surface can interpolate smooth lighting quadratically across 17 pixels. The endpoints and midpoint anchor the response. Coverage and occlusion remain per sample. Use `--exact` or `Render { interpolate: false }` to disable this approximation.
+
+`--jobs 1` runs serially. With `--jobs 4`, up to four wtime processes render disjoint strips into shared output pages. The parent joins all workers. The image is deterministic for a given scene, parameter set, sample count and `--seed`, regardless of scheduling. The default CLI requests four workers. A binary started without `--allow-fork` finishes the work in its parent process.
+
+For library use call `validate(scene)`, then `render(scene, settings, pixels)` with a `Render` and a `float3[>..]` output. Consume the pixels in row-major order from the top left. The renderer retains process-local shared output capacity for reuse. Call it sequentially from the main program. It manages parallelism internally.
