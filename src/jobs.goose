@@ -37,3 +37,31 @@ fn workers<F>(count: i64) {
     }
     if !ok { abort("render worker exited before completing its pixels"); }
 }
+
+// An atomic ticket distributes complete strips among the workers.
+// No strip can be visited by two workers, and samples accumulate in order.
+extern fn wt_word_cas(buf: i32[:], old: i64, next: i64) -> i64;
+extern fn share_tickets(buf: i32[:], stride: i64) -> i32 = "wt_memory_share";
+var worklist: i32[>..] = [];
+
+fn reset_worklist() -> bool {
+    if worklist.len == 0 {
+        worklist.resize(3*GUARD,0);
+        if share_tickets(worklist,4) == 0 {
+            worklist.clear();
+            return false;
+        }
+    }
+    worklist[GUARD] = 0;
+    return true;
+}
+
+fn take_tile() -> i64 {
+    let slot = worklist[GUARD..GUARD+1];
+    var old: i64 = slot[0];
+    while true {
+        let v = wt_word_cas(slot,old,old+1);
+        if v == old { return old; }
+        old = v;
+    }
+}

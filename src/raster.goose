@@ -28,7 +28,7 @@ fn clip_edge(a: double3, b: double3, z: f64) -> double3 {
 // Fixed-lens films can reuse edge equations across all subpixel samples.
 // Keep the triangles in submission order in each band, including duplicates
 // at band boundaries. Only pixel visibility is rebuilt for each exposure.
-let TILE_H = 24;
+let TILE_H = 16;
 struct EdgeSetup {
     ax: f64, ay: f64, az: f64, bx: f64, by: f64, cy: f64,
     dx: f64, dy: f64, ac: f64, ab: f64, bc: f64, left: bool, id: i32,
@@ -185,9 +185,10 @@ fn render_depth(edges: const EdgeSetup[:], offsets: const i32[:], order: const i
         dst.jobs = n;
     }
     let pixels = dst.storage[GUARD..GUARD+count];
+    let dynamic = n > 1 && reset_worklist();
     workers(n) { lane,total =>
         var none: Visible[0] = [];
-        var tile = lane;
+        var tile = if dynamic { take_tile() } else { lane };
         while tile < tiles {
             let top = tile*TILE_H;
             let end = min(top+TILE_H,cam.height);
@@ -195,7 +196,7 @@ fn render_depth(edges: const EdgeSetup[:], offsets: const i32[:], order: const i
             rasterize_tile(cam,Band { top,end },float2_0,none,tile_depth,edges,
                            order[offsets[tile]..offsets[tile+1]]);
             for &q in tile_depth { if q > 0.0 { q = 1.0/q; } }
-            tile += total;
+            tile = if dynamic { take_tile() } else { tile+total };
         }
     };
 }

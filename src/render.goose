@@ -130,7 +130,7 @@ fn direct(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&, 
             scale *= side;
         }
         if grid.size > 0 {
-            if blocked(grid, pt.p, id) { continue; }
+            if !grid.unoccluded[id] && blocked(grid, pt.p, id) { continue; }
         } else {
             let ray = trace(tree, pt.p + pt.g * 0.00001, wi, dist - 0.00002, id, true);
             if ray.id >= 0 { continue; }
@@ -290,6 +290,8 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
         dst.jobs = n;
     }
     let pixels = dst.storage[GUARD..GUARD+count];
+    let fixed = shaders.offsets.len != 0;
+    let dynamic = fixed && n > 1 && reset_worklist();
     workers(n) { lane, total =>
         var storage: Visible[>..] = [];
         storage.resize(cfg.width*min(TILE_H,cfg.height), Visible {0.0,0});
@@ -297,32 +299,49 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
         var edges: EdgeSetup[>..] = [];
         var offsets: i32[>..] = [];
         var order: i32[>..] = [];
-        let fixed = shaders.offsets.len != 0;
-        for sample in cfg.spp {
-            let pixel = pixel_sample(sample,cfg.spp,cfg.seed);
-            let cam = view(s.camera,cfg.width,cfg.height,pixel,lens_sample(sample,cfg.spp,cfg.seed));
-            let jitter = float2 { cam.cx-0.5*(cfg.width-1), cam.cy-0.5*(cfg.height-1) };
-            // Changing the lens moves the origin. Reproject for this sample
-            // so the perspective and the physical focus plane agree.
-            if !fixed { plan_tiles(w,cam,edges,offsets,order); }
-            var tile = lane;
+        if fixed {
+            var tile = if dynamic { take_tile() } else { lane };
             while tile < tiles {
                 let top = tile*TILE_H;
                 let end = min(top+TILE_H,cfg.height);
-                let band = Band { top, end };
+                let band = Band { top,end };
                 let hits = storage[..cfg.width*(end-top)];
-                if sample == 0 {
-                    for &p in pixels[top*cfg.width..end*cfg.width] { p = float3_0; }
+                let span = shaders.order[shaders.offsets[tile]..shaders.offsets[tile+1]];
+                for &p in pixels[top*cfg.width..end*cfg.width] { p = float3_0; }
+                if span.len == 0 && (cfg.pass != Pass.Beauty ||
+                   (s.environment_texture < 0 && s.environment == float3_0)) {
+                    tile = if dynamic { take_tile() } else { tile+total };
+                    continue;
                 }
-                if fixed {
-                    let start = shaders.offsets[tile];
-                    let finish = shaders.offsets[tile+1];
-                    rasterize_tile(cam,band,jitter,hits,none,shaders.plan,shaders.order[start..finish]);
-                } else {
+                for sample in cfg.spp {
+                    let pixel = pixel_sample(sample,cfg.spp,cfg.seed);
+                    let cam = view(s.camera,cfg.width,cfg.height,pixel);
+                    let jitter = float2 { cam.cx-0.5*(cfg.width-1), cam.cy-0.5*(cfg.height-1) };
+                    rasterize_tile(cam,band,jitter,hits,none,shaders.plan,span);
+                    shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels);
+                }
+                tile = if dynamic { take_tile() } else { tile+total };
+            }
+        } else {
+            for sample in cfg.spp {
+                let pixel = pixel_sample(sample,cfg.spp,cfg.seed);
+                let cam = view(s.camera,cfg.width,cfg.height,pixel,lens_sample(sample,cfg.spp,cfg.seed));
+                // Changing the lens moves the origin. Reproject for this sample
+                // so the perspective and the physical focus plane agree.
+                plan_tiles(w,cam,edges,offsets,order);
+                var tile = lane;
+                while tile < tiles {
+                    let top = tile*TILE_H;
+                    let end = min(top+TILE_H,cfg.height);
+                    let band = Band { top, end };
+                    let hits = storage[..cfg.width*(end-top)];
+                    if sample == 0 {
+                        for &p in pixels[top*cfg.width..end*cfg.width] { p = float3_0; }
+                    }
                     rasterize_tile(cam,band,float2_0,hits,none,edges,order[offsets[tile]..offsets[tile+1]]);
+                    shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels);
+                    tile += total;
                 }
-                shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels);
-                tile += total;
             }
         }
     };

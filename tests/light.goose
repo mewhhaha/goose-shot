@@ -17,6 +17,21 @@ fn compare_occlusion() {
     var grid = ShadowGrid {};
     for pos in [v(2.7,3.8,1.3),v(3,0.91,2),v(0,-2.1,3)] {
         shadow_grid(grid,w,pos,96);
+        var lit = 0;
+        for &f,i in w.facets {
+            if grid.size == 0 || !grid.unoccluded[i] { continue; }
+            let a = w.vertices[f.idx.x].p;
+            let b = w.vertices[f.idx.y].p;
+            let c = w.vertices[f.idx.z].p;
+            for k in 4 {
+                let center = (a+b+c)/3.0;
+                let p = if k == 0 { center } else { lerp(center,[a,b,c][k-1],0.85) };
+                let hit = trace(tree,pos,p-pos,0.99999,i as i32,true);
+                assert(hit.id < 0);
+            }
+            lit += 1;
+        }
+        if pos.y > 3.0 { assert(lit > 100); }
         var obscured = 0;
         for i in 4096 {
             let code = (i as u32)*2;

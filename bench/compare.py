@@ -32,6 +32,7 @@ def arguments():
     parser.add_argument("--cores", type=int, nargs="+", help="logical CPU counts (default 1 and 4 when available)")
     parser.add_argument("--cpus", help="ordered CPU IDs, e.g. 0,2,4,6 (default current affinity)")
     parser.add_argument("--json", metavar="FILE", help="write JSON report, or - for stdout")
+    parser.add_argument("--exact", action="store_true", help="disable smooth-span interpolation in Goose Shot")
     parser.add_argument("--save-images", type=Path, metavar="DIR", help="retain the final float32 buffers")
     parser.add_argument("--max-depth-mae", type=float, default=0.0001, help="allowed common-hit MAE (default %(default)s)")
     parser.add_argument("--max-miss-rate", type=float, default=0.00001, help="depth mask disagreement (default %(default)s)")
@@ -98,6 +99,8 @@ def render(a, name, directory, cpus, expected):
                     str(expected["spp"]), str(a.trials)])
     if goose:
         command.append(str(len(cpus)))
+        if a.exact:
+            command.append("--exact")
     env = {k: v for k, v in os.environ.items() if not k.startswith("BLOODSHOT_")}
     env["BLOODSHOT_TRACE"] = "cpu"
 
@@ -216,7 +219,7 @@ def benchmark(a, directory):
         "host": host(), "command": sys.argv,
         "mesh": {**identify(a.mesh), **geometry},
         "executables": {"bloodshot": identify(a.reference), "goose_shot": identify(a.renderer)},
-        "trials": a.trials, "thresholds": {
+        "trials": a.trials, "goose_interpolation": not a.exact, "thresholds": {
             "max_depth_mae": a.max_depth_mae, "max_miss_rate": a.max_miss_rate,
             "max_rgb_mae": a.max_rgb_mae, "min_psnr_db": a.min_psnr,
         },
@@ -249,6 +252,8 @@ def benchmark(a, directory):
             run["first_frame_speedup"] = ref["first_frame_ms"] / test["first_frame_ms"]
             run["metrics"] = metrics
             run["failures"] = list(failures(a, metrics))
+            if not test["matches_first_cpu_count"]:
+                run["failures"].append("Goose Shot output differs across CPU counts")
             report["runs"].append(run)
             psnr = "-"
             if mode != "depth":

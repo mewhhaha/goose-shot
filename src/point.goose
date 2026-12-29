@@ -76,6 +76,8 @@ fn point_color(mat: const Finish&, m: const Material&, material: i32, terms: con
 fn point_strip(s: const Scene&, grid: const ShadowGrid&, patches: const Patch[:],
                finishes: const Finish[:], terms: const Term[:], cam: const View&, band: Band,
                hits: const Visible[:], out: float3[:], weight: f32, interpolate: bool) {
+    let black = s.environment == float3_0;
+    let safe = grid.unoccluded[..];
     let lamp = s.lights[0];
     let lx = lamp.center.x;
     let ly = lamp.center.y;
@@ -101,6 +103,7 @@ fn point_strip(s: const Scene&, grid: const ShadowGrid&, patches: const Patch[:]
             let i = row + x;
             let dst .= output[x];
             if hits[i].q == 0.0 {
+                if black { continue; }
                 dst.x += s.environment.x * weight;
                 dst.y += s.environment.y * weight;
                 dst.z += s.environment.z * weight;
@@ -170,7 +173,7 @@ fn point_strip(s: const Scene&, grid: const ShadowGrid&, patches: const Patch[:]
                         var dr = (light[1].x-r)*0.125-rr*3.5;
                         var dg = (light[1].y-g)*0.125-gg*3.5;
                         var db = (light[1].z-b)*0.125-bb*3.5;
-                        if outside == 0 || !grid.planar {
+                        if (outside == 0 || !grid.planar) && !safe[id] {
                             for &target,j in output[x..x+17] {
                                 let t = 1.0 / hits[i+j].q;
                                 let px = ex + t*(ax + (sx+j)*rx);
@@ -236,7 +239,7 @@ fn point_strip(s: const Scene&, grid: const ShadowGrid&, patches: const Patch[:]
             var nv = -(nx*dx + ny*dy + nz*dz);
             var nl = nx*to_x + ny*to_y + nz*to_z;
             if nv < 0.0 { nl = -nl; nv = -nv; }
-            if nl <= 0.0 || blocked_xyz(grid, px, py, pz, id) { continue; }
+            if nl <= 0.0 || (!safe[id] && blocked_xyz(grid, px, py, pz, id)) { continue; }
             let m1 .= finishes[f.material];
             let direct = point_color(m1,m,f.material,terms,lamp,weight,dx,dy,dz,to_x,to_y,to_z,nv,nl);
             dst.x += direct.x;

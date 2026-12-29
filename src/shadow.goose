@@ -23,6 +23,7 @@ root struct ShadowGrid {
     blockers: Blocker[>..] = [],
     wide: i32[>..] = [],
     far: f32[>..] = [],
+    unoccluded: bool[>..] = [],
 }
 
 struct Coverage { begin: i64, end: i64, index: i32, near: f32 }
@@ -81,6 +82,8 @@ inline fn bin_coord(x: f32, z: f32, n: i64) -> i64 {
 fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64) {
     assert(n >= 2 && n <= 2048);
     grid.origin = origin;
+    grid.unoccluded.clear();
+    grid.unoccluded.resize(w.facets.len,false);
     grid.size = n;
     grid.begin.clear();
     grid.list.clear();
@@ -129,7 +132,10 @@ fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64) {
             }
         }
     }
-    if grid.blockers.len == 0 { return; }
+    if grid.blockers.len == 0 {
+        for &lit in grid.unoccluded { lit = true; }
+        return;
+    }
     if grid.planar {
         grid.sx = (n-1) / max(0.00001, xmax-xmin);
         grid.sz = (n-1) / max(0.00001, zmax-zmin);
@@ -194,6 +200,76 @@ fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64) {
             if grid.far[j]*1.00001 >= cell.near {
                 grid.begin[j] -= 1;
                 grid.list[grid.begin[j]] = cell.index;
+            }
+        }
+    }
+
+    if grid.planar { certify(grid,w,cells); }
+}
+
+struct Support { a: float3, b: float3, c: float3 }
+
+// On a convex front surface many entire triangles see the light. The
+// illumination plane has value 1 on a receiver, and 0 at the light.
+// If every candidate's vertices lie on its far side, that candidate
+// cannot cast a shadow anywhere on this triangle. A marker per blocker
+// avoids testing a pair twice when their footprints share several cells.
+fn certify(grid: ShadowGrid&, w: const World&, cells: const Coverage[:]) {
+    var points: Support[>..] = [];
+    var last: i32[>..] = [];
+    last.resize(grid.blockers.len,-1);
+    let allowed = grid.unoccluded[..];
+    let blockers = grid.blockers[..];
+    let list = grid.list[..];
+    let begin = grid.begin[..];
+    for &b in blockers {
+        let f .= w.facets[b.face];
+        let a = w.vertices[f.idx.x].p-grid.origin;
+        let h = w.vertices[f.idx.y].p-grid.origin;
+        let c = w.vertices[f.idx.z].p-grid.origin;
+        points.push(Support {a,h,c});
+        allowed[b.face] = true;
+    }
+    let vertices = points[..];
+    let stamp = last[..];
+    // A dense cluster of overlapping surfaces can have quadratically
+    // many pairs. Leave those faces on the normal per-sample test.
+    var budget = 12000000;
+    for &span in cells {
+        let index = span.index;
+        let f .= blockers[index];
+        let receiver = f.face;
+        if !allowed[receiver] { continue; }
+        let ix = w.facets[receiver].idx;
+        let x = f.plane.x;
+        let y = f.plane.y;
+        let z = f.plane.z;
+        let start = begin[span.begin];
+        let stop = begin[span.end];
+        if stop-start > 512 || stop-start > budget {
+            allowed[receiver] = false;
+            continue;
+        }
+        budget -= stop-start;
+        for i in start..stop {
+            let k = list[i];
+            if k == index || stamp[k] == index { continue; }
+            stamp[k] = index;
+            let b .= vertices[k];
+            let other .= blockers[k];
+            let bx = w.facets[other.face].idx;
+            // A shared corner is on the plane by construction, even
+            // when the rounded dot product comes out slightly below 1.
+            if (x*b.a.x + y*b.a.y + z*b.a.z < 1.0 && bx.x != ix.x && bx.x != ix.y && bx.x != ix.z) ||
+               (x*b.b.x + y*b.b.y + z*b.b.z < 1.0 && bx.y != ix.x && bx.y != ix.y && bx.y != ix.z) ||
+               (x*b.c.x + y*b.c.y + z*b.c.z < 1.0 && bx.z != ix.x && bx.z != ix.y && bx.z != ix.z) {
+                // Conversely, any point on the receiver in front of
+                // the candidate's plane cannot be in its shadow cone.
+                let t .= vertices[index];
+                let p = other.plane;
+                if dot(p,t.a) <= 1.0 && dot(p,t.b) <= 1.0 && dot(p,t.c) <= 1.0 { continue; }
+                allowed[receiver] = false;
+                break;
             }
         }
     }

@@ -11,11 +11,13 @@ fn number(b: u8[:], limit: i64) -> i64 {
 
 fn main() {
     let a = args();
-    if a.len < 8 || a.len > 9 {
-        write_stderr("usage: render depth|rgb|lambert input.mesh output.f32 width height spp repeats\n");
+    if a.len < 8 || a.len > 10 {
+        write_stderr("usage: render depth|rgb|lambert input.mesh output.f32 width height spp repeats [jobs [--exact]]\n");
         exit(2);
     }
-    let jobs = if a.len == 9 { number(a[8], 64) } else { 1 };
+    let exact = a.len == 10;
+    if exact { assert(a[9] == "--exact"); }
+    let jobs = if a.len >= 9 { number(a[8], 64) } else { 1 };
     let width = number(a[4], 32768);
     let height = number(a[5], 32768);
     assert(width * height <= 33554432);
@@ -25,7 +27,7 @@ fn main() {
     assert((depth_only && spp == 1) || a[1] == "rgb" || a[1] == "lambert");
     var scene = Scene {};
     fixture(scene, a[2], a[1] == "lambert");
-    let cfg = Render { width: width, height: height, spp: spp, jobs: jobs,
+    let cfg = Render { width: width, height: height, spp: spp, jobs: jobs, interpolate: !exact,
                        pass: if depth_only { Pass.Depth } else { Pass.Beauty } };
     var tree = Tree {};
     var grid = ShadowGrid {};
