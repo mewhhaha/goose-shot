@@ -75,7 +75,7 @@ encode_movie() {
     [[ -d $(dirname -- "$file") ]] || fail "Create the destination directory first."
     for arg in "$@"; do
         case "$arg" in
-            --still|--stills|--pipe|--format|--info|--params|--help|-h|--scout|--export|--pick|--lint|--measure)
+            --still|--stills|--pipe|--format|--info|--params|--help|-h|--scout|--export|--pick|--lint|--measure|--qa|--qa-*)
                 fail "The movie command manages the frame sequence. Remove $arg." ;;
         esac
     done

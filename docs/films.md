@@ -16,12 +16,15 @@ This copies Tide and sets its import relative to `films/`. Choose any name from 
 ```sh
 ./goose-shot celadon --info
 ./goose-shot celadon --lint
+./goose-shot orbit --qa --qa-object 1 --qa-margin 12 --qa-strict
 ./goose-shot celadon --range 12:20 --scout
 ./goose-shot celadon --at 0.95s --size 640x360 --pick 320,180
 ./goose-shot celadon --at f57 --set lift=200 --set key_x=-3.1 --still build/lift.png
 ```
 
 `--info` is JSON. `--lint` builds and checks geometry, material and camera data for every selected frame. `--scout` reports projected instance bounds and whether vertices fall outside the view. Clipping is normal for studio floors and backdrops. `--pick` traces a pinhole ray and prints the object, material, triangle, axial depth, shading normal and UV. Use these commands before committing to a long render.
+
+For [framing and continuity checks](qa.md), `--qa` examines the selected poses without rendering. The example above follows object 1, the orange sphere, through every frame and checks a 12-pixel inset. It emits one JSON line per pose and a summary. With `--qa-strict`, any finding sets the exit status to 3.
 
 A film defines `frames` and `fps`. The draw function receives a fresh `Scene` and a `Frame` with the zero-based frame number, time in seconds, frame rate, duration in frames and parameter table. Animate continuous motion with `f.time`. For stepped animation, use `f.number`. `progress(f)` runs from 0 to 1 inclusive.
 

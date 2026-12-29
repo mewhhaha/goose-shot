@@ -8,6 +8,7 @@ import .groom;
 import .water;
 import .options;
 import .inspect;
+import .qa;
 import .measure;
 import .image;
 import .texture_io;
@@ -64,12 +65,13 @@ fn render(s: const Scene&, cfg: Render, dst: float3[>..]&) {
 }
 
 fn film<Draw>(var spec: Film) {
-    assert(spec.frames > 0 && spec.fps > 0);
+    if spec.frames < 1 || spec.fps < 1 { fail("film length and frame rate must be positive"); }
     var opt = Options {};
     var arguments = args();
     parse_options(spec, opt, arguments);
     let write = opt.still.len > 0 || opt.directory.len > 0 || opt.pipe;
     if opt.directory.len > 0 && !make_dir(opt.directory) { fail("unable to create frame directory"); }
+    var audit = qa::State {};
     let start = clock_ns();
     for number in opt.first..opt.last+1 {
         let tick = clock_ns();
@@ -121,6 +123,11 @@ fn film<Draw>(var spec: Film) {
                     continue;
                 }
                 let cam = view(s.camera, cfg.width, cfg.height);
+                if opt.audit {
+                    qa::check(audit, s, cam, number, opt.qa_settings);
+                    qa::print_frame(audit);
+                    continue;
+                }
                 if opt.scout { scout(s, cam, number); }
                 if opt.picked { pick(s, cam, opt.x, opt.y); }
                 if opt.model.len > 0 {
@@ -157,6 +164,10 @@ fn film<Draw>(var spec: Film) {
                 print("f",number, "  ",path,"  ", (clock_ns()-tick)/1000000.0," ms");
             }
         }
+    }
+    if opt.audit {
+        qa::print_summary(audit);
+        if opt.strict && audit.total.issues > 0 { flush_stdout(); exit(3); }
     }
     if opt.lint && !opt.quiet {
         print(spec.title, "  checked ", opt.last-opt.first+1, " frames in ", (clock_ns()-start)/1000000.0, " ms");

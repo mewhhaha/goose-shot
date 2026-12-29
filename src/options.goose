@@ -1,4 +1,5 @@
 import .animation;
+import .qa;
 import .render;
 import .grade;
 import .format_path;
@@ -29,6 +30,8 @@ struct Options {
     input: const u8[:] = "",
     first: i64 = 0, last: i64 = -1,
     trials: i64 = 0,
+    audit: bool = false, strict: bool = false,
+    qa_settings: qa::Settings = qa::Settings {},
     picked: bool = false, x: i64 = 0, y: i64 = 0,
     aperture: f32 = -1.0,
     shutter: f32 = 0.0, temporal: i64 = 1,
@@ -73,10 +76,16 @@ fn help(spec: const Film&) {
     print("  --input FILE        Replace geometry from GLB, glTF or OBJ");
     print("  --map N=FILE        Modulate material N with a color texture");
     print("  --map N.SLOT=FILE   Set its normal, metallic-roughness or emission map");
-    print("  --environment FILE  Lat-long PNG, PPM, HDR or PFM environment");
+    print("  --environment FILE  Lat-long PNG, JPEG, PPM, HDR or PFM environment");
     print("  --env-rotation DEG  Y rotation of the environment");
     print("  --env-strength N    Linear environment gain");
     print("  --lint              Check scene data over the selected frames");
+    print("  --qa                Find framing issues and jumps, report JSON Lines");
+    print("  --qa-object ID      Check only this zero-based object index");
+    print("  --qa-all            Include oversized backgrounds");
+    print("  --qa-margin PX      Inset the frame by this many pixels on each side");
+    print("  --qa-jump PX        Maximum center motion per frame, 0 disables");
+    print("  --qa-strict         Return code 3 when --qa finds issues");
     print("  --measure N         Report setup, first frame and N warm timings as JSON");
     print("  --scout             Report projected object bounds without rendering");
     print("  --pick X,Y          Inspect the centre ray of one pixel");
@@ -145,6 +154,7 @@ fn parse_pass(name: const u8[:]) -> Pass {
 fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     let r .= spec.render;
     var selected = false;
+    var qa_option = false;
     var format_chosen = false;
     var i = 1;
     while i < arguments.len {
@@ -165,6 +175,9 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             exit(0);
         }
         if key == "--lint" { opt.lint = true; continue; }
+        if key == "--qa" { opt.audit = true; continue; }
+        if key == "--qa-all" { opt.qa_settings.include_large = true; qa_option = true; continue; }
+        if key == "--qa-strict" { opt.strict = true; qa_option = true; continue; }
         if key == "--scout" { opt.scout = true; continue; }
         if key == "--exact" { r.interpolate = false; continue; }
         if key == "--quiet" { opt.quiet = true; continue; }
@@ -236,11 +249,14 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--denoise" { spec.grade.denoise = decimal(value, 0.0, 1.0); }
         else if key == "--shutter" { opt.shutter = decimal(value, 0.0, 360.0); }
         else if key == "--temporal" { opt.temporal = integer(value, 1, 256); }
+        else if key == "--qa-object" { opt.qa_settings.object = integer(value,0,2147483647); qa_option = true; }
+        else if key == "--qa-margin" { opt.qa_settings.margin_px = decimal(value,0.0,16384.0); qa_option = true; }
+        else if key == "--qa-jump" { opt.qa_settings.jump_px = decimal(value,0.0,1.0e8); qa_option = true; }
         else if key == "--measure" { opt.trials = integer(value,1,1000); }
         else { fail("unknown option, see --help"); }
     }
     if !selected {
-        opt.last = if opt.directory.len > 0 || opt.lint || opt.pipe { spec.frames - 1 } else { opt.first };
+        opt.last = if opt.directory.len > 0 || opt.lint || opt.pipe || opt.audit { spec.frames - 1 } else { opt.first };
     }
     if opt.first < 0 || opt.first > opt.last || opt.last >= spec.frames { fail("invalid frame range"); }
     if opt.last != opt.first && (opt.still.len > 0 || opt.model.len > 0) {
@@ -258,9 +274,25 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     if r.width <= 0 || r.height <= 0 || r.width > 32768 || r.height > 32768 || r.width*r.height > 33554432 {
         fail("invalid size, maximum 33554432 pixels");
     }
+    if r.spp < 1 || r.spp > 65536 || r.bounces < 1 || r.bounces > 64 || r.jobs < 1 || r.jobs > 64 {
+        fail("invalid film defaults for samples, bounces or workers");
+    }
+    if !is_finite(r.depth_range) || r.depth_range <= 0.0 {
+        fail("depth range must be finite and positive");
+    }
     if opt.x >= r.width || opt.y >= r.height { fail("pixel lies outside the image"); }
     if opt.shutter > 0.0 && opt.temporal == 1 { opt.temporal = 4; }
     if opt.temporal > 1 && opt.shutter == 0.0 { opt.shutter = 180.0; }
+    if qa_option && !opt.audit { fail("inspection settings require --qa"); }
+    if opt.audit {
+        if opt.still.len > 0 || opt.directory.len > 0 || opt.model.len > 0 || opt.pipe ||
+           format_chosen || opt.scout || opt.picked || opt.lint || opt.temporal != 1 || opt.trials > 0 {
+            fail("--qa checks poses without shutter or other output options");
+        }
+        if opt.qa_settings.margin_px * 2.0 >= min(r.width,r.height) { fail("empty frame inside QA margin"); }
+        if opt.qa_settings.object >= 0 && opt.qa_settings.include_large { fail("choose --qa-all or --qa-object"); }
+        return;
+    }
     if opt.trials > 0 {
         if opt.still.len > 0 || opt.directory.len > 0 || opt.model.len > 0 || opt.pipe ||
            opt.scout || opt.picked || opt.lint || opt.temporal != 1 {

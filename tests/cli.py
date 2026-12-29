@@ -74,6 +74,18 @@ def check(tmp):
     assert "--stills" in run("--help")
     assert "glaze=" in run("--params", film="celadon")
     assert "checked 48 frames" in run("--lint")
+    lines = run("--qa", "--qa-object", "1", "--qa-strict").splitlines()
+    frames, summary = [json.loads(v) for v in lines[:-1]], json.loads(lines[-1])
+    assert len(frames) == 48 and summary["type"] == "qa_summary"
+    assert summary["issues"] == 0 and summary["checked"] == 48
+    for i, frame in enumerate(frames):
+        assert frame["type"] == "qa_frame" and frame["frame"] == i and frame["checked"] == 1
+    scoped = run("--qa", "--range", "2:4", "--qa-all", "--qa-jump", "0").splitlines()
+    assert len(scoped) == 4 and json.loads(scoped[-1])["frames"] == 3
+    assert json.loads(scoped[-1])["issues"] > 0  # The floor crosses the near plane.
+    strict = sp.run(["build/tests/orbit", "--", "--qa", "--qa-object", "1", "--qa-margin",
+                     "179", "--qa-strict", "--at", "f7"], capture_output=True, text=True)
+    assert strict.returncode == 3 and json.loads(strict.stdout.splitlines()[-1])["issues"] > 0
     assert "object 0 bounds" in run("--scout")
     assert " material=" in run("--size", "97x65", "--pick", "48,32")
     results = run("--measure", "4", "--range", "10:11", "--size", "99x63", "--jobs", "2",
@@ -138,6 +150,9 @@ def check(tmp):
                 ("--range", "3:1"), ("--pick", "640,359"), ("--pass", "flat"),
                 ("--set", "missing=1"), ("--map", "521=bad.png"), ("--format", "mp4"),
                 ("--map", "0.unknown=bad.png"), ("--pipe", "--scout"), ("--pipe", "--format", "png"),
+                ("--qa", "--measure", "3"), ("--qa", "--pipe"), ("--qa", "--still", "no.png"),
+                ("--qa-all",), ("--qa-jump", "1"), ("--qa", "--qa-margin", "180"),
+                ("--qa", "--qa-object", "-1"), ("--qa", "--qa-all", "--qa-object", "1"),
                 ("--measure", "0"), ("--measure", "1", "--pipe"), ("--measure", "1", "--shutter", "60"),
                 ("--exposure", "NaN"), ("--still",), ("--unknown", "1")]:
         run(*bad, ok=False)
