@@ -24,10 +24,11 @@ on three crossing waves. Frame 0, 960 × 540, 96 samples and two bounces.
 
 [Download Kinetic as a three-second MP4](kinetic.mp4). The animation
 uses inverse kinematics to guide a lens around a dial. A skinned cable
-follows the joints. The clip has 90 silent frames at 30 fps.
+follows the joints. The clip has 90 silent frames at 30 fps, rendered at 16 samples per pixel.
 
 ```sh
-./goose-shot movie kinetic build/kinetic.mp4 --size 640x360 --spp 4
+./goose-shot movie kinetic build/kinetic.mp4 --size 640x360 --spp 16 \
+    --bounces 1 --denoise 0.94 --jobs 4
 ```
 
 [Direct a film](../films.md) · [Return to the project](../../README.md)
