@@ -1,0 +1,238 @@
+// Scene-owned image maps and procedural pigments. Convert sRGB to linear
+// light once, before filtering, rather than doing it at every surface hit.
+import .types;
+import .trig;
+import .texture_io;
+import .sampling;
+
+fn texture::valid_rgb(c: float3) -> bool {
+    finite3(c) && c.x >= 0.0 && c.y >= 0.0 && c.z >= 0.0
+}
+
+fn texture::finite2(a: float2) -> bool { is_finite(a.x) && is_finite(a.y) }
+
+fn validate_textures(s: const Scene&) -> const u8[:] {
+    if !is_finite(s.environment_rotation) || !is_finite(s.environment_strength)
+        || s.environment_strength < 0.0 { return "invalid environment rotation or strength"; }
+    let sky = s.environment_texture;
+    if sky < -1 || sky >= s.textures.len { return "invalid environment texture index"; }
+    if sky >= 0 {
+        match s.textures[sky] {
+            Image _ => {},
+            Procedural _ => { return "environment needs an image texture"; },
+        }
+    }
+    for &m in s.materials {
+        if m.texture < -1 || m.texture >= s.textures.len { return "invalid material texture index"; }
+        if !texture::finite2(m.uv_scale) || !texture::finite2(m.uv_offset)
+            || !is_finite(m.uv_rotation) || abs(m.uv_rotation) > 1e12 { return "invalid UV transform"; }
+    }
+    for tex in s.textures {
+        match tex {
+            Image img => {
+                if !file_format::texture_size(img.width, img.height) || img.first < 0
+                    || img.first > s.texels.len - img.width * img.height {
+                    return "image texture points outside its pixel buffer";
+                }
+            },
+            Procedural proc => {
+                let p = proc.pattern;
+                if !texture::valid_rgb(p.a) || !texture::valid_rgb(p.b) || !finite3(p.scale)
+                    || !finite3(p.offset) || !is_finite(p.warp) { return "invalid procedural texture"; }
+            },
+        }
+    }
+    for c in s.texels { if !texture::valid_rgb(c) { return "invalid linear texture value"; } }
+    return "";
+}
+
+fn pattern_texture(s: Scene&, pigment: Pattern) -> i32 {
+    let id = s.textures.len as i32;
+    s.textures.push(Texture.Procedural { pigment });
+    return id;
+}
+
+fn texture::image(s: Scene&, width: i64, height: i64) -> i32 {
+    let id = s.textures.len as i32;
+    s.textures.push(Texture.Image { s.texels.len, width, height });
+    return id;
+}
+
+fn texture_linear(s: Scene&, width: i64, height: i64, pixels: const float3[:]) -> i32, const u8[:] {
+    if !file_format::texture_size(width, height) || pixels.len != width * height {
+        return -1, "expected one linear RGB triple per pixel";
+    }
+    for c in pixels {
+        if !texture::valid_rgb(c) { return -1, "expected finite, nonnegative linear RGB"; }
+    }
+    let id = texture::image(s, width, height);
+    s.texels.append(pixels);
+    return id, "";
+}
+
+fn texture_rgb(s: Scene&, width: i64, height: i64, pixels: const u8[:],
+               srgb: bool = true) -> i32, const u8[:] {
+    if !file_format::texture_size(width, height) || pixels.len != width * height * 3 {
+        return -1, "expected three RGB bytes per pixel";
+    }
+    var curve: f32[256] = [0.0; 256];
+    for &c, i in curve {
+        let x: f32 = i / 255.0;
+        c = if !srgb { x } else if x <= 0.04045 { x / 12.92 }
+            else { trig::pow((x + 0.055) / 1.055, 2.4) };
+    }
+    let id = texture::image(s, width, height);
+    for i in width * height {
+        let j = 3 * i;
+        s.texels.push(v(curve[pixels[j]], curve[pixels[j + 1]], curve[pixels[j + 2]]));
+    }
+    return id, "";
+}
+
+// Failed reads leave the texture list and pixel data untouched.
+fn load_texture(s: Scene&, path: const u8[:], srgb: bool = true) -> i32, const u8[:] {
+    if file_format::has_suffix(path, ".pfm") || file_format::has_suffix(path, ".hdr")
+        || file_format::has_suffix(path, ".rgbe") {
+        var pixels: float3[>..] = [];
+        let w, h, err = load_hdr(path, pixels);
+        if err.len != 0 { return -1, err; }
+        return texture_linear(s, w, h, pixels);
+    }
+    var bytes: u8[>..] = [];
+    let w, h, err = load_rgb(path, bytes);
+    if err.len != 0 { return -1, err; }
+    return texture_rgb(s, w, h, bytes, srgb);
+}
+
+fn load_environment(s: Scene&, path: const u8[:], rotation: f32 = 0.0,
+                    strength: f32 = 1.0) -> const u8[:] {
+    if !is_finite(rotation) || !is_finite(strength) || strength < 0.0 {
+        return "invalid environment rotation or strength";
+    }
+    let id, err = load_texture(s, path);
+    if err.len != 0 { return err; }
+    s.environment_texture = id;
+    s.environment_rotation = rotation;
+    s.environment_strength = strength;
+    return "";
+}
+
+// A texel center is at ((x + 0.5)/width, (y + 0.5)/height). Wrap both axes
+// on objects. In a panorama, longitude wraps and latitude stops at the poles.
+fn texture::bilinear(pixels: const float3[:], first: i64, width: i64, height: i64,
+                     uv: float2, panorama: bool) -> float3 {
+    let x = fract(uv.x) * width - 0.5;
+    let y = if panorama { clamp(uv.y * height - 0.5, 0.0, height - 1.0) }
+            else { fract(uv.y) * height - 0.5 };
+    let ix = floor(x) as i64;
+    let iy = floor(y) as i64;
+    let u0 = if ix < 0 { width - 1 } else { ix };
+    let v0 = if iy < 0 { height - 1 } else { iy };
+    let u1 = if u0 + 1 == width { 0 } else { u0 + 1 };
+    let v1 = if v0 + 1 < height { v0 + 1 } else if panorama { v0 } else { 0 };
+    let row0 = first + v0 * width;
+    let row1 = first + v1 * width;
+    let top = lerp(pixels[row0 + u0], pixels[row0 + u1], x - ix);
+    let bottom = lerp(pixels[row1 + u0], pixels[row1 + u1], x - ix);
+    return lerp(top, bottom, y - iy);
+}
+
+fn environment_color(s: const Scene&, dir: float3) -> float3 {
+    if s.environment_texture < 0 || !finite3(dir) || dir == float3_0 { return s.environment; }
+    match s.textures[s.environment_texture] {
+        Image img => {
+            let longitude = trig::atan2(dir.x, -dir.z);
+            let latitude = trig::atan2(dir.y, sqrt(dir.x * dir.x + dir.z * dir.z));
+            let uv = float2 { 0.5 + (longitude + s.environment_rotation) * 0.15915494309,
+                              0.5 - latitude * 0.31830988618 };
+            return texture::bilinear(s.texels, img.first, img.width, img.height, uv, true)
+                   * s.environment_strength;
+        },
+        Procedural _ => { return s.environment; },
+    }
+}
+
+// Cubic interpolation of deterministic lattice values. The hash is a
+// function of cell coordinates and seed, independent of sampling order.
+fn texture::noise(p: float3, seed: u32) -> f32 {
+    let x = floor(p.x);
+    let y = floor(p.y);
+    let z = floor(p.z);
+    let u = p.x - x;
+    let v0 = p.y - y;
+    let w = p.z - z;
+    let sx = u*u*(3.0 - 2.0*u);
+    let sy = v0*v0*(3.0 - 2.0*v0);
+    let sz = w*w*(3.0 - 2.0*w);
+    let dx: u32 = 0x9e3779b9;
+    let dy: u32 = 0x85ebca77;
+    let dz: u32 = 0xc2b2ae3d;
+    let key = seed + ((x as! i64) as! u32) * dx
+                   + ((y as! i64) as! u32) * dy
+                   + ((z as! i64) as! u32) * dz;
+    let a = lerp(uniform(key), uniform(key + dx), sx);
+    let b = lerp(uniform(key + dy), uniform(key + dy + dx), sx);
+    let c = lerp(uniform(key + dz), uniform(key + dz + dx), sx);
+    let d = lerp(uniform(key + dz + dy), uniform(key + dz + dy + dx), sx);
+    return lerp(lerp(a, b, sy), lerp(c, d, sy), sz);
+}
+
+fn texture::cloud(p: float3, seed: u32) -> f32 {
+    let a = noise(p, seed);
+    let b = noise(p * 2.03, seed + 1);
+    let c = noise(p * 4.07, seed + 2);
+    let d = noise(p * 8.19, seed + 3);
+    return 0.54*a + 0.26*b + 0.14*c + 0.06*d;
+}
+
+fn texture::marble(p: float3, seed: u32, warp: f32) -> f32 {
+    let fold = cloud(p * 1.65, seed) - 0.5;
+    let axis = 0.82*p.x + 0.39*p.y + 0.61*p.z;
+    let striation = abs(trig::sin(3.14159265 * (axis + warp * 1.75 * fold)));
+    let feather = noise(p * 19.0, seed + 12);
+    let width = 0.06 + 0.15 * feather;
+    let vein = max(0.0, 1.0 - striation / width);
+    return clamp(0.04 + 0.1 * fold + 0.12 * (1.0 - striation) + 0.75 * vein * vein, 0.0, 1.0);
+}
+
+// Growth rings run along Y. A low-frequency warp bends them. The higher
+// frequency noise is stretched in the same direction to suggest fibers.
+fn texture::wood(p: float3, seed: u32, warp: f32) -> f32 {
+    let bend = cloud(p * v(1.7, 0.48, 1.7), seed) - 0.5;
+    let r = sqrt(p.x * p.x + p.z * p.z);
+    let rings = 9.0 * r + 2.2 * warp * bend;
+    let phase = 0.5 + 0.5 * trig::cos(6.28318531 * rings);
+    let fibers = noise(p * v(75, 4, 75), seed + 5);
+    let late = phase * phase;
+    return clamp(0.52 + 0.46 * fibers + 0.22 * bend - 0.53 * late * late, 0.0, 1.0);
+}
+
+fn texture::pattern(t: Pattern, uv: float2, position: float3) -> float3 {
+    let uv_space = t.use_uv || t.kind == PatternKind.Checker;
+    let coord = if uv_space { v(uv.x, uv.y, 0) } else { position };
+    let p = coord * t.scale + t.offset;
+    if !finite3(p) { return t.a; }
+    let factor = match t.kind {
+        Checker => if (fract(p.x) < 0.5) == (fract(p.y) < 0.5) { 0.0 } else { 1.0 },
+        Noise => cloud(p, t.seed),
+        Marble => marble(p, t.seed, t.warp),
+        Wood => wood(p, t.seed, t.warp),
+    };
+    return lerp(t.a, t.b, factor);
+}
+
+fn material_color(s: const Scene&, m: const Material&, uv: float2, p: float3) -> float3 {
+    if m.texture < 0 { return m.albedo; }
+    var q = uv * m.uv_scale;
+    if m.uv_rotation != 0.0 {
+        let c = trig::cos(m.uv_rotation);
+        let sn = trig::sin(m.uv_rotation);
+        q = float2 { c*q.x - sn*q.y, sn*q.x + c*q.y };
+    }
+    q += m.uv_offset;
+    if !texture::finite2(q) { return m.albedo; }
+    match s.textures[m.texture] {
+        Image img => m.albedo * texture::bilinear(s.texels, img.first, img.width, img.height, q, false),
+        Procedural proc => m.albedo * texture::pattern(proc.pattern, q, p),
+    }
+}

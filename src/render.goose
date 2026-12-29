@@ -5,6 +5,8 @@ import .shadow;
 import .bsdf;
 import .sampling;
 import .point;
+import .textures;
+import .transport;
 
 enum Pass { Beauty, Albedo, Normal, Depth, Object, UV }
 
@@ -20,6 +22,7 @@ struct Render {
 }
 
 root struct Shading {
+    lights: Emitter[>..] = [],
     patches: Patch[>..] = [],
     terms: Term[>..] = [],
     finishes: Finish[>..] = [],
@@ -43,6 +46,8 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
                                      cross(h,f.normal)*scale, cross(f.normal,u)*scale, flat, f.material });
     }
     if cfg.pass != Pass.Beauty { return; }
+    shaders.lights.clear();
+    for &l in s.lights { shaders.lights.push(emitter(l)); }
     shaders.finishes.clear();
     for &m in s.materials {
         let f = finish(m);
@@ -77,17 +82,32 @@ fn surface(w: const World&, id: i32, p: float3, dir: float3, u: f32, t: f32) -> 
     SamplePoint { p, n, uv, g, front }
 }
 
-fn direct(s: const Scene&, tree: const Tree&, grid: const ShadowGrid&, lut: const Energy&,
-          f: const Finish&, pt: const SamplePoint&, id: i32, wo: float3, state: u32&) -> float3 {
+struct Emitter {
+    center: float3, intensity: float3, u: float3, v: float3,
+    normal: float3, area: f32, du: float3, dv: float3,
+}
+
+fn emitter(l: const Light&) -> Emitter {
+    let cross_uv = cross(l.u, l.v);
+    let extent = length(cross_uv);
+    let n = unit(cross_uv);
+    let k = if extent > 0.0 { 1.0/extent } else { 0.0 };
+    Emitter { l.center, l.intensity, l.u, l.v, n, 4.0*extent,
+              cross(l.v, n)*k, cross(n, l.u)*k }
+}
+
+// Explicit light samples. A panel's stored intensity is its radiance
+// multiplied by area, canceling the uniform area PDF.
+fn direct(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&, lut: const Energy&,
+          f: const Finish&, pt: const SamplePoint&, id: i32, wo: float3, weights: const Lobes&,
+          more: bool, key: u32, sample: i64, spp: i64) -> float3 {
     var light = float3_0;
-    let nv = max(0.00001, dot(pt.n, wo));
-    for &l in s.lights {
+    let nv = clamp(dot(pt.n, wo), 0.00001, 1.0);
+    for &l, i in lights {
         var delta = l.center - pt.p;
-        let panel = l.u != float3_0;
-        if panel {
-            let du = 2.0 * next_random(state) - 1.0;
-            let dv = 2.0 * next_random(state) - 1.0;
-            delta += l.u * du + l.v * dv;
+        if l.area > 0.0 {
+            let uv = panel_sample(sample, spp, key + (i as u32)*0x351e2b99);
+            delta += l.u * uv.x + l.v * uv.y;
         }
         let d2 = max(1.0e-8, length_sq(delta));
         let dist = sqrt(d2);
@@ -95,8 +115,8 @@ fn direct(s: const Scene&, tree: const Tree&, grid: const ShadowGrid&, lut: cons
         let nl = dot(pt.n, wi);
         if nl <= 0.0 { continue; }
         var scale = 1.0 / d2;
-        if panel {
-            let side = -dot(unit(cross(l.u,l.v)), wi);
+        if l.area > 0.0 {
+            let side = -dot(l.normal, wi);
             if side <= 0.0 { continue; }
             scale *= side;
         }
@@ -107,9 +127,82 @@ fn direct(s: const Scene&, tree: const Tree&, grid: const ShadowGrid&, lut: cons
             if ray.id >= 0 { continue; }
         }
         let h = unit(wi + wo);
-        light += evaluate(f, lut, nv, nl, dot(wo,h), cosine(dot(pt.n,h))) * l.intensity * scale;
+        let nh = cosine(dot(pt.n,h));
+        if more && l.area > 0.0 {
+            scale *= power_heuristic(1.0/(l.area*scale), density(weights,f,nv,nl,nh));
+        }
+        light += evaluate(f, lut, nv, nl, dot(wo,h), nh) * l.intensity * scale;
     }
     light
+}
+
+// Secondary rays sample the same panels through the BSDF. Combine both
+// estimates with the power heuristic. Panels are invisible to the camera
+// and do not obscure other lights or the environment.
+fn reflect_panels(lights: const Emitter[:], p: float3, path: const Scatter&, limit: f32) -> float3 {
+    var sum = float3_0;
+    for &l in lights {
+        if l.area <= 0.0 { continue; }
+        let side = -dot(l.normal, path.wi);
+        if side <= 0.0 { continue; }
+        let d = p - l.center;
+        let t = dot(l.normal,d) / side;
+        if t <= 0.0 || t >= limit { continue; }
+        let q = d + path.wi*t;
+        if abs(dot(q,l.du)) > 1.0 || abs(dot(q,l.dv)) > 1.0 { continue; }
+        let weight = if path.pdf == 0.0 { 1.0 } else {
+            power_heuristic(path.pdf, t*t / (l.area*side))
+        };
+        sum += l.intensity * (weight / l.area);
+    }
+    sum
+}
+
+fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
+            lut: const Energy&, shaders: const Shading&, cfg: Render, var pt: SamplePoint,
+            var id: i32, var wo: float3, key: u32, sample: i64) -> float3 {
+    var state = mix_bits(key) ^ mix_bits((sample as u32) + 0x8efd1463);
+    var throughput = float3_1;
+    var result = float3_0;
+    for bounce in cfg.bounces {
+        let mat = w.facets[id].material;
+        let m .= s.materials[mat];
+        var look = shaders.finishes[mat];
+        let color = material_color(s, m, pt.uv, pt.p);
+        if m.texture >= 0 {
+            look.f0 = lerp(rgb(look.dielectric),color,m.metallic);
+            look.kd = color * ((1.0-m.metallic)*(1.0-m.transmission));
+        }
+        let more = bounce+1 < cfg.bounces;
+        let weights = lobes(m,look,dot(pt.n,wo));
+        let light = direct(shaders.lights, tree, grid, lut, look, pt, id, wo, weights, more,
+                           key + (bounce as u32)*0x36ab29d7, sample, cfg.spp);
+        result += throughput * (m.emission + light);
+        if !more { break; }
+        let path = scatter(m,look,lut,weights,pt.n,wo,pt.front,color,state);
+        throughput *= path.weight;
+        if peak(throughput) <= 0.0 || !finite3(throughput) { break; }
+        // Keep long, dim paths unbiased by dividing surviving weights by
+        // the probability of continuing.
+        if bounce >= 3 {
+            let survival = clamp(peak(throughput), 0.05, 0.95);
+            if next_random(state) >= survival { break; }
+            throughput /= survival;
+        }
+        let side: f32 = if dot(pt.g,path.wi) < 0.0 { -1.0 } else { 1.0 };
+        if side * dot(pt.n,path.wi) < 0.0 { break; }
+        let origin = pt.p + pt.g*(side*0.00001);
+        let h = trace(tree, origin, path.wi, 1.0e30, id, false);
+        result += throughput * reflect_panels(shaders.lights,pt.p,path,h.t);
+        if h.id < 0 {
+            result += throughput * environment_color(s,path.wi);
+            break;
+        }
+        id = h.id;
+        pt = surface(w,id,origin + path.wi*h.t,path.wi,h.u,h.v);
+        wo = -path.wi;
+    }
+    result
 }
 
 fn object_color(key: i32) -> float3 {
@@ -122,7 +215,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
                band: Band, sample: i64, q: const f32[:], ids: const i32[:], out: float3[:]) {
     let spp: f32 = cfg.spp;
     let weight = 1.0 / spp;
-    if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 {
+    if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 {
         point_strip(s, grid, shaders.patches, shaders.finishes, shaders.terms, cam, band, q, ids, out, weight);
         return;
     }
@@ -133,7 +226,11 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
         for x in cam.width {
             let i = row + x;
             if q[i] == 0.0 {
-                if cfg.pass == Pass.Beauty { output[x] += s.environment * weight; }
+                if cfg.pass == Pass.Beauty {
+                    let bg = if s.environment_texture < 0 { s.environment }
+                             else { environment_color(s, unit(camera_ray(cam, x, y))) };
+                    output[x] += bg * weight;
+                }
                 continue;
             }
             let id = ids[i];
@@ -147,13 +244,10 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
             var rgb_out = float3_0;
             match cfg.pass {
                 Beauty => {
-                    let key = (y*cam.width + x) as u32;
-                    var state = mix_bits(key + cfg.seed) ^ mix_bits(sample as u32);
-                    let wo = -unit(dir);
-                    let look .= shaders.finishes[f.material];
-                    rgb_out = m.emission + direct(s, tree, grid, lut, look, pt, id, wo, state);
+                    let key = (y*cam.width + x) as u32 + cfg.seed;
+                    rgb_out = radiance(s, w, tree, grid, lut, shaders, cfg, pt, id, -unit(dir), key, sample);
                 },
-                Albedo => { rgb_out = m.albedo; },
+                Albedo => { rgb_out = material_color(s, m, pt.uv, pt.p); },
                 Normal => { rgb_out = (pt.n + float3_1)*0.5; },
                 UV => { rgb_out = v(fract(pt.uv.x), fract(pt.uv.y), 0.0); },
                 Object => { rgb_out = object_color(f.object); },

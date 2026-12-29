@@ -22,9 +22,54 @@ root struct ShadowGrid {
     list: i32[>..] = [],
     blockers: Blocker[>..] = [],
     wide: i32[>..] = [],
+    far: f32[>..] = [],
 }
 
-struct Coverage { left: i64, right: i64, top: i64, bottom: i64, index: i32 }
+struct Coverage { begin: i64, end: i64, index: i32, near: f32 }
+
+// A cell touched by a light-space triangle must be considered, even if
+// only its corner is covered. A cell completely inside supplies a safe
+// upper bound on the distance to the first blocker for every ray in it.
+fn add_spans(cells: Coverage[>..]&, grid: ShadowGrid&, index: i32, near: f32, far: f32,
+             var a: float2, var b: float2, var c: float2) {
+    if a.y > b.y { swap(a,b); }
+    if b.y > c.y { swap(b,c); }
+    if a.y > b.y { swap(a,b); }
+    let n = grid.size;
+    let ac = (c.x-a.x) / max(c.y-a.y,1.0e-20);
+    let ab = (b.x-a.x) / max(b.y-a.y,1.0e-20);
+    let bc = (c.x-b.x) / max(c.y-b.y,1.0e-20);
+    let top = clamp((a.y-0.001) as i64,0,n-1);
+    let bot = clamp((c.y+0.001) as i64,0,n-1);
+    for row in top..bot+1 {
+        let y: f32 = row;
+        let y0 = max(y, a.y);
+        let y1 = min(y+1.0, c.y);
+        let x0 = a.x + (y0-a.y)*ac;
+        let x1 = a.x + (y1-a.y)*ac;
+        let x2 = if y0 <= b.y { a.x + (y0-a.y)*ab } else { b.x + (y0-b.y)*bc };
+        let x3 = if y1 < b.y { a.x + (y1-a.y)*ab } else { b.x + (y1-b.y)*bc };
+        var l = min(min(x0,x2),min(x1,x3));
+        var r = max(max(x0,x2),max(x1,x3));
+        if y0 <= b.y && y1 >= b.y { l = min(l,b.x); r = max(r,b.x); }
+        if y0 > y1 || c.y-a.y < 0.00001 {
+            l = min(a.x,min(b.x,c.x));
+            r = max(a.x,max(b.x,c.x));
+        }
+        let start = row*n + clamp((l-0.001) as i64,0,n-1);
+        let stop = row*n + clamp((r+0.001) as i64,0,n-1)+1;
+        cells.push(Coverage {start, stop, index, near});
+        if y0 <= y && y1 >= y+1.0 {
+            let xl = max(min(x0,x2),min(x1,x3));
+            let xr = min(max(x0,x2),max(x1,x3));
+            let inner = row*n + clamp(ceil(xl+0.001) as i64,0,n);
+            let last = row*n + clamp(floor(xr-0.001) as i64,0,n);
+            if inner < last {
+                for &q in grid.far[inner..last] { q = min(q,far); }
+            }
+        }
+    }
+}
 
 // A monotone remapping of perspective slopes. It puts a hemisphere in a
 // bounded square, including receivers exactly on the horizon.
@@ -34,12 +79,14 @@ inline fn bin_coord(x: f32, z: f32, n: i64) -> i64 {
 }
 
 fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64) {
+    assert(n >= 2 && n <= 2048);
     grid.origin = origin;
     grid.size = n;
     grid.begin.clear();
     grid.list.clear();
     grid.blockers.clear();
     grid.wide.clear();
+    grid.far.clear();
 
     var cells: Coverage[>..] = [];
     var box = Bounds {};
@@ -82,6 +129,7 @@ fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64) {
             }
         }
     }
+    if grid.blockers.len == 0 { return; }
     if grid.planar {
         grid.sx = (n-1) / max(0.00001, xmax-xmin);
         grid.sz = (n-1) / max(0.00001, zmax-zmin);
@@ -89,7 +137,11 @@ fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64) {
         grid.tz = 0.5 - grid.sz*zmin;
     }
     grid.begin.resize((if grid.planar { n*n } else { 2*n*n }) + 1, 0);
+    grid.far.resize(grid.begin.len, 1.0e30);
     for &blocker, k in grid.blockers {
+        // Dense overlap or a light inside the mesh can make the angular
+        // index expensive. Let prepare() use the scene BVH in that case.
+        if cells.len > 2000000 || grid.wide.len > 16 { grid.size = 0; return; }
         let index = k as i32;
         let f = w.facets[blocker.face].idx;
         let a = w.vertices[f.x].p - origin;
@@ -101,13 +153,20 @@ fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64) {
             grid.wide.push(index);
             continue;
         }
-        let offset = if !grid.planar && hi < 0.0 { n } else { 0 };
-        let ax = if grid.planar { clamp((grid.sx*(a.x/a.y) + grid.tx) as i64,0,n-1) } else { bin_coord(a.x, abs(a.y), n) };
-        let bx = if grid.planar { clamp((grid.sx*(b.x/b.y) + grid.tx) as i64,0,n-1) } else { bin_coord(b.x, abs(b.y), n) };
-        let cx = if grid.planar { clamp((grid.sx*(c.x/c.y) + grid.tx) as i64,0,n-1) } else { bin_coord(c.x, abs(c.y), n) };
-        let az = if grid.planar { clamp((grid.sz*(a.z/a.y) + grid.tz) as i64,0,n-1) } else { bin_coord(a.z, abs(a.y), n) };
-        let bz = if grid.planar { clamp((grid.sz*(b.z/b.y) + grid.tz) as i64,0,n-1) } else { bin_coord(b.z, abs(b.y), n) };
-        let cz = if grid.planar { clamp((grid.sz*(c.z/c.y) + grid.tz) as i64,0,n-1) } else { bin_coord(c.z, abs(c.y), n) };
+        if grid.planar {
+            let p = float2 { grid.sx*(a.x/a.y)+grid.tx, grid.sz*(a.z/a.y)+grid.tz };
+            let q = float2 { grid.sx*(b.x/b.y)+grid.tx, grid.sz*(b.z/b.y)+grid.tz };
+            let r = float2 { grid.sx*(c.x/c.y)+grid.tx, grid.sz*(c.z/c.y)+grid.tz };
+            add_spans(cells,grid,index,min(abs(lo),abs(hi)),max(abs(lo),abs(hi)),p,q,r);
+            continue;
+        }
+        let offset = if hi < 0.0 { n } else { 0 };
+        let ax = bin_coord(a.x, abs(a.y), n);
+        let bx = bin_coord(b.x, abs(b.y), n);
+        let cx = bin_coord(c.x, abs(c.y), n);
+        let az = bin_coord(a.z, abs(a.y), n);
+        let bz = bin_coord(b.z, abs(b.y), n);
+        let cz = bin_coord(c.z, abs(c.y), n);
         let l = min(ax, min(bx, cx));
         let r = max(ax, max(bx, cx)) + 1;
         let t = min(az, min(bz, cz)) + offset;
@@ -116,9 +175,14 @@ fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64) {
             grid.wide.push(index);
             continue;
         }
-        cells.push(Coverage { l, r, t, bot, index });
-        for y in t..bot {
-            for j in y*n+l..y*n+r { grid.begin[j] += 1; }
+        for y in t..bot { cells.push(Coverage { y*n+l,y*n+r,index,0.0 }); }
+    }
+    var candidates = 0;
+    for &cell in cells {
+        candidates += cell.end - cell.begin;
+        if candidates > 16000000 { grid.size = 0; return; }
+        for j in cell.begin..cell.end {
+            if grid.far[j]*1.00001 >= cell.near { grid.begin[j] += 1; }
         }
     }
     // Prefix sum, then scatter backwards so begin is the final offset.
@@ -126,8 +190,8 @@ fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64) {
     for &k in grid.begin { size += k; k = size; }
     grid.list.resize(size, 0);
     for &cell in cells {
-        for y in cell.top..cell.bottom {
-            for j in y*n+cell.left..y*n+cell.right {
+        for j in cell.begin..cell.end {
+            if grid.far[j]*1.00001 >= cell.near {
                 grid.begin[j] -= 1;
                 grid.list[grid.begin[j]] = cell.index;
             }
@@ -162,6 +226,7 @@ inline fn blocked_xyz(grid: const ShadowGrid&, px: f32, py: f32, pz: f32, id: i3
         let z = dz * inv * grid.sz + grid.tz;
         if x < 0.0 || x >= n || z < 0.0 || z >= n { return false; }
         cell = x as i64 + (z as i64) * n;
+        if abs(dy) > grid.far[cell]*1.00001 { return true; }
     } else {
         let y = abs(dy);
         cell = bin_coord(dx, y, n) + n * bin_coord(dz, y, n) + (if dy < 0.0 { n*n } else { 0 });

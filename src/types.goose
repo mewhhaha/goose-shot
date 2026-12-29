@@ -24,6 +24,26 @@ struct Transform {
     scale: float3 = float3_1,
 }
 
+// Images share one contiguous scene buffer. Procedural maps are evaluated
+// at the shading point and need no pixel storage.
+enum PatternKind { Checker, Noise, Marble, Wood }
+
+struct Pattern {
+    kind: PatternKind,
+    a: float3 = float3_0,
+    b: float3 = float3_1,
+    scale: float3 = float3_1,
+    offset: float3 = float3_0,
+    seed: u32 = 0,
+    warp: f32 = 1.0,
+    use_uv: bool = false,
+}
+
+enum Texture {
+    Image { first: i64, width: i64, height: i64 },
+    Procedural { pattern: Pattern },
+}
+
 struct Material {
     albedo: float3 = float3 { 0.6, 0.6, 0.6 },
     roughness: f32 = 0.5,
@@ -33,6 +53,10 @@ struct Material {
     clearcoat: f32 = 0.0,
     coat_roughness: f32 = 0.15,
     transmission: f32 = 0.0,
+    texture: i32 = -1,
+    uv_scale: float2 = float2_1,
+    uv_offset: float2 = float2_0,
+    uv_rotation: f32 = 0.0, // radians around the UV origin
 }
 
 struct Instance {
@@ -68,9 +92,14 @@ root struct Scene {
     materials: Material[>..] = [],
     instances: Instance[>..] = [],
     lights: Light[>..] = [],
+    textures: Texture[>..] = [],
+    texels: float3[>..] = [], // linear RGB, top row first
     camera: Camera = Camera {},
     environment: float3 = float3 { 0.05, 0.06, 0.08 },
     exposure: f32 = 1.0,
+    environment_texture: i32 = -1,
+    environment_rotation: f32 = 0.0, // radians about +Y
+    environment_strength: f32 = 1.0,
 }
 
 fn v(x: f32, y: f32, z: f32) -> float3 { float3 { x, y, z } }
@@ -105,7 +134,12 @@ fn clear_scene(s: Scene&) {
     s.materials.clear();
     s.instances.clear();
     s.lights.clear();
+    s.textures.clear();
+    s.texels.clear();
     s.camera = Camera {};
     s.environment = v(0.05, 0.06, 0.08);
     s.exposure = 1.0;
+    s.environment_texture = -1;
+    s.environment_rotation = 0.0;
+    s.environment_strength = 1.0;
 }

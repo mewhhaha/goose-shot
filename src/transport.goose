@@ -1,0 +1,130 @@
+// Directions point away from the surface. The same GGX evaluation drives
+// next-event estimation and continuation. Side probabilities are folded
+// into the PDF so a coat over a metal can be sampled by either lobe.
+import .bsdf;
+import .sampling;
+
+struct Basis { x: float3, y: float3, z: float3 }
+
+fn basis(n: float3) -> Basis {
+    // Duff et al., Building an Orthonormal Basis, Revisited (2017).
+    let s: f32 = if n.z >= 0.0 { 1.0 } else { -1.0 };
+    let a = -1.0 / (s + n.z);
+    let b = n.x * n.y * a;
+    Basis { v(1.0 + s*n.x*n.x*a, s*b, -s*n.x),
+            v(b, s + n.y*n.y*a, -n.y), n }
+}
+
+fn local_axes(b: const Basis&, d: float3) -> float3 {
+    v(dot(d,b.x), dot(d,b.y), dot(d,b.z))
+}
+
+fn world_axes(b: const Basis&, d: float3) -> float3 {
+    b.x*d.x + b.y*d.y + b.z*d.z
+}
+
+fn unit_disk(state: u32&) -> float2 {
+    while true {
+        let x = 2.0 * next_random(state) - 1.0;
+        let y = 2.0 * next_random(state) - 1.0;
+        if x*x+y*y < 1.0 { return float2 { x,y }; }
+    }
+}
+
+// Heitz's visible-normal distribution. The view and result are local
+// to the same shading frame. Zero roughness is clamped by finish().
+fn visible_normal(wo: float3, alpha: f32, p: float2) -> float3 {
+    let v0 = unit(v(alpha*wo.x, alpha*wo.y, max(0.00001,wo.z)));
+    let t = if v0.z < 0.999999 { unit(v(-v0.y,v0.x,0)) } else { v(1,0,0) };
+    let s = 0.5 * (1.0+v0.z);
+    let y = lerp(sqrt(max(0.0,1.0-p.x*p.x)), p.y, s);
+    let m = t*p.x + cross(v0,t)*y + v0*sqrt(max(0.0,1.0-p.x*p.x-y*y));
+    unit(v(m.x*alpha, m.y*alpha, max(0.0,m.z)))
+}
+
+struct Lobes {
+    glass: f32, base: f32, coat: f32, diffuse: f32,
+}
+
+fn lobes(m: const Material&, f: const Finish&, nv: f32) -> Lobes {
+    let edge = fifth(1.0 - cosine(nv));
+    let g = (1.0 - m.metallic)*m.transmission*(1.0 - f.dielectric)*(1.0-edge);
+    let d = peak(f.kd);
+    let r = peak(f.f0);
+    let b = if r > 0.0 { r + (1.0-r)*edge } else { 0.0 };
+    let c = f.coat*(0.04+0.96*edge);
+    let k = (1.0-g) / max(0.0000001, b+c+d);
+    Lobes { g, b*k, c*k, d*k }
+}
+
+inline fn visible_pdf(nv: f32, nh: f32, a2: f32) -> f32 {
+    let d = 1.0 + (a2-1.0)*nh*nh;
+    a2 * (0.5 * INV_PI) / max(d*d*(nv + sqrt(a2 + (1.0-a2)*nv*nv)), 1.0e-20)
+}
+
+fn density(w: const Lobes&, f: const Finish&, nv: f32, nl: f32, nh: f32) -> f32 {
+    var pdf = w.diffuse * nl * INV_PI;
+    if w.base > 0.0 { pdf += w.base*visible_pdf(nv,nh,f.a2); }
+    if w.coat > 0.0 { pdf += w.coat*visible_pdf(nv,nh,f.coat_a2); }
+    pdf
+}
+
+struct Scatter {
+    wi: float3 = float3_0, weight: float3 = float3_0, pdf: f32 = 0.0,
+}
+
+fn scatter(m: const Material&, f: const Finish&, lut: const Energy&, weights: const Lobes&,
+           n: float3, wo: float3, front: bool, color: float3, state: u32&) -> Scatter {
+    let nv = clamp(dot(n,wo), 0.00001, 1.0);
+    let choice = next_random(state);
+    if choice < weights.glass {
+        // Ideal refraction with a tinted entry interface. The radiance
+        // change across the exit interface cancels the entry eta squared.
+        let eta = if front { 1.0/m.ior } else { m.ior };
+        let k = 1.0 - eta*eta*(1.0-nv*nv);
+        if k <= 0.0 {
+            return Scatter { wi: n*(2.0*nv) - wo, weight: float3_1 };
+        }
+        let wi = unit(n*(eta*nv - sqrt(k)) - wo*eta);
+        let tint = if front { color } else { float3_1 };
+        return Scatter { wi: wi, weight: tint*(eta*eta) };
+    }
+    let b = basis(n);
+    let p = unit_disk(state);
+    var wi = float3_0;
+    if choice < weights.glass + weights.base + weights.coat {
+        let a2 = if choice < weights.glass + weights.base { f.a2 } else { f.coat_a2 };
+        let h = world_axes(b, visible_normal(local_axes(b,wo), sqrt(a2), p));
+        wi = h * (2.0*dot(h,wo)) - wo;
+    } else {
+        wi = world_axes(b, v(p.x,p.y,sqrt(max(0.0,1.0-p.x*p.x-p.y*p.y))));
+    }
+    let nl = dot(n,wi);
+    if nl <= 0.0 { return Scatter {}; }
+    let h = unit(wo + wi);
+    let nh = cosine(dot(n,h));
+    let pdf = density(weights, f, nv, nl, nh);
+    if pdf <= 0.0 { return Scatter {}; }
+    let weight = evaluate(f, lut, nv, nl, cosine(dot(h,wo)), nh) / pdf;
+    Scatter { wi, weight, pdf }
+}
+
+fn power_heuristic(a: f32, b: f32) -> f32 {
+    if b <= 0.0 { return 1.0; }
+    let ratio = b / a;
+    1.0 / (1.0 + ratio*ratio)
+}
+
+// The two coordinates of each panel rotate independently for each pixel.
+// A stratified first coordinate and scrambled radical inverse spread paths
+// across the area even at low sample counts.
+fn panel_sample(sample: i64, count: i64, key: u32) -> float2 {
+    var i = sample as u32;
+    i = ((i & 0x55555555) << 1) | ((i >> 1) & 0x55555555);
+    i = ((i & 0x33333333) << 2) | ((i >> 2) & 0x33333333);
+    i = ((i & 0x0f0f0f0f) << 4) | ((i >> 4) & 0x0f0f0f0f);
+    i = ((i & 0x00ff00ff) << 8) | ((i >> 8) & 0x00ff00ff);
+    let u: f32 = sample;
+    let t: f32 = (i ^ mix_bits(key+3)) & 65535;
+    float2 { 2.0*fract(uniform(key)+u/count)-1.0, (t+0.5)/32768.0-1.0 }
+}

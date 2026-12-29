@@ -73,7 +73,7 @@ fn integer(s: u8[:], lo: i64, hi: i64) -> i64 {
 
 fn decimal(s: u8[:], lo: f32, hi: f32) -> f32 {
     let x, ok = parse_flt(s);
-    if !ok || !is_finite(x) || x < lo || x > hi { fail("expected a finite number in the supported range"); }
+    if !ok || !is_finite(x) || x as f32 < lo || x as f32 > hi { fail("expected a finite number in the supported range"); }
     return x as f32;
 }
 

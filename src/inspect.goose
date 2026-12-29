@@ -7,6 +7,8 @@ fn normalized(x: f32) -> bool { x >= 0.0 && x <= 1.0 }
 fn validate(s: const Scene&) -> const u8[:] {
     let checked = asset::check_scene(s);
     if checked.len > 0 { return checked; }
+    let textures = validate_textures(s);
+    if textures.len > 0 { return textures; }
     let c = s.camera;
     if !finite3(c.eye) || !finite3(c.aim) || !finite3(c.up) || length_sq(c.aim - c.eye) < 1.0e-12 ||
         !is_finite(c.fov) || c.fov <= 0.0 || c.fov >= 179.99 || !is_finite(c.near) || c.near <= 0.0 ||
