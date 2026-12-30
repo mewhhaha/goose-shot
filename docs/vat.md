@@ -14,6 +14,8 @@ geometry and UVs. Vertex colors are omitted. Sampling into a reused mesh
 clears its previous colors. Choose the surface material and lighting in
 your engine.
 
+For three synchronized surfaces, spray and an optional R8 foam mask, see [Breakwater](breakwater.md#what-the-engine-reads).
+
 ## Export a film
 
 ```sh

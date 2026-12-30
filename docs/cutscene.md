@@ -14,6 +14,8 @@ build/beacon --allow-files . --allow-fork --
   --input-camera 0 --input-lights --size 640x544 --still build/key.png
 ```
 
+[Breakwater](breakwater.md) brings a Blender dolly and lighting into a Goose film, adds a deforming lifebuoy and plays the combined shot in Godot.
+
 ## Choose what drives a shot
 
 The film keeps its own framing, lights, environment and exposure by default.
