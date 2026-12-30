@@ -114,7 +114,7 @@ def previews(args, rows, work, destination):
             (output/folder).mkdir()
         for i in range(0, len(selected), 32):
             indices = [r["frame"] for r in selected[i:i+32]]
-            film(args, [*selection(indices), "--quiet", "--stills", work/"beauty"])
+            film(args, [*selection(indices), "--pass", "beauty", "--quiet", "--stills", work/"beauty"])
         shutil.move(work/"beauty", output/"beauty")
         for row in selected:
             name = f"f{row['frame']:06d}.png"
@@ -151,7 +151,9 @@ def visibility():
     require(math.isfinite(args.min_pixels) and args.min_pixels > 0, "min-pixels must be positive and finite")
     require(0 <= args.min_visible <= 1, "min-visible must be in [0,1]")
     require(args.matte_pairs is None or 1 <= args.matte_pairs <= 8, "matte-pairs must be in [1,8]")
-    info = json.loads(film(args, ["--info"]))
+    # A film may default to depth, which reports one sample. Layered mattes
+    # use the full sample count, as does the beauty preview.
+    info = json.loads(film(args, ["--pass", "beauty", "--info"]))
     dimensions(info["width"], info["height"])
     indices = poses(args, info["frames"])
     for value in (args.min_rise_px, args.min_move_px):
