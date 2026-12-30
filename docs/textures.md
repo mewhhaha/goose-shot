@@ -4,6 +4,8 @@
 
 Set [the grain of brushed metal or the sheen of cloth](fibers.md) with image maps or constant factors.
 
+Try [subsurface scattering](subsurface.md) to soften shadows on wax, skin or jade.
+
 Use [wear masks](wear.md) to mix paint and exposed metal on each instance.
 
 The [Endgame](../examples/endgame.goose) film uses two marble patterns for

@@ -516,6 +516,8 @@ and bind matrices at three keys and two midpoints. The test also translates
 the mesh parent to check for doubled transforms and poses the elbow with
 the player stopped.
 
+[Subsurface scattering](subsurface.md#game-handoff) uses optional material extras.
+
 ### Unlit materials
 
 For `KHR_materials_unlit` assets, the base color factor and its sRGB
@@ -536,7 +538,7 @@ their emission independent of vertex color.
 `load_scene` and `load_scene_at` read [PNG and JPEG images](images.md#load-a-texture)
 from buffer views, local files or base64 data URIs. Use `image/png` or
 `image/jpeg` as the MIME type. Local filenames ending in `.png`, `.jpg` or
-`.jpeg` can omit the MIME type. Each material can carry seven maps.
+`.jpeg` can omit the MIME type. Each material can carry the following maps.
 
 | Goose material field | glTF slot | Pixel values |
 | --- | --- | --- |
