@@ -7,7 +7,7 @@ import .sampling;
 import .point;
 import .textures;
 import .lights;
-import .gloss_mips;
+import .gloss_filter;
 
 enum Pass { Beauty, Albedo, Normal, Depth, Object, UV, Roughness, Metallic, Emission, Geometric, Position, VertexAlpha }
 
@@ -23,8 +23,8 @@ struct Render {
     interpolate: bool = true,
     shade_block: i64 = 1,
     balanced_preview: bool = false,
-    filter_gloss: bool = false,
     transparent: bool = false, // camera misses contribute zero to RGBA
+    filter_gloss: bool = false,
 }
 
 // Exact rendering and data passes always use the full shading rate.
@@ -58,7 +58,7 @@ root struct Shading {
     patches: Patch[>..] = [],
     terms: Term[>..] = [],
     finishes: Finish[>..] = [],
-    mip_ready: bool = false, mip_stamp: u64 = 0,
+    mip_active: bool = false, mip_ready: bool = false, mip_stamp: u64 = 0,
     mip_screen: gloss::Screen = gloss::Screen {},
     mip_report: gloss::Report = gloss::Report {},
     mip_links: gloss::Link[>..] = [], mip_levels: gloss::Level[>..] = [],
@@ -66,6 +66,7 @@ root struct Shading {
 }
 
 fn plan_camera(s: const Scene&, cfg: Render, w: const World&, shaders: Shading&) {
+    shaders.mip_active = cfg.filter_gloss;
     if cfg.filter_gloss {
         let lens = view(s.camera,cfg.width,cfg.height);
         shaders.mip_screen = gloss::camera(lens);
@@ -432,18 +433,27 @@ fn mapped_point(s: const Scene&, w: const World&, grid: const ShadowGrid&, lut: 
     let d2 = max(1.0e-8, dx*dx + dy*dy + dz*dz);
     let dist = sqrt(d2);
     let wi = v(dx / dist, dy / dist, dz / dist);
-    let n = if m.normal_texture < 0 { pt.n } else { mapped_normal(s,m,w,id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,wo) };
+    var look = shaders.finishes[mat];
+    var glow = m.emission;
+    var grain = float2 { 1,0 };
+    let filtered = shaders.mip_active && shaders.mip_levels.len > 0;
+    let n = if filtered {
+        let data = gloss::surface(s,m,w,shaders,id,pt,wo);
+        map_finish(look,data.pigment);
+        glow = data.pigment.emission;
+        grain = data.pigment.direction;
+        data.normal
+    } else if m.normal_texture < 0 { pt.n }
+      else { mapped_normal(s,m,w,id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,wo) };
     let nl = dot(n,wi);
     if nl <= 0.0 || (!grid.unoccluded[id] && blocked(grid,pt.p,id)) {
+        if filtered { return glow; }
         if m.shader_id < 0 && m.emission_texture < 0 && !m.unlit_base { return m.emission; }
         return sample_material(s,m,pt,wo).emission;
     }
     let h = light_half(wi,wo);
-    var look = shaders.finishes[mat];
-    var glow = m.emission;
-    var grain = float2 { 1,0 };
     let mapped = s.colors.len > 0 || has_finish_maps(m);
-    if mapped || m.emission_texture >= 0 {
+    if !filtered && (mapped || m.emission_texture >= 0) {
         let swatch = sample_material(s,m,pt,wo);
         if mapped { map_finish(look,swatch); }
         glow = swatch.emission;
@@ -526,11 +536,16 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         let m .= s.materials[mat];
         var look = shaders.finishes[mat];
         let mapped = s.colors.len > 0 || has_finish_maps(m);
-        let swatch = if mapped || m.emission_texture >= 0 { sample_material(s,m,pt,wo) }
-                     else { texture::factors(m) };
+        let filtered = bounce == 0 && cfg.filter_gloss && shaders.mip_levels.len > 0;
+        let swatch = if filtered {
+            let hit = gloss::surface(s,m,w,shaders,id,pt,wo);
+            pt.n = hit.normal;
+            hit.pigment
+        } else if mapped || m.emission_texture >= 0 { sample_material(s,m,pt,wo) }
+          else { texture::factors(m) };
         let color = swatch.albedo;
-        if mapped { map_finish(look,swatch); }
-        if m.normal_texture >= 0 { pt.n = mapped_normal(s,m,w,id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,wo); }
+        if mapped || filtered { map_finish(look,swatch); }
+        if !filtered && m.normal_texture >= 0 { pt.n = mapped_normal(s,m,w,id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,wo); }
         if look.anisotropy > 0 { brush_frame(look,m,w,id,pt.n,swatch.direction); }
         let more = bounce+1 < cfg.bounces;
         let nv = dot(pt.n,wo);
@@ -781,11 +796,19 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
                 },
                 VertexAlpha => { rgb_out = rgb(pt.tint.w); },
                 Albedo => { rgb_out = surface_albedo(s,m,pt,unit(-dir)); },
-                Normal => { rgb_out = (mapped_normal(s,m,w,id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,-dir) + float3_1)*0.5; },
+                Normal => {
+                    let uv = if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv };
+                    let n = if cfg.filter_gloss { gloss::surface(s,m,w,shaders,id,pt,unit(-dir)).normal }
+                            else { mapped_normal(s,m,w,id,uv,pt.p,pt.n,-dir) };
+                    rgb_out = (n+float3_1)*0.5;
+                },
                 Geometric => { rgb_out = (pt.g + float3_1)*0.5; },
                 Position => { rgb_out = pt.p; },
-                Roughness => { rgb_out = rgb(sample_material(s,m,pt,unit(-dir)).roughness); },
-                Metallic => { rgb_out = rgb(sample_material(s,m,pt,unit(-dir)).metallic); },
+                Roughness, Metallic => {
+                    let data = if cfg.filter_gloss { gloss::surface(s,m,w,shaders,id,pt,unit(-dir)).pigment }
+                               else { sample_material(s,m,pt,unit(-dir)) };
+                    rgb_out = rgb(if pass == Pass.Metallic { data.metallic } else { data.roughness });
+                },
                 Emission => { rgb_out = sample_material(s,m,pt,unit(-dir)).emission; },
                 UV => { rgb_out = v(fract(pt.uv.x), fract(pt.uv.y), 0.0); },
                 Object => { rgb_out = object_color(f.object); },

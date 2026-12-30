@@ -447,6 +447,12 @@ fn mapped_normal(s: const Scene&, m: const Material&, w: const World&, id: i32, 
     }
     let q = texture::transform_uv(m,uv) + m.uv_offset;
     if !texture::finite2(q) { return n; }
+    let local = texture::sample(s,m.normal_texture,q,p)*2.0 - float3_1;
+    texture::apply_normal(m,w,id,n,wo,local)
+}
+
+fn texture::apply_normal(m: const Material&, w: const World&, id: i32, n: float3,
+                         wo: float3, local: float3) -> float3 {
     let f = w.facets[id].idx;
     let a .= w.vertices[f.x];
     let b .= w.vertices[f.y];
@@ -461,7 +467,6 @@ fn mapped_normal(s: const Scene&, m: const Material&, w: const World&, id: i32, 
     let tangent = unit(t - n*dot(t,n))*side;
     if length_sq(tangent) < 0.5 { return n; }
     let bitangent = cross(n,tangent) * (if dot(n,w.facets[id].normal) < 0.0 { -side } else { side });
-    let local = texture::sample(s,m.normal_texture,q,p)*2.0 - float3_1;
     let mapped = unit((tangent*local.x + bitangent*local.y)*m.normal_scale + n*local.z);
     if !finite3(mapped) || dot(mapped,n) <= 0.0 || dot(mapped,wo) <= 0.0 { return n; }
     mapped

@@ -98,7 +98,7 @@ fn chain(store: Shading&, pixels: const float3[:], width: i64, height: i64, norm
 }
 
 fn supported(m: const Material&) -> bool {
-    m.shader_id < 0 && m.wear_layer < 0 && !m.unlit_base
+    m.projection.space == triplanar::Space.UV && m.shader_id < 0 && m.wear_layer < 0 && !m.unlit_base
 }
 
 // Inspect only images that feed the filter. A live film may edit map
@@ -108,9 +108,9 @@ fn prepare(store: Shading&, s: const Scene&) -> Report {
     wanted.resize(s.textures.len,Link {});
     for &m in s.materials {
         if !supported(m) { continue; }
-        if m.normal_texture >= 0 { wanted[m.normal_texture].normal = 0; }
+        if m.normal_texture >= 0 && m.normal_texture < wanted.len { wanted[m.normal_texture].normal = 0; }
         for id in [m.metallic_roughness_texture,m.coat_roughness_texture,m.clearcoat_texture] {
-            if id >= 0 { wanted[id].data = 0; }
+            if id >= 0 && id < wanted.len { wanted[id].data = 0; }
         }
     }
     var stamp = hash(bytes_of(wanted[..]));
@@ -118,7 +118,13 @@ fn prepare(store: Shading&, s: const Scene&) -> Report {
         if item.data < 0 && item.normal < 0 { continue; }
         match s.textures[i] {
             Image img => {
-                let values = image_pixels(s,i)[img.first..img.first+img.width*img.height];
+                let pixels = image_pixels(s,i);
+                if !file_format::texture_size(img.width,img.height) || img.first < 0 ||
+                   img.first > pixels.len-img.width*img.height {
+                    stamp = hash_combine(stamp,0);
+                    continue;
+                }
+                let values = pixels[img.first..img.first+img.width*img.height];
                 stamp = hash_combine(stamp,hash(bytes_of([img.width,img.height])));
                 stamp = hash_combine(stamp,hash(bytes_of(values)));
             },
@@ -140,7 +146,10 @@ fn prepare(store: Shading&, s: const Scene&) -> Report {
         if item.data < 0 && item.normal < 0 { continue; }
         match s.textures[i] {
             Image img => {
-                let values = image_pixels(s,i)[img.first..img.first+img.width*img.height];
+                let pixels = image_pixels(s,i);
+                if !file_format::texture_size(img.width,img.height) || img.first < 0 ||
+                   img.first > pixels.len-img.width*img.height { continue; }
+                let values = pixels[img.first..img.first+img.width*img.height];
                 var link = Link {};
                 if item.data >= 0 { link.data = chain(store,values,img.width,img.height,false); }
                 if item.normal >= 0 { link.normal = chain(store,values,img.width,img.height,true); }

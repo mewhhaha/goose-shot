@@ -126,7 +126,7 @@ fn pick(s: const Scene&, cam: const View&, x: i64, y: i64) {
 
 fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
                         number: i64, as_json: bool, lights: bool = false,
-                        seed: u32 = 0) -> const u8[:] {
+                        seed: u32 = 0, filter_gloss: bool = false) -> const u8[:] {
     let origin = camera_origin(cam,x,y);
     let ray = camera_ray(cam,x,y);
     if as_json && (!finite3(origin) || !is_finite(cam.focal) || cam.focal <= 0.0 ||
@@ -166,9 +166,15 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     if scale.x*scale.y*scale.z < 0.0 { swap(weights.y,weights.z); }
     let pt = surface(w, h.id, origin + ray*h.t, ray, h.u, h.v);
     let m .= s.materials[f.material];
-    let color = sample_material(s,m,pt,-unit(ray));
-    let normal = mapped_normal(s,m,w,h.id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,-ray);
     let toward_eye = -unit(ray);
+    var cache = Shading {};
+    if filter_gloss {
+        gloss::prepare(cache,s);
+        cache.mip_screen = gloss::camera(cam);
+    }
+    let hit = gloss::surface(s,m,w,cache,h.id,pt,toward_eye);
+    let color = hit.pigment;
+    let normal = hit.normal;
     let reflected = unit(normal*(2.0*dot(normal,toward_eye))-toward_eye);
     var reports: LightReport[>..] = [];
     if lights {
@@ -207,6 +213,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         format(line,",\"uv1\":[",pt.uv1.x,",",pt.uv1.y,"],\"occlusion\":",color.occlusion);
         format(line,",\"alpha\":",color.alpha);
         vector(line,"emission",color.emission);
+        if filter_gloss { vector(line,"gloss_lod",hit.lod); }
         if m.projection.space != triplanar::Space.UV {
             let frame = triplanar::frame(s,m.projection,pt.object,pt.p,pt.n);
             if !finite3(frame.p) || !finite3(frame.weights) { return "non-finite triplanar projection in --pick"; }

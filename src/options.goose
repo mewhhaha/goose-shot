@@ -119,6 +119,7 @@ fn help(spec: const Film&) {
     print("  --draft             Preview at up to 320 pixels on the long side, 1 spp, 1 bounce");
     print("  --preview           Full-size lighting review, 4 spp, 5 bounces, shared shading and denoising");
     print("  --shade-block N     Share lighting within 2x2 or 4x4 blocks for previews (default 1)");
+    print("  --filter-gloss      Filter distant roughness, coat and normal maps");
     print("  --exact             Disable interpolation and shared lighting");
     print("  --spp N             Samples per pixel");
     print("  --bounces N         1 for direct light, higher for indirect paths");
@@ -412,6 +413,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             if !passes_chosen { spec.grade.denoise_passes = 4; }
             continue;
         }
+        if key == "--filter-gloss" { r.filter_gloss = true; continue; }
         if key == "--exact" { r.interpolate = false; continue; }
         if key == "--quiet" { opt.quiet = true; continue; }
         if key == "--pipe" { opt.pipe = true; continue; }

@@ -127,6 +127,9 @@ must be in [0, 1]. Zero preserves the original light. Direct light and
 emission remain unchanged. You can also generate a pattern in Goose and
 pass its index to any of these fields.
 
+For thin highlights on moving props, [filter gloss](gloss.md) with a
+projected footprint and a shared set of mip levels.
+
 For patchy varnish, put coating coverage in red and coating roughness in
 green. Load the image once with `load_texture(s, "glaze.png", false)` and
 use its index for both coat slots. Set `clearcoat: 1.0, coat_roughness: 1.0`

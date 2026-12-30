@@ -77,6 +77,9 @@ Changing the sample count or block size restores the usual sampling.
 In Goose, opt in with `Render.balanced_preview`. Both `--info` and
 `--measure` report whether the sampling pattern is active.
 
+[`--filter-gloss`](gloss.md) reduces specular shimmer from distant roughness
+and normal maps. This works independently of sample count and shading rate.
+
 `--shade-block 2` and `--shade-block 4` group pixels into blocks up to 2×2
 and 4×4 respectively. Each camera sample keeps its own coverage, depth and
 lens projection. The renderer shifts the blocks across samples. Within

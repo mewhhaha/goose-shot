@@ -605,7 +605,7 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
                 }
                 if opt.picked {
                     let problem = inspect::report_pick(s,cam,opt.x,opt.y,number,opt.json_output,
-                                                       opt.pick_lights,cfg.seed);
+                                                       opt.pick_lights,cfg.seed,cfg.filter_gloss);
                     if problem.len > 0 { fail(problem); }
                 }
             }
