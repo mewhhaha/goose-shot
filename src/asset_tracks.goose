@@ -81,10 +81,20 @@ fn transform_targets(s: const Scene&, times: const f32[:], poses: const Transfor
     return "";
 }
 
+// A logical joint and its glTF bone reference one sampler. Duplication
+// is confined to the channel targets, never the animation payload.
+fn write_transform_channel(text: u8[>..]&, sampler: i64, node: i64, path: const u8[:], mirror: const i64[:]) {
+    format(text,"{\"sampler\":",sampler,",\"target\":{\"node\":",node,",\"path\":\"",path,"\"}}");
+    if node < mirror.len && mirror[node] >= 0 {
+        format(text,",{\"sampler\":",sampler,",\"target\":{\"node\":",mirror[node],",\"path\":\"",path,"\"}}");
+    }
+}
+
 // Insert one shared time accessor and one tightly packed output per channel
 // after the tangent streams. Image views follow, with no accessor or target.
 fn write_tracks(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
-                s: const Scene&, clip: TransformClip, view: i64&, fixed_root: i64 = -1, strengths: const f32[:] = []) -> bool {
+                s: const Scene&, clip: TransformClip, view: i64&, fixed_root: i64 = -1, strengths: const f32[:] = [],
+                mirror: const i64[:] = []) -> bool {
     let count = clip.times.len;
     // Each mesh has four accessors and two views. A tangent adds one of each.
     let input = view + 2*s.meshes.len;
@@ -153,8 +163,7 @@ fn write_tracks(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
     text.append("],\"channels\":[");
     for &target,i in clip.targets {
         if i != 0 { text.push(','); }
-        format(text, "{\"sampler\":", i, ",\"target\":{\"node\":", target.node,
-               ",\"path\":\"", target.path, "\"}}");
+        write_transform_channel(text,i,target.node,target.path,mirror);
     }
     for target,i in keys.targets {
         let index = clip.targets.len+i;
@@ -171,7 +180,7 @@ fn write_tracks(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
 // Idle must reset the walking root even if it is stationary in Idle.
 fn write_actions(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
                  s: const Scene&, clip: TransformClip, actions: const ActionRange[:],
-                 view: i64&) -> const u8[:] {
+                 view: i64&, mirror: const i64[:] = []) -> const u8[:] {
     if clip.times.len < 2 { return "actions require at least two sampled poses"; }
     let stride = clip.poses.len/clip.times.len;
     text.append(",\"animations\":[");
@@ -214,7 +223,7 @@ fn write_actions(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
         let hold = [TransformTarget { a.root,"translation" }];
         let targets = if clip.targets.len == 0 { hold[..] } else { clip.targets };
         let local = TransformClip { times[..],poses,targets };
-        if !write_tracks(text,bin,views,acc,s,local,view,if a.extract { a.root } else { -1 }) {
+        if !write_tracks(text,bin,views,acc,s,local,view,if a.extract { a.root } else { -1 },[],mirror) {
             return "glTF actions exceed the buffer limit";
         }
         text.push('}');

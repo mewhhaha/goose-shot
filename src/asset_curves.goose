@@ -106,7 +106,7 @@ fn asset::curve_sampler(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[
 
 fn asset::write_curves(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
                        curves: const CurveTrack[:], name: const u8[:], meshes: i64, view: i64&,
-                       lanes: i64 = 0) -> bool {
+                       lanes: i64 = 0, mirror: const i64[:] = []) -> bool {
     text.append(",\"animations\":[{\"name\":");
     json::format_string(text,name);
     text.append(",\"samplers\":[");
@@ -118,7 +118,7 @@ fn asset::write_curves(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>
     text.append("],\"channels\":[");
     for &c,i in curves {
         if i != 0 { text.push(','); }
-        format(text,"{\"sampler\":",i,",\"target\":{\"node\":",c.node,",\"path\":\"",c.path,"\"}}");
+        write_transform_channel(text,i,c.node,c.path,mirror);
     }
     text.append("]}]");
     return true;

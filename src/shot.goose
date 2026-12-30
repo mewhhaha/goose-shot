@@ -28,6 +28,7 @@ import .muscle;
 import .fat;
 import .arm_envelope;
 import .rig_export;
+import .scene_skin;
 import .character;
 import .retarget;
 import .ik;
@@ -394,10 +395,8 @@ fn check_animation_pose(base: const Scene&, s: const Scene&, factors: const Mate
             return "animation changed an instance's mesh or material binding";
         }
     }
-    if s.meshes != base.meshes || s.positions != base.positions || s.normals != base.normals ||
-       s.colors != base.colors || s.uvs1 != base.uvs1 || s.uvs != base.uvs || s.faces != base.faces {
-        return "animation changed mesh data. Use --export for a single deformed pose";
-    }
+    let geometry = asset::check_animation_geometry(base,s);
+    if geometry != "" { return geometry; }
     if s.look_text != base.look_text || s.material_names != base.material_names ||
        s.variant_names != base.variant_names || s.variant_maps != base.variant_maps {
         return "animation changed material names or variants";

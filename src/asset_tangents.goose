@@ -81,7 +81,7 @@ fn export_instance(s: const Scene&, node: const SceneNode&) -> Instance {
 
 // Append only the necessary views after the four regular mesh accessors.
 // Return the first free view index for the images.
-fn write_tangents(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
+fn write_tangents(s: const Scene&, bind: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
                   indices: i64[:], nodes: const SceneNode[:], sets: const i32[:]) -> i64 {
     for &node in nodes {
         if node.instance_id < 0 { continue; }
@@ -97,7 +97,8 @@ fn write_tangents(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&
         let start = bin.len;
         let size = r.vertex_count * 16;
         if start + size > 1500000000 { return -1; }
-        tangent_stream(s, r, bin, k%2 == 1);
+        if bind.meshes.len > 0 { tangent_stream(bind,r,bin,k%2 == 1); }
+        else { tangent_stream(s,r,bin,k%2 == 1); }
         format(views, ",{\"buffer\":0,\"byteOffset\":", start, ",\"byteLength\":", size,
                ",\"target\":34962}");
         format(acc, ",{\"bufferView\":", view, ",\"componentType\":5126,\"count\":",

@@ -214,9 +214,6 @@ fn morph(out: Mesh&, base: const Mesh&, targets: const Morph[:]) {
     for &n, i in out.normals { n = mesh_unit(n, base.normals[i]); }
 }
 
-struct Influence { joint: i32, weight: f32 }
-struct Weights { links: Influence[..4] = [] }
-
 fn pair(a: i32, b: i32, t: f32) -> Weights {
     let w = clamp(t, 0.0, 1.0);
     Weights { links: [Influence { a, 1.0-w }, Influence { b, w }] }

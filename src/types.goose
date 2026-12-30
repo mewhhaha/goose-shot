@@ -3,6 +3,7 @@
 import std;
 import vec;
 import quat;
+import .rig_types;
 import .shader_types;
 import .triplanar_types;
 import .decal_types;
@@ -251,6 +252,11 @@ root struct Scene {
     environment_rotation: f32 = 0.0, // radians about +Y
     environment_strength: f32 = 1.0,
     file_images: FileImages = FileImages.None,
+    palettes: rig::Palette[>..] = [],
+    inverse_binds: float4x4[>..] = [],
+    attachments: rig::Attachment[>..] = [],
+    bind_vertices: rig::BindVertex[>..] = [],
+    bind_faces: int3[>..] = [],
 }
 
 fn image_pixels(s: const Scene&, index: i64) -> const float3[:] {
@@ -368,6 +374,11 @@ fn clear_scene(s: Scene&) {
     s.nodes.clear();
     s.node_text.clear();
     s.rig_text.clear();
+    s.palettes.clear();
+    s.inverse_binds.clear();
+    s.attachments.clear();
+    s.bind_vertices.clear();
+    s.bind_faces.clear();
     s.cameras.clear();
     s.punctual.clear();
     s.require_punctual = false;

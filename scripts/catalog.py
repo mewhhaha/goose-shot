@@ -111,9 +111,11 @@ MODULES = {
     "skin": ("skin", "Driver Change Target response sculpt deform"),
     "arm_limb": ("skin", "Layout elbow_v limb crease padding cover"),
     "viseme": ("dialogue", "Diagnostic Cue Track Rule Timing Performance parse load bind sample drive"),
+    "rig_types": ("rigging", "Influence Weights"),
+    "scene_skin": ("rigging", "attach"),
     "rig_export": ("interchange", "save_rig save_rig_sets"),
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
-            "sample swing reach Delta Morph capture morph Influence Weights pair skin SurfacePin sample_pin"),
+            "sample swing reach Delta Morph capture morph pair skin SurfacePin sample_pin"),
     "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),
     "garment_grain": ("weave", "Weave woven denim knit GrainSpace Grain Strain"),
     "garment_weave": ("weave", "weave add_load strain"),
