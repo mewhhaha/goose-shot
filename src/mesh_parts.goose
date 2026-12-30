@@ -2,12 +2,13 @@
 import .asset_common;
 
 fn asset::whole_mesh(m: const Mesh&) -> MeshRange {
-    MeshRange { 0, m.positions.len, 0, m.faces.len }
+    MeshRange { 0, m.positions.len, 0, m.faces.len, m.uvs1.len > 0 }
 }
 
 // Add a transformed copy of a part. Preserve UVs and reverse mirrored faces.
 fn append_transformed(dst: Mesh&, src: const Mesh&, transform: Transform) -> const u8[:] {
-    if dst.positions.len != dst.normals.len || dst.positions.len != dst.uvs.len {
+    if dst.positions.len != dst.normals.len || dst.positions.len != dst.uvs.len ||
+       (dst.uvs1.len != 0 && dst.uvs1.len != dst.positions.len) {
         return "each destination vertex needs a normal and a UV";
     }
     if !asset::valid_transform(transform) { return "invalid mesh transform"; }
@@ -24,10 +25,12 @@ fn asset::copy_part<Source>(dst: Mesh&, src: const Source&, r: MeshRange) {
     dst.positions.clear();
     dst.normals.clear();
     dst.uvs.clear();
+    dst.uvs1.clear();
     dst.faces.clear();
     dst.positions.append(src.positions[r.first_vertex..end]);
     dst.normals.append(src.normals[r.first_vertex..end]);
     dst.uvs.append(src.uvs[r.first_vertex..end]);
+    if r.has_uv1 { dst.uvs1.append(src.uvs1[r.first_vertex..end]); }
     let faces = src.faces[r.first_face..r.first_face+r.face_count];
     if r.first_vertex == 0 { dst.faces.append(faces); return; }
     let base = r.first_vertex as i32;

@@ -366,6 +366,8 @@ def check_inspection(tmp):
     override = json.loads(run(*flags, "--map", "0.metallic-roughness=build/slots.png"))
     assert math.isclose(override["roughness"], 0.4 * 64/255, rel_tol=1e-6)
     assert override["metallic"] == 0.9 and hit["metallic"] != override["metallic"]
+    occluded = json.loads(run(*flags, "--map", "0.occlusion=build/slots.png"))
+    assert hit["occlusion"] == 1 and math.isclose(occluded["occlusion"], 128/255, rel_tol=1e-6)
     # The fixture uses a shared packed ramp. Red is one minus green.
     green = hit["roughness"] / 0.4
     assert math.isclose(hit["clearcoat"], 0.75 * (1 - green), abs_tol=1e-6)

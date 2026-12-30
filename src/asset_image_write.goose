@@ -98,6 +98,9 @@ fn write_map(out: u8[>..]&, m: const Material&, slot: MapSlot,
     let index = if color_map(slot) { indices[id].color } else { indices[id].data };
     if index < 0 { return true; } // Procedural maps have no image until baked.
     format(out, ",\"", map_key(slot), "\":{\"index\":", index);
+    let coord = map_uv(m,slot);
+    if coord != 0 { format(out,",\"texCoord\":",coord as i64); }
+    if slot == MapSlot.Occlusion { format(out,",\"strength\":",m.occlusion_strength); }
     if slot == MapSlot.Normal {
         if !finite(m.normal_scale) { return false; }
         format(out, ",\"scale\":", m.normal_scale);

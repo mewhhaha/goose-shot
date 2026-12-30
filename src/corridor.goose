@@ -265,6 +265,7 @@ fn ribbon(m: Mesh&, r: const Route&, repeat_length: f32 = 1,
             m.positions.push(edge(s,2*j-1));
             m.normals.push(n);
             m.uvs.push(float2 { j,s.along/repeat_length });
+            if m.uvs1.len > 0 { m.uvs1.push(float2_0); }
         }
         if i > start { mesh_strip(m,base-2,base,1); }
     }

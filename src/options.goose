@@ -15,7 +15,7 @@ struct Film {
     grade: Grade = Grade {},
 }
 
-enum MapSlot { Color, Normal, MetallicRoughness, Emission, Clearcoat, CoatRoughness, Transmission }
+enum MapSlot { Color, Normal, MetallicRoughness, Emission, Clearcoat, CoatRoughness, Transmission, Occlusion }
 struct MapOption { material: i64, slot: MapSlot, path: const u8[:] }
 
 struct Options {
@@ -116,7 +116,7 @@ fn help(spec: const Film&) {
     print("  --clip-name NAME    Select a literal name, including numeric names");
     print("  --map N=FILE        Modulate material N with a color texture");
     print("  --map N.SLOT=FILE   Override normal, metallic-roughness, emission,");
-    print("                      clearcoat, coat-roughness or transmission");
+    print("                      clearcoat, coat-roughness, transmission or occlusion");
     print("  --environment FILE  Lat-long PNG, JPEG, PPM, HDR or PFM environment");
     print("  --env-rotation DEG  Y rotation of the environment");
     print("  --env-strength N    Linear environment gain");
@@ -373,6 +373,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
                 else if part == "clearcoat" { slot = MapSlot.Clearcoat; }
                 else if part == "coat-roughness" { slot = MapSlot.CoatRoughness; }
                 else if part == "transmission" { slot = MapSlot.Transmission; }
+                else if part == "occlusion" { slot = MapSlot.Occlusion; }
                 else if part != "color" { fail("unknown material texture slot"); }
             }
             let end = if dot_at < 0 { at } else { dot_at };

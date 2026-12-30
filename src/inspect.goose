@@ -149,8 +149,8 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     if scale.x*scale.y*scale.z < 0.0 { swap(weights.y,weights.z); }
     let pt = surface(w, h.id, cam.eye + ray*(h.t+cam.near), ray, h.u, h.v);
     let m .= s.materials[f.material];
-    let color = sample_material(s,m,pt.uv,pt.p);
-    let normal = mapped_normal(s,m,w,h.id,pt.uv,pt.p,pt.n,-ray);
+    let color = sample_material(s,m,pt.uv,pt.p,pt.uv1);
+    let normal = mapped_normal(s,m,w,h.id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,-ray);
     let toward_eye = -unit(ray);
     let reflected = unit(normal*(2.0*dot(normal,toward_eye))-toward_eye);
     var reports: LightReport[>..] = [];
@@ -165,9 +165,11 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         // camera_ray has unit axial depth. Off-axis distances are longer
         // than depth, while a pixel at that depth spans depth/focal.
         let depth = h.t+cam.near;
-        let uv = texture::transform_uv(m,pt.uv) + m.uv_offset;
+        let set = if m.texture < 0 && m.emission_texture >= 0 { m.uv_sets.emission } else { m.uv_sets.base_color };
+        let uv = texture::transform_uv(m,if set == 1 { pt.uv1 } else { pt.uv }) + m.uv_offset;
         if !finite3(pt.p) || !finite3(pt.g) || !finite3(normal) || !finite3(reflected) ||
-           !texture::finite2(pt.uv) || !texture::finite2(uv) || !finite3(color.albedo) ||
+           !texture::finite2(pt.uv) || !texture::finite2(pt.uv1) || !texture::finite2(uv) ||
+           !finite3(color.albedo) || !is_finite(color.occlusion) || !is_finite(color.alpha) ||
            !finite3(color.emission) || !is_finite(color.roughness) || !is_finite(color.metallic) ||
            !is_finite(color.clearcoat) || !is_finite(color.coat_roughness) ||
            !is_finite(color.transmission) || !is_finite(depth) {
@@ -185,6 +187,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         vector(line,"reflect_dir",reflected);
         format(line,",\"uv\":[",pt.uv.x,",",pt.uv.y,"],\"texture_uv\":[",uv.x,",",uv.y,"]");
         vector(line,"albedo",color.albedo);
+        format(line,",\"uv1\":[",pt.uv1.x,",",pt.uv1.y,"],\"occlusion\":",color.occlusion);
         format(line,",\"alpha\":",color.alpha);
         vector(line,"emission",color.emission);
         format(line,",\"roughness\":",color.roughness,",\"metallic\":",color.metallic,

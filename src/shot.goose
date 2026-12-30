@@ -15,6 +15,7 @@ import .weights;
 import .viseme;
 import .groom;
 import .scatter;
+import .ecology;
 import .water;
 import .corridor;
 import .biome;
@@ -187,6 +188,7 @@ fn apply_overrides(s: Scene&, images: const Scene&, opt: const Options&) {
             Clearcoat => { m.clearcoat_texture = index; },
             CoatRoughness => { m.coat_roughness_texture = index; },
             Transmission => { m.transmission_texture = index; },
+            Occlusion => { m.occlusion_texture = index; },
         }
     }
     if images.environment_texture >= 0 {
@@ -266,7 +268,7 @@ fn check_animation_pose(base: const Scene&, s: const Scene&) -> const u8[:] {
         }
     }
     if s.meshes != base.meshes || s.positions != base.positions || s.normals != base.normals ||
-       s.uvs != base.uvs || s.faces != base.faces {
+       s.uvs1 != base.uvs1 || s.uvs != base.uvs || s.faces != base.faces {
         return "animation changed mesh data. Use --export for a single deformed pose";
     }
     if s.materials != base.materials || s.textures != base.textures || s.texels != base.texels {
