@@ -1,5 +1,18 @@
 import render from "../src";
 
+// Large projections may have the low bits of an on-screen coordinate.
+// Check the half-open pixel rule before and after each clamp.
+fn check_span_limits() {
+    let xs: f64[13] = [-1.0e30,-4294967295.0,-0.5,-0.0,0.125,1.0,1.00001,
+                       31.9999,32.0,32767.5,32768.0,4294967303.0,1.0e30];
+    for bound in [0,1,32,32768] {
+        for x in xs {
+            let expected = ceil(clamp(x,0.0,bound as f64)) as i64;
+            assert(span_limit(x,bound) == expected);
+        }
+    }
+}
+
 // The sample offset can move a triangle by half a pixel. Test both sides
 // of each strip boundary and keep submission order in every touched strip.
 fn check_bands(height: i64, top: f32, bottom: f32, first: i64, end: i64) {
@@ -67,6 +80,7 @@ fn check_patches() {
 }
 
 fn main() {
+    check_span_limits();
     assert(shadow_resolution(0,1,true) == 128);
     assert(shadow_resolution(60000,320*180,true) == 256);
     assert(shadow_resolution(60000,1920*1080,true) == 384);

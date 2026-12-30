@@ -17,13 +17,14 @@ inline fn screen(cam: const View&, p: double3) -> double3 {
 }
 
 inline fn span_limit(x: f64, bound: i64) -> i64 {
-    if x <= 0.0 { return 0; }
-    if x >= bound { return bound; }
-    // Wtime's general f64-to-integer cast is expensive. At 2^52 the
-    // f64 spacing is exactly one. Adding an integer pixel coordinate
-    // puts it in the low bits without rounding (axes are <= 32768).
+    // At 2^52 the f64 spacing is one. An integer pixel coordinate
+    // adds exactly, changing only the low bits. XOR removes the bias.
+    // Keep all 64 bits for the bounds check so a negative or distant
+    // projection cannot wrap to an apparently valid pixel.
     let bias = 4503599627370496.0;
-    return binary::bits_of_f64(bias + ceil(x)) as! u32;
+    let i = binary::bits_of_f64(bias + ceil(x)) ^ binary::bits_of_f64(bias);
+    if i <= bound as u64 { return i as i64; }
+    if x < 0.0 { 0 } else { bound }
 }
 
 fn clip_edge(a: double3, b: double3, z: f64) -> double3 {
@@ -175,8 +176,9 @@ fn rasterize_tile(cam: const View&, band: Band, offset: float2, hits: Visible[:]
             for y in lo..hi {
                 let x0 = ax+(y-ay)*e.ac;
                 let x1 = sx+(y-sy)*slope;
-                let l = span_limit(if e.left { x0 } else { x1 },cam.width);
-                let r = span_limit(if e.left { x1 } else { x0 },cam.width);
+                var l = span_limit(x0,cam.width);
+                var r = span_limit(x1,cam.width);
+                if !e.left { let t = l; l = r; r = t; }
                 if l >= r { continue; }
                 let base = (y-band.top)*cam.width;
                 let q0 = (e.az+(l-ax)*e.dx+(y-ay)*e.dy) as f32;

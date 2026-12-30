@@ -86,8 +86,8 @@ fn bake_faces<Visit>(w: World&, s: const Scene&) {
            binary::bits_of_f32(rot.z) == 0 && rot.w == 1.0 && xf.scale == float3_1 {
             let t = xf.translation;
             for i in mesh.first_vertex..mesh.first_vertex + mesh.vertex_count {
-                let p = s.positions[i];
-                let n = s.normals[i];
+                let p .= s.positions[i];
+                let n .= s.normals[i];
                 // Rotating by the identity adds positive zero to zero
                 // components. Preserve those bits in serialized meshes.
                 let position = v((p.x+0.0)+t.x,(p.y+0.0)+t.y,(p.z+0.0)+t.z);
@@ -102,6 +102,7 @@ fn bake_faces<Visit>(w: World&, s: const Scene&) {
                 w.vertices.push(Vertex { p, n, s.uvs[i] });
             }
         }
+        let vertices = w.vertices[..];
         for f,face in s.faces[mesh.first_face..mesh.first_face + mesh.face_count] {
             let a = (f.x + offset) as i32;
             var b = (f.y + offset) as i32;
@@ -109,9 +110,9 @@ fn bake_faces<Visit>(w: World&, s: const Scene&) {
             if flipped { swap(b, c); }
             // Keep the edge cross product in registers and reuse its
             // squared magnitude for degeneracy and normalization.
-            let p = w.vertices[a].p;
-            let q = w.vertices[b].p;
-            let r = w.vertices[c].p;
+            let p .= vertices[a].p;
+            let q .= vertices[b].p;
+            let r .= vertices[c].p;
             let ux = q.x-p.x;
             let uy = q.y-p.y;
             let uz = q.z-p.z;
