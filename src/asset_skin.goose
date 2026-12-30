@@ -188,10 +188,16 @@ fn blend_skin(sets: const SkinSet[:], matrices: const float4x4[:], i: i64) -> fl
 
 fn pose_skin(s: Scene&, range: MeshRange, supplied: bool, sets: const SkinSet[:],
              matrices: const float4x4[:]) -> const u8[:] {
+    pose_geometry(s,range,supplied) { vertex => blend_skin(sets,matrices,vertex) }
+}
+
+// Reuse the same normal, reflection and singular-blend handling for
+// editable characters whose influence streams are already decoded.
+fn pose_geometry<Blend>(s: Scene&, range: MeshRange, supplied: bool) -> const u8[:] {
     var generate = false;
     var reflected: bool[>..] = [];
     for i in range.vertex_count {
-        let blend, ok = blend_skin(sets,matrices,i);
+        let blend, ok = Blend(i);
         if !ok { return "invalid glTF joint index, repeated influence or skin weight"; }
         let k = range.first_vertex+i;
         let a = to3x3(blend);

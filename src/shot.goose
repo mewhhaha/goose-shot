@@ -6,6 +6,7 @@ import .events;
 import .body_binding;
 import .rig;
 import .rig_export;
+import .character;
 import .retarget;
 import .ik;
 import .action;

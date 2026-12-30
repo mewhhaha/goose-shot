@@ -17,7 +17,7 @@ fn component(name: const u8[:], path: const u8[:]) -> bool {
     i == path.len
 }
 
-fn matches(s: const rig::Skeleton&, names: const u8[:][:], var id: i32,
+fn matches<Source>(s: const Source&, names: const u8[:][:], var id: i32,
            path: const u8[:]) -> bool {
     if path[0] != '/' { return names[id] == path; }
     var end = path.len;
@@ -32,7 +32,7 @@ fn matches(s: const rig::Skeleton&, names: const u8[:][:], var id: i32,
 }
 
 // -1 means missing or an invalid name table. -2 means ambiguous.
-fn find(s: const rig::Skeleton&, names: const u8[:][:], path: const u8[:]) -> i32 {
+fn find<Source>(s: const Source&, names: const u8[:][:], path: const u8[:]) -> i32 {
     if names.len != s.joints.len || path.len == 0 { return -1; }
     var found: i32 = -1;
     for i in names.len {
@@ -44,7 +44,7 @@ fn find(s: const rig::Skeleton&, names: const u8[:][:], path: const u8[:]) -> i3
     found
 }
 
-fn write(out: u8[>..]&, s: const rig::Skeleton&, names: const u8[:][:], var id: i32) -> bool {
+fn write<Source>(out: u8[>..]&, s: const Source&, names: const u8[:][:], var id: i32) -> bool {
     if id < 0 || id >= s.joints.len || names.len != s.joints.len { return false; }
     var chain: i32[>..] = [];
     while id >= 0 {
