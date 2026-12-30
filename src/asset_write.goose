@@ -293,7 +293,7 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
                 format(meshes, "},\"indices\":", a + 3, ",\"material\":", item.material);
                 write_mappings(meshes,s,item.mapping);
                 if item.mesh == shapes.mesh && shapes.targets.len > 0 {
-                    shape_keys(meshes,first_shape,shapes.targets);
+                    shape_keys(meshes,first_shape,shapes);
                 } else { meshes.append("}]}"); }
             }
             format(out,"\"mesh\":",id,",");
@@ -384,11 +384,21 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
     if shapes.targets.len > 0 {
         let checked, _ = check_shapes(s,nodes,shapes);
         if checked.len > 0 { return checked; }
-        let r = s.meshes[shapes.mesh];
-        let normals = s.normals[r.first_vertex..r.first_vertex+r.vertex_count];
-        if !write_shapes(bin,views,acc,first_view,normals,shapes.targets) {
-            return "glTF morphs exceed the buffer limit";
+        var tangent: i64 = -1;
+        if shapes.tangents {
+            for &node in nodes {
+                if node.instance_id < 0 { continue; }
+                let item = export_instance(s,node);
+                if item.mesh != shapes.mesh { continue; }
+                let key = tangent_key(s,item,sets);
+                if key < 0 || (tangent >= 0 && key != tangent) {
+                    return "morph tangents need one shared tangent UV set on all mesh placements";
+                }
+                tangent = key;
+            }
         }
+        let failure = write_shapes(bin,views,acc,first_view,s,shapes,tangent%2 == 1);
+        if failure != "" { return failure; }
     }
     if costs.enabled {
         for r,i in s.meshes {

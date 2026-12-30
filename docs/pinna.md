@@ -105,7 +105,16 @@ The studio stands, source geometry and editing guides stay out of the
 game asset.
 
 `Flex` moves the position and normal of every split copy using its
-original point ID. `Guard` runs for 1.92 s, holds the flex from 0.76
+original point ID. The [morph writer](interchange.md#export-editable-shapes)
+also calculates tangent deltas on UV1 so the normal map follows the
+elbow. At full flex the original static tangent could miss the chart's
+direction by 71°. Reconstructing the tangent from the exported delta
+reduced the worst error to less than 0.001° across all four builds.
+At half weight the interpolated tangent differed from the recomputed
+chart direction by up to 3.8°. These comparisons project the tangent
+onto the plane perpendicular to the posed normal before measuring.
+
+`Guard` runs for 1.92 s, holds the flex from 0.76
 through 1.15 s and returns to rest. This single morph suits this
 particular bend. Skinning and arbitrary joint rotations would need a rig.
 

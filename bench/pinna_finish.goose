@@ -201,6 +201,6 @@ fn publish(path: const u8[:], low: const Mesh&, curves: const rig::Delta[:], res
     let times: f32[4] = [0,0.76,1.15,1.92];
     let weights: f32[4] = [0,1,1,0];
     let key = CurveTrack { 0,"weights",times[..],weights[..] };
-    let issue,_ = save_morphs(game,path,mesh,[MorphTarget { "Flex",curves }],[],[key],"Guard");
+    let issue,_ = save_morphs(game,path,mesh,[MorphTarget { "Flex",curves }],[],[key],"Guard",true);
     checked(issue);
 }

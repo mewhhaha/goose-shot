@@ -29,6 +29,20 @@ func verify(scene: Node) -> String:
     var arrays := arm.mesh.surface_get_arrays(0)
     if arrays[Mesh.ARRAY_INDEX].size() != 3 * 960 or arrays[Mesh.ARRAY_TEX_UV2].size() != 572:
         return "Incorrect topology or chart"
+    var rest: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+    var flex: PackedFloat32Array = arm.mesh.surface_get_blend_shape_arrays(0)[id][Mesh.ARRAY_TANGENT]
+    if rest.size() != 4 * 572 or flex.size() != rest.size():
+        return "Missing tangent frames"
+    var turned := 0
+    for i in range(0, rest.size(), 4):
+        if rest[i + 3] != flex[i + 3]:
+            return "The morph reversed the bitangent"
+        var a := Vector3(rest[i], rest[i + 1], rest[i + 2])
+        var b := Vector3(flex[i], flex[i + 1], flex[i + 2])
+        if a.distance_to(b) > 0.5:
+            turned += 1
+    if turned < 250:
+        return "Tangents stayed in the rest pose"
     player.speed_scale = 0
     player.play("Guard")
     for item in [Vector2(0, 0), Vector2(0.38, 0.5), Vector2(0.9, 1), Vector2(1.535, 0.5), Vector2(1.92, 0)]:
