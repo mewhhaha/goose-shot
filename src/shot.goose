@@ -41,6 +41,7 @@ import .weights;
 import .body_weights;
 import .normal_bake;
 import .skin;
+import .gait;
 import .arm_limb;
 import .viseme;
 import .groom;
