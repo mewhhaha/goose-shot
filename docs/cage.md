@@ -1,5 +1,8 @@
 # Editable polygons and edge loops
 
+For formats with separate index streams or different units and axes,
+use the [mesh conversion builder](mesh_convert.md).
+
 Use a `cage::Model` as the editable source for a render mesh. A sleeve
 needs a logical point at the UV seam even though the renderer needs both
 U = 0 and U = 1 there. Keep one position and store the two values on
@@ -113,3 +116,7 @@ use area-weighted smoothing, or polygon normals when the final
 `triangulate` argument is true. The derived mesh splits at differences in
 corner attributes. `RenderMap` links render vertices back to logical IDs
 and triangles back to face IDs and material slots for later grouping.
+
+Use [Catmull–Clark subdivision](subdivision.md) for a smooth preview
+or final mesh with per-edge creases. The original points, polygons
+and selections remain available for the next edit.
