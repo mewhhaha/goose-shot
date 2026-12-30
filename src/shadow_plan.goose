@@ -94,8 +94,12 @@ inline fn add_rows(cells: Coverage[>..]&, bins: GridCell[:], n: i64, index: i32,
         let x1 = a.x + (y1-a.y)*ac;
         let x2 = if y0 <= b.y { a.x + (y0-a.y)*ab } else { b.x + (y0-b.y)*bc };
         let x3 = if y1 < b.y { a.x + (y1-a.y)*ab } else { b.x + (y1-b.y)*bc };
-        var l = min(min(x0,x2),min(x1,x3));
-        var r = max(max(x0,x2),max(x1,x3));
+        let left0 = min(x0,x2);
+        let left1 = min(x1,x3);
+        let right0 = max(x0,x2);
+        let right1 = max(x1,x3);
+        var l = min(left0,left1);
+        var r = max(right0,right1);
         if y0 <= b.y && y1 >= b.y { l = min(l,b.x); r = max(r,b.x); }
         if y0 > y1 || c.y-a.y < 0.00001 {
             l = min(a.x,min(b.x,c.x));
@@ -105,8 +109,8 @@ inline fn add_rows(cells: Coverage[>..]&, bins: GridCell[:], n: i64, index: i32,
         let stop = row*n + small_index(floor(clamp(r+0.001,0.0,limit-1.0)))+1;
         cells.push(Coverage {start as i32, stop as i32, index, near});
         if y0 <= y && y1 >= y+1.0 {
-            let xl = max(min(x0,x2),min(x1,x3));
-            let xr = min(max(x0,x2),max(x1,x3));
+            let xl = max(left0,left1);
+            let xr = min(right0,right1);
             let inner = row*n + small_index(clamp(ceil(xl+0.001),0.0,limit));
             let last = row*n + small_index(clamp(floor(xr-0.001),0.0,limit));
             if inner < last {
@@ -178,7 +182,10 @@ fn certify(cells: const Coverage[:], bins: const GridCell[:], list: const i32[:]
         let x = f.plane.x;
         let y = f.plane.y;
         let z = f.plane.z;
-        var candidates: i32[..4] = [];
+        // The ticket owns four slots. Fill them in encounter order and
+        // publish the length only if every span passes the proof.
+        let base = 5*ticket;
+        var used = 0;
         var valid = true;
         // add_rows emits exactly one span for each touched row.
         // On an incomplete proof, jump straight to the next face.
@@ -190,29 +197,27 @@ fn certify(cells: const Coverage[:], bins: const GridCell[:], list: const i32[:]
             if stop-start > 512 || stop-start > budget { valid = false; break; }
             budget -= stop-start;
             for k in list[start..stop] {
-                if stamp[k] == ticket { continue; }
-                stamp[k] = ticket;
-                let b .= vertices[k];
-                let bx = b.idx;
-                // Shared corners are on the receiver plane by construction.
-                if (x*b.a.x + y*b.a.y + z*b.a.z < 1.0 && bx.x != ix.x && bx.x != ix.y && bx.x != ix.z) ||
-                   (x*b.b.x + y*b.b.y + z*b.b.z < 1.0 && bx.y != ix.x && bx.y != ix.y && bx.y != ix.z) ||
-                   (x*b.c.x + y*b.c.y + z*b.c.z < 1.0 && bx.z != ix.x && bx.z != ix.y && bx.z != ix.z) {
+                if stamp[k] != ticket {
+                    stamp[k] = ticket;
+                    let b .= vertices[k];
+                    let bx .= b.idx;
+                    // Shared corners are on the receiver plane by construction.
+                    let near = (x*b.a.x + y*b.a.y + z*b.a.z < 1.0 && bx.x != ix.x && bx.x != ix.y && bx.x != ix.z) ||
+                               (x*b.b.x + y*b.b.y + z*b.b.z < 1.0 && bx.y != ix.x && bx.y != ix.y && bx.y != ix.z) ||
+                               (x*b.c.x + y*b.c.y + z*b.c.z < 1.0 && bx.z != ix.x && bx.z != ix.y && bx.z != ix.z);
+                    if !near { continue; }
                     let p = blockers[k].plane;
                     if p.x*t.a.x+p.y*t.a.y+p.z*t.a.z <= 1.0 &&
                        p.x*t.b.x+p.y*t.b.y+p.z*t.b.z <= 1.0 &&
                        p.x*t.c.x+p.y*t.c.y+p.z*t.c.z <= 1.0 { continue; }
-                    if candidates.len == 4 { valid = false; break; }
-                    candidates.push(k);
+                    if used == 4 { valid = false; break; }
+                    used += 1;
+                    certs[base+used] = k;
                 }
             }
             if !valid { break; }
         }
-        let base = 5*ticket;
-        certs[base] = if valid { (1+candidates.len) as i32 } else { 0 };
-        if valid {
-            for k,i in candidates { certs[base+1+i] = k; }
-        }
+        certs[base] = if valid { (1+used) as i32 } else { 0 };
     }
 }
 
@@ -220,20 +225,27 @@ fn certify(cells: const Coverage[:], bins: const GridCell[:], list: const i32[:]
 // length word, followed by up to four blocker indices. A complete empty
 // union is a proof that the face cannot be shadowed.
 fn merge_certificates(grid: ShadowGrid&, count: i64, faces: const PlanarFace[:],
-                      stride: i64, certs: const i32[:]) {
+                      certs: const i32[:]) {
     let blockers = grid.blockers[..];
     grid.local.resize(count, Occluders {});
     let allowed = grid.unoccluded[..];
+    let entries = grid.local[..];
     for &b,i in blockers {
-        let f .= faces[i];
-        let candidates .= grid.local[b.face].indices;
+        // Tickets are consecutive by face. The next face starts just
+        // past the last band of this one, even for a partial final band.
+        let start = 5*faces[i].first;
+        let size = certs[start];
+        if size == 0 { continue; }
+        let end = if i+1 < faces.len { 5*faces[i+1].first } else { certs.len };
+        let candidates .= entries[b.face].indices;
+        // A stamp guarantees uniqueness within the first band.
+        if size > 1 { candidates.append(certs[start+1..start+size]); }
         var valid = true;
-        for g in f.bottom/stride - f.top/stride+1 {
-            let base = 5*(f.first+g);
-            if certs[base] == 0 { valid = false; break; }
-            if certs[base] == 1 { continue; }
-            for j in 1..certs[base] {
-                let id = certs[base+j];
+        var base = start+5;
+        while base < end {
+            let n = certs[base];
+            if n == 0 { valid = false; break; }
+            for id in certs[base+1..base+n] {
                 var have = false;
                 for k in candidates { if id == k { have = true; break; } }
                 if have { continue; }
@@ -241,6 +253,7 @@ fn merge_certificates(grid: ShadowGrid&, count: i64, faces: const PlanarFace[:],
                 candidates.push(id);
             }
             if !valid { break; }
+            base += 5;
         }
         if !valid { candidates.clear(); }
         else if candidates.len == 0 { allowed[b.face] = true; }
@@ -388,5 +401,5 @@ fn planar_cells<More>(grid: ShadowGrid&, w: const World&, coords: const float3[:
     if head[0] > max_ids { grid.size = 0; return; }
     grid.list.append(ids[..head[0]]);
     grid.bins.append(bins);
-    merge_certificates(grid,w.facets.len,faces,stride,certs);
+    merge_certificates(grid,w.facets.len,faces,certs);
 }
