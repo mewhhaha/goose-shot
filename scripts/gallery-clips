@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Full-length silent gallery previews at each example's original frame rate.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dest=${1:-build/clips}
+jobs=${SHOT_JOBS:-4}
+mkdir -p -- "$dest"
+stage=$(mktemp -d -- "$dest/.clips.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+
+clip() {
+    local film=$1 samples=$2 bounces=$3 rate=$4 strength=$5 passes=$6 threshold=$7
+    local output="$dest/$film.mp4"
+    if [[ -e "$output" ]]; then printf '%s already exists, skipping\n' "$output"; return; fi
+    local quality=(--size 640x360 --jobs "$jobs" --preview --spp "$samples" --bounces "$bounces"
+        --shade-block "$rate" --denoise "$strength" --denoise-passes "$passes" --denoise-range "$threshold")
+    local fps transfer
+    read -r fps transfer < <(./goose-shot "$film" --movie-info "${quality[@]}")
+    local filters='scale=in_range=full:out_range=tv:out_color_matrix=bt709'
+    filters+=",setparams=range=limited:color_primaries=bt709:colorspace=bt709:color_trc=$transfer"
+    printf 'Rendering %s at %s fps\n' "$film" "$fps"
+    ./goose-shot "$film" "${quality[@]}" --pipe --progress |
+        ffmpeg -hide_banner -loglevel error -nostdin -n -f image2pipe -framerate "$fps" -vcodec ppm \
+            -i pipe:0 -an -vf "$filters" -color_range tv -colorspace bt709 \
+            -color_primaries bt709 -color_trc "$transfer" -c:v libx264 -threads 2 -crf 18 \
+            -pix_fmt yuv420p -movflags +faststart "file:$stage/$film.mp4"
+    ln -- "$stage/$film.mp4" "$output"
+    printf 'Wrote %s\n' "$output"
+}
+
+clip tide      6 2 2 0.99 4 0.78
+clip jade      8 2 2 0.97 3 0.53
+clip silk      6 2 2 0.97 3 0.49
+clip endgame   8 2 4 0.97 3 0.48
+clip ember     8 1 2 0.97 3 0.44
+clip puff      7 2 2 0.96 3 0.32
+clip cascade   6 2 2 0.97 3 0.39
+clip bonbon    6 1 2 0.97 3 0.48
+clip estuary   6 2 2 0.97 3 0.53
+clip orbit     8 1 1 0.95 1 0.20
