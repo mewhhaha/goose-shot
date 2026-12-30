@@ -14,7 +14,7 @@ MODULES = {
     "shot": ("films", "film render"),
     "options": ("films", "Film fail"),
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
-                  "blend photograph orbit"),
+                  "blend photograph orbit CameraMove move_camera pin_subject"),
     "types": ("films", "Mesh MeshRange Transform PatternKind Pattern Texture Material Instance "
               "Camera Light Sun Scene v at add_mesh add_material instance clear_scene"),
     "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_ray project"),

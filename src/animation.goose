@@ -10,6 +10,7 @@ struct Frame {
     fps: i64,
     frames: i64,
     params: const Param[:],
+    width: i64 = 640, height: i64 = 360, // full sensor resolution, including when cropped
 }
 
 fn param(f: Frame, name: const u8[:]) -> f32 {
@@ -86,4 +87,59 @@ fn photograph(eye: float3, aim: float3, focus: f32, sensor_height: f32,
 fn orbit(aim: float3, radius: f32, yaw: f32, rise: f32, fov: f32) -> Camera {
     let eye = aim + v(radius * trig::sin(yaw), rise, radius * trig::cos(yaw));
     Camera { eye: eye, aim: aim, fov: fov, focus: distance(eye, aim) }
+}
+
+struct CameraMove {
+    truck: f32 = 0.0, pedestal: f32 = 0.0, dolly: f32 = 0.0,
+    pan_deg: f32 = 0.0, tilt_deg: f32 = 0.0, roll_deg: f32 = 0.0,
+}
+
+// Translate along the original camera axes, then pan right, tilt up
+// and roll clockwise. Positive dolly moves toward the subject.
+fn move_camera(var c: Camera, move: CameraMove) -> Camera {
+    let frame = view(c,1,1);
+    let shift = frame.right*move.truck + frame.up*move.pedestal + frame.forward*move.dolly;
+    let d = distance(c.eye,c.aim);
+    c.eye += shift;
+    if move.pan_deg == 0.0 && move.tilt_deg == 0.0 && move.roll_deg == 0.0 {
+        c.aim += shift;
+        return c;
+    }
+    let pan = move.pan_deg*0.01745329252;
+    let tilt = move.tilt_deg*0.01745329252;
+    let roll = move.roll_deg*0.01745329252;
+    let right = frame.right*trig::cos(pan) - frame.forward*trig::sin(pan);
+    let level = frame.forward*trig::cos(pan) + frame.right*trig::sin(pan);
+    let forward = level*trig::cos(tilt) + frame.up*trig::sin(tilt);
+    let up = frame.up*trig::cos(tilt) - level*trig::sin(tilt);
+    c.aim = c.eye + forward*d;
+    c.up = up*trig::cos(roll) + right*trig::sin(roll);
+    c
+}
+
+// Slide parallel to the sensor to place a point at normalized (u,v)
+// from the upper left. Leave the lens and subject depth unchanged.
+fn pin_subject(c: Camera&, point: float3, width: i64, height: i64, u: f32, v: f32) -> bool {
+    if width <= 0 || height <= 0 || !finite3(point) || !is_finite(u) || !is_finite(v) ||
+       !(c.near > 0.0) || !(c.fov > 0.0 && c.fov < 179.99) || !finite3(c.up) { return false; }
+    let cam = view(c,width,height);
+    let delta = point-c.eye;
+    let depth = dot(delta,cam.forward);
+    if !(depth >= c.near) || !is_finite(depth) || !is_finite(cam.focal) || cam.focal <= 0.0 { return false; }
+    let scale = depth/cam.focal;
+    let x = dot(delta,cam.right) - (u-0.5)*width*scale;
+    let y = dot(delta,cam.up) - (0.5-v)*height*scale;
+    let shift = cam.right*x + cam.up*y;
+    var next = c;
+    next.eye += shift;
+    next.aim += shift;
+    if !finite3(next.eye) || !finite3(next.aim) || length_sq(next.aim-next.eye) < 1.0e-12 { return false; }
+    // At very large coordinates a small eye-to-aim difference can be
+    // lost to f32 rounding. Confirm the new composition before applying it.
+    let updated = view(next,width,height);
+    let p = project(updated,point);
+    if !finite3(p) || p.z < c.near || abs((p.x+0.5)/width-u) > 0.0001 ||
+       abs((p.y+0.5)/height-v) > 0.0001 { return false; }
+    c = next;
+    true
 }

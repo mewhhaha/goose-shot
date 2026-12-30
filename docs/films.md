@@ -217,6 +217,44 @@ pose stays the same when you also request an image. This includes imported
 animations and `--fit`. Use `--shutter 0` for the nominal pose. JSON
 queries, QA and timings require a closed shutter.
 
+### Keep a moving subject on a third
+
+Use `move_camera` to translate along the camera's right, up and forward
+axes with `truck`, `pedestal` and `dolly`. It then pans right, tilts up
+and rolls clockwise. The angle fields use degrees. The lens, focus
+distance and distance from eye to aim stay fixed. For an overhead shot
+with the default up vector, screen right is world +X at the pole.
+
+`pin_subject` slides the camera parallel to its sensor to place a world
+point at normalized coordinates from the top left. The point can come
+from a joint, a [surface attachment](rigging.md) or an animated position.
+The function returns `false` and leaves the camera unchanged if the point
+is behind the near plane or the requested framing cannot be represented.
+`f.width` and `f.height` include size overrides and describe the whole
+image even when rendering a crop.
+
+```goose
+import shot from "../src";
+
+fn draw(s: Scene&, f: Frame) {
+    let p = v(1.5*trig::sin(f.time*2),0.7,0);
+    var pearl = Mesh {};
+    sphere(pearl,0.3,2);
+    instance(s,add_mesh(s,pearl),at(p),Material { albedo: v(0.9,0.3,0.05) });
+    var floor = Mesh {};
+    plane(floor,25,25);
+    instance(s,add_mesh(s,floor),Transform {},Material {});
+    let base = Camera { eye: v(0,1.8,4), aim: v(0,0.7,0), focus: 4.15 };
+    s.camera = move_camera(base,CameraMove { roll_deg: 6*progress(f) });
+    assert(pin_subject(s.camera,p,f.width,f.height,1.0/3.0,0.5));
+    point_light(s,v(2,5,3),rgb(95));
+}
+
+fn main() {
+    film(Film { title: "Tracking", fps: 24, frames: 72 },draw);
+}
+```
+
 ### Shape out-of-focus highlights
 
 A circular pupil is the default. To give background lights a seven-sided

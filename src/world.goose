@@ -190,9 +190,13 @@ fn pupil_sample(c: const Camera&, lens: float2) -> float2 {
 fn view(c: Camera, width: i64, height: i64,
         pixel: float2 = float2 { 0.5, 0.5 }, lens: float2 = float2_0) -> View {
     let f = unit(c.aim - c.eye);
-    var r = unit(cross(f, c.up));
-    if length_sq(r) < 0.5 {
-        r = unit(cross(f, if abs(f.z) < 0.9 { v(0,0,1) } else { v(1,0,0) }));
+    let across = cross(f,c.up);
+    var r = unit(across);
+    if length_sq(across) <= 1.0e-12*length_sq(c.up) || length_sq(r) < 0.5 {
+        // Looking straight down from +Z, the last nonvertical pose
+        // still has +X on the right. Keep that axis at the pole.
+        if abs(f.y) > 0.9 { r = unit(v(1,0,0)-f*f.x); }
+        else { r = unit(cross(f,v(0,1,0))); }
     }
     let u = cross(r, f);
     let scale: f32 = height;

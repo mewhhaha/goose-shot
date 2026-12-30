@@ -57,6 +57,53 @@ fn test_camera() {
     }
 }
 
+fn test_composition() {
+    let c = Camera { eye: v(0,0,3), aim: float3_0, focus: 3, aperture: 0.13 };
+    for z in [0.05,0.001,0.000002,0.0000001,0.0] {
+        let crane = Camera { eye: v(0,1,z as! f32), aim: float3_0, fov: 90 };
+        let cam = view(crane,101,101);
+        assert(cam.right.x > 0.99999);
+        let corner = project(cam,v(0.25,0,-0.25));
+        assert(corner.x > 62 && corner.y < 38);
+        let truck = move_camera(crane,CameraMove { truck: 0.25 });
+        assert(truck.eye.x > 0.24999 && truck.aim.x > 0.24999);
+    }
+    let move = CameraMove { truck: 1, pedestal: 2, dolly: 0.5, pan_deg: 90, roll_deg: 90 };
+    let turned = move_camera(c,move);
+    let cam = view(turned,10,10);
+    assert(turned.eye == v(1,2,2.5) && distance(turned.aim,v(4,2,2.5)) < 0.00001);
+    assert(distance(cam.right,v(0,-1,0)) < 0.00001 && distance(cam.up,v(0,0,1)) < 0.00001);
+    let upward = move_camera(c,CameraMove { tilt_deg: 90 });
+    assert(distance(upward.aim,v(0,3,3)) < 0.00001);
+
+    // Both even and odd dimensions, portrait, landscape, off-frame
+    // targets and banked shots. Lens samples meet at the focus plane.
+    for i in 512 {
+        let angle: f32 = i;
+        let original = move_camera(c,CameraMove { roll_deg: angle, pan_deg: angle*0.5, tilt_deg: angle*0.3 });
+        let width = if i%2 == 0 { 1920 } else { 183 };
+        let height = if i%2 == 0 { 1080 } else { 257 };
+        let before = view(original,width,height);
+        let point = original.aim + before.right*trig::sin(angle) + before.up*trig::cos(angle);
+        let x = 0.5 + 0.6*trig::cos(angle*0.15);
+        let y = 0.5 + 0.5*trig::sin(angle*0.3);
+        var rig = original;
+        assert(pin_subject(rig,point,width,height,x,y));
+        assert(rig.focus == c.focus && rig.aperture == c.aperture && rig.fov == c.fov && rig.up == original.up);
+        let after = view(rig,width,height,float2 { 0.5,0.5 },lens_sample(i,512,191));
+        assert(distance(after.forward,before.forward) < 0.000001 && distance(after.right,before.right) < 0.000001);
+        let q = project(after,point);
+        assert(abs((q.x+0.5)/width-x) < 0.000002 && abs((q.y+0.5)/height-y) < 0.000002);
+        assert(abs(q.z-original.focus) < 0.00001);
+    }
+    var unchanged = c;
+    for p in [c.eye,v(1,1,2.9999),v(0,0,4),v(1.0e30,0,0),v(NAN,0,1)] {
+        assert(!pin_subject(unchanged,p,720,480,0.3,0.5) && unchanged == c);
+    }
+    assert(!pin_subject(unchanged,float3_0,0,480,0.3,0.5));
+    assert(!pin_subject(unchanged,float3_0,720,480,NAN,0.5));
+}
+
 fn test_balanced_lens() {
     for k in 128 {
         let seed = k as u32;
@@ -84,6 +131,7 @@ fn main() {
     test_curves();
     test_trig();
     test_camera();
+    test_composition();
     test_balanced_lens();
     // The inner half of the aperture should see half the light samples
     // from the left side of a panel, even with a fixed pixel seed.

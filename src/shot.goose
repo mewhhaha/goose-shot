@@ -217,7 +217,8 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             var s = Scene {};
             let offset: f32 = (step+0.5)*opt.shutter/(360.0*opt.temporal);
             let seconds = (number + offset) / spec.fps;
-            Draw(s, Frame { number, seconds, spec.fps, spec.frames, spec.params });
+            Draw(s, Frame { number, seconds, spec.fps, spec.frames, spec.params,
+                            spec.render.width, spec.render.height });
             if opt.input.len > 0 {
                 let err = asset::stage_model(s,model,true);
                 if err.len > 0 { fail_pose(err,number,step,opt.temporal); }
