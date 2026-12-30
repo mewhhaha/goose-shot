@@ -36,6 +36,31 @@ fn rays() {
     assert(passed > 25000 && reflected > 7500);
 }
 
+// Independent normal-incidence quadrature over the projected GGX
+// distribution. Snell critical angle gives the unshadowed TIR fraction
+// before clipping reflected directions below the surface.
+fn internal_fraction() {
+    var lut = Energy {};
+    prepare_energy(lut);
+    let n = v(0,0,1);
+    let m = Material { roughness:0.73,ior:1.6,transmission:1,rough_transmission:true };
+    let f = finish(m);
+    let view = view_terms(f,lut,n,1);
+    let critical = 1/(1+f.a2*(m.ior*m.ior-1));
+    let horizon = 1/(1+f.a2);
+    var reflected = 0;
+    var passed = 0;
+    let count = 16384;
+    for i in count {
+        let q = disk((i+0.5)/count,(i%127)/127.0);
+        let path = rough_interface(m,f,view,n,false,float3_1,q);
+        if path.wi.z > 0 { reflected++; }
+        if path.wi.z < 0 { passed++; }
+    }
+    assert(abs((passed as f32)/count-critical) < 0.0002);
+    assert(abs((reflected as f32)/count-(horizon-critical)) < 0.0002);
+}
+
 fn slab(s: Scene&) {
     var mask: float3[>..] = [];
     for i in 120 {
@@ -130,5 +155,6 @@ fn grid() {
 
 fn main() {
     rays();
+    internal_fraction();
     grid();
 }

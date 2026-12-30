@@ -102,7 +102,8 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             let base = m.albedo;
             m = Material { albedo: float3_0, roughness: 1.0, emission: base, ior: 1.0, coat_roughness: 0.0,
                            alpha: m.alpha, alpha_mask: m.alpha_mask, alpha_cutoff: m.alpha_cutoff,
-                           unlit_base: true, subsurface: m.subsurface, subsurface_radius: m.subsurface_radius };
+                           unlit_base: true, subsurface: m.subsurface, subsurface_radius: m.subsurface_radius,
+                           rough_transmission:m.rough_transmission };
         }
         let err = read_maps(m, s, item, pbr, path, views, sources, images, with_maps, object(unlit));
         if err.len != 0 { return err; }
