@@ -1,4 +1,5 @@
 """Decode the signal film without Goose and check both render and CLI behavior."""
+import base64
 import copy
 import json
 import math
@@ -76,6 +77,41 @@ def verify(path):
     return doc
 
 
+def shared_samplers(doc):
+    """Reuse a VEC3 across lamps and a VEC4 across color and rotation."""
+    path = Path("build/signal-shared.gltf")
+    clip = doc["animations"][0]
+    channels = clip["channels"]
+    switch, emission, color = channels
+    ready = copy.deepcopy(emission)
+    ready["target"]["extensions"][ext]["pointer"] = "/materials/1/emissiveFactor"
+    channels.append(ready)
+    doc["materials"][1]["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"] = 2
+    # Unit quaternion endpoints yield blue 0.5 under linear color mixing,
+    # while the midpoint quaternion's Z component is sqrt(0.5).
+    acc = doc["accessors"][clip["samplers"][color["sampler"]]["output"]]
+    view = doc["bufferViews"][acc["bufferView"]]
+    start = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    buf = doc["buffers"][0]
+    prefix, data = buf["uri"].split(",", 1)
+    payload = bytearray(base64.b64decode(data))
+    struct.pack_into("<12f", payload, start, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1)
+    buf["uri"] = prefix + "," + base64.b64encode(payload).decode()
+    channels.append({"sampler": color["sampler"], "target": {"node": switch["target"]["node"], "path": "rotation"}})
+    args = ["--input", path, "--clip", "0", "--at", "f3", "--pick"]
+    for _ in range(2):
+        path.write_text(json.dumps(doc))
+        alarm = json.loads(run(*args, "110,90", "--json"))
+        other = json.loads(run(*args, "230,90", "--json"))
+        assert math.dist(alarm["albedo"], (0, 0, .5)) < 1e-6
+        assert math.dist(alarm["emission"], (3, .63, .06)) < 1e-6
+        assert math.dist(other["emission"], (1.5, .315, .03)) < 1e-6
+        channels.reverse()
+    color["sampler"] = emission["sampler"]
+    path.write_text(json.dumps(doc))
+    run(*args, "110,90", "--json", error="incompatible material sampler width")
+
+
 def invalid(doc):
     path = Path("build/signal-invalid.gltf")
     channels = doc["animations"][0]["channels"]
@@ -102,7 +138,9 @@ def invalid(doc):
 if __name__ == "__main__":
     glb = Path("build/signal.glb")
     verify(glb)
-    invalid(verify(Path("build/signal.gltf")))
+    doc = verify(Path("build/signal.gltf"))
+    shared_samplers(copy.deepcopy(doc))
+    invalid(doc)
     dark = Path("build/signal-dark.glb")
     run("--at", "f0,f12,f24", *select, "--export-animation", dark)
     for frame, value in [(0, 0), (12, 4), (24, 0)]:

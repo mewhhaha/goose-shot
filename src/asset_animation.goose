@@ -19,6 +19,8 @@ struct Track {
     components: i64 = 0,
     value: float4 = float4_0,
     weights: i64 = -1,
+    factor_width: i64 = 0,
+    factor: float4 = float4_0,
 }
 
 fn animation_value(a: Stream, i: i64, components: i64) -> float4 {
@@ -157,7 +159,7 @@ fn factor_target(path: const u8[:]) -> MaterialTarget,bool {
 // Keep RGBA out of quaternion interpolation. A VEC4 can be shared
 // between a rotation and a color, which have different sampling rules.
 fn sample_factor(s: Scene&, source: json::Node?[:], pointer: const u8[:], seen: u8[:],
-                 sampler: json::Node?, views: const View[:], accessors: json::Node?[:],
+                 track: Track&, views: const View[:], accessors: json::Node?[:],
                  time: f32) -> const u8[:] {
     let target,ok = factor_target(pointer);
     if !ok {
@@ -175,10 +177,20 @@ fn sample_factor(s: Scene&, source: json::Node?[:], pointer: const u8[:], seen: 
     let field = if base { json::member(json::member(node,"pbrMetallicRoughness"),"baseColorFactor") }
                 else { json::member(node,"emissiveFactor") };
     if !field { return factor_issue(target,"missing target property"); }
-    var dummy: MorphWeights = [];
-    let q,issue = sample_track(sampler,views,accessors,if base { 4 } else { 3 },time,1,dummy,true);
-    if issue.len != 0 { return factor_issue(target,issue); }
-    if !valid_color(q) { return factor_issue(target,"sample outside [0,1]"); }
+    // Sample a shared curve once. Apply each destination's own strength
+    // afterwards and keep this cache independent of TRS interpolation.
+    let width: i64 = if base { 4 } else { 3 };
+    if track.factor_width == 0 {
+        var dummy: MorphWeights = [];
+        let value,issue = sample_track(track.sampler,views,accessors,width,time,1,dummy,true);
+        if issue.len != 0 { return factor_issue(target,issue); }
+        if !valid_color(value) { return factor_issue(target,"sample outside [0,1]"); }
+        track.factor = value;
+        track.factor_width = width;
+    } else if width != track.factor_width {
+        return factor_issue(target,"incompatible material sampler width");
+    }
+    let q = track.factor;
     let m .= s.materials[id];
     if base {
         if m.unlit_base { m.emission = xyz(q); }
@@ -229,7 +241,7 @@ fn sample_clip(s: Scene&, root: json::Node&, sample: AnimationSample, nodes: jso
                 while m { materials.push(m); m .= m.next; }
                 seen.resize(materials.len,0);
             }
-            let err = sample_factor(s,materials,pointer,seen,tracks[index].sampler,views,accessors,sample.time);
+            let err = sample_factor(s,materials,pointer,seen,tracks[index],views,accessors,sample.time);
             if err.len > 0 { return err; }
             used = true;
             continue;

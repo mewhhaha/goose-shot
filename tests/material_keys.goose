@@ -1,6 +1,31 @@
 import shot from "../src";
 
+fn unlit() {
+    var s = Scene {};
+    var m = Mesh {};
+    panel(m);
+    instance(s,add_mesh(s,m),Transform {},Material {
+        albedo:float3_0,emission:v(0.1,0.2,0.3),ior:1,alpha:0.25,alpha_mask:true,unlit_base:true });
+    var poses: Transform[>..] = [];
+    for i in 2 { append_pose(poses,s); }
+    let times: f32[2] = [0,2];
+    let target = [MaterialTarget { 0,MaterialProperty.BaseColor }];
+    var data: float4[>..] = [];
+    let invalid = [MaterialTarget { 0,MaterialProperty.Emission }];
+    assert(append_material_pose(data,s,invalid) == "material 0/emissiveFactor unlit materials use base color");
+    assert(data.len == 0 && append_material_pose(data,s,target) == "");
+    data.push(float4 { 0.9,0.8,0.1,0.75 });
+    let path = "build/unlit-factors.glb";
+    assert(save_animation(s,path,times,poses,"Neon",MaterialKeys { target[..],data[..] }) == "");
+    var copy = Scene {};
+    assert(load_scene_at(copy,path,0,1) == "");
+    let mid = copy.materials[0];
+    assert(mid.unlit_base && mid.alpha_mask && mid.alpha == 0.5);
+    assert(length(mid.emission-v(0.5,0.5,0.2)) < 1e-6);
+}
+
 fn main() {
+    unlit();
     var s = Scene {};
     var m = Mesh {};
     panel(m);
@@ -34,6 +59,9 @@ fn main() {
     }
     assert(check_animation_pose(s,copy) == "animation changed material or texture data");
     assert(check_animation_pose(s,copy,channels) == "");
+    copy.wear_layers.push(wear::Layer { 0,0,1,wear::Mask {} });
+    assert(check_animation_pose(s,copy,channels) == "animation changed a material wear mask");
+    copy.wear_layers.clear();
     copy.materials[0].roughness = 0.83;
     assert(check_animation_pose(s,copy,channels) == "animation changed material or texture data");
     copy.materials[0].roughness = s.materials[0].roughness;

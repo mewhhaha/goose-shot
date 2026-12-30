@@ -21,6 +21,9 @@ fn append_material_pose(values: float4[>..]&, s: const Scene&, targets: const Ma
         if target.material < 0 || target.material >= s.materials.len {
             return asset::factor_issue(target,"index out of range");
         }
+        if target.property == MaterialProperty.Emission && s.materials[target.material].unlit_base {
+            return asset::factor_issue(target,"unlit materials use base color");
+        }
     }
     for target in targets { values.push(material_value(s.materials[target.material],target.property)); }
     ""
