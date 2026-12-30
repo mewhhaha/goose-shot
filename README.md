@@ -208,7 +208,7 @@ gives the exact frame ranges for each shot.
 - [Modeling and sculpting](docs/modeling.md), [rigging](docs/rigging.md), [hair and fur](docs/groom.md), [foliage](docs/foliage.md), [tree species](docs/species.md), [grass and reeds](docs/grass.md), [wind](docs/wind.md)
 - [Terrain fields and seamless tiles](docs/terrain.md), [erosion](docs/erosion.md), [roads and streams](docs/corridor.md), [biome masks](docs/biome.md), [rocks](docs/rock.md), [surface scatter](docs/scatter.md), [vegetation rules](docs/ecology.md)
 - [Cloth and particles](docs/simulation.md), [rigid bodies](docs/rigid.md), [soft bodies](docs/soft.md), [fracture](docs/fracture.md), [water](docs/water.md)
-- [Textures and environments](docs/textures.md), [texture baking](docs/bake_texture.md), [grading](docs/grade.md), [image formats](docs/images.md)
+- [Textures and environments](docs/textures.md), [daylight and haze](docs/daylight.md), [texture baking](docs/bake_texture.md), [grading](docs/grade.md), [image formats](docs/images.md)
 - [GLB, glTF and OBJ interchange](docs/interchange.md)
 - [Reproducing the CPU and build benchmarks](bench/README.md)
 - [Previewing and publishing the GitHub Pages site](docs/site/README.md)
