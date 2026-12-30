@@ -141,20 +141,8 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
         let set = selected as u8;
         match slot {
             BaseColor => {
-                if unlit { m.uv_sets.emission = set; }
-                m.uv_sets.base_color = set;
-            },
-            Normal => { m.uv_sets.normal = set; },
-            MetallicRoughness => { m.uv_sets.metallic_roughness = set; },
-            Emission => { m.uv_sets.emission = set; },
-            Clearcoat => { m.uv_sets.clearcoat = set; },
-            CoatRoughness => { m.uv_sets.coat_roughness = set; },
-            Transmission => { m.uv_sets.transmission = set; },
-            Occlusion => { m.uv_sets.occlusion = set; },
-        }
-        match slot {
-            BaseColor => {
                 if unlit {
+                    m.uv_sets.emission = set;
                     m.emission_texture = texture;
                     // The RGB channels emit light. Keep the base map for
                     // alpha inspection and export even in OPAQUE mode.
@@ -163,19 +151,22 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
                         Procedural _ => {},
                     }
                 } else { m.texture = texture; }
+                if m.texture >= 0 { m.uv_sets.base_color = set; }
             },
             Normal => {
                 let strength, valid = signed_factor(json::member(info, "scale"), 1.0);
                 if !valid { return "invalid glTF normal texture scale"; }
+                m.uv_sets.normal = set;
                 m.normal_texture = texture;
                 m.normal_scale = strength;
             },
-            MetallicRoughness => { m.metallic_roughness_texture = texture; },
-            Emission => { m.emission_texture = texture; },
-            Clearcoat => { m.clearcoat_texture = texture; },
-            CoatRoughness => { m.coat_roughness_texture = texture; },
-            Transmission => { m.transmission_texture = texture; },
+            MetallicRoughness => { m.uv_sets.metallic_roughness = set; m.metallic_roughness_texture = texture; },
+            Emission => { m.uv_sets.emission = set; m.emission_texture = texture; },
+            Clearcoat => { m.uv_sets.clearcoat = set; m.clearcoat_texture = texture; },
+            CoatRoughness => { m.uv_sets.coat_roughness = set; m.coat_roughness_texture = texture; },
+            Transmission => { m.uv_sets.transmission = set; m.transmission_texture = texture; },
             Occlusion => {
+                m.uv_sets.occlusion = set;
                 m.occlusion_texture = texture;
                 m.occlusion_strength = scalar(json::member(info,"strength"),1.0);
                 if !fraction(m.occlusion_strength) { return "invalid glTF occlusion strength"; }

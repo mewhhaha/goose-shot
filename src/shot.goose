@@ -185,6 +185,7 @@ fn apply_overrides(s: Scene&, images: const Scene&, opt: const Options&) {
             Clearcoat => { m.clearcoat_texture = index; },
             CoatRoughness => { m.coat_roughness_texture = index; },
             Transmission => { m.transmission_texture = index; },
+            Occlusion => { m.occlusion_texture = index; },
         }
     }
     if images.environment_texture >= 0 {
