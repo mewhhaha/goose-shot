@@ -208,7 +208,7 @@ gives the exact frame ranges for each shot.
 - [Modeling and sculpting](docs/modeling.md), [editable polygons and edge loops](docs/cage.md), [organic cage edits](docs/cage_shape.md), [Catmull–Clark](docs/subdivision.md), [rigging](docs/rigging.md), [hair and fur](docs/groom.md), [foliage](docs/foliage.md), [tree species](docs/species.md), [grass and reeds](docs/grass.md), [wind](docs/wind.md)
 - [Terrain fields and seamless tiles](docs/terrain.md), [streaming in Godot](docs/chunks.md), [playable Alder Ford](docs/valley.md), [erosion](docs/erosion.md), [roads and streams](docs/corridor.md), [biome masks](docs/biome.md), [rocks](docs/rock.md), [surface scatter](docs/scatter.md), [vegetation rules](docs/ecology.md)
 - [Cloth and particles](docs/simulation.md), [rigid bodies](docs/rigid.md), [soft bodies](docs/soft.md), [fracture](docs/fracture.md), [water](docs/water.md)
-- [Textures and environments](docs/textures.md), [daylight and haze](docs/daylight.md), [texture baking](docs/bake_texture.md), [grading](docs/grade.md), [image formats](docs/images.md)
+- [Textures and environments](docs/textures.md), [daylight and haze](docs/daylight.md), [UV island packing](docs/unwrap.md), [texture baking](docs/bake_texture.md), [grading](docs/grade.md), [image formats](docs/images.md)
 - [GLB, glTF and OBJ interchange](docs/interchange.md), [asset budgets](docs/budgets.md), [incremental builds](docs/assets.md), [sprite atlases](docs/sprites.md), [impostors](docs/impostors.md)
 - [Reproducing the CPU and build benchmarks](bench/README.md)
 - [Previewing and publishing the GitHub Pages site](docs/site/README.md)
@@ -225,7 +225,7 @@ light, motion blur and depth of field.
 
 Model exchange supports [animated glTF transforms](docs/interchange.md#sample-a-transform-animation),
 [morph targets](docs/interchange.md#morph-targets), [skinning](docs/interchange.md#skinned-meshes)
-and [seven texture slots](docs/interchange.md#material-textures) on one UV set,
+and [material textures](docs/interchange.md#material-textures) on two UV sets,
 including clearcoat, coat roughness and transmission. GLB and glTF exports support
 sampled translation, rotation and scale for objects with fixed geometry and materials.
 Use `--export` to capture a deformed mesh at a single pose.

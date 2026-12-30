@@ -32,6 +32,10 @@ fn main() {
 
 ## Choosing a chart and resolution
 
+Select the layout with `material.uv_sets.base_color`. The default is zero.
+Use [UV island packing](unwrap.md) to generate a second layout for world-space
+maps while preserving overlapping UVs in the first.
+
 `bake_texture(scene, instance_id, width, height, padding = 4)` takes an
 index into `scene.instances`. It returns a texture index and an empty error
 string on success. A failure returns `-1` and a diagnostic, leaving the
