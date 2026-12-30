@@ -15,6 +15,7 @@ root struct Driver {
     attachments: Attachment[>..] = [],
     colliders: Collider[>..] = [],
     clearance: f32 = 0.002,
+    strain_threshold: f32 = 0, // extension ratio for an optional second edge pass
     old: rig::Pose[>..] = [],
     now: rig::Pose[>..] = [],
     goals: float3[>..] = [],
@@ -70,11 +71,13 @@ fn pin(d: Driver&, s: const State&, vertex: i32, support: const Mesh&,
 }
 
 fn signature(d: const Driver&, s: const State&) -> u64 {
-    hash_combine(hash_combine(s.signature,::hash(d.clearance)),
+    let settings = hash_combine(::hash(d.clearance),::hash(d.strain_threshold));
+    hash_combine(hash_combine(hash_combine(s.signature,s.generation),settings),
         hash_combine(::hash(bytes_of(d.attachments[..])),::hash(bytes_of(d.colliders[..]))))
 }
 
 fn targets(d: Driver&, s: const State&, r: const rig::Skeleton&, support: const Mesh&) -> Report {
+    if !fraction(d.strain_threshold) { return Report { Status.BadFabric }; }
     if !is_finite(d.clearance) || d.clearance < 0 { return Report { Status.BadCollider }; }
     d.now.clear();
     for &c,i in d.colliders {
@@ -234,7 +237,7 @@ fn drive(s: State&, d: Driver&, r: const rig::Skeleton&, support: const Mesh&, i
     let checked = prepare(s,d,r,support,initial);
     if checked.status != Status.Ok { return checked; }
     for pass in s.settings.iterations {
-        if !initial { relax(s,pass); }
+        if !initial { relax(s,pass,d.strain_threshold); }
         bodies(s,d,initial);
     }
     clear_overlap(s,d);

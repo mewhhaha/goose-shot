@@ -77,6 +77,7 @@ root struct State {
     mass: f32 = 0,
     boundaries: i64 = 0,
     signature: u64 = 0,
+    generation: u64 = 0,
     tick: i64 = -1,
 }
 
@@ -294,6 +295,9 @@ fn sewing(s: State&, paths: const Seam[:], lookup: dictionary<i64,i32>&) -> Repo
 }
 
 fn reset(s: State&) {
+    // A rebind or reset can leave the tick number unchanged while
+    // replacing a driven pose with the rest positions.
+    s.generation++;
     let n = s.particles.len;
     s.current.resize(n,float3_0);
     s.previous.resize(n,float3_0);

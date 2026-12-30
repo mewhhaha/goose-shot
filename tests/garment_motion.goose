@@ -52,6 +52,32 @@ fn attachments() {
     assert(garment::drive(s,d,r,support,true).status == garment::Status.BadCollider);
 }
 
+fn reset_cache() {
+    var s = garment::State {};
+    fixture(s);
+    var d = garment::Driver {};
+    var r = rig::Skeleton {};
+    let joint = rig::joint(r,-1,float3_0);
+    assert(garment::attach(d,s,0,r,joint));
+    var motion = garment::Motion {};
+    r.joints[joint].delta.translation = v(0,0.2,0);
+    assert(garment::key(motion,r,0));
+    for pass in 3 {
+        if pass == 1 { garment::reset(s); }
+        if pass == 2 { fixture(s); }
+        assert(garment::seek(s,d,motion,0).status == garment::Status.Ok);
+        assert(abs(s.sample[0].y-0.2) < 1e-6);
+    }
+    d.strain_threshold = -0.1;
+    assert(garment::seek(s,d,motion,0).status == garment::Status.BadFabric);
+    d.strain_threshold = 0.01;
+    assert(garment::seek(s,d,motion,0.01).status == garment::Status.Ok);
+    assert(s.sample[1] != s.particles[1].rest);
+    d.strain_threshold = 0;
+    assert(garment::seek(s,d,motion,0.01).status == garment::Status.Ok);
+    assert(s.sample[1] == s.particles[1].rest);
+}
+
 fn friction(mu: f32) -> f32 {
     var s = garment::State {};
     fixture(s);
@@ -137,7 +163,7 @@ fn sleeves() {
     print("sleeve ",s.particles.len," particles, contacts ",peak," tracking ",track,
           " lag ",lag," penetration ",depth," surface ",cloth," stretch ",stretch," hem step ",travel);
     assert(peak > 15 && track < 1e-6 && lag < 0.01 && depth < 1e-5 && cloth < 0.00005);
-    assert(travel > 0.001 && stretch < 0.55);
+    assert(travel > 0.001 && stretch < 0.20);
     let probe: f32 = 114.0/180.0;
     assert(garment::seek(s,d,m,probe).status == garment::Status.Ok && s.sample == reference);
     assert(garment::seek(s,d,m,0.635).status == garment::Status.Ok);
@@ -168,6 +194,7 @@ fn sleeves() {
 
 fn main() {
     attachments();
+    reset_cache();
     assert(abs(friction(0)) < 1e-6 && abs(friction(0.25)-0.02) < 1e-6 && abs(friction(1)-0.04) < 1e-6);
     moving_sphere();
     sleeves();

@@ -64,6 +64,14 @@ Contact clearance expands each collider by a separate distance in metres.
 A hard pin inside a hull keeps its target and the report exposes the
 violation. Move its offset or change the hull to resolve the conflict.
 
+For a fast turn, leave spare cloth over the outside of the elbow. This
+study gathers alternating rows by up to 8 mm and leaves both attachment
+rings unchanged. Setting `driver.strain_threshold = 0.05` adds a reverse
+edge pass after stitching. It shortens edges stretched more than 5% and
+rejoins the seams. Compression stays free. Zero disables the extra work.
+The threshold accepts values from 0 to 1. Other edges, attachments and
+contacts can still stretch the cloth, so check the final `max_stretch`.
+
 `key` stores a copy of every joint's parent-local delta at the supplied
 time in seconds. Keys must be strictly increasing and use a consistent
 bind hierarchy. Between keys, translations blend linearly and rotations
@@ -73,7 +81,8 @@ Use `garment::pose(rig0,motion,time)` to draw the rig at the same time.
 `seek` keeps two consecutive physics ticks for playback. The full time,
 hierarchy, pose and attachment data determine cache validity. Editing
 `motion.deltas[key_index*joint_count+joint_index]` invalidates the solve
-even if the requested final joint pose stays the same. Seeking backwards
+even if the requested final joint pose stays the same. Rebinding or
+resetting the garment also invalidates the driven pose. Seeking backwards
 beyond the retained ticks replays from zero. Fractional times interpolate
 positions without changing either tick. A fast rotating cuff can deviate
 slightly from its curved path between ticks. Use exact physics times for
@@ -122,12 +131,12 @@ is clear. Increase resolution or the clearance margin if this happens.
 
 The 418-particle study ran 361 samples from 0 to 2 s, with 12 passes per
 tick and 5 mm of clearance. The tests measured zero hard cuff drift,
-1.88 mm peak upper strap lag, 77 touched particles at peak and less than
+0.90 mm peak upper strap lag, 68 touched particles at peak and less than
 0.00004 mm particle penetration. The triangle check found zero intrusion
-against the actual body. The free edge still moved up to 4.88 mm in one
-tick after the final stop. The largest edge extension reached 49.9% in
-this deliberately fast turn. These settings illustrate tracking and
-inertia, with substantial local stretch during the turn.
+against the actual body. The free edge still moved up to 5.92 mm in one
+tick after the final stop. The largest edge extension reached 17.7% at
+0.55 s, just after the elbow bent. The same motion reached 49.9% with
+straight panels and the extra strain pass disabled.
 
 `tests/garment_motion.goose` also compares exact sequential, direct and
 rewound positions, a replay after an earlier elbow edit, a moving surface
