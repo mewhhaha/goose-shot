@@ -158,7 +158,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     if scale.x*scale.y*scale.z < 0.0 { swap(weights.y,weights.z); }
     let pt = surface(w, h.id, origin + ray*h.t, ray, h.u, h.v);
     let m .= s.materials[f.material];
-    let color = sample_material(s,m,pt.uv,pt.p,pt.uv1);
+    let color = sample_material(s,m,pt);
     let normal = mapped_normal(s,m,w,h.id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,-ray);
     let toward_eye = -unit(ray);
     let reflected = unit(normal*(2.0*dot(normal,toward_eye))-toward_eye);
@@ -195,6 +195,9 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         vector(line,"reflect_dir",reflected);
         format(line,",\"uv\":[",pt.uv.x,",",pt.uv.y,"],\"texture_uv\":[",uv.x,",",uv.y,"]");
         vector(line,"albedo",color.albedo);
+        if w.colors.len > 0 {
+            format(line,",\"vertex_rgba\":[",pt.tint.x,",",pt.tint.y,",",pt.tint.z,",",pt.tint.w,"]");
+        }
         format(line,",\"uv1\":[",pt.uv1.x,",",pt.uv1.y,"],\"occlusion\":",color.occlusion);
         format(line,",\"alpha\":",color.alpha);
         vector(line,"emission",color.emission);

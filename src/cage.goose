@@ -13,6 +13,7 @@ struct Corner {
     uv: float2 = float2_0,
     normal: float3 = float3_0, // zero derives a smooth vertex normal
     uv1: float2 = float2_0,
+    color: float4 = float4_1,
 }
 struct Half {
     face: i64, prev: i64, next: i64, edge: i64,
@@ -26,6 +27,7 @@ root struct Model {
     faces: Face[>..] = [],
     corners: Corner[>..] = [],
     has_uv1: bool = false,
+    has_colors: bool = false,
     // Derived adjacency and tessellation. Rebuild with seal after an
     // author changes the public arrays. Edits do this automatically.
     ready: bool = false,
@@ -46,7 +48,7 @@ fn hash(e: Pair) -> u64 { hash_combine(::hash(e.a),::hash(e.b)) }
 
 fn hash(c: Corner) -> u64 {
     var h = ::hash(c.vertex);
-    for f in [c.uv.x,c.uv.y,c.normal.x,c.normal.y,c.normal.z,c.uv1.x,c.uv1.y] {
+    for f in [c.uv.x,c.uv.y,c.normal.x,c.normal.y,c.normal.z,c.uv1.x,c.uv1.y,c.color.x,c.color.y,c.color.z,c.color.w] {
         h = hash_combine(h,::hash(f));
     }
     return h;
@@ -79,6 +81,7 @@ fn copy(dst: Model&, src: const Model&) {
     dst.areas.clear();
     dst.triangles.clear();
     dst.has_uv1 = src.has_uv1;
+    dst.has_colors = src.has_colors;
     dst.ready = src.ready;
     dst.points.append(src.points);
     dst.faces.append(src.faces);
@@ -148,7 +151,7 @@ fn seal(m: Model&) -> const u8[:] {
             let c = m.corners[at];
             let a = c.vertex;
             if a < 0 || a >= m.points.len || seen[a] == i || !texture::finite2(c.uv)
-                || !texture::finite2(c.uv1) || !mesh_finite(c.normal) {
+                || !texture::finite2(c.uv1) || !mesh_finite(c.normal) || !valid_color(c.color) {
                 return "invalid or repeated polygon corner";
             }
             seen[a] = i;
@@ -210,6 +213,7 @@ fn triangulate(dst: Mesh&, map: RenderMap&, m: const Model&, flat: bool = false)
     dst.normals.clear();
     dst.uvs.clear();
     dst.uvs1.clear();
+    dst.colors.clear();
     dst.faces.clear();
     map.vertices.clear();
     map.materials.clear();
@@ -222,6 +226,7 @@ fn triangulate(dst: Mesh&, map: RenderMap&, m: const Model&, flat: bool = false)
     for src,i in m.corners {
         var c = src;
         let v0 = c.vertex;
+        if !m.has_colors { c.color = float4_1; }
         if c.normal == float3_0 {
             let area = if flat || sums[v0] == double3_0 { m.areas[m.half[i].face] } else { sums[v0] };
             c.normal = asset::obj_unit(area);
@@ -233,6 +238,7 @@ fn triangulate(dst: Mesh&, map: RenderMap&, m: const Model&, flat: bool = false)
             dst.positions.push(m.points[v0]);
             dst.uvs.push(c.uv);
             if m.has_uv1 { dst.uvs1.push(c.uv1); }
+            if m.has_colors { dst.colors.push(c.color); }
             dst.normals.push(c.normal);
             map.vertices.push(v0);
         }

@@ -119,6 +119,7 @@ fn deform(out: Mesh&, source: const Mesh&, binding: const Binding&, m: Motion) -
     out.normals.clear();
     out.uvs.clear();
     out.uvs1.clear();
+    out.colors.clear();
     out.faces.clear();
     if m.angle == 0 {
         out.positions.append(source.positions);
@@ -131,6 +132,7 @@ fn deform(out: Mesh&, source: const Mesh&, binding: const Binding&, m: Motion) -
     }
     out.uvs.append(source.uvs);
     out.uvs1.append(source.uvs1);
+    out.colors.append(source.colors);
     out.faces.append(source.faces);
     return true;
 }

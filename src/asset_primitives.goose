@@ -79,11 +79,11 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
     return "";
 }
 
-struct PrimitiveKey { p: i64, n: i64, uv: i64, uv1: i64, indices: i64, mode: i64 }
+struct PrimitiveKey { p: i64, n: i64, uv: i64, uv1: i64, indices: i64, mode: i64, color: i64 = -1 }
 fn hash(k: PrimitiveKey) -> u64 {
     let a = hash_combine(::hash(k.p), ::hash(k.n));
     let b = hash_combine(hash_combine(::hash(k.uv),::hash(k.uv1)), ::hash(k.indices));
-    hash_combine(hash_combine(a, b), ::hash(k.mode))
+    hash_combine(hash_combine(a, b), hash_combine(::hash(k.mode),::hash(k.color)))
 }
 
 fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
@@ -93,11 +93,19 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
     var sn: u8[>..] = [];
     var st: u8[>..] = [];
     var st1: u8[>..] = [];
+    var sc: u8[>..] = [];
     var si: u8[>..] = [];
     let p = stream(views, accessors, key.p, 3, sp);
     let n = stream(views, accessors, key.n, 3, sn);
     let uv = stream(views, accessors, key.uv, 2, st);
     let uv1 = stream(views, accessors, key.uv1, 2, st1);
+    var channels = 4;
+    if key.color >= 0 && key.color < accessors.len {
+        let kind,_ = json::as_string(json::member(accessors[key.color],"type"));
+        if kind == "VEC3" { channels = 3; }
+    }
+    let colors = stream(views,accessors,key.color,channels,sc,StreamRole.Color);
+    if key.color != -1 && (colors.count == 0 || colors.count != p.count) { return "invalid COLOR_0 accessor"; }
     let indices = stream(views, accessors, key.indices, 1, si);
     if p.count == 0 || (key.n != -1 && n.count != p.count) ||
        (key.uv1 != -1 && uv1.count != p.count) || (key.uv != -1 && uv.count != p.count) || (key.indices != -1 && indices.count == 0) {
@@ -108,6 +116,7 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
     let v0 = s.positions.len;
     let f0 = s.faces.len;
     if p.count + v0 > 2147483647 { return "mesh exceeds the index limit"; }
+    if key.color >= 0 && s.colors.len == 0 { for i in v0 { s.colors.push(float4_1); } }
     if key.uv1 >= 0 && s.uvs1.len == 0 { for i in v0 { s.uvs1.push(float2_0); } }
     for i in p.count {
         let point = read3(p, i);
@@ -119,6 +128,14 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
         s.positions.push(point);
         s.normals.push(if n.count == 0 || item { normal } else { unit_normal(normal) });
         s.uvs.push(tex);
+        if key.color >= 0 {
+            let at = i*colors.stride;
+            let step = component_width(colors.component);
+            let tint = float4 { component_float(colors,at),component_float(colors,at+step),
+                component_float(colors,at+2*step),if channels == 3 { 1.0 } else { component_float(colors,at+3*step) } };
+            if !valid_color(tint) { return "COLOR_0 values must be in [0,1]"; }
+            s.colors.push(tint);
+        } else if s.colors.len > 0 { s.colors.push(float4_1); }
         if key.uv1 >= 0 {
             let second = read_uv(uv1,i);
             if !finite(second.x) || !finite(second.y) { return "non-finite TEXCOORD_1"; }
@@ -141,7 +158,7 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
         if i == 0 || key.mode != 6 { a = if i == 0 { c } else { b }; }
         b = c;
     }
-    let range = MeshRange { v0, p.count, f0, s.faces.len - f0, key.uv1 >= 0 };
+    let range = MeshRange { v0, p.count, f0, s.faces.len - f0, key.uv1 >= 0, key.color >= 0 };
     if item {
         let err = apply_targets(s, range, item, coord, weights, views, accessors);
         if err.len != 0 { return err; }
@@ -212,7 +229,7 @@ fn read_primitives(s: Scene&, root: json::Node&, views: const View[:],
                 integer(json::member(attrs, "NORMAL")),
                 uv,uv1,
                 integer(json::member(item, "indices")),
-                mode,
+                mode,integer(json::member(attrs,"COLOR_0")),
             };
             let targets = json::member(item, "targets");
             if targets {
@@ -255,11 +272,12 @@ fn reserve_morph(plan: MeshPlan&, key: PrimitiveKey, count: i64, accessors: json
     let vertices = attribute_count(accessors,key.p);
     let indices = if key.indices == -1 { vertices } else { attribute_count(accessors,key.indices) };
     if vertices < 1 || indices < 3 || plan.variants.count > 65536 ||
+       (key.color != -1 && attribute_count(accessors,key.color) != vertices) ||
        (key.n != -1 && attribute_count(accessors,key.n) != vertices) ||
        (key.uv1 != -1 && attribute_count(accessors,key.uv1) != vertices) ||
        (key.uv != -1 && attribute_count(accessors,key.uv) != vertices) { return false; }
     let faces = if key.mode == 4 { indices/3 } else { indices-2 };
-    plan.remaining_bytes -= (if key.uv1 >= 0 { 40 } else { 32 })*vertices + 12*faces;
+    plan.remaining_bytes -= ((if key.uv1 >= 0 { 40 } else { 32 })+(if key.color >= 0 { 16 } else { 0 }))*vertices + 12*faces;
     plan.remaining_deltas -= vertices*count;
     return plan.remaining_bytes >= 0 && plan.remaining_deltas >= 0;
 }

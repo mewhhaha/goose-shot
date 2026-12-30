@@ -77,11 +77,12 @@ fn deform(out: Mesh&, model: const Model&, actor: const rig::Skeleton&, part: i6
     geometry.normals.append(model.normals[range.first_vertex..end]);
     geometry.uvs.append(model.uvs[range.first_vertex..end]);
     if range.has_uv1 { geometry.uvs1.append(model.uvs1[range.first_vertex..end]); }
+    if range.has_color { geometry.colors.append(model.colors[range.first_vertex..end]); }
     let offset = range.first_vertex as i32;
     for f in model.faces[range.first_face..range.first_face+range.face_count] {
         geometry.faces.push(int3 { f.x-offset,f.y-offset,f.z-offset });
     }
-    let local = MeshRange { 0,range.vertex_count,0,range.face_count,range.has_uv1 };
+    let local = MeshRange { 0,range.vertex_count,0,range.face_count,range.has_uv1,range.has_color };
     geometry.meshes.push(local);
     for i in item.shapes.count {
         let span = model.shapes[item.shapes.first+i];

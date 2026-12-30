@@ -28,6 +28,7 @@ fn insert_splits(s: Scene&, splits: const FlatSplit[:]) {
     s.normals.resize(count,float3_0);
     s.uvs.resize(count,float2_0);
     if s.uvs1.len > 0 { s.uvs1.resize(count,float2_0); }
+    if s.colors.len > 0 { s.colors.resize(count,float4_1); }
     var left = splits.len;
     for i in s.meshes.len {
         if left == 0 { break; }
@@ -42,6 +43,7 @@ fn insert_splits(s: Scene&, splits: const FlatSplit[:]) {
             s.normals[start..start+size].move_from(s.normals[old..old+size]);
             s.uvs[start..start+size].move_from(s.uvs[old..old+size]);
             if s.uvs1.len > 0 { s.uvs1[start..start+size].move_from(s.uvs1[old..old+size]); }
+            if s.colors.len > 0 { s.colors[start..start+size].move_from(s.colors[old..old+size]); }
         }
         for item, k in splits[left..end] {
             let dst = start+size+k;
@@ -49,6 +51,7 @@ fn insert_splits(s: Scene&, splits: const FlatSplit[:]) {
             s.positions[dst] = s.positions[src];
             s.uvs[dst] = s.uvs[src];
             if s.uvs1.len > 0 { s.uvs1[dst] = s.uvs1[src]; }
+            if s.colors.len > 0 { s.colors[dst] = s.colors[src]; }
             s.normals[dst] = item.normal;
         }
         r.first_vertex = start;
@@ -59,7 +62,7 @@ fn insert_splits(s: Scene&, splits: const FlatSplit[:]) {
 fn finish_flat_normals(s: Scene&) -> const u8[:] {
     var splits: FlatSplit[>..] = [];
     // Cap added vertex data at 512 MiB and keep face indices representable.
-    let stride = if s.uvs1.len > 0 { 40 } else { 32 };
+    let stride = (if s.uvs1.len > 0 { 40 } else { 32 }) + (if s.colors.len > 0 { 16 } else { 0 });
     let limit = min(536870912/stride,2147483647-s.positions.len);
     for r in s.meshes {
         let faces = s.faces[r.first_face..r.first_face+r.face_count];

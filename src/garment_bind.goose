@@ -62,6 +62,7 @@ root struct State {
     normals: float3[>..] = [],
     uvs: float2[>..] = [],
     uvs1: float2[>..] = [],
+    colors: float4[>..] = [],
     current: float3[>..] = [],
     previous: float3[>..] = [],
     work: float3[>..] = [],
@@ -335,7 +336,9 @@ fn bind(out: State&, rest: const Mesh&, settings: Settings = Settings {},
     out.uvs.append(rest.uvs);
     out.uvs.resize(rest.positions.len,float2_0);
     out.uvs1.clear();
+    out.colors.clear();
     out.uvs1.append(rest.uvs1);
+    out.colors.append(rest.colors);
     out.settings = settings;
     out.signature = hash_combine(hash_combine(::hash(bytes_of(rest.positions[..])),::hash(bytes_of(rest.faces[..]))),
                                  hash_combine(::hash(bytes_of(out.indices[..])),::hash(bytes_of(out.uvs[..]))));

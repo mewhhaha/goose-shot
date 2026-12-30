@@ -50,6 +50,7 @@ root struct State {
     normals: float3[>..] = [],
     uvs: float2[>..] = [],
     uvs1: float2[>..] = [],
+    colors: float4[>..] = [],
     faces: int3[>..] = [],
     settings: Settings = Settings {},
     tick: i64 = -1,
@@ -256,7 +257,9 @@ fn bind(s: State&, cage: const Cage&, render: const Mesh&,
     s.uvs.clear();
     s.uvs.append(render.uvs);
     s.uvs1.clear();
+    s.colors.clear();
     s.uvs1.append(render.uvs1);
+    s.colors.append(render.colors);
     s.faces.clear();
     s.faces.append(render.faces);
     s.settings = settings;

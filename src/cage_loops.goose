@@ -121,7 +121,7 @@ fn select_ring(dst: Selection&, m: const Model&, seed: Pair) -> const u8[:] {
 
 fn mix_corner(a: Corner, b: Corner, v0: i64, t: f32) -> Corner {
     let n = lerp(a.normal,b.normal,t);
-    Corner { v0,lerp(a.uv,b.uv,t),mesh_unit(n,float3_0),lerp(a.uv1,b.uv1,t) }
+    Corner { v0,lerp(a.uv,b.uv,t),mesh_unit(n,float3_0),lerp(a.uv1,b.uv1,t),lerp(a.color,b.color,t) }
 }
 
 fn between(m: const Model&, c: i64, ids: const i64[:], rail: const Pair[:], t: f32) -> Corner {
@@ -140,7 +140,7 @@ fn cut(m: Model&, dst: Selection&, seed: Pair, t: f32) -> const u8[:] {
     let err = select_ring(ring,m,seed);
     if err != "" { return err; }
     if ring.edges.len < 2 { return "cut needs at least one quad"; }
-    var next = Model { has_uv1: m.has_uv1 };
+    var next = Model { has_uv1: m.has_uv1,has_colors:m.has_colors };
     var tails = Model {};
     next.points.append(m.points);
     var ids: i64[>..] = [];
@@ -271,7 +271,7 @@ fn slide(m: Model&, s: const Selection&, t: f32) -> const u8[:] {
 fn dissolve(m: Model&, s: const Selection&, remap: Remap&) -> const u8[:] {
     var b = Band {};
     if !band(b,m,s) { return "dissolve needs a complete regular quad loop"; }
-    var next = Model { has_uv1: m.has_uv1 };
+    var next = Model { has_uv1: m.has_uv1,has_colors:m.has_colors };
     var changes = Remap {};
     for v0,i in m.points {
         changes.points.push(if b.rails[i].a >= 0 { -1 } else { point(next,v0) });

@@ -114,7 +114,7 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
 }
 
 fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes: const SceneNode[:],
-                   first_pair: i64, pairs: i64, shapes: Shapes, first_shape: i64, lightmap: const i64[:], costs: ExportCosts&) {
+                   first_pair: i64, pairs: i64, shapes: Shapes, first_shape: i64, lightmap: const i64[:], colors: const i64[:], costs: ExportCosts&) {
     // Link siblings in reverse order for a linear-time walk in scene order.
     var first: i64[>..] = [];
     var sibling: i64[>..] = [];
@@ -190,6 +190,7 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes
                 let a = (item.mesh as i64) * 4;
                 format(meshes, "{\"primitives\":[{\"attributes\":{\"POSITION\":", a, ",\"NORMAL\":", a + 1,
                        ",\"TEXCOORD_0\":", a + 2);
+                if colors[item.mesh] >= 0 { format(meshes,",\"COLOR_0\":",colors[item.mesh]); }
                 if lightmap[item.mesh] >= 0 { format(meshes,",\"TEXCOORD_1\":",lightmap[item.mesh]); }
                 for group in pairs {
                     format(meshes,",\"JOINTS_",group,"\":",first_pair+2*group,
@@ -254,7 +255,9 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
     if first_view < 0 { return "glTF tangent stream exceeds the buffer limit"; }
     var lightmap: i64[>..] = [];
     lightmap.resize(s.meshes.len,-1);
-    if !write_lightmap_uvs(s,bin,views,acc,lightmap,first_view) { return "glTF UV1 exceeds buffer limit"; }
+    var colors: i64[>..] = [];
+    colors.resize(s.meshes.len,-1);
+    if !write_attributes(s,bin,views,acc,lightmap,colors,first_view) { return "glTF vertex attributes exceed buffer limit"; }
     let first_pair = first_view+3;
     var pairs = 0;
     if skin.inverse.len > 0 {
@@ -278,12 +281,13 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
     if costs.enabled {
         for r,i in s.meshes {
             var stride = if lightmap[i] >= 0 { 40 } else { 32 };
+            if colors[i] >= 0 { stride += 16; }
             for role in 2 { if tangents[2*i+role] >= 0 { stride += 16; } }
             let bytes = stride*r.vertex_count + r.face_count*(if r.vertex_count <= 65535 { 6 } else { 12 });
             costs.meshes.push(MeshCost { bytes: bytes });
         }
     }
-    write_instances(text,s,tangents,nodes,first_pair,pairs,shapes,first_shape,lightmap,costs);
+    write_instances(text,s,tangents,nodes,first_pair,pairs,shapes,first_shape,lightmap,colors,costs);
     if curves.len != 0 {
         if !write_curves(text,bin,views,acc,curves,clip.name,s.meshes.len,first_view,shapes.targets.len) {
             return "glTF curves exceed the buffer limit";

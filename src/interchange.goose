@@ -87,6 +87,7 @@ fn asset::stage_model(scene: Scene&, s: const Scene&, shared: bool) -> const u8[
     scene.normals.clear();
     scene.uvs.clear();
     scene.uvs1.clear();
+    scene.colors.clear();
     scene.faces.clear();
     scene.meshes.clear();
     scene.instances.clear();
@@ -98,6 +99,7 @@ fn asset::stage_model(scene: Scene&, s: const Scene&, shared: bool) -> const u8[
     scene.normals.append(s.normals);
     scene.uvs.append(s.uvs);
     scene.uvs1.append(s.uvs1);
+    scene.colors.append(s.colors);
     scene.faces.append(s.faces);
     scene.meshes.append(s.meshes);
     scene.instances.append(s.instances);
@@ -277,7 +279,7 @@ fn capture_morph(base: const Mesh&, sample: const Mesh&, base_ids: const i64[:],
                  mesh: i32, frame: i64, changes: rig::Delta[>..]&, error: u8[>..]&) -> bool {
     error.clear();
     var why: const u8[:] = "";
-    if base_ids.len != base.positions.len || sample.uvs1 != base.uvs1 || sample.uvs != base.uvs || sample.faces != base.faces {
+    if base_ids.len != base.positions.len || sample.colors != base.colors || sample.uvs1 != base.uvs1 || sample.uvs != base.uvs || sample.faces != base.faces {
         why = "changed topology, UVs or vertex count";
     } else {
         for id,i in base_ids {

@@ -8,7 +8,7 @@ import .point;
 import .textures;
 import .lights;
 
-enum Pass { Beauty, Albedo, Normal, Depth, Object, UV, Roughness, Metallic, Emission, Geometric, Position }
+enum Pass { Beauty, Albedo, Normal, Depth, Object, UV, Roughness, Metallic, Emission, Geometric, Position, VertexAlpha }
 
 struct Render {
     width: i64 = 640,
@@ -125,7 +125,7 @@ fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, sha
         if m.emission != float3_0 { shaders.has_emission = true; }
         let f = finish(m);
         shaders.finishes.push(f);
-        if point && cfg.bounces == 1 && s.textures.len == 0 && shading_rate(cfg) == 1 {
+        if point && cfg.bounces == 1 && s.textures.len == 0 && s.colors.len == 0 && shading_rate(cfg) == 1 {
             make_terms(shaders.terms, f, lut);
         }
     }
@@ -209,7 +209,12 @@ fn surface(w: const World&, id: i32, p: float3, dir: float3, u: f32, t: f32) -> 
         let base = w.uvs1[f.idx.x];
         uv1 = base+(w.uvs1[f.idx.y]-base)*u+(w.uvs1[f.idx.z]-base)*t;
     }
-    SamplePoint { p, n, uv, g, front, uv1 }
+    var tint = float4_1;
+    if w.colors.len > 0 {
+        let start = w.colors[f.idx.x];
+        tint = start+(w.colors[f.idx.y]-start)*u+(w.colors[f.idx.z]-start)*t;
+    }
+    SamplePoint { p, n, uv, g, front, uv1, tint }
 }
 
 struct Emitter {
@@ -376,9 +381,9 @@ fn mapped_point(s: const Scene&, w: const World&, grid: const ShadowGrid&, lut: 
     let h = light_half(wi,wo);
     var look = shaders.finishes[mat];
     var glow = m.emission;
-    let mapped = has_finish_maps(m);
+    let mapped = s.colors.len > 0 || has_finish_maps(m);
     if mapped || m.emission_texture >= 0 {
-        let swatch = sample_material(s,m,pt.uv,pt.p,pt.uv1);
+        let swatch = sample_material(s,m,pt);
         if mapped { map_finish(look,swatch); }
         glow = swatch.emission;
     }
@@ -400,8 +405,8 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         let mat = w.facets[id].material;
         let m .= s.materials[mat];
         var look = shaders.finishes[mat];
-        let mapped = s.textures.len > 0 && has_finish_maps(m);
-        let swatch = if mapped || m.emission_texture >= 0 { sample_material(s,m,pt.uv,pt.p,pt.uv1) }
+        let mapped = s.colors.len > 0 || (s.textures.len > 0 && has_finish_maps(m));
+        let swatch = if mapped || m.emission_texture >= 0 { sample_material(s,m,pt) }
                      else { texture::factors(m) };
         let color = swatch.albedo;
         if mapped { map_finish(look,swatch); }
@@ -560,7 +565,7 @@ fn shade_blocks(s: const Scene&, w: const World&, tree: const Tree&, grid: const
             let ax = x0+offset%(x1-x0);
             let ay = y0+offset/(x1-x0);
             let source = hits[ay*width+ax];
-            let share = source.q > 0.0 && smooth_receiver(s.materials[w.facets[source.id].material]);
+            let share = source.q > 0.0 && s.colors.len == 0 && smooth_receiver(s.materials[w.facets[source.id].material]);
             // A stable block key lets the four representatives visit
             // different strata of each panel, even as the grid shifts.
             // Independent paths keep their original per-pixel keys.
@@ -598,7 +603,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
         shade_blocks(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,out,weight,area);
         return;
     }
-    if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 && !cam.orthographic {
+    if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 && s.colors.len == 0 && !cam.orthographic {
         point_strip(s, grid, w.facets, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out,
                     weight, cfg.interpolate,area,shaders.has_emission,cfg.transparent);
         return;
@@ -647,7 +652,8 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
                         rgb_out = radiance(s, w, tree, grid, lut, shaders, cfg, pt, id, wo, key, sample);
                     }
                 },
-                Albedo => { rgb_out = material_color(s, m, if m.uv_sets.base_color == 1 { pt.uv1 } else { pt.uv }, pt.p); },
+                VertexAlpha => { rgb_out = rgb(pt.tint.w); },
+                Albedo => { rgb_out = xyz(pt.tint)*material_color(s, m, if m.uv_sets.base_color == 1 { pt.uv1 } else { pt.uv }, pt.p); },
                 Normal => { rgb_out = (mapped_normal(s,m,w,id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,-dir) + float3_1)*0.5; },
                 Geometric => { rgb_out = (pt.g + float3_1)*0.5; },
                 Position => { rgb_out = pt.p; },

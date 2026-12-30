@@ -110,7 +110,7 @@ fn help(spec: const Film&) {
     print("  --jobs N            Worker processes, 1 to 64");
     print("  --seed N            Reproducible sample key");
     print("  --pass NAME         beauty, depth, normal, geometric, position, albedo,");
-    print("                      roughness, metallic, emission, object or uv");
+    print("                      roughness, metallic, emission, object, vertex-alpha or uv");
     print("  --depth-range D     Distance mapped to black in a display depth image");
     print("  --ortho HEIGHT      Vertical span in world units, zero for perspective");
     print("  --aperture R        Lens radius, zero for pinhole");
@@ -265,6 +265,7 @@ fn parse_pass(name: const u8[:]) -> Pass {
     if name == "emission" { return Pass.Emission; }
     if name == "albedo" { return Pass.Albedo; }
     if name == "object" { return Pass.Object; }
+    if name == "vertex-alpha" { return Pass.VertexAlpha; }
     if name == "uv" { return Pass.UV; }
     fail("unknown pass");
     return Pass.Beauty;

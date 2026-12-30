@@ -322,6 +322,13 @@ inline fn texture::factors(m: const Material&) -> Pigment {
     Pigment { m.albedo, m.emission, m.roughness, m.metallic, m.clearcoat, m.coat_roughness, m.transmission, m.alpha }
 }
 
+fn sample_material(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> Pigment {
+    var sample = sample_material(s,m,pt.uv,pt.p,pt.uv1);
+    sample.albedo *= xyz(pt.tint);
+    sample.alpha *= pt.tint.w;
+    sample
+}
+
 fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3) -> Pigment {
     return sample_material(s,m,uv,p,uv);
 }

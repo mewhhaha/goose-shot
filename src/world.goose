@@ -54,7 +54,7 @@ fn area_light(s: Scene&, center: float3, aim: float3, up: float3,
 }
 
 struct SamplePoint {
-    p: float3, n: float3, uv: float2, g: float3, front: bool, uv1: float2 = float2_0,
+    p: float3, n: float3, uv: float2, g: float3, front: bool, uv1: float2 = float2_0, tint: float4 = float4_1,
 }
 
 struct Vertex { p: float3, n: float3, uv: float2 }
@@ -63,6 +63,7 @@ struct Facet { idx: int3, material: i32, object: i32, normal: float3 }
 root struct World {
     vertices: Vertex[>..] = [],
     uvs1: float2[>..] = [],
+    colors: float4[>..] = [],
     facets: Facet[>..] = [],
 }
 
@@ -75,10 +76,12 @@ fn bake(w: World&, s: const Scene&) {
 fn bake_faces<Visit>(w: World&, s: const Scene&) {
     w.vertices.clear();
     w.uvs1.clear();
+    w.colors.clear();
     w.facets.clear();
     for obj, id in s.instances {
         let mesh = s.meshes[obj.mesh];
         if s.uvs1.len > 0 { w.uvs1.append(s.uvs1[mesh.first_vertex..mesh.first_vertex+mesh.vertex_count]); }
+        if s.colors.len > 0 { w.colors.append(s.colors[mesh.first_vertex..mesh.first_vertex+mesh.vertex_count]); }
         let xf = obj.transform;
         let rot = normalize(xf.rotation);
         let flipped = xf.scale.x * xf.scale.y * xf.scale.z < 0.0;

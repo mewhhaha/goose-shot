@@ -145,6 +145,7 @@ fn grow(out: Mesh&, dst: Clump&, p: Patch, segments: i64 = 7,
     out.normals.append(m.normals);
     out.uvs.clear();
     out.uvs1.clear();
+    out.colors.clear();
     out.uvs.append(m.uvs);
     out.faces.clear();
     out.faces.append(m.faces);
@@ -198,6 +199,7 @@ fn bloom(heads: Mesh&, blade: Blade, radius: f32, petals: i64 = 6) -> bool {
         heads.normals.resize(base);
         heads.uvs.resize(base);
         if heads.uvs1.len > 0 { heads.uvs1.resize(base); }
+        if heads.colors.len > 0 { heads.colors.resize(base); }
         heads.faces.resize(start);
         return false;
     }
