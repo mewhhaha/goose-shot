@@ -68,25 +68,24 @@ With Python 3 installed, [search the local API](docs/catalog.md) for signatures,
 
 ## Performance
 
-On two static, direct-light scenes at 1920 × 1080, the
-[measured build](bench/results/2b1e303.md) rendered shaded frames
-**11.54× to 19.51× faster** than Bloodshot’s Linux CPU renderer after
-warm-up. All eight cases reached 10× at steady state. With setup included,
+On two static scenes with one point light and hard shadows, Goose Shot
+[rendered shaded frames](bench/results/3cd92af.md) **11.81× to 20.76× faster**
+than Bloodshot’s Linux CPU renderer at 1920 × 1080 after warm-up.
+All eight cases reached 10× at steady state. With setup included,
 seven reached it. The first frame of one-sample Skyline on four CPUs
-reached 8.70×. The table shows medians of 15 warm frames over five
-launches per case on an AMD EPYC 9V74. Each scene uses one point
-light and hard shadows.
+reached 9.90×. The table shows medians of 15 warm frames over five
+launches per case on an AMD EPYC 9V74.
 
 | Scene | CPUs | Samples per pixel | Bloodshot | Goose Shot | Speedup |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Pottery | 1 | 1 | 1,463.78 ms | 75.04 ms | 19.51× |
-| Pottery | 1 | 4 | 5,284.49 ms | 305.44 ms | 17.30× |
-| Pottery | 4 | 1 | 356.25 ms | 26.24 ms | 13.58× |
-| Pottery | 4 | 4 | 1,436.08 ms | 92.21 ms | 15.57× |
-| Skyline | 1 | 1 | 1,612.69 ms | 125.08 ms | 12.89× |
-| Skyline | 1 | 4 | 6,171.22 ms | 453.35 ms | 13.61× |
-| Skyline | 4 | 1 | 473.48 ms | 41.03 ms | 11.54× |
-| Skyline | 4 | 4 | 1,771.83 ms | 146.77 ms | 12.07× |
+| Pottery | 1 | 1 | 1,419.42 ms | 68.36 ms | 20.76× |
+| Pottery | 1 | 4 | 5,145.08 ms | 261.89 ms | 19.65× |
+| Pottery | 4 | 1 | 385.49 ms | 24.75 ms | 15.57× |
+| Pottery | 4 | 4 | 1,462.91 ms | 84.57 ms | 17.30× |
+| Skyline | 1 | 1 | 1,552.97 ms | 112.53 ms | 13.80× |
+| Skyline | 1 | 4 | 6,123.58 ms | 404.41 ms | 15.14× |
+| Skyline | 4 | 1 | 449.73 ms | 38.09 ms | 11.81× |
+| Skyline | 4 | 4 | 1,759.97 ms | 124.30 ms | 14.16× |
 
 Goose Shot rasterizes primary visibility. On flat, rough, untextured
 surfaces it can interpolate smooth lighting. It resolves shadow edges at

@@ -1,5 +1,12 @@
 # Goose Shot and Bloodshot on one Linux host
 
+**[Measurements for 3cd92af](3cd92af.md)**
+
+All eight direct-light cases at 1920 × 1080 reached 10× after warm-up.
+Shaded frames were **11.81× to 20.76× faster** than Bloodshot on one
+or four CPUs. Seven of the eight cases also reached 10× with setup.
+One-sample Skyline on four CPUs reached 9.90× on the first frame.
+
 The [five-bounce lighting preview](preview.md) rendered Celadon at
 1080p in 1.098 seconds including PNG delivery. This measured 12.25×
 against Bloodshot. Full shading took 5.751 seconds and reached 2.34×.
