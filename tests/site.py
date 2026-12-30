@@ -64,12 +64,12 @@ def check_links(page):
 
 
 def guide_links(page):
-    # The pipeline guide and README link to individual workflows across
-    # the repository. Check local inline links against files and headings.
+    # Check local inline links in the guides and benchmark reports against
+    # the actual files and headings in this checkout.
     routes = page.ids | {"film/" + tag["data-film"] for tag in page.tags if "data-film" in tag}
     if any("data-reel" in tag for tag in page.tags):
         routes.add("reel")
-    for path in [Path("README.md"), *DOCS.rglob("*.md")]:
+    for path in [Path("README.md"), *DOCS.rglob("*.md"), *Path("bench").rglob("*.md")]:
         text = path.read_text(encoding="utf-8")
         for link in re.findall(r"\]\(([^ )\n]+)\)", text):
             uri = urlsplit(link)

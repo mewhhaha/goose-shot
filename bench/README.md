@@ -244,7 +244,7 @@ in Goose, then checks the 1080p buffers with and without interpolation.
 ./scripts/build bench/render.goose
 ./scripts/build bench/scenes/skyline.goose
 build/skyline --allow-files . -- build/skyline.mesh
-python3 bench/replay.py bench/results/skyline-d6961a5.json bench/results/skyline-exact-3cd92af.json
+python3 bench/replay.py bench/results/skyline-78ef118.json bench/results/skyline-exact-78ef118.json
 ```
 
 Pass `--renderer PATH` to check a different build. The script runs only
@@ -357,12 +357,14 @@ worker count, use the same number of CPU IDs and Goose jobs.
 cmp build/bloodshot/pottery.mesh "$BLOODSHOT/target/pottery.mesh"
 taskset -c 0-3 bench/time-goose.sh 1920x1080 4 >build/cli-goose.log 2>&1
 taskset -c 0-3 bench/bloodshot/time-cli.sh "$BLOODSHOT" >build/cli-bloodshot.log 2>&1
-python3 bench/cli_results.py "$BLOODSHOT" >build/cli.json
+taskset -c 0-3 python3 bench/cli_results.py "$BLOODSHOT" >build/cli.json
 ```
 
 Each script reports elapsed wall time, user CPU and system CPU time in
 seconds. For the standard four-worker run, `cli_results.py` checks the
 mesh and all PNG dimensions and digests before calculating the medians.
+Use the same CPU list for the reporting command so that the CPU IDs it
+records match the timed runs.
 The first build is a single observation with an empty compiler
 cache. Tool installation, mesh generation, source staging and shell script
 setup are excluded. There is no system page-cache flush. Use the median

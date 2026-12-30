@@ -101,32 +101,35 @@ twice. The [incremental builder](docs/assets.md) skips unchanged outputs.
 
 ## Performance
 
-On two static scenes with one point light and hard shadows, Goose Shot
-[rendered shaded frames](bench/results/d6961a5.md#direct-lighting) **12.40× to 19.51× faster**
+On two scenes with one point light and hard shadows, Goose Shot
+[rendered shaded frames](bench/results/78ef118.md#direct-lighting) **12.18× to 18.29× faster**
 than Bloodshot’s Linux CPU renderer at 1920 × 1080 after warm-up.
-All 40 launch pairs cleared 10× after warm-up. Seven of eight cases reached 10× with setup included.
-One-sample Skyline on four CPUs reached 9.70× on the first frame.
-The table shows medians of 15 warm frames over five launches per case
-on an AMD EPYC 9V74.
+All 40 launch pairs cleared 10× after warm-up. With setup included,
+seven of eight cases reached 10× by median time. Skyline at one sample
+per pixel on four CPUs reached 9.07× on the first frame.
+
+[Compare workloads in the browser](https://mewhhaha.github.io/goose-shot/#performance)
+or see the medians below. Each row covers 15 warm frames over five
+launches per engine on an AMD EPYC 9V74.
 
 | Scene | CPUs | Samples per pixel | Bloodshot | Goose Shot | Speedup |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Pottery | 1 | 1 | 1,425.22 ms | 73.07 ms | 19.51× |
-| Pottery | 1 | 4 | 5,225.55 ms | 269.01 ms | 19.43× |
-| Pottery | 4 | 1 | 398.64 ms | 26.52 ms | 15.03× |
-| Pottery | 4 | 4 | 1,525.11 ms | 87.58 ms | 17.41× |
-| Skyline | 1 | 1 | 1,609.29 ms | 111.11 ms | 14.48× |
-| Skyline | 1 | 4 | 6,279.96 ms | 407.32 ms | 15.42× |
-| Skyline | 4 | 1 | 500.25 ms | 40.33 ms | 12.40× |
-| Skyline | 4 | 4 | 1,756.57 ms | 133.69 ms | 13.14× |
+| Pottery | 1 | 1 | 1,354.24 ms | 77.74 ms | 17.42× |
+| Pottery | 1 | 4 | 5,440.82 ms | 297.56 ms | 18.29× |
+| Pottery | 4 | 1 | 445.95 ms | 31.62 ms | 14.11× |
+| Pottery | 4 | 4 | 1,649.03 ms | 102.12 ms | 16.15× |
+| Skyline | 1 | 1 | 1,710.64 ms | 130.28 ms | 13.13× |
+| Skyline | 1 | 4 | 6,642.21 ms | 443.75 ms | 14.97× |
+| Skyline | 4 | 1 | 528.13 ms | 43.36 ms | 12.18× |
+| Skyline | 4 | 4 | 1,884.30 ms | 132.24 ms | 14.25× |
 
 Goose Shot rasterizes primary visibility. On flat, rough, untextured
 surfaces it can interpolate smooth lighting. It resolves shadow edges at
-each sample. [In the earlier test with interpolation disabled](bench/results/3cd92af.md#per-sample-shading-at-1080p),
-seven of eight warm cases reached 10×. One-sample Skyline on four CPUs measured 8.59×.
-The engines use different subpixel
-patterns. At four samples, the 1080p linear images agreed to 56.32 dB
-PSNR on Pottery and 51.00 dB on Skyline.
+each sample. With [interpolation disabled](bench/results/78ef118.md#per-sample-shading-at-1080p),
+seven of eight warm cases reached 10×. The lowest ratio was 9.37×
+on Skyline at one sample per pixel with four CPUs.
+The engines use different subpixel patterns. At four samples, the 1080p
+linear images agreed to 56.32 dB PSNR on Pottery and 51.00 dB on Skyline.
 
 In the earlier [4K test on four CPUs](bench/results/3cd92af.md#4k-on-four-cpus), all four
 shaded cases reached 10× with setup included. First-frame speedups ranged
@@ -141,13 +144,14 @@ A [check with matched sample positions](bench/bloodshot/center.md)
 raised one-sample agreement from 32.58 to 56.46 dB. The speed tests
 use the usual sample positions of each engine.
 
-In the [build benchmark](bench/results/d6961a5.md#build-and-delivery), the
-Goose film built in 0.566 seconds with an empty compiler cache,
-0.046 seconds with no change and 0.606 seconds after changing roughness.
-The [small preview comparison](bench/results/d6961a5.md#small-previews-with-depth-of-field)
-shows how splitting lens samples across workers affects seven films.
+In the [build benchmark](bench/results/78ef118.md#build-and-delivery),
+Goose Shot built Pottery in 1.243 seconds with an empty compiler cache,
+0.059 seconds with no change and 1.023 seconds after changing roughness.
+On three unchanged game films, enabling the
+[Wasm cache](bench/results/78ef118.md#launching-game-films) sped up
+`--info` launches by 6.83× to 8.65×. Both modes reused the native executable.
 
-The [Celadon film test](bench/results/d6961a5.md#camera-move) includes process
+The [Celadon film test](bench/results/78ef118.md#camera-move) includes process
 launch, two area lights, four samples per pixel, five bounces, denoising
 and writing finished PNGs. Full shading traces independent light paths.
 The optional [`--preview` preset](docs/films.md#preview-indirect-lighting)
@@ -155,11 +159,11 @@ shares paths between similar pixels, which can soften shadows and reflections.
 
 | 1080p delivery | Bloodshot | Full shading | Preview | Full vs Bloodshot | Preview vs Bloodshot |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Frame 57 | 13.894 s | 5.599 s | 1.001 s | 2.48× | 13.89× |
-| Eight frames | 80.516 s | 42.070 s | 6.864 s | 1.91× | 11.73× |
+| Frame 57 | 13.768 s | 6.116 s | 1.141 s | 2.25× | 12.07× |
+| Eight frames | 88.760 s | 50.824 s | 7.822 s | 1.75× | 11.35× |
 
-At 640 × 360 the sequence reached 1.97× in full shading and 9.13×
-in preview. [Compare the images](bench/results/d6961a5.md#image-checks)
+At 640 × 360 the sequence reached 1.80× in full shading and 8.13×
+in preview. [Compare the images](bench/results/78ef118.md#image-checks)
 and see how closely each mode followed the 48-sample reference during the move.
 
 ## Write a film
