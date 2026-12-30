@@ -52,6 +52,7 @@ MODULES = {
     "soft": ("soft", "Config State bind solve center volume surface"),
     "water": ("water", "Drop Barrier Pool State frequency solve height surface"),
     "terrain": ("terrain", "Grid Relief Field Ground field_bytes tile_bytes build height_range sample tile"),
+    "erosion": ("erosion", "Boundary Model Sample Report bytes solve"),
     "render": ("films", "Pass Render"),
     "window": ("films", "Window valid_window"),
     "grade": ("grade", "Curve Grade develop"),

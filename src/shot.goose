@@ -13,6 +13,7 @@ import .groom;
 import .scatter;
 import .water;
 import .terrain;
+import .erosion;
 import .soft;
 import .fracture;
 import .rock;
