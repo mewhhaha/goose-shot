@@ -302,6 +302,34 @@ map indices and any pixels the film creates. The library functions
 still follow film time. To change the input path on every frame, call
 `load_scene` or `load_scene_at` inside your draw function.
 
+## Resume an interrupted sequence
+
+Start with a fresh directory and include `--resume` on the first run.
+Repeat the same command after an interruption. You can also extend the
+range or change the worker count.
+
+```sh
+./goose-shot orbit --stills build/frames --resume --range 0:11 --jobs 2
+./goose-shot orbit --stills build/frames --resume --range 0:23 --jobs 4
+```
+
+In the second command, frames 0 through 11 print `reused` when their
+checks pass. The film draws and validates each shutter pose again, then
+skips lighting, grading and image encoding for matching frames. Missing
+images render as usual. This works with PNG, PPM, EXR and PFM.
+
+Each image has a small hidden receipt such as `.f000000.png.shot`.
+It records checksums of the compiled film, render settings, evaluated
+scene, decoded input pixels and finished image. The film needs read
+access to its own executable, which the launcher grants by default.
+Keep the receipts with their images. Use one writer per frame.
+
+An untracked or damaged image stops the command before that image can
+be overwritten. Move the affected image and its receipt aside to render
+it again. Use another directory for a changed film, asset or grade.
+The check covers only the requested frames. A normal `--stills` command
+without `--resume` replaces its outputs and skips these checks.
+
 ## Choose an output
 
 Export a pose to a different file from its animated source. The compiled

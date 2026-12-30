@@ -352,6 +352,61 @@ def check_crop(tmp):
     assert struct.unpack_from(">II", pixel, 16) == (1, 1)
 
 
+def check_resume(tmp):
+    base = ("--size", "61x35", "--spp", "1", "--crop", "4,3,44,31", "--temporal", "2")
+    for ext in ("png", "ppm", "exr", "pfm"):
+        folder = tmp / f"sequence {ext}"
+        flags = (*base, "--stills", folder, "--format", ext, "--resume")
+        one = (*flags, "--at", "f0")
+        run(*flags, "--range", "0:1", "--jobs", "1")
+        path = folder / f"f000000.{ext}"
+        stamp = folder / f".{path.name}.shot"
+        image, receipt = path.read_bytes(), stamp.read_bytes()
+        before = path.stat(), stamp.stat()
+        log = run(*flags, "--at", "f0,f1,f3", "--jobs", "4")
+        assert log.count("reused") == 2 and (folder / f"f000003.{ext}").exists()
+        for info, old in zip((path.stat(), stamp.stat()), before):
+            assert (info.st_ino, info.st_mtime_ns) == (old.st_ino, old.st_mtime_ns)
+        assert not run(*one, "--quiet")
+        path.unlink()  # Interrupted after writing the receipt.
+        assert "reused" not in run(*one) and path.read_bytes() == image
+        assert stamp.read_bytes() == receipt
+        for changed in (("--seed", "77"), ("--exposure", "3"), ("--spp", "2"),
+                        ("--crop", "5,3,44,31"), ("--shutter", "270"), ("--pass", "normal")):
+            run(*one, *changed, ok=False)
+        assert path.read_bytes() == image and stamp.read_bytes() == receipt
+        for broken in (image[:-1], image[:-1] + bytes([image[-1] ^ 1])):
+            path.write_bytes(broken)
+            run(*one, ok=False)
+            assert path.read_bytes() == broken
+        path.write_bytes(image)
+        stamp.write_bytes(receipt[1:])
+        run(*one, ok=False)
+        stamp.unlink()
+        run(*one, ok=False)
+        assert path.read_bytes() == image and not stamp.exists()
+
+    flags = (*base, "--at", "f3", "--resume", "--stills", tmp / "cup")
+    run(*flags, film="celadon")
+    assert "reused" in run(*flags, film="celadon")
+    run(*flags, "--set", "glaze=0.25", film="celadon", ok=False)
+    run(*flags, ok=False)  # Different film
+    for slot in ("--environment", "--map"):
+        texture = tmp / "external.ppm"
+        texture.write_bytes(b"P6\n2 1\n255\nABCDEF")
+        destination = tmp / slot[2:]
+        args = (*base, "--at", "f36", "--input", "build/pose.glb", "--fit", "--clip", "0",
+                "--resume", "--stills", destination, slot, f"0={texture}" if slot == "--map" else texture)
+        run(*args)
+        assert "reused" in run(*args)
+        texture.write_bytes(b"P6\n2 1\n255\nABCDEG")
+        run(*args, ok=False)
+    run("--resume", ok=False)
+    for extra in (("--lint",), ("--pick", "0,0"), ("--scout",), ("--qa",), ("--measure", "1"),
+                  ("--export", tmp / "model.glb"), ("--still", tmp / "frame.png")):
+        run("--at", "f0", "--stills", tmp / "extra", "--resume", *extra, ok=False)
+
+
 def check_draft(tmp):
     info = json.loads(run("--info"))
     draft = json.loads(run("--draft", "--info"))
@@ -392,7 +447,9 @@ def check_shutter(tmp):
     # This one-pixel film has known radiance and exposure at every time.
     # Four samples of a 180-degree shutter land on 1,3,5,7 sixteenths.
     src = tmp / "shutter.goose"
-    src.write_text(f'import shot from "{os.path.relpath("src", tmp)}";\n' + """
+    signal = tmp / "gain.bin"
+    src.write_text(f'import shot from "{os.path.relpath("src", tmp)}";\nimport os;\n' +
+                   f'let signal = "{signal}";\n' + """
 fn draw(s: Scene&, f: Frame) {
     let u = f.time*f.fps - f.number;
     s.camera = Camera { eye: v(0,0,1), aim: float3_0 };
@@ -401,6 +458,10 @@ fn draw(s: Scene&, f: Frame) {
     if f.number == 3 { s.exposure = 1.25; }
     if f.number == 4 && u >= 0.3125 { s.exposure = -1.0; }
     if f.number == 6 { s.exposure = if u < 0.25 { 1.5 } else { 0.5 }; }
+    if f.number == 5 && u > 0.4 {
+        var gain: u8[>..] = [];
+        if read_file(signal,gain) { s.exposure = gain[0]; }
+    }
     let light = if f.number == 1 { u } else { 0.25 };
     var wall = Mesh {};
     panel(wall);
@@ -434,6 +495,14 @@ fn main() {
     for ext in ("pfm", "exr"):
         assert frame(0, "--exposure", "3", ext=ext) == frame(5, ext=ext)
     assert frame(0, "--pass", "emission", "--exposure", "3") == frame(5)
+
+    # Changing only the final shutter sample must invalidate the receipt.
+    resume = [*cmd, "--at", "f5", "--stills", tmp / "shutter frames", "--resume"]
+    sp.run(resume, check=True, capture_output=True)
+    assert b"reused" in sp.check_output(resume)
+    signal.write_bytes(bytes([2]))
+    result = sp.run(resume, capture_output=True)
+    assert result.returncode == 2 and b"pose changed" in result.stderr
 
     # The nominal pose and first two shutter samples pass validation.
     lint = [*cmd, "--at", "f4", "--lint", "--quiet"]
@@ -772,6 +841,7 @@ if __name__ == "__main__":
         check_inspection(tmp)
         check_draft(tmp)
         check_crop(tmp)
+        check_resume(tmp)
         check_preview(tmp)
         check_shared_shading(tmp)
         check_endgame(tmp)

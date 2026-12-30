@@ -15,6 +15,7 @@ import .fit;
 import .qa;
 import .measure;
 import .image;
+import .resume;
 import .texture_io;
 import .bake_texture;
 
@@ -29,10 +30,13 @@ fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], p
 
 // Develop the filter margin with the image, then emit only the request.
 fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], pipe: bool,
-               area: Window, target: Window) -> const u8[:] {
+               area: Window, target: Window, stamp: const u8[:] = "", signature: u64 = 0) -> const u8[:] {
+    var encoded: u8[>..] = [];
     if linear_plate(path) {
         assert(area == target);
-        return save_linear(path, target.width, target.height, pixels);
+        let err = image::encode_linear(encoded,path,target.width,target.height,pixels);
+        if err.len > 0 { return err; }
+        return resume::publish(path,encoded,stamp,signature);
     }
     let display = display_grade(cfg.pass,grade);
     if cfg.pass == Pass.Depth {
@@ -61,7 +65,9 @@ fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], 
         flush_stdout();
         return "";
     }
-    return save_rgb(path, target.width, target.height, bytes, display.curve != Curve.Linear);
+    let err = image::encode_rgb(encoded,path,target.width,target.height,bytes,display.curve != Curve.Linear);
+    if err.len > 0 { return err; }
+    return resume::publish(path,encoded,stamp,signature);
 }
 
 // Unpack the embedded directional albedo table once for the whole film.
@@ -166,6 +172,7 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
     if model_error.len > 0 { fail(model_error); }
     let map_error = texture::check_pixels(overrides.texels);
     if map_error.len > 0 { fail(map_error); }
+    let base = if opt.resuming { resume::sequence(spec,opt,model,overrides) } else { 0 as u64 };
     var audit = qa::State {};
     let frames = if opt.selection.len > 0 { opt.selection.len } else { opt.last-opt.first+1 };
     for index in frames {
@@ -178,6 +185,15 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             check_output(opt,path);
         } else { path.append(opt.still); }
         let tick = clock_ns();
+        var receipt = resume::Receipt {};
+        var stamp: u8[>..] = [];
+        var signature: u64 = 0;
+        if opt.resuming {
+            format(stamp,opt.directory,"/.",path[opt.directory.len+1..],".shot");
+            check_output(opt,stamp);
+            receipt = resume::lookup(path,stamp);
+            signature = hash_combine(base,hash(number));
+        }
         // A pose query or export uses the first sample, even without
         // image output. Lint visits every pose a render would use.
         let passes = if write || opt.lint { opt.temporal } else { 1 };
@@ -222,6 +238,10 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             if opt.fit {
                 let problem = fit_validated(s,spec.render.width,spec.render.height);
                 if problem.len > 0 { fail_pose(problem,number,step,opt.temporal); }
+            }
+            if opt.resuming {
+                signature = resume::pose(signature,s);
+                if receipt.present { continue; }
             }
             var cfg = spec.render;
             cfg.seed += step as u32;
@@ -272,13 +292,18 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                 }
             }
         }
+        if receipt.present {
+            resume::verify(path,receipt,signature,target);
+            if !opt.quiet { print("f",number,"  ",path,"  reused"); }
+            continue;
+        }
         if write {
             if passes > 1 {
                 for p,i in sum { pixels[i] = p / passes; }
             }
             var grade = spec.grade;
             if !varying { grade.exposure *= first_exposure; }
-            let err = save_window(path,spec.render,grade,pixels,opt.pipe,area,target);
+            let err = save_window(path,spec.render,grade,pixels,opt.pipe,area,target,stamp,signature);
             if err.len > 0 { fail(err); }
             if opt.pipe && opt.progress && !opt.quiet {
                 var line: u8[>..] = [];

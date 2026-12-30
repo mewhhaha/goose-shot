@@ -25,6 +25,7 @@ struct Options {
     maps: MapOption[..32] = [],
     still: const u8[:] = "",
     directory: const u8[:] = "",
+    resuming: bool = false,
     extension: const u8[:] = "png",
     model: const u8[:] = "",
     input: const u8[:] = "",
@@ -76,6 +77,7 @@ fn help(spec: const Film&) {
     print(spec.title, "   ", spec.frames, " frames at ", spec.fps, " fps");
     print("  --still FILE        PNG or PPM display image, EXR or PFM linear image");
     print("  --stills DIR        Render f000000.png, f000001.png, ...");
+    print("  --resume            Reuse verified frames from --stills DIR and render missing ones");
     print("  --pipe              Stream binary PPM frames to stdout");
     print("  --progress          Report streamed frame numbers on stderr");
     print("  --format EXT        png, ppm, exr or pfm for --stills");
@@ -326,6 +328,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if key == "--exact" { r.interpolate = false; continue; }
         if key == "--quiet" { opt.quiet = true; continue; }
         if key == "--pipe" { opt.pipe = true; continue; }
+        if key == "--resume" { opt.resuming = true; continue; }
         // The launcher needs the final transfer after every film override.
         if key == "--movie-info" { opt.pipe = true; movie_info = true; continue; }
         if key == "--progress" { opt.progress = true; continue; }
@@ -427,6 +430,10 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         fail("a still or model export requires one frame");
     }
     if opt.still.len > 0 && opt.directory.len > 0 { fail("choose --still or --stills"); }
+    if opt.resuming && (opt.directory.len == 0 || opt.lint || opt.scout || opt.picked || opt.model.len > 0 ||
+                        opt.audit || opt.trials > 0 || opt.pipe) {
+        fail("--resume requires --stills DIR without other output options");
+    }
     if opt.fit && opt.input.len == 0 { fail("--fit requires --input FILE"); }
     if opt.clip >= 0 && opt.input.len == 0 { fail("--clip requires --input FILE"); }
     if opt.progress && !opt.pipe { fail("--progress requires --pipe"); }

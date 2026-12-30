@@ -32,7 +32,7 @@ Ask a film for its parameters and adjust them without recompiling. Frames are ze
 ./goose-shot orbit --qa --qa-object 1 --qa-margin 12 --qa-strict
 ./goose-shot celadon --at f57 --set glaze=0.16 --export build/cup.glb
 ./goose-shot orbit --at f12 --size 1920x1080 --spp 1 --measure 5
-./goose-shot orbit --range 0:23 --size 640x360 --stills build/frames
+./goose-shot orbit --range 0:23 --size 640x360 --stills build/frames --resume
 ./goose-shot movie orbit build/orbit.mp4 --size 640x360 --spp 4
 ```
 
@@ -42,6 +42,8 @@ lighting at full size. It shares light paths between nearby pixels and
 can soften detail.
 Use [`--crop X,Y,W,H`](docs/films.md#render-a-detail) to check a small
 region with the full camera, lighting and grade.
+Add [`--resume`](docs/films.md#resume-an-interrupted-sequence) from the
+first run to keep verified frames when you restart or extend a sequence.
 
 Only movie encoding requires FFmpeg. For the full film, `./goose-shot render orbit` writes `build/orbit.mp4`. Use `movie` to choose another output path, with `.mp4` for H.264 and `.mov` for ProRes. The launcher grants a film access to the current directory and permission to start rendering workers. Run trusted films from your project directory.
 

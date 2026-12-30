@@ -10,17 +10,24 @@ fn image::dimensions(width: i64, height: i64, count: i64) -> bool {
 }
 
 fn save_rgb(path: const u8[:], width: i64, height: i64, pixels: const u8[:], srgb: bool = true) -> const u8[:] {
+    var out: u8[>..] = [];
+    let err = image::encode_rgb(out,path,width,height,pixels,srgb);
+    if err.len > 0 { return err; }
+    if !write_file_atomic(path, out) { return "unable to write RGB image"; }
+    return "";
+}
+
+fn image::encode_rgb(out: u8[>..]&, path: const u8[:], width: i64, height: i64,
+                     pixels: const u8[:], srgb: bool) -> const u8[:] {
     if pixels.len % 3 != 0 || !image::dimensions(width, height, pixels.len / 3) {
         return "expected three bytes per pixel and positive image dimensions";
     }
-    var out: u8[>..] = [];
     if file_format::has_suffix(path, ".png") {
         png::encode(out, width, height, pixels, srgb);
     } else if file_format::has_suffix(path, ".ppm") {
         format(out, "P6\n", width, " ", height, "\n255\n");
         out.append(pixels);
     } else { return "expected a .png or .ppm file"; }
-    if !write_file_atomic(path, out) { return "unable to write RGB image"; }
     return "";
 }
 
@@ -98,16 +105,23 @@ fn image::exr(out: u8[>..]&, width: i64, height: i64, pixels: const float3[:]) {
 }
 
 fn save_linear(path: const u8[:], width: i64, height: i64, pixels: const float3[:]) -> const u8[:] {
+    var out: u8[>..] = [];
+    let err = image::encode_linear(out,path,width,height,pixels);
+    if err.len > 0 { return err; }
+    if !write_file_atomic(path, out) { return "unable to write linear image"; }
+    return "";
+}
+
+fn image::encode_linear(out: u8[>..]&, path: const u8[:], width: i64, height: i64,
+                        pixels: const float3[:]) -> const u8[:] {
     if !image::dimensions(width, height, pixels.len) {
         return "expected one float3 per pixel and positive image dimensions";
     }
-    var out: u8[>..] = [];
     if file_format::has_suffix(path, ".exr") {
         if width * 12 > 2147483647 { return "EXR scanline exceeds the byte limit"; }
         image::exr(out, width, height, pixels);
     } else if file_format::has_suffix(path, ".pfm") {
         image::pfm(out, width, height, pixels);
     } else { return "expected an .exr or .pfm file"; }
-    if !write_file_atomic(path, out) { return "unable to write linear image"; }
     return "";
 }
