@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULES = {
     "shot": ("films", "film render append_pose"),
     "options": ("films", "Film fail"),
+    "events": ("events", "Marker Range Kind Signal Clip bake seconds active poll encode save"),
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
                   "blend photograph orbit CameraMove move_camera pin_subject"),
     "types": ("films", "Mesh MeshRange Transform PatternKind Pattern Texture Material Instance "
@@ -33,6 +34,7 @@ MODULES = {
     "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_animation save_mesh evaluate_nodes"),
     "scene_nodes": ("interchange", "add_node node_name node_extras find_node"),
     "weights": ("rigging", "Correction Settings Status Report Binding transfer"),
+    "rig_export": ("interchange", "save_rig save_rig_sets"),
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
             "sample swing reach Delta Morph capture morph Influence Weights pair skin SurfacePin sample_pin"),
     "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),

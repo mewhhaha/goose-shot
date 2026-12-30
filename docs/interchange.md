@@ -24,7 +24,7 @@ fn main() {
 | `load_scene(scene, path)` | Replace geometry, materials, model textures and object placements. Keep the existing camera, lighting, environment map and exposure. |
 | `load_scene_at(scene, path, clip, time)` | Sample glTF or GLB transforms, morph weights and skinned meshes at a given time in seconds. |
 | `save_scene(scene, path)` | Write the current modeled objects and their placements. |
-| `save_animation(scene, path, times, poses)` | [Write sampled transforms](#export-a-transform-animation) as one GLB or glTF clip. |
+| `save_animation(scene, path, times, poses, name = "")` | [Write sampled transforms](#export-a-transform-animation) as one optionally named GLB or glTF clip. |
 | `load_mesh(mesh, path)` | Flatten the selected scene into one indexed mesh in world coordinates. |
 | `extract_mesh(mesh, scene, item)` | [Copy one part](modeling.md#extract-and-combine-parts) in world space, or pass `item.mesh` for local coordinates. |
 | `save_mesh(mesh, path)` | Write a mesh at the origin with a default material. |
@@ -194,6 +194,9 @@ node transforms and ignore animation.
 
 ### Export a transform animation
 
+For footsteps and hit windows, export a [gameplay event companion](events.md)
+using the same starting frame, last frame and playback rate.
+
 Capture the moving objects in a film with `--export-animation`. The output is
 one GLB or an embedded glTF file containing the meshes, materials and one
 animation. Try [Cascade](../examples/cascade.goose) to see a rigid body
@@ -296,6 +299,60 @@ bytes or shorts. The importer normalizes each vertex's weights together.
 Out-of-range indices, repeated nonzero influences, zero total weight and
 joints outside the selected scene produce errors. One skin supports
 65,536 joints. The budget for unique skinned geometry is 512 MiB per pose.
+
+### Export an editable rig
+
+`save_rig` writes one bind mesh, material factors, a named joint palette
+and optional animation in a GLB or embedded glTF file. Pass the original
+model-space vertices before skinning. Joint names follow skeleton order.
+One meshless armature parents the root joints. The separate mesh node has
+identity transform. Each inverse bind maps a model-space point to a rest
+joint frame.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var arm = rig::Skeleton {};
+    rig::joint(arm,-1,v(0,0,0));
+    rig::joint(arm,0,v(0,0.5,0));
+    var panel = Mesh {};
+    box(panel,v(0.3,2,0.1));
+    var weights: rig::Weights[>..] = [];
+    for p in panel.positions { weights.push(rig::pair(0,1,if p.y > 0 { 1.0 } else { 0.0 })); }
+    let rest = rig::Pose {};
+    let bend = rig::Pose { rotation: spin(v(0,0,1),0.8) };
+    let keys = [rest,rest,rest,bend];
+    let err = save_rig("arm.glb",panel,Material {},arm,weights,["Base","Tip"],[0.0,1.0],keys);
+    assert(err == "");
+}
+```
+
+Omit both sample arrays to export just the bind pose. Otherwise, supply
+strictly increasing seconds starting at zero and one local `rig::Pose`
+delta per joint per time, frames first. The writer composes each delta
+after that joint's bind transform. It ignores the mutable current pose.
+Translation and rotation use glTF linear interpolation, with spherical
+interpolation for rotation. A moving clip can start away from rest.
+
+Each `rig::Weights` holds up to four links. Supply one per vertex. A second
+array adds four more. To use up to 16 influences, call `save_rig_sets` with
+one to four complete vertex arrays concatenated in set order. Each set
+produces a `JOINTS_n` and `WEIGHTS_n` pair. All sets share a normalization
+sum per vertex. Invalid indices, duplicate positive influences, empty
+totals and excess or partial sets fail the write.
+
+Goose's `rig::skin` blends dual quaternions. Standard glTF blends matrices,
+so a vertex influenced by several twisting bones may move inward or lose
+volume in the game. Pass `require_exact: true` as the final flag to reject
+multi-joint vertices. Use a baked pose when exact surface shape at one
+time matters more than joint editing.
+
+After installing the [engine test tools](#test-cascade-in-a-game-engine),
+run `python3 tests/engine/rig.py`. Godot independently samples the joints
+and bind matrices at three keys and two midpoints. The test also translates
+the mesh parent to check for doubled transforms and poses the elbow with
+the player stopped.
 
 ### Unlit materials
 
