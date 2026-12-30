@@ -194,6 +194,9 @@ node transforms and ignore animation.
 
 ### Export a transform animation
 
+For footsteps and hit windows, export a [gameplay event companion](events.md)
+using the same starting frame, last frame and playback rate.
+
 Capture the moving objects in a film with `--export-animation`. The output is
 one GLB or an embedded glTF file containing the meshes, materials and one
 animation. Try [Cascade](../examples/cascade.goose) to see a rigid body
