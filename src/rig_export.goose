@@ -12,7 +12,7 @@ fn save_rig_sets(path: const u8[:], mesh: const Mesh&, material: Material,
                  skeleton: const rig::Skeleton&, sets: const rig::Weights[:],
                  names: const u8[:][:], times: const f32[:] = [],
                  deltas: const rig::Pose[:] = [], require_exact: bool = false,
-                 actions: const ActionRange[:] = []) -> const u8[:] {
+                 actions: const ActionRange[:] = [], shapes: const MorphTarget[:] = []) -> const u8[:] {
     let glb = file_format::has_suffix(path,".glb");
     if !glb && !file_format::has_suffix(path,".gltf") { return "expected a .glb or .gltf rig file"; }
     let count = skeleton.joints.len;
@@ -76,7 +76,7 @@ fn save_rig_sets(path: const u8[:], mesh: const Mesh&, material: Material,
         range.root += 1; // Armature node precedes the palette.
         ranges.push(range);
     }
-    let problem = asset::write_document(out,s,glb,clip,skin,ranges);
+    let problem = asset::write_document(out,s,glb,clip,skin,ranges,[],asset::Shapes { mesh: 0,targets: shapes });
     if problem.len > 0 { return problem; }
     if !write_file_atomic(path,out) { return "unable to write rig file"; }
     return "";
@@ -88,15 +88,15 @@ fn save_rig(path: const u8[:], mesh: const Mesh&, material: Material,
             skeleton: const rig::Skeleton&, weights: const rig::Weights[:],
             names: const u8[:][:], times: const f32[:] = [], deltas: const rig::Pose[:] = [],
             second: const rig::Weights[:] = [], require_exact: bool = false,
-            actions: const ActionRange[:] = []) -> const u8[:] {
+            actions: const ActionRange[:] = [], shapes: const MorphTarget[:] = []) -> const u8[:] {
     if weights.len != mesh.positions.len || (second.len > 0 && second.len != weights.len) {
         return "need a complete weight set for every bind vertex";
     }
     if second.len == 0 {
-        return save_rig_sets(path,mesh,material,skeleton,weights,names,times,deltas,require_exact,actions);
+        return save_rig_sets(path,mesh,material,skeleton,weights,names,times,deltas,require_exact,actions,shapes);
     }
     var sets: rig::Weights[>..] = [];
     sets.append(weights);
     sets.append(second);
-    return save_rig_sets(path,mesh,material,skeleton,sets,names,times,deltas,require_exact,actions);
+    return save_rig_sets(path,mesh,material,skeleton,sets,names,times,deltas,require_exact,actions,shapes);
 }

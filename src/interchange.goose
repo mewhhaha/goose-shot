@@ -253,3 +253,59 @@ fn save_tracks(scene: const Scene&, path: const u8[:], name: const u8[:],
     if !write_file_atomic(path,out) { return "unable to write tracks file",-1; }
     return "",-1;
 }
+
+// Capture a compatible sample using stable, base-local vertex IDs. Mesh
+// and frame are included in diagnostics for batch importers.
+fn capture_morph(base: const Mesh&, sample: const Mesh&, base_ids: const i64[:],
+                 mesh: i32, frame: i64, changes: rig::Delta[>..]&, error: u8[>..]&) -> bool {
+    error.clear();
+    var why: const u8[:] = "";
+    if base_ids.len != base.positions.len || sample.uvs != base.uvs || sample.faces != base.faces {
+        why = "changed topology, UVs or vertex count";
+    } else {
+        for id,i in base_ids {
+            if id != i { why = "changed vertex order"; break; }
+        }
+    }
+    var scratch: rig::Delta[>..] = [];
+    if why.len == 0 && !rig::capture(base,sample,scratch) { why = "changed vertex correspondence"; }
+    for &d in scratch {
+        if !asset::finite(d.position) || !asset::finite(d.normal) {
+            why = "nonfinite morph delta";
+            break;
+        }
+    }
+    if why.len != 0 {
+        format(error,"mesh ",mesh," frame ",frame," ",why);
+        return false;
+    }
+    changes.clear();
+    changes.append(scratch);
+    return true;
+}
+
+// The second result identifies the affected target, override or channel.
+// A file-level problem uses -1. The writer never edits the bind mesh.
+fn save_morphs(scene: const Scene&, path: const u8[:], mesh: i32, targets: const MorphTarget[:],
+               overrides: const MorphOverride[:] = [], curves: const CurveTrack[:] = [],
+               name: const u8[:] = "Morph") -> const u8[:], i64 {
+    let glb = file_format::has_suffix(path,".glb");
+    if !glb && !file_format::has_suffix(path,".gltf") { return "morphs need a .glb or .gltf file",-1; }
+    if curves.len > 0 && (name.len == 0 || !events::valid_text(name)) { return "invalid morph clip name",-1; }
+    let issue = asset::check_scene(scene);
+    if issue.len > 0 { return issue,-1; }
+    var nodes: SceneNode[>..] = [];
+    let graph = asset::node_table(scene,nodes);
+    if graph.len > 0 { return graph,-1; }
+    let shapes = asset::Shapes { mesh,targets,overrides };
+    let problem, index = asset::check_shapes(scene,nodes,shapes);
+    if problem.len != 0 { return problem,index; }
+    let bad, channel = asset::check_curves(scene,curves,mesh,targets.len);
+    if bad.len > 0 { return bad,channel; }
+    var out: u8[>..] = [];
+    let err = asset::write_document(out,scene,glb,asset::TransformClip { name: name },
+                                    asset::SkinData {},[],curves,shapes);
+    if err.len > 0 { return err,-1; }
+    if !write_file_atomic(path,out) { return "unable to write morph file",-1; }
+    return "",-1;
+}
