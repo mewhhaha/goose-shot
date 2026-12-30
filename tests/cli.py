@@ -48,6 +48,7 @@ def check_catalog(tmp):
     assert len(cloth) == 2 and len({row["signature"] for row in cloth}) == 2
     assert all(row["name"] == "sim::cloth" and row["namespace"] == "sim" for row in cloth)
     assert {row["namespace"] for row in lookup("rig::")} == {"rig"}
+    assert lookup("action::overlay")[0]["example"]
     assert lookup("no_such_declaration") == []
     assert sp.run([*cmd, "--limit", "0"], cwd=tmp, capture_output=True).returncode == 2
 

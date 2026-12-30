@@ -31,6 +31,7 @@ MODULES = {
     "bake_texture": ("bake_texture", "bake_texture"),
     "fit": ("interchange", "fit_camera"),
     "ik": ("rigging", "Limit Status Result solve"),
+    "action": ("actions", "Channel Track Clip Pose add sample crossfade overlay additive apply"),
     "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_animation save_mesh evaluate_nodes save_actions action_index load_action"),
     "scene_nodes": ("interchange", "add_node node_name node_extras find_node"),
     "weights": ("rigging", "Correction Settings Status Report Binding transfer"),
@@ -104,10 +105,10 @@ def catalog():
     # A name can have several overloads. Link one example of the name as a
     # starting point, without attempting to type-check the example.
     examples = {}
-    for path in sorted((ROOT / "examples").glob("*.goose")):
+    for path in sorted((ROOT / "examples").rglob("*.goose")):
         for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             for name in re.findall(r"\b(?:\w+::)*\w+(?=(?:<[\w:]+>)?\s*[({])", line.partition("//")[0]):
-                examples.setdefault(name, f"examples/{path.name}:{i}")
+                examples.setdefault(name, f"{path.relative_to(ROOT)}:{i}")
 
     for module, (guide, names) in MODULES.items():
         source = f"src/{module}.goose"
