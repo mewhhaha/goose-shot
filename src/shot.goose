@@ -14,6 +14,7 @@ import .weights;
 import .viseme;
 import .groom;
 import .scatter;
+import .ecology;
 import .water;
 import .corridor;
 import .biome;
