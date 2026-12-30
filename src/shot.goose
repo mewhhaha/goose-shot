@@ -8,6 +8,7 @@ import .groom;
 import .water;
 import .soft;
 import .fracture;
+import .rock;
 import .foliage;
 import .options;
 import .inspect;
