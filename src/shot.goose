@@ -9,6 +9,7 @@ import .rig_export;
 import .ik;
 import .action;
 import .weights;
+import .viseme;
 import .groom;
 import .scatter;
 import .water;
