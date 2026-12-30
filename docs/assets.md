@@ -81,7 +81,10 @@ binary hashes. The output key includes the program, options, parameters,
 paths, target settings, builder and contents of file inputs. Reordering
 JSON object keys does not invalidate an asset. Every published file must
 still match its recorded hash. Edits with unchanged timestamps, deleted
-sidecars and damaged models therefore trigger a rebuild.
+sidecars and damaged models therefore trigger a rebuild. If an editor
+saves a source after the compiler has read it but before the builder
+records the result, the builder rejects the stale result. Rerun the
+command to compile the updated file.
 
 List custom runtime reads in `inputs`. When changing module search paths
 or build plugins outside the recorded compiler dependencies, use

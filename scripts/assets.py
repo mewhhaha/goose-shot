@@ -271,12 +271,27 @@ def tools():
     return env, digest(encode(identity))
 
 
-def source_state(paths):
+def source_hash(path, observed):
+    if observed is None:
+        return file_hash(path)
+    # A film may be saved while wtime is compiling the previous version.
+    # Never label that binary with a receipt for the newer source. In
+    # --wasm-deps, goosew encodes each invalid UTF-8 byte in an embedded
+    # binary as the Unicode code point with the same numeric value.
+    data = path.read_bytes()
+    text = data.decode("utf-8", "surrogateescape")
+    if text != observed:
+        text = text.translate({0xdc00 + i: i for i in range(128, 256)})
+    require(text == observed, f"source changed during compilation: {path}")
+    return digest(data)
+
+
+def source_state(sources):
     # A new source or .build file can change module resolution before
     # a previously observed import changes. Also catch symlink retargets.
-    directories = {Path(p).parent for p in paths}
-    state = {"sources": snapshot(paths), "listing": {}, "links": {}}
-    for path in paths:
+    directories = {Path(p).parent for p in sources}
+    state = {"sources": sources, "listing": {}, "links": {}}
+    for path in sources:
         resolved = str(Path(path).resolve())
         if resolved != str(path):
             state["links"][str(path)] = resolved
@@ -300,7 +315,7 @@ def compile_film(film, toolchain, clean):
         try:
             state = old.get("inputs", {})
             if (isinstance(state, dict) and isinstance(state.get("sources"), dict)
-                    and str(film) in state["sources"] and source_state(state["sources"]) == state
+                    and str(film) in state["sources"] and source_state(snapshot(state["sources"])) == state
                     and snapshot([exe, wasm]) == old.get("compiled")):
                 return exe, digest(encode(old))
         except OSError:
@@ -308,11 +323,12 @@ def compile_film(film, toolchain, clean):
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         deps = Path(tmp)/"inputs.json"
         run([BUILD, film, exe], {**env, "SHOT_DEPS_FILE": str(deps)})
-        sources = {film}
+        sources = {film: None}
         for entry in json.loads(deps.read_bytes()):
             if entry.get("path") and entry.get("exists", True) and entry.get("kind") != "probe":
-                sources.add(Path(entry["path"]).absolute())
-        data = {"tools": version, "inputs": source_state(sources), "compiled": snapshot([exe, wasm])}
+                sources[Path(entry["path"]).absolute()] = entry.get("text")
+        hashes = {str(p): source_hash(p, text) for p, text in sources.items()}
+        data = {"tools": version, "inputs": source_state(hashes), "compiled": snapshot([exe, wasm])}
         deps.write_bytes(encode(data))
         deps.replace(receipt)
         return exe, digest(encode(data))

@@ -162,9 +162,33 @@ def check(project):
     budgets.write_text(budgets.read_text().replace("12463","13000"))
     invoke("C","AB")
     compiled = times()
-    sources[0].write_text(sources[0].read_text().replace("0.155","0.165"))
+    helper = sources[0].parent/"radius.goose"
+    helper.write_text("fn tube_radius() -> f32 { 0.165 }\n")
+    sources[0].write_text("import .radius;\n"+sources[0].read_text().replace("0.155","tube_radius()"))
     invoke("AB","C")
     assert sum(t != compiled[p] for p,t in times().items()) == 1
+    invoke(skipped="ABC")
+    prior = contents()
+    observed = helper.read_text()
+    stamp = helper.stat().st_mtime_ns
+    helper.write_text(observed.replace("0.165","0.195"))
+    os.utime(helper, ns=(stamp,stamp))
+    # A source saved during compilation must invalidate the result even
+    # if the bytes on disk still have the previous size and timestamp.
+    try:
+        assets.source_hash(helper, observed)
+        raise AssertionError("accepted a stale compiler input")
+    except ValueError as error:
+        assert "source changed during compilation" in str(error)
+    invoke("AB","C")
+    assert contents()["b.glb"] != prior["b.glb"]
+    prior = contents()
+    helper.unlink()
+    (project/"out/c.glb").unlink()
+    invoke("C",failed="AB")
+    assert contents() == prior
+    helper.write_text(observed)
+    invoke("AB","C")
     invoke(skipped="ABC")
     rollback(project)
 
