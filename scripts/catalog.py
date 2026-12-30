@@ -100,6 +100,7 @@ MODULES = {
     "body_guard": ("body", "Ball Clearance avoid"),
     "body": ("body", "Shape adult Ids names labels build Flex Reach reach Motor Impact hit Sample sample drive"),
     "body_cone": ("body", "Cone ConeResult constrain"),
+    "quad": ("quad", "Leg Shape cat dog horse Limb Ids labels neutral Result build plant"),
     "action": ("actions", "Channel Track Clip Pose add sample crossfade overlay additive apply"),
     "bvh": ("bvh", "Channel Joint Space Take Diagnostic parse load"),
     "importers": ("readers", "Reader Settings File Result check option dependency load_scene load_mesh"),
@@ -199,6 +200,10 @@ HINTS = {
     "save_rgba": "Write straight RGBA bytes to a PNG.",
     "save_rgb": "Write RGB bytes to PNG or PPM.",
     "save_linear": "Write linear RGB to OpenEXR or PFM.",
+    "quad::build": "Build a 25-joint quadruped skeleton in its standing bind pose. "
+                   "Start from a measured cat, dog or horse with planted paws or hooves.",
+    "quad::plant": "Place one quadruped foot at a world-space target and orientation. "
+                   "Solve three fixed links with coupled elbow/carpus or stifle/hock limits.",
     "body::adult": "Start a humanoid biped from standing height in metres. The origin lies on the floor between the heels.",
     "body::build": "Create a named biped skeleton from measurements. Replace the existing character rig only on success.",
     "body::reach": "Two-bone inverse kinematics (IK) with a pole and bend limits. Lock a foot or reach with a hand. "
