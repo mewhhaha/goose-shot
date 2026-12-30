@@ -19,6 +19,7 @@ import .garment_layers;
 import .garment_detail;
 import .garment_motion;
 import .events;
+import .marks;
 import .body_binding;
 import .joint_export;
 import .rig;
