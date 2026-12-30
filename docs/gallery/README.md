@@ -23,6 +23,14 @@ on three crossing waves. Frame 0, 960 × 540, 96 samples and two bounces.
 [Port Celadon from Bloodshot](../from-bloodshot.md) walks through the cup
 study. [Open the full frame](celadon.png) to inspect the green glaze and
 soft shadows at 1920 × 1080, 48 samples per pixel and five bounces.
+[Watch the complete camera lift in preview mode](celadon-preview.mp4)
+to see the reflection sweep across the glaze. The two-second clip has
+120 frames at 60 fps. It uses four samples per pixel and shared lighting.
+
+```sh
+./goose-shot movie celadon build/lighting-preview.mp4 --preview \
+    --size 1920x1080 --seed 191 --shutter 0
+```
 
 Compare [two sun sizes over the chessboard](../films.md#light-a-scene-with-the-sun)
 to see how angular radius changes shadow edges and specular highlights.

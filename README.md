@@ -39,7 +39,8 @@ Ask a film for its parameters and adjust them without recompiling. Frames are ze
 Use `--draft` for a quick motion check at up to 320 pixels on the long side.
 Use [`--preview`](docs/films.md#preview-indirect-lighting) to review indirect
 lighting at full size. It shares light paths between nearby pixels and
-can soften detail.
+can soften detail. [Watch the 1080p camera move](docs/gallery/celadon-preview.mp4)
+for an example.
 Use [`--crop X,Y,W,H`](docs/films.md#render-a-detail) to check a small
 region with the full camera, lighting and grade.
 Add [`--resume`](docs/films.md#resume-an-interrupted-sequence) from the

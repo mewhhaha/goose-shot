@@ -110,7 +110,16 @@ of `--range`, so the same one-second clip at 60 fps uses frames 30–89.
 ./goose-shot movie films/cup.goose build/lift.mp4 --range 30:89 --preview
 ```
 
-The gallery uses the original study's 1920 × 1080 resolution, 48 spatial samples, five
+[Watch all 120 preview frames](gallery/celadon-preview.mp4) to see how
+the camera rises from the brass foot to the rim. To render the full move
+at 1080p with your copy, leave off the frame range.
+
+```sh
+./goose-shot movie films/cup.goose build/lift-full.mp4 --preview \
+    --size 1920x1080 --seed 191 --shutter 0
+```
+
+The gallery still uses the original study's 1920 × 1080 resolution, 48 spatial samples, five
 bounces and seed 191. It takes a still at a single time. The two renderers
 have different sampling, material, denoising and display transforms, so the
 same settings produce different pixels.
@@ -128,5 +137,5 @@ The [paired CPU measurements](../bench/results/README.md)
 use separate studies with one point light and a pinhole camera. Celadon
 uses two area lights, depth of field and indirect reflections.
 
-See [the end-to-end Celadon timings](../bench/results/preview.md)
+See [the end-to-end Celadon timings](../bench/results/dc6e50d.md)
 for Bloodshot and both Goose shading modes at four samples and five bounces.
