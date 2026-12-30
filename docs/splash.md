@@ -88,7 +88,8 @@ at the requested sample. `peak` is the current maximum mask weight.
 
 Gravity drives the particles along ballistic arcs. The solver checks
 wet clearance each tick and refines a detected crossing against the
-interpolated wave. Thin obstacles or a fast crest can pass between
+interpolated wave down to adjacent f32 timestamps. A landing appears
+on the same sample that its droplet disappears. Thin obstacles or a fast crest can pass between
 samples. Increase the pool rate for these cases. Droplets and the
 expanding textured ring are visual effects. They do not remove mass,
 excite more waves, advect foam horizontally or model breaking crests.

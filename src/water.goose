@@ -2,6 +2,7 @@
 // from the rest plane. Time, damping and vertical impulses use seconds.
 namespace water;
 import .mesh;
+import .sim_clock;
 
 struct Drop {
     time: f32,
@@ -50,6 +51,7 @@ root struct State {
     wet: bool[>..] = [],
     spans: Span[>..] = [],
     edges: Edge[>..] = [],
+    drop_ticks: i64[..64] = [],
 }
 
 // c = sqrt(g * mean_depth). Leave a 10% margin below the two-dimensional
@@ -114,11 +116,14 @@ fn prepare(s: State&, p: const Pool&) -> bool {
             || !mesh_positive(box.size.x) || !mesh_positive(box.size.y) { return false; }
     }
     var first = 9223372036854775807;
+    var steps: i64[..64] = [];
     for d in p.drops {
-        if !is_finite(d.time) || d.time < 0.0 || !(d.time * hz < 9.22e18)
+        let tick = sim::tick_at(d.time,hz);
+        if !is_finite(d.time) || d.time < 0.0 || !(tick < 9.22e18)
             || !is_finite(d.center.x) || !is_finite(d.center.y)
             || !mesh_positive(d.radius) || !is_finite(d.speed) { return false; }
-        if d.speed != 0.0 { first = min(first, ceil(d.time * hz) as i64); }
+        steps.push(ceil(tick) as i64);
+        if d.speed != 0.0 { first = min(first,steps[steps.len-1]); }
     }
     let dx = p.width / (p.columns - 1);
     let dz = p.depth / (p.rows - 1);
@@ -126,6 +131,7 @@ fn prepare(s: State&, p: const Pool&) -> bool {
     s.pool = p;
     s.hz = hz;
     s.first_drop = first;
+    s.drop_ticks = steps;
     s.dx = dx;
     s.dz = dz;
     // Centered time differences for h_tt + damping*h_t = c^2 Laplacian(h).
@@ -195,8 +201,8 @@ fn step(s: const State&, h: const f32[:], out: f32[:]) {
         out[e.i] = a + keep * (a - out[e.i]) + cx * (h[e.left] + h[e.right] - 2.0*a)
                  + cz * (h[e.up] + h[e.down] - 2.0*a);
     }
-    for d in s.pool.drops {
-        if ceil(d.time * s.hz) as i64 == s.tick { disturb(s, out, d); }
+    for tick,i in s.drop_ticks {
+        if tick == s.tick { disturb(s,out,s.pool.drops[i]); }
     }
 }
 
@@ -209,7 +215,7 @@ fn advance(s: State&) {
 fn solve(s: State&, p: const Pool&, time: f32) -> bool {
     if !is_finite(time) { return false; }
     if s.hz == 0 || p != s.pool { if !prepare(s, p) { return false; } }
-    let ticks = max(0.0, time) * s.hz;
+    let ticks = sim::tick_at(max(0.0,time),s.hz);
     if !(ticks < 9.22e18) { return false; }
     let target = ceil(ticks) as i64;
     if target < s.tick {
@@ -219,7 +225,7 @@ fn solve(s: State&, p: const Pool&, time: f32) -> bool {
     }
     if s.tick < s.first_drop { s.tick = min(target, s.first_drop); }
     while s.tick < target { advance(s); }
-    s.blend = 1.0 - (target - ticks);
+    s.blend = (1.0 - (target - ticks)) as f32;
     return true;
 }
 

@@ -1,4 +1,5 @@
 import shot from "../src";
+import binary;
 
 fn pool() -> water::Pool {
     water::Pool { center:v(0.35,0.64,-0.23),width:3.5,depth:3.6,columns:191,rows:201,
@@ -135,6 +136,35 @@ fn replay() {
     print("last airborne tick ",drops," at ",s.hz," Hz, 155/155 landed, end mask ",last);
 }
 
+fn boundaries() {
+    let c = water::Splash { burst:1 };
+    var w = water::Whitewater {};
+    var s = water::State {};
+    var p = water::Pool { width:3,depth:3,columns:11,rows:11,hz:100,
+        drops:[water::Drop { 0.15,float2_0,0.6,-1.7 }] };
+    // Multiplying by the rate in f32 moves this exact tick forward,
+    // and rounds the next float after 0.03 back to tick three.
+    assert(water::splash(w,s,p,c,0.15).impacts == 1 && s.tick == 15 && s.first_drop == 15);
+    p.drops[0].time = binary::f32_of_bits(binary::bits_of_f32(0.03)+1);
+    assert(water::splash(w,s,p,c,0.03).impacts == 0 && s.tick == 3 && s.first_drop == 4);
+    assert(water::splash(w,s,p,c,0.04).impacts == 1);
+
+    p = water::Pool { columns:43,rows:43,mean_depth:0.11,damping:2.1,hz:120,
+        drops:[water::Drop { 0.125,float2_0,0.235,-1.72 }] };
+    let cfg = settings();
+    assert(water::splash(w,s,p,cfg,1).landed == cfg.burst);
+    var samples: f32[>..] = [];
+    for spot in w.spots { samples.push(spot.start); }
+    assert(samples.len == cfg.burst);
+    for hit in samples {
+        let previous = binary::f32_of_bits(binary::bits_of_f32(hit)-1);
+        let before = water::splash(w,s,p,cfg,previous);
+        assert(w.droplets.len+before.landed == before.emitted);
+        let at = water::splash(w,s,p,cfg,hit);
+        assert(w.droplets.len+at.landed == at.emitted && at.landed > before.landed);
+    }
+}
+
 fn limits() {
     var p = pool();
     var c = settings();
@@ -172,5 +202,6 @@ fn main() {
     still();
     appearance();
     replay();
+    boundaries();
     limits();
 }

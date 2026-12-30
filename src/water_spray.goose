@@ -2,6 +2,7 @@
 // height buffers are shared with the original wave solver.
 namespace water;
 import .water;
+import binary;
 
 struct Splash {
     enabled: bool = true,
@@ -88,7 +89,7 @@ fn launch(w: Whitewater&, s: const State&, t: f32) -> bool {
     let p .= s.pool;
     var live: i64 = -1;
     for d,index in p.drops {
-        if ceil(d.time*s.hz) as i64 != s.tick || abs(d.speed) <= c.threshold ||
+        if s.drop_ticks[index] != s.tick || abs(d.speed) <= c.threshold ||
            d.radius < 1.5*max(s.dx,s.dz) || !open(p,d.center.x,d.center.y) { continue; }
         let _,wet = height(s,d.center);
         if !wet { continue; }
@@ -142,7 +143,7 @@ fn land(w: Whitewater&, s: State&, start: f32, end: f32) -> bool {
         if f.end <= start { continue; }
         var track = f;
         let stop = min(end,track.end);
-        s.blend = clamp((stop-start)/(end-start),0.0,1.0);
+        s.blend = if stop == end { 1.0 } else { (1.0-(s.tick-sim::tick_at(stop,s.hz))) as f32 };
         let sample = airborne(f,s.pool.gravity,stop);
         if !mesh_finite(sample.position) || !mesh_finite(sample.velocity) { return false; }
         let gap,wet = clearance(s,sample);
@@ -151,9 +152,12 @@ fn land(w: Whitewater&, s: State&, start: f32, end: f32) -> bool {
         } else if gap <= 0 {
             var a = start;
             var b = stop;
-            for step in 10 {
-                let t = (a+b)*0.5;
-                s.blend = (t-start)/(end-start);
+            // Search positive f32 timestamps until they are adjacent.
+            // Use the exact same wave blend as an independent seek, so
+            // a droplet cannot disappear before its landing is visible.
+            while binary::bits_of_f32(a)+1 < binary::bits_of_f32(b) {
+                let t = binary::f32_of_bits((binary::bits_of_f32(a)+binary::bits_of_f32(b))>>1);
+                s.blend = (1.0-(s.tick-sim::tick_at(t,s.hz))) as f32;
                 let d,ok = clearance(s,airborne(f,s.pool.gravity,t));
                 if !ok || d > 0 { a = t; } else { b = t; }
             }
@@ -179,7 +183,7 @@ fn update(w: Whitewater&, s: State&, p: const Pool&, c: Splash, time: f32) -> Sp
     if !valid_splash(c) { return SplashStatus.BadSettings; }
     let hz = frequency(p);
     if hz <= 0 { return SplashStatus.BadPool; }
-    let ticks = max(time,0.0)*hz;
+    let ticks = sim::tick_at(max(time,0.0),hz);
     if c.burst > 4096 || c.budget > 65536 || p.columns*p.rows > 1048576 ||
        hz > 4096 || ticks > 262144 { return SplashStatus.Limit; }
     let target = ceil(ticks) as i64;
@@ -207,7 +211,7 @@ fn update(w: Whitewater&, s: State&, p: const Pool&, c: Splash, time: f32) -> Sp
         let end: f32 = s.tick*1.0/hz;
         if !land(w,s,start,end) || !launch(w,s,end) { return SplashStatus.InvalidMotion; }
     }
-    s.blend = 1-(target-ticks);
+    s.blend = (1-(target-ticks)) as f32;
     w.tick = s.tick;
     SplashStatus.Ok
 }
