@@ -30,11 +30,13 @@ done
 python3 tests/cli.py
 python3 tests/export_animation.py
 python3 tests/curve_export.py
+python3 tests/chunk_export.py
 python3 tests/lightmap_export.py
 python3 tests/orthographic_export.py
 python3 tests/transparent_export.py
 python3 tests/sprite_export.py
 python3 tests/ring_export.py
+python3 tests/oct_export.py
 python3 tests/benchmarks.py
 if (( ${#selection[@]} == 0 )); then
     python3 tests/guides.py
