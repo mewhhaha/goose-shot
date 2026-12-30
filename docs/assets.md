@@ -15,6 +15,96 @@ Python 3.9+ on Linux coordinates the build. Each film still uses
 `scripts/build`, goose-to-wasm and wtime. All drawing, posing, texture
 work, budget checks and exports run inside the compiled Goose film.
 
+## Plan and select assets
+
+```sh
+./goose-shot assets game-assets.json --plan
+./goose-shot assets game-assets.json --only ring --plan
+./goose-shot assets game-assets.json --only ring
+```
+
+`--plan` (also `--dry-run`) prints JSON without launching a compiler,
+reader or exporter and without creating directories, receipts or output
+claims. It works before setup. Use `--only ID [ID ...]` to select jobs
+and their transitive prerequisites. Repeated selections combine.
+`--clean` applies to the selected set.
+
+Each entry in `plan` gives the asset `id`, `film`, known compiler
+`sources`, runtime `inputs`, `outputs`, `depends_on`, `generated_inputs`,
+an `action`, a machine-readable `reason` and a related `path` when
+available. All paths are relative to the manifest directory. The lists
+include dependencies from the last successful discovery. A cold plan
+only knows the film, declared paths and external glTF references.
+A cache hit also lists pose-dependent Godot files.
+
+| Action | Meaning |
+| --- | --- |
+| `build` | Compilation or export is needed. Look for reasons such as `film_not_cached`, `toolchain_unavailable`, `source_changed`, `settings_changed`, `input_changed`, `reader_input_changed` or `output_missing`. |
+| `skip` | Compiler inputs, declared settings, input files and output hashes match. |
+| `check` | A prerequisite is pending. Recreating a damaged GLB may reproduce the exact bytes that the icon already uses. The real build checks its hash. |
+| `failed` or `blocked` | Check `errors` and `blocked` for problems already visible before compilation. |
+
+### Use a generated model
+
+Save the following as `props.json` in the repository root. Run
+`./goose-shot assets props.json --only icon`. Even with the icon
+listed first, the builder exports the model before reading it.
+
+```json
+{
+  "version": 1,
+  "assets": [
+    {
+      "id": "icon",
+      "depends_on": ["prop"],
+      "film": "examples/orbit.goose",
+      "input": "build/props/prop.glb",
+      "outputs": [
+        {"kind": "still", "path": "build/props/icon.png", "options": {"size": "96x96", "fit": true}}
+      ]
+    },
+    {
+      "id": "prop",
+      "film": "examples/orbit.goose",
+      "outputs": [{"kind": "model", "path": "build/props/prop.glb"}]
+    }
+  ]
+}
+```
+
+Declare the producer's ID directly in `depends_on` and reference its
+declared file as a runtime input, for example in `input`, `maps` or
+`inputs`. The ID controls order. The file's contents control cache
+invalidation. Compiler imports, embedded files, implicit custom reader
+dependencies and pose-dependent shader filenames stay protected.
+Declare other runtime reads explicitly in `inputs` so they are protected
+even on a cold subset build. The builder checks declared paths and
+known dependencies of omitted jobs without running those films.
+
+A cycle or unknown ID fails the whole manifest. An individual failure
+blocks its dependents even if a previous good file still exists. Those
+IDs appear in `failed` and `blocked` maps each to the direct prerequisites
+that failed. Independent jobs continue. For output errors,
+`diagnostics` includes the asset, zero-based output index, path,
+arguments and message.
+
+### Share output directories
+
+Manifests in the same directory coordinate through the project lock and
+`build/.shot-assets/owners.json`. A regular build registers every declared
+destination, including reports, implicit sidecars and shader namespaces,
+even for a subset build. Conflicts identify the path and both owners.
+Planning checks existing claims without updating them. `--clean` respects
+ownership.
+
+When upgrading, run each existing manifest once, starting with the
+intended owner of any shared path. Give variants separate destinations.
+To transfer a path, remove the old declaration and run its manifest
+again before building the new owner. Removing a retired manifest also
+releases its claims on the next build. Neither action removes old output
+files. Separate project directories and checkouts have independent
+registries. Deleting the project cache forgets local claims.
+
 ## Manifest version 1
 
 An asset ID groups outputs that must succeed together. This minimal
@@ -63,7 +153,7 @@ manifest fits beside a project's films and art directory.
   same-stem JSON. For `godot`, `decals` and `vat`, see [effects
   bundles](#effects-bundles). Use unique paths for every output, including sidecars
   and reports. The builder checks declared paths before compilation.
-  The builder then compiles each film or reads its cached dependency list.
+  The builder compiles selected films or reads their cached dependency lists.
   It checks compiler inputs such as images loaded with `embed_file` and
   extra inputs reported by [custom readers](readers.md) against the full
   set of destinations. For example, an atlas cannot replace a PNG
