@@ -4,18 +4,17 @@ import .image_deflate;
 
 // The predictor is selected per row from a sample of its pixels.
 fn paeth(a: u8, b: u8, c: u8) -> u8 {
-    let x = (b as i64) - c;
-    let y = (a as i64) - c;
-    let p = abs(x);
-    let q = abs(y);
-    let r = abs(x + y);
-    if p <= q && p <= r { return a; }
-    return if q <= r { b } else { c };
+    // Paeth picks the corner c when it lies strictly inside the
+    // middle third of [a,b]. Otherwise pick the farther endpoint.
+    let low = min(a, b);
+    let high = max(a, b);
+    let t = 3 * (c as i64) - a - b;
+    if t <= low { return high; }
+    return if t >= high { low } else { c };
 }
 
 fn cost(residual: u8) -> i64 {
-    let n: i64 = residual;
-    return min(n, 256 - n);
+    return abs((residual as! i8) as i64);
 }
 
 fn predictor(row: const u8[:], above: const u8[:]) -> u8 {
@@ -27,10 +26,13 @@ fn predictor(row: const u8[:], above: const u8[:]) -> u8 {
     while i < row.len {
         let a = row[i - 3];
         let b = above[i];
-        let c = above[i - 3];
-        sub += cost(row[i] - a);
-        up += cost(row[i] - b);
-        corner += cost(row[i] - paeth(a, b, c));
+        let x = row[i];
+        // When the two neighbors agree, Paeth predicts that value too.
+        if a != b || x != a {
+            sub += cost(x - a);
+            up += cost(x - b);
+            corner += cost(x - paeth(a, b, above[i - 3]));
+        }
         i += 17;
     }
     // Sub and Up are cheap. Only use Paeth for a large residual reduction.
@@ -40,26 +42,34 @@ fn predictor(row: const u8[:], above: const u8[:]) -> u8 {
 
 fn delta(out: u8[:], row: const u8[:], prev: const u8[:]) {
     var at = 0;
-    while at + 16 <= out.len && at + 16 <= row.len && at + 16 <= prev.len {
-        const for <i> in [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] { out[at + i] = row[at + i] - prev[at + i]; }
-        at += 16;
+    // Subtract eight bytes together. Setting each lane's high bit
+    // prevents a borrow from crossing a byte boundary. Restore the
+    // original high-bit difference after subtracting the low bits.
+    let high: u64 = 0x8080808080808080;
+    while at + 8 <= out.len {
+        let a = binary::u64le(row, at);
+        let b = binary::u64le(prev, at);
+        let word = ((a | high) - (b & ~high)) ^ ((a ^ ~b) & high);
+        out[at..at + 8].move_from(bytes_of([word]));
+        at += 8;
     }
     for i in at..out.len { out[i] = row[i] - prev[i]; }
 }
 
 fn filter(dst: u8[>..]&, width: i64, height: i64, rgb: const u8[:]) {
     let stride = width * 3;
-    dst.resize((stride + 1) * height, 0);
+    dst.clear();
     for y in height {
         let start = y * stride;
         let row = rgb[start..start + stride];
         let above = rgb[max(start - stride, 0)..start];
-        let at = (stride + 1) * y;
         let kind = predictor(row, above);
-        dst[at] = kind;
-        let out = dst[at + 1..at + 1 + stride];
+        dst.push(kind);
+        // Grow in bulk and keep the first pixel unchanged for Sub.
+        let at = dst.len;
+        dst.append(row);
+        let out = dst[at..];
         if kind == 1 {
-            for i in 3 { out[i] = row[i]; }
             delta(out[3..], row[3..], row[..stride - 3]);
         } else if kind == 2 {
             delta(out, row, above);
@@ -121,6 +131,13 @@ fn adler(data: const u8[:]) -> u32 {
     // 5552 is the largest block that keeps the sums within 32 bits.
     while at < data.len {
         let end = min(at + 5552, data.len);
+        while at + 16 <= end {
+            const for <i> in [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] {
+                a += data[at + i];
+                b += a;
+            }
+            at += 16;
+        }
         for x in data[at..end] { a += x; b += a; }
         a = a % 65521;
         b = b % 65521;

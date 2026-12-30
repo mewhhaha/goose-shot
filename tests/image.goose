@@ -1,5 +1,30 @@
 import image from "../src";
 
+// Compare the packed row operation and Paeth tie breaks to scalar PNG rules.
+fn check_predictors() {
+    var row: u8[263] = [0;263];
+    var prev: u8[263] = [0;263];
+    var delta: u8[263] = [0;263];
+    for a in 256 {
+        for b in 263 {
+            row[b] = a as u8;
+            prev[b] = b as! u8;
+        }
+        png::delta(delta, row, prev);
+        for v,b in delta { assert(v == row[b]-prev[b]); }
+        for b in 256 {
+            for c in [0, (a+b)/2, (2*a+b)/3, (a+2*b)/3, 127, 255] {
+                let p = a+b-c;
+                let da = abs(p-a);
+                let db = abs(p-b);
+                let dc = abs(p-c);
+                let expected = if da <= db && da <= dc { a } else if db <= dc { b } else { c };
+                assert(png::paeth(a as u8,b as u8,c as u8) == expected);
+            }
+        }
+    }
+}
+
 fn check_png() {
     let table = png::crc_table();
     assert(png::crc32("123456789", table) == 0xcbf43926);
@@ -70,6 +95,7 @@ fn main() {
     assert(save_rgb("build/sample.bmp", 3, 2, rgb) != "");
     assert(save_linear("build/sample.exr", 2, 2, hdr) != "");
     assert(save_linear("build/sample.jpg", 3, 2, hdr) != "");
+    check_predictors();
     check_png();
     check_linear();
     var ppm: u8[>..] = [];

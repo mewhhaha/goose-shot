@@ -1,5 +1,23 @@
 import texture_io from "../src";
 
+fn check_fixed_block() {
+    var raw: u8[>..] = [];
+    var stream: u8[>..] = [];
+    var decoded: u8[>..] = [];
+    // Vary the final bit count with 9-bit literals, overlapping copies and
+    // suffixes either side of the 258-byte maximum match length.
+    for n in 525 {
+        stream.clear();
+        decoded.clear();
+        stream.append([0x78,0x01]);
+        png::fixed(stream,raw);
+        binary::write_u32be(stream,png::adler(raw));
+        assert(png::inflate(stream,decoded,n));
+        assert(raw == decoded);
+        raw.push((150 + n%3 + n/260) as u8);
+    }
+}
+
 fn check_inflate() {
     // Independent zlib level-9 encoding of (i % 7 * i % 5 + 1), i in 0..1800.
     // This uses a dynamic Huffman alphabet, unlike our fixed-code PNG writer.
@@ -133,6 +151,7 @@ fn check_rgbe() {
 
 fn main() {
     check_inflate();
+    check_fixed_block();
     check_png();
     check_pnm();
     check_rgbe();
