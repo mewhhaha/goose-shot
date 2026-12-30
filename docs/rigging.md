@@ -16,6 +16,9 @@ can jump to any frame, render frames out of order or sample motion blur.
 Export captures the geometry in the selected pose. The animated skeleton
 and shape controls live in the Goose source.
 
+For a biped from measurements, foot locks and a torque-limited elbow, see
+[Build and drive a body](body.md).
+
 For crossfades, masked gestures and additive motion, see [Mix joint actions](actions.md).
 
 See [Retarget motion and plant feet](retarget.md) for characters with different proportions.

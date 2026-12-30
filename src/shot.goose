@@ -31,6 +31,7 @@ import .rig_export;
 import .character;
 import .retarget;
 import .ik;
+import .body;
 import .action;
 import .bvh;
 import .weights;
