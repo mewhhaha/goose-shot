@@ -55,6 +55,7 @@ import .impostor;
 import .octahedral;
 import .texture_io;
 import .bake_texture;
+import .vat;
 
 fn linear_plate(path: const u8[:]) -> bool {
     file_format::has_suffix(path, ".pfm") || file_format::has_suffix(path, ".exr")
@@ -208,6 +209,11 @@ fn draw_pose<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: con
                    input: asset::Document, overrides: const Scene&, number: i64, step: i64) {
     let offset: f32 = (step+0.5)*opt.shutter/(360.0*opt.temporal);
     let seconds = (number + offset) / spec.fps;
+    draw_at(s,spec,opt,model,input,overrides,number,step,seconds,Draw);
+}
+
+fn draw_at<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: const Scene&,
+                 input: asset::Document, overrides: const Scene&, number: i64, step: i64, seconds: f32) {
     Draw(s, Frame { number, seconds, spec.fps, spec.frames, spec.params,
                     spec.render.width, spec.render.height });
     if opt.input.len > 0 {
@@ -308,6 +314,53 @@ fn export_animation<Draw>(spec: const Film&, opt: const Options&, model: const S
     if !opt.quiet { print(spec.title,"  ",frames," keys  ",opt.animation); }
 }
 
+// Extract one selected instance in scene coordinates. The first draw
+// preflights the full file before collecting further poses.
+fn export_vat<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
+                    input: asset::Document, overrides: const Scene&, frames: i64) {
+    var clip = vat::Clip { limits:vat::Limits { opt.vat_limit,opt.vat_mib*1048576 } };
+    var mesh_id: i32 = -1;
+    let divisions = opt.vat_substeps;
+    if frames-1 > 268435455/divisions { fail(vat::reason(vat::Status.TextureLimit)); }
+    let count = (frames-1)*divisions+1;
+    for index in count {
+        let slot = index/divisions;
+        let a = if opt.selection.len > 0 { opt.selection[slot] } else { opt.first+slot };
+        let b = if slot == frames-1 { a } else if opt.selection.len > 0 { opt.selection[slot+1] } else { a+1 };
+        let offset = ((b-a) as f64)*(index%divisions)/divisions;
+        let whole = floor(offset) as i64;
+        let fraction = (offset-whole) as f32;
+        let number = a+whole;
+        var s = Scene {};
+        draw_at(s,spec,opt,model,input,overrides,number,0,(number+fraction)/spec.fps,Draw);
+        if opt.vat_instance >= s.instances.len { fail_pose(str("missing vertex animation instance at sample ",index),number,0,1); }
+        let item = s.instances[opt.vat_instance];
+        if index == 0 {
+            mesh_id = item.mesh;
+            let range = s.meshes[mesh_id];
+            let plan = vat::estimate(range.vertex_count,range.face_count,count,range.has_uv1,clip.limits);
+            if plan.status != vat::Status.Ok { fail(vat::reason(plan.status)); }
+        } else if mesh_id != item.mesh { fail_pose(str("vertex animation instance changed mesh at sample ",index),number,0,1); }
+        var mesh = Mesh {};
+        let issue = extract_mesh(mesh,s,item);
+        if issue.len > 0 { fail_pose(issue,number,0,1); }
+        let report = vat::record(clip,mesh,((number-opt.first)+fraction)/spec.fps);
+        if report.status != vat::Status.Ok {
+            let why = str(vat::reason(report.status)," at sample ",index);
+            if report.vertex >= 0 { fail_pose(str(why," at vertex ",report.vertex),number,0,1); }
+            if report.face >= 0 { fail_pose(str(why," at face ",report.face),number,0,1); }
+            fail_pose(why,number,0,1);
+        }
+    }
+    let issue = vat::save(opt.vat_path,clip);
+    if issue.len > 0 { fail(issue); }
+    let plan = vat::plan(clip);
+    if !opt.quiet {
+        print(spec.title,"  ",count," samples  ",clip.ids.len," vertices  2 x ",
+              plan.width,"x",plan.height," RGBA32F  ",plan.file_bytes," bytes  ",opt.vat_path);
+    }
+}
+
 fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                input: const asset::Document&, start: i64) {
     let write = opt.atlas.len > 0 || opt.still.len > 0 || opt.directory.len > 0 || opt.pipe;
@@ -321,6 +374,10 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
     let base = if opt.resuming { resume::sequence(spec,opt,model,overrides) } else { 0 as u64 };
     var audit = qa::State {};
     let frames = if opt.selection.len > 0 { opt.selection.len } else { opt.last-opt.first+1 };
+    if opt.vat_path.len > 0 {
+        export_vat(spec,opt,model,input,overrides,frames,Draw);
+        return;
+    }
     if opt.animation.len > 0 {
         export_animation(spec,opt,model,input,overrides,frames,Draw);
         return;

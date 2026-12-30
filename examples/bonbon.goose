@@ -1,26 +1,11 @@
 import shot from "../src";
+import bonbon from "../studies";
 
 var candy = soft::State {};
 
 fn draw(s: Scene&, f: Frame) {
-    if candy.particles.len == 0 {
-        var rest = Mesh {};
-        uv_sphere(rest,0.78,72,30);
-        for &p,i in rest.positions {
-            let u = fract(rest.uvs[i].x);
-            let rib = 1.0-0.045*trig::cos(12.0*TAU*u)*(1.0-p.y*p.y/0.6084);
-            p = rotate(spin(v(0,1,0),0.47*p.y),p*v(rib,1,rib));
-        }
-        assert(soft::bind(candy,rest));
-    }
-    let drop = soft::Config {
-        physics: sim::Physics { ground: true, bounce: 0.26 },
-        translation: v(-0.15,2.1,0), velocity: v(0.24,0,0), angular_velocity: v(0,0.57,-0.25),
-        stretch: 0.23, shape: 0.043
-    };
-    assert(soft::solve(candy,drop,f.time));
     var ball = Mesh {};
-    assert(soft::surface(ball,candy));
+    bonbon::pose(ball,candy,f.time);
     let stripes = pattern_texture(s,Pattern {
         kind: PatternKind.Checker, a: v(0.9,0.016,0.05), b: v(1,0.72,0.41), scale: v(6,0,1)
     });
