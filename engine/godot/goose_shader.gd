@@ -7,8 +7,21 @@ var targets: Dictionary = {}
 var _types: Dictionary = {}
 var _scene: Node3D
 
+static func _number(value: Variant) -> bool:
+    # Godot script numbers are wider than shader uniforms.
+    return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value)) and absf(float(value)) <= 3.4028235e38
+
+static func _index(value: Variant) -> bool:
+    return _number(value) and value >= 0 and value <= 2147483647 and value == floor(value)
+
+static func _value(kind: String, value: Variant) -> bool:
+    if kind == "scalar":
+        return _number(value)
+    return kind in ["vector", "color"] and value is Array and value.size() == 3 and \
+            _number(value[0]) and _number(value[1]) and _number(value[2])
+
 func seek(seconds: float) -> void:
-    if not is_finite(seconds):
+    if not _number(seconds):
         return
     for id in materials:
         materials[id].set_shader_parameter("surface_seconds", seconds)
@@ -19,7 +32,7 @@ func set_input(id: int, key: String, value: Variant) -> bool:
     if not _types.has(id) or not _types[id].has(key):
         return false
     if _types[id][key] == "scalar":
-        if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)):
+        if not _number(value):
             return false
         value = float(value)
     elif not value is Vector3 or not value.is_finite():
@@ -28,7 +41,8 @@ func set_input(id: int, key: String, value: Variant) -> bool:
     return true
 
 static func _surface(prefix: String, entry: Dictionary, maps: Dictionary, typed: Dictionary) -> ShaderMaterial:
-    if entry.source != ".node-%d.gdshader" % int(entry.node):
+    if entry.get("source") != ".node-%d.gdshader" % int(entry.node) or \
+            not entry.get("uniforms") is Array or not entry.get("textures") is Array:
         return null
     var source := FileAccess.get_file_as_string(prefix + entry.source)
     if source.is_empty():
@@ -38,24 +52,22 @@ static func _surface(prefix: String, entry: Dictionary, maps: Dictionary, typed:
     code.code = source
     material.shader = code
     for field in entry.uniforms:
-        if typed.has(field.name) or field.type not in ["scalar", "vector", "color"]:
+        if not field is Dictionary or not field.get("name") is String or typed.has(field.name) or \
+                not field.get("type") is String or not _value(field.type, field.get("default")) or \
+                not _value(field.type, field.get("value")):
             return null
         typed[field.name] = field.type
         var value = field.value
         if field.type == "scalar":
-            if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(value):
-                return null
             value = float(value)
         else:
-            if not value is Array or value.size() != 3:
-                return null
             value = Vector3(value[0], value[1], value[2])
-            if not value.is_finite():
-                return null
         material.set_shader_parameter(field.name, value)
     for tex in entry.textures:
+        if not tex is Dictionary or not _index(tex.get("index")):
+            return null
         var index := int(tex.index)
-        if tex.file != ".tex-%d.png" % index or tex.name != "gs_map_%d" % index or tex.transfer != "linear":
+        if tex.get("file") != ".tex-%d.png" % index or tex.get("name") != "gs_map_%d" % index or tex.get("transfer") != "linear":
             return null
         if not maps.has(index):
             var img := Image.load_from_file(prefix + tex.file)
@@ -82,8 +94,13 @@ func load_bundle(prefix: String) -> String:
     var parameters := {}
     var maps := {}
     for entry in data.bindings:
+        if not entry is Dictionary or not _index(entry.get("node")) or not _index(entry.get("mesh")) or \
+                not _index(entry.get("material")) or not _index(entry.get("instance")) or \
+                not _number(entry.get("margin")) or entry.margin < 0:
+            scene.free()
+            return "Invalid shader binding."
         var id := int(entry.node)
-        if id < 0 or id >= nodes.size() or next.has(id) or entry.margin < 0 or not is_finite(entry.margin):
+        if id >= nodes.size() or next.has(id):
             scene.free()
             return "Invalid or duplicate shader node."
         var path: NodePath = nodes[id].get_scene_node_path(state)

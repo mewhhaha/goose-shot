@@ -68,6 +68,20 @@ def check(render):
         subprocess.run(["scripts/build", f"examples/game/{name}.goose", BASE / name], check=True)
     run("breeze", "--bundle", BASE / "fern")
     run("aegis", "--at", "f12", "--export-godot", BASE / "guard.glb")
+    # Reuse the fern assets under distinct prefixes so a malformed manifest
+    # cannot pass merely because its referenced files are missing.
+    for bad in ["fractional", "invalid-vector", "overflow"]:
+        for suffix in [".glb", ".node-0.gdshader"]:
+            shutil.copyfile(BASE / ("fern"+suffix), BASE / (bad+suffix))
+        data = json.loads((BASE / "fern.shaders.json").read_text())
+        entry = data["bindings"][0]
+        if bad == "fractional":
+            entry["node"] = 0.1
+        elif bad == "invalid-vector":
+            next(p for p in entry["uniforms"] if p["type"] == "color")["value"] = [0, "green", 0]
+        else:
+            entry["margin"] = 1e100
+        (BASE / (bad+".shaders.json")).write_text(json.dumps(data))
     subprocess.run(["node", HERE / "validate.cjs", VALIDATOR, BASE / "fern.glb", BASE / "guard.glb"], check=True)
     original = [(p, p.read_bytes()) for p in (BASE / "fern.glb", BASE / "guard.glb")]
     if render:

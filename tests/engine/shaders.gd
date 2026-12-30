@@ -16,10 +16,49 @@ func check(ok: bool, message: String) -> void:
 func vector(a: Array) -> Vector3:
     return Vector3(a[0], a[1], a[2])
 
+func fallback(target: MeshInstance3D, expected: Vector3) -> void:
+    # The adapter sets a per-instance override. The mesh must still
+    # carry the portable material imported directly from the GLB.
+    var plain := target.mesh.surface_get_material(0) as StandardMaterial3D
+    check(plain != null, "portable material missing")
+    if plain:
+        var c := plain.albedo_color.srgb_to_linear()
+        check(Vector3(c.r, c.g, c.b).distance_to(expected) < 0.0001, "wrong fallback albedo")
+
 func frame() -> Image:
     await RenderingServer.frame_post_draw
     await RenderingServer.frame_post_draw
     return view.get_texture().get_image()
+
+func orientation() -> void:
+    # A two-sided card with an oblique authored normal. Nonuniform
+    # scaling requires inverse-transpose handling before interpolation.
+    shield.visible = false
+    plant.visible = false
+    sun.visible = false
+    var card := MeshInstance3D.new()
+    var arrays := []
+    arrays.resize(Mesh.ARRAY_MAX)
+    var n := Vector3(0.6, 0, 0.8)
+    arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-1, -1, 0), Vector3(0, 1, 0), Vector3(1, -1, 0)])
+    arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([n, n, n])
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    card.mesh = mesh
+    card.scale = Vector3(1.5, 1, 1)
+    card.material_override = shield.materials[0]
+    shield.materials[0].set_shader_parameter("gs_preview", 3)
+    view.add_child(card)
+    view.size = Vector2i(128, 128)
+    var expected := (n / card.scale).normalized() * 0.5 + Vector3.ONE * 0.5
+    for z in [1, -1]:
+        camera.position = Vector3(0, 0, z)
+        camera.look_at(Vector3.ZERO)
+        var image := await frame()
+        var c := image.get_pixel(64, 64).srgb_to_linear()
+        check(Vector3(c.r, c.g, c.b).distance_to(expected) < 0.015, "world normal changed across card sides")
+    card.free()
+    shield.materials[0].set_shader_parameter("gs_preview", 0)
 
 func surface(samples: Array) -> void:
     plant.visible = false
@@ -149,9 +188,17 @@ func run() -> void:
         quit(1)
         return
     check(plant.materials.size() == 1 and shield.materials.size() == 2, "wrong binding counts")
+    fallback(plant.targets[0], Vector3(0.14, 0.46, 0.09))
+    fallback(shield.targets[0], Vector3(0.007, 0.45, 0.49))
+    fallback(shield.targets[1], Vector3(0.77, 0.042, 0.016))
     check(is_equal_approx(plant.materials[0].get_shader_parameter("vertex_p_strength"), 0.47), "overridden strength")
     check(is_equal_approx(plant.targets[0].extra_cull_margin, 0.95), "branch margin")
     check(not plant.set_input(0, "vertex_p_strength", Vector3.ONE), "accepted wrong input type")
+    check(not plant.set_input(0, "vertex_p_strength", 1e100), "accepted overflowing input")
+    var before: ShaderMaterial = plant.materials[0]
+    for bad in ["fractional", "invalid-vector", "overflow"]:
+        check(plant.load_bundle("res://" + bad) != "", "accepted malformed binding " + bad)
+        check(plant.materials[0] == before, "invalid manifest replaced existing plant")
     check(not shield.set_input(0, "unknown", 0.2), "accepted unknown input")
     check(shield.materials[0].get_shader_parameter("gs_map_0") == shield.materials[1].get_shader_parameter("gs_map_0"), "duplicated shared texture")
     if "--render" in OS.get_cmdline_user_args():
@@ -166,6 +213,7 @@ func run() -> void:
         sun.rotation_degrees = Vector3(-35,-29,0)
         sun.light_energy = 1.35
         view.add_child(sun)
+        await orientation()
         await surface(probes.surfaces)
         await wind(probes)
     else:

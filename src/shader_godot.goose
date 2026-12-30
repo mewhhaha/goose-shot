@@ -85,14 +85,17 @@ fn vertex_code(out: u8[>..]&, s: const Scene&, link: i32) {
         out.append("    vec3 b = gs_warp(VERTEX+bit)-gs_warp(VERTEX-bit);\n");
         out.append("    NORMAL = gs_unit(cross(a,b));\n    VERTEX = gs_warp(VERTEX);\n");
     }
-    out.append("    gs_local = VERTEX;\n    gs_direction = NORMAL;\n}\n\n");
+    // Godot orients fragment NORMAL toward the viewer on two-sided
+    // surfaces. Send the authored orientation from the vertex stage.
+    out.append("    gs_local = VERTEX;\n    gs_direction = NORMAL;\n");
+    out.append("    gs_world_normal = gs_unit(MODEL_NORMAL_MATRIX * NORMAL);\n}\n\n");
 }
 
 fn fragment_code(out: u8[>..]&, s: const Scene&, m: Material, p: shader::Program) {
     let o = p.outputs;
     out.append("void fragment() {\n");
     out.append("    vec3 gs_point = (INV_VIEW_MATRIX * vec4(VERTEX,1.0)).xyz;\n");
-    out.append("    vec3 gs_normal = gs_unit(mat3(INV_VIEW_MATRIX) * NORMAL);\n");
+    out.append("    vec3 gs_normal = gs_unit(gs_world_normal);\n");
     out.append("    vec3 gs_eye = gs_unit(mat3(INV_VIEW_MATRIX) * VIEW);\n");
     emit(out,s,p,"surface");
     out.append("    vec3 gs_color = ");
@@ -156,7 +159,7 @@ fn generate(out: u8[>..]&, meta: u8[>..]&, used: bool[:], s: const Scene&,
         format(out,"uniform sampler2D gs_map_",n.index," : filter_linear, repeat_enable;\n");
     }
     meta.append("]}");
-    out.append("varying vec3 gs_local;\nvarying vec3 gs_direction;\n\n");
+    out.append("varying vec3 gs_local;\nvarying vec3 gs_direction;\nvarying vec3 gs_world_normal;\n\n");
     out.append("vec3 gs_unit(vec3 v) { float m = max(abs(v.x),max(abs(v.y),abs(v.z))); return m == 0.0 ? vec3(0.0) : normalize(v/m); }\n");
     out.append("vec3 gs_encode(vec3 c) {\n    return mix(12.92*c,1.055*pow(max(c,vec3(0.0)),vec3(1.0/2.4))-0.055,step(vec3(0.0031308),c));\n}\n\n");
     vertex_code(out,s,stage.binding);

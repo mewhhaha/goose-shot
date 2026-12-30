@@ -57,7 +57,9 @@ call `load_bundle("res://guard")` and
 `set_input(0, "surface_p_rim", Vector3(2.6, 0.01, 0.2))` on a separate
 adapter. Supply numbers for scalar inputs and `Vector3` values for
 vectors and linear RGB. `set_input` returns false for a missing node,
-unknown parameter, incorrect value type or nonfinite value.
+unknown parameter, incorrect value type or value outside the finite
+32-bit shader range. Invalid binding indices and malformed uniform data
+leave the previously loaded scene intact.
 
 ## Files and conventions
 
@@ -69,7 +71,9 @@ unknown parameter, incorrect value type or nonfinite value.
 | `.tex-N.png` | Shared linear 8-bit image, bilinear filtering, repeating UVs and top-left origin |
 
 Coordinates are right-handed with +Y up, in meters. Fragment inputs use
-world space and a view direction toward the eye. Local vertex positions
+world space and a view direction toward the eye. `Normal` uses the
+authored orientation on both sides of a surface. The vertex stage
+transforms and normalizes it before interpolation. Local vertex positions
 are sampled in the undeformed object. For the deformation, compile a
 separate graph with **only** `outputs.offset` connected to a vector.
 Use `shader::vertex` to bind it and pass one
@@ -116,7 +120,8 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 tests/engine/shaders.py --render
 ```
 
 The test compares rendered base color, emission and encoded world
-normals with Goose ray picks at three camera angles. It also reads
+normals with Goose ray picks at three camera angles. A separate check
+looks at both sides of a card with nonuniform scale. The test also reads
 the generated vertex program's positions and normals by mapping
 vertices to a test grid. Three base-127 digits in the upper midtones
 avoid near-black framebuffer rounding. Original shader renders confirm
