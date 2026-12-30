@@ -337,6 +337,28 @@ filters and display transforms differ. The script records the PNG hashes
 and checks dimensions. It measures the complete tools and makes no
 cross-engine image equivalence claim.
 
+### Include shared lighting
+
+To add the [optional preview mode](../docs/films.md#preview-indirect-lighting)
+to the same experiment, use the commands below. The third command needs
+FFmpeg for decoding. It checks the hashes of both 1080p Goose images
+against trial one, then compares their 8-bit RGB values with the
+[48-sample reference](../docs/gallery/celadon.png) from the gallery.
+
+```sh
+./scripts/build examples/celadon.goose
+taskset -c 0-3 python3 bench/time_celadon.py "$BLOODSHOT" --trials 3 \
+    --include-preview --save-images build/celadon-rate >build/celadon-rate.json
+python3 bench/check_celadon.py build/celadon-rate --report build/celadon-rate.json
+```
+
+The preview uses the same executable, camera sample count and bounce
+limit. It uses `--shade-block 4`, denoising range 0.65 and four filter
+passes. This reduces the number of independent light paths. The test
+rotates the launch order. Speedups compare median wall times at each
+resolution. The image check compares the two Goose modes with the same
+higher-sample Goose image. It does not evaluate Bloodshot's display grade.
+
 ## Check the filter on a noisy preview
 
 Compile Celadon and run the [preview comparison](check_denoise.py).

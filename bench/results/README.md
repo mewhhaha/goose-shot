@@ -182,6 +182,12 @@ The paired buffer tests above are better for isolating the cost of the
 renderer. See [all six pairs](celadon-c2af749.json) and
 [how to run the test](../README.md#time-the-celadon-port).
 
+A [three-way repeat](celadon.md) includes the optional shared lighting
+preview with full-resolution coverage. At 1080p, the default was
+1.97× faster than Bloodshot and the preview was 11.73× faster. Compare
+[the original PNGs and their errors](celadon.md#1080p-image-agreement) before
+choosing a preview setting.
+
 ## Preview quality
 
 These two Celadon previews use the same four samples per pixel and five

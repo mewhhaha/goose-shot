@@ -18,8 +18,16 @@ import time
 from compare import host, identify
 
 
+SEED = 191
+PREVIEW_BLOCK = 4
+DENOISE = {
+    "goose_shot": {"strength": 0.95, "passes": 3, "range": 0.3},
+    "preview": {"strength": 0.95, "passes": 4, "range": 0.65},
+}
+
+
 def run(engine, root, size, jobs, trial, save):
-    goose = engine == "goose_shot"
+    goose = engine in DENOISE
     executable = "build/celadon" if goose else "target/celadon"
     env = {k: v for k, v in os.environ.items() if not k.startswith("BLOODSHOT_")}
     base = "build" if goose else "target"
@@ -27,9 +35,13 @@ def run(engine, root, size, jobs, trial, save):
         path = Path(tmp).resolve() / "frame.png"
         cmd = [executable]
         if goose:
+            denoise = DENOISE[engine]
             cmd.extend(["--allow-files", ".", "--allow-fork", "--", "--jobs", str(jobs),
-                        "--spp", "4", "--bounces", "5", "--seed", "191", "--denoise", "0.95",
-                        "--denoise-range", "0.3", "--denoise-passes", "3", "--shutter", "0"])
+                        "--spp", "4", "--bounces", "5", "--seed", str(SEED),
+                        "--denoise", str(denoise["strength"]), "--denoise-range", str(denoise["range"]),
+                        "--denoise-passes", str(denoise["passes"]), "--shutter", "0"])
+            if engine == "preview":
+                cmd.extend(["--shade-block", str(PREVIEW_BLOCK)])
         else:
             env.update(BLOODSHOT_TRACE="cpu", BLOODSHOT_SPP="4", BLOODSHOT_BOUNCES="5")
             cmd.extend(["--scale", "1", "--shutter-deg", "0"])
@@ -55,6 +67,8 @@ def main():
     parser.add_argument("bloodshot", type=Path, help="Bloodshot checkout containing target/celadon")
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--save-images", type=Path, help="copy the first PNG from each test")
+    parser.add_argument("--include-preview", action="store_true",
+                        help="also time the Goose Shot preview with --shade-block 4 and its own filter settings")
     args = parser.parse_args()
     jobs = len(os.sched_getaffinity(0))
     if not 1 <= jobs <= 32 or args.trials < 1:
@@ -64,7 +78,7 @@ def main():
         "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "host": host(), "frame": 57, "samples_per_pixel": 4, "bounces": 5, "workers": jobs,
         "trials": args.trials, "format": "PNG", "shutter_degrees": 0,
-        "goose_denoise": {"strength": 0.95, "passes": 3, "range": 0.3},
+        "goose_denoise": DENOISE["goose_shot"],
         "scope": "Process start through finished still, including each film's own grade and filtering",
         "executables": {}, "sources": {}, "runs": [],
     }
@@ -75,14 +89,22 @@ def main():
         for group, path in [("executables", exe), ("sources", src)]:
             results[group][engine] = {"path": path, "sha256": identify(roots[engine] / path)["sha256"]}
 
+    if args.include_preview:
+        roots["preview"] = roots["goose_shot"]
+        results["goose_seed"] = SEED
+        results["preview_settings"] = {"shade_block": PREVIEW_BLOCK, "denoise": DENOISE["preview"]}
+        for group in ("executables", "sources"):
+            results[group]["preview"] = results[group]["goose_shot"]
+
+    engines = list(roots)
     for index, size in enumerate(("640x360", "1920x1080")):
         row = {"size": size, "order": []}
         for engine in roots:
             row[engine] = {"wall_s": [], "png_sha256": []}
         for trial in range(args.trials):
-            names = list(roots)
-            if (trial + index) % 2:
-                names.reverse()
+            # Rotate who starts each trial and offset the first run at the next size.
+            start = (trial + index) % len(engines)
+            names = engines[start:] + engines[:start]
             row["order"].append(names)
             for engine in names:
                 elapsed, digest = run(engine, roots[engine], size, jobs, trial, args.save_images)
@@ -93,6 +115,10 @@ def main():
             data["median_s"] = statistics.median(data["wall_s"])
             data["identical_repeats"] = len(set(data["png_sha256"])) == 1
         row["speedup"] = row["bloodshot"]["median_s"] / row["goose_shot"]["median_s"]
+        if args.include_preview:
+            preview = row["preview"]["median_s"]
+            row["preview_speedup_vs_bloodshot"] = row["bloodshot"]["median_s"] / preview
+            row["preview_speedup_vs_goose_shot"] = row["goose_shot"]["median_s"] / preview
         results["runs"].append(row)
     print(json.dumps(results, indent=2, allow_nan=False))
 

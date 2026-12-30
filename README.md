@@ -76,7 +76,13 @@ use the usual sample positions of each engine.
 
 In the [build benchmark](bench/results/README.md#editing-and-delivery), the Goose film built in 0.554 seconds with an empty compiler cache, 0.067 seconds with no change and 0.530 seconds after changing roughness. See [measurements and limitations](bench/results/README.md) for first frames, smaller previews, software versions and raw trials.
 
-For the [ported Celadon film](bench/results/README.md#the-ported-celadon-film), the speedup from launch through PNG output was 4.13× at 640 × 360 and 2.20× at 1920 × 1080. The film uses two area lights, four samples per pixel and five bounces. These times include each film's own filtering, grading and output.
+The [Celadon film test](bench/results/celadon.md) measures process launch
+through a finished PNG with two area lights, four camera samples per pixel
+and five bounces. Full-rate rendering was 4.07× faster at 640 × 360 and
+1.97× at 1920 × 1080. The optional [shared lighting preview](docs/films.md#preview-indirect-lighting)
+reached 16.62× and 11.73×, respectively. It traces fewer independent
+light paths. [Compare both images](bench/results/celadon.md#1080p-image-agreement)
+for the effect on noise and fine detail.
 
 ## Write a film
 
