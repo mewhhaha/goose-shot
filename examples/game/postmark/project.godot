@@ -1,0 +1,12 @@
+config_version=5
+[application]
+config/name="Postmark"
+run/main_scene="res://postmark.tscn"
+[display]
+window/size/viewport_width=960
+window/size/viewport_height=600
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+anti_aliasing/quality/msaa_3d=1

@@ -1,12 +1,29 @@
 # Walk through Alder Ford
 
+[Download the playable Godot project](gallery/alder-ford-godot.zip) · [Edit the terrain in Goose](../bench/valley.goose)
+
 Alder Ford is a playable 48 × 48 meter level generated from seed **6347**.
 Follow a dirt trail past a meadow, walk across the stream and turn upstream
 to see a shelf of exposed rock below a wooded ridge.
 
-![Ground and aerial views, full geometry on the left and streamed tiles on the right](valley.jpg)
+![The first-person trailhead in Godot, looking down the path between trees](gallery/alder-ford-game.png)
 
-## Build and play
+## Play the download
+
+Extract the ZIP into its own folder, import `project.godot` in
+**Godot 4.7.2 stable** and press **F5**. To play directly, run
+`godot --path .` inside the extracted folder. The level loads at
+runtime. Keep the original files in `data/` beside the scripts.
+
+Move with **WASD**, look with the mouse, jump with **Space** and release
+the mouse with **Escape**. Click the game to capture the mouse again.
+Stepping off the edge returns you to the trailhead.
+
+The 1.46 MiB source project contains the terrain, placements, wind data,
+daylight, water and bridge. It includes a play guide and the MIT license.
+You only need Godot to play locally. The package has no export preset.
+
+## Rebuild from source
 
 Start with the normal Goose Shot setup and the
 [Godot and Khronos test dependencies](interchange.md#test-cascade-in-a-game-engine).
@@ -19,10 +36,32 @@ python3 bench/valley.py
 The command compiles [the generator](../bench/valley.goose) with
 goose-to-wasm, runs it with wtime and creates the project at
 `build/valley/game`. It validates the GLBs and exercises the route in
-headless Godot. Use `godot --path build/valley/game` to play. Move with
-WASD, look with the mouse, jump with Space and release the mouse with
-Escape. Click the game to capture the mouse again. Stepping off the edge
-returns the player to the trailhead.
+headless Godot. Use `godot --path build/valley/game` to play. Add
+`--zip` to package a verified build. For example, the second command
+below generates a ZIP with an alternate section of trail.
+
+```sh
+python3 bench/valley.py --zip build/alder-ford-godot.zip
+python3 bench/valley.py --edit --zip build/alder-ford-alternate.zip
+```
+
+The packager reads the active chunk manifest to select runtime assets.
+It excludes editor state, the route test, profiling scripts and the
+diagnostic path mask. Fixed entry order, timestamps and permissions
+make repeat builds reproducible with the same toolchain.
+
+[The download check](../tests/engine/downloads.py) rebuilds both Alder
+Ford and [Postmark](postmark.md), compares each ZIP byte for byte with
+the published copy, extracts it into a fresh directory, opens the main
+scene in the editor and plays it. It walks the full trail on the unpacked
+level. With a display, `--render` also verifies the rendered games and
+writes captures under `build/`. Add `--graphical-editor` to open the
+editor on that display. The default editor check runs headlessly.
+
+```sh
+python3 tests/engine/downloads.py
+python3 tests/engine/downloads.py --render --graphical-editor
+```
 
 ## What the build exercises
 
@@ -81,6 +120,8 @@ filenames, ID counts and local tree adjustments. Repeating the same
 command publishes zero changed data files.
 
 ## Compare geometry costs
+
+![Ground and aerial views, full geometry on the left and streamed tiles on the right](valley.jpg)
 
 Run `python3 bench/valley.py --render` with a display. The harness launches
 four fresh Godot processes so memory and resource caches stay separate.
