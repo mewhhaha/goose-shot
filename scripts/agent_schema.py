@@ -36,7 +36,10 @@ def validate(schema, value, path="arguments"):
             raise ValueError(f"{path}: expected {schema['minLength']} to {schema['maxLength']} characters without NUL")
         value.encode("utf-8")
     elif kind in ("integer", "number"):
-        if not schema["minimum"] <= value <= schema["maximum"]:
+        if "exclusiveMinimum" in schema:
+            if not schema["exclusiveMinimum"] < value <= schema["maximum"]:
+                raise ValueError(f"{path}: expected a value in ({schema['exclusiveMinimum']}, {schema['maximum']}]")
+        elif not schema["minimum"] <= value <= schema["maximum"]:
             raise ValueError(f"{path}: expected a value in [{schema['minimum']}, {schema['maximum']}]")
     elif kind == "array":
         if not schema["minItems"] <= len(value) <= schema["maxItems"]:
@@ -85,12 +88,12 @@ def tools(allow_edits, searches):
     add("describe", "Get effective settings and parameter ranges, defaults and values.", scene, ["film"])
     add("lint", "Validate the whole film or selected frame numbers.", selection, ["film"])
     add("inspect", "Inspect frame geometry and named subjects. Optionally pick a pixel at native resolution.",
-        {**frame, "subject": subject, "pixel": array(number(0, 16383, True), 2, 2), **pagination}, ["film"])
+        {**frame, "subject": subject, "pixel": array(number(0, 32767, True), 2, 2), **pagination}, ["film"])
     add("qa", "Check framing and movement across selected frames. Findings give status fail.",
         {**selection, "subject": subject, "margin": number(0, 16384), "jump": pixels}, ["film", "frames"])
     add("visibility", "Measure rendered coverage or movement of one object or material. Save review images.",
         {**selection, "object": subject, "material": string("Material label"), "output": output,
-         "min_pixels": number(0, 100000000, True), "min_visible": unit,
+         "min_pixels": {"type": "number", "exclusiveMinimum": 0, "maximum": 100000000}, "min_visible": unit,
          "min_rise_px": pixels, "min_move_px": pixels}, ["film", "frames", "output"])
     add("contacts", "Measure gaps, penetration and sliding using a world-space contact plan.",
         {**scene, "plan": string("Project-relative plan JSON")}, ["film", "plan"])
