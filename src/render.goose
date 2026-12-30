@@ -223,6 +223,14 @@ fn direct(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&, 
     direct_view(lights,tree,grid,f,view,pt,id,weights,paired,key,sample,spp,panels)
 }
 
+inline fn light_half(wi: float3, wo: float3) -> float3 {
+    let hx = wi.x + wo.x;
+    let hy = wi.y + wo.y;
+    let hz = wi.z + wo.z;
+    let inv = 1.0 / sqrt(max(1.0e-32, hx*hx + hy*hy + hz*hz));
+    v(hx*inv,hy*inv,hz*inv)
+}
+
 fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&,
                f: const Finish&, view: const ViewTerms&, pt: const SamplePoint&, id: i32, weights: const Lobes&,
                paired: bool, key: u32, sample: i64, spp: i64, panels: const ShadowPanel[:] = []) -> float3 {
@@ -260,11 +268,7 @@ fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGr
             let ray = trace(tree, origin, wi, dist - 0.00002, id, true);
             if ray.id >= 0 { continue; }
         }
-        let hx = wi.x + wo.x;
-        let hy = wi.y + wo.y;
-        let hz = wi.z + wo.z;
-        let inv = 1.0 / sqrt(max(1.0e-32, hx*hx + hy*hy + hz*hz));
-        let h = v(hx*inv,hy*inv,hz*inv);
+        let h = light_half(wi,wo);
         let nh = cosine(dot(pt.n,h));
         // A map or interpolated normal can tilt across the tangent.
         // The BSDF path rejects reflected rays under the actual face,
@@ -327,6 +331,49 @@ fn terminal_light(tree: const Tree&, shaders: const Shading&, pt: const SamplePo
     reflect_panels(lights,pt.p,path,PanelHit { distance: hit.t })
 }
 
+inline fn map_finish(look: Finish&, m: const Material&, swatch: const Pigment&) {
+    look.f0 = lerp(rgb(look.dielectric),swatch.albedo,swatch.metallic);
+    look.glossy = look.dielectric > 0.0 || swatch.metallic > 0.0;
+    look.kd = swatch.albedo * ((1.0-swatch.metallic)*(1.0-m.transmission));
+    look.rough = clamp(swatch.roughness,0.02,1.0);
+    look.a2 = sq(sq(look.rough));
+}
+
+// A single point light needs neither lobe sampling nor a continuation
+// ray. Keep the general renderer's evaluation order for textured scenes.
+fn mapped_point(s: const Scene&, w: const World&, grid: const ShadowGrid&, lut: const Energy&,
+                shaders: const Shading&, pt: const SamplePoint&, id: i32, wo: float3) -> float3 {
+    let mat = w.facets[id].material;
+    let m .= s.materials[mat];
+    let l .= shaders.lights[0];
+    let dx = l.center.x - pt.p.x;
+    let dy = l.center.y - pt.p.y;
+    let dz = l.center.z - pt.p.z;
+    let d2 = max(1.0e-8, dx*dx + dy*dy + dz*dz);
+    let dist = sqrt(d2);
+    let wi = v(dx / dist, dy / dist, dz / dist);
+    let n = if m.normal_texture < 0 { pt.n } else { mapped_normal(s,m,w,id,pt.uv,pt.p,pt.n,wo) };
+    let nl = dot(n,wi);
+    if nl <= 0.0 || (!grid.unoccluded[id] && blocked(grid,pt.p,id)) {
+        if m.emission_texture < 0 { return m.emission; }
+        return sample_material(s,m,pt.uv,pt.p).emission;
+    }
+    let h = light_half(wi,wo);
+    var look = shaders.finishes[mat];
+    var glow = m.emission;
+    if m.texture >= 0 || m.metallic_roughness_texture >= 0 || m.emission_texture >= 0 {
+        let swatch = sample_material(s,m,pt.uv,pt.p);
+        if m.texture >= 0 || m.metallic_roughness_texture >= 0 { map_finish(look,m,swatch); }
+        glow = swatch.emission;
+    }
+    let view = view_terms(look,lut,wo,clamp(dot(n,wo),0.00001,1.0));
+    let term = evaluate_view(look,view,nl,dot(wo,h),cosine(dot(n,h)));
+    let scale = 1.0 / d2;
+    v(glow.x + term.x*l.intensity.x*scale,
+      glow.y + term.y*l.intensity.y*scale,
+      glow.z + term.z*l.intensity.z*scale)
+}
+
 fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
             lut: const Energy&, shaders: const Shading&, cfg: Render, var pt: SamplePoint,
             var id: i32, var wo: float3, key: u32, sample: i64) -> float3 {
@@ -339,13 +386,7 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         var look = shaders.finishes[mat];
         let swatch = sample_material(s, m, pt.uv, pt.p);
         let color = swatch.albedo;
-        if m.texture >= 0 || m.metallic_roughness_texture >= 0 {
-            look.f0 = lerp(rgb(look.dielectric),color,swatch.metallic);
-            look.glossy = look.dielectric > 0.0 || swatch.metallic > 0.0;
-            look.kd = color * ((1.0-swatch.metallic)*(1.0-m.transmission));
-            look.rough = clamp(swatch.roughness,0.02,1.0);
-            look.a2 = sq(sq(look.rough));
-        }
+        if m.texture >= 0 || m.metallic_roughness_texture >= 0 { map_finish(look,m,swatch); }
         if m.normal_texture >= 0 { pt.n = mapped_normal(s,m,w,id,pt.uv,pt.p,pt.n,wo); }
         let more = bounce+1 < cfg.bounces;
         let nv = dot(pt.n,wo);
@@ -428,9 +469,13 @@ fn object_color(key: i32) -> float3 {
 inline fn primary_surface(w: const World&, shaders: const Shading&, cam: const View&,
                           dir: float3, hit: Visible) -> SamplePoint {
     let patch .= shaders.patches[hit.id];
-    let p = cam.eye + dir / hit.q;
-    let delta = p - patch.anchor;
-    surface(w,hit.id,p,dir,dot(delta,patch.du),dot(delta,patch.dv))
+    let p = v(cam.eye.x + dir.x/hit.q, cam.eye.y + dir.y/hit.q, cam.eye.z + dir.z/hit.q);
+    let dx = p.x - patch.anchor.x;
+    let dy = p.y - patch.anchor.y;
+    let dz = p.z - patch.anchor.z;
+    let u = dx*patch.du.x + dy*patch.du.y + dz*patch.du.z;
+    let t = dx*patch.dv.x + dy*patch.dv.y + dz*patch.dv.z;
+    surface(w,hit.id,p,dir,u,t)
 }
 
 // Variable-rate preview. Keep coverage and the lens at the target
@@ -526,10 +571,15 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
         point_strip(s, grid, w.facets, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out, weight, cfg.interpolate);
         return;
     }
+    let point = pass == Pass.Beauty && cfg.bounces == 1 && grid.size > 0;
     for index in band.end-band.top {
         let y = band.top + index;
         let row = index * cam.width;
         let output = out[y*cam.width..(y+1)*cam.width];
+        let sy = (cam.cy - y) / cam.focal;
+        let ux = cam.up.x * sy;
+        let uy = cam.up.y * sy;
+        let uz = cam.up.z * sy;
         for x in cam.width {
             let i = row + x;
             if hits[i].q == 0.0 {
@@ -547,13 +597,21 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
                 output[x] += m.emission * weight;
                 continue;
             }
-            let dir = camera_ray(cam, x, y);
+            let sx = (x - cam.cx) / cam.focal;
+            let dir = v(cam.forward.x + cam.right.x*sx + ux,
+                        cam.forward.y + cam.right.y*sx + uy,
+                        cam.forward.z + cam.right.z*sx + uz);
             let pt = primary_surface(w,shaders,cam,dir,hits[i]);
             var rgb_out = float3_0;
             match pass {
                 Beauty => {
-                    let key = (y*cam.width + x) as u32 + cfg.seed;
-                    rgb_out = radiance(s, w, tree, grid, lut, shaders, cfg, pt, id, -unit(dir), key, sample);
+                    let wo = unit_xyz(-dir.x,-dir.y,-dir.z);
+                    if point {
+                        rgb_out = mapped_point(s,w,grid,lut,shaders,pt,id,wo);
+                    } else {
+                        let key = (y*cam.width + x) as u32 + cfg.seed;
+                        rgb_out = radiance(s, w, tree, grid, lut, shaders, cfg, pt, id, wo, key, sample);
+                    }
                 },
                 Albedo => { rgb_out = material_color(s, m, pt.uv, pt.p); },
                 Normal => { rgb_out = (mapped_normal(s,m,w,id,pt.uv,pt.p,pt.n,-dir) + float3_1)*0.5; },
@@ -566,7 +624,9 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
                 Object => { rgb_out = object_color(f.object); },
                 Depth => {},
             }
-            output[x] += rgb_out * weight;
+            output[x].x += rgb_out.x * weight;
+            output[x].y += rgb_out.y * weight;
+            output[x].z += rgb_out.z * weight;
         }
     }
 }

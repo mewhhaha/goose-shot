@@ -97,6 +97,42 @@ fn test_lighting() {
     }
 }
 
+// Compare the single point-light kernel to the general integrator.
+// The block path shades mapped and sharp materials at every sample.
+fn test_mapped_point() {
+    var s = Scene {};
+    s.camera = Camera { eye: v(0,0,3), aim: float3_0, fov: 50, aperture: 0.06, focus: 2.8 };
+    var m = Mesh {};
+    panel(m);
+    let id = add_mesh(s,m);
+    let image, err = texture_linear(s,2,2,[v(0.9,0.3,1),v(0.7,0.9,0.8),v(0.1,0.5,1),v(0.5,0.5,1)]);
+    assert(err.len == 0);
+    let map = pattern_texture(s,Pattern { kind: PatternKind.Checker, scale: rgb(7) });
+    s.environment_texture = image;
+    instance(s,id,Transform {},Material {});
+    instance(s,id,Transform { translation: v(0.15,0,0.5), scale: v(0.2,0.4,1) },
+             Material { transmission: 0.25, texture: map });
+    point_light(s,v(1,1,1.8),v(18,23,11));
+    var full: float3[>..] = [];
+    var general: float3[>..] = [];
+    for mat in [Material { roughness: 0.08 }, Material { normal_texture: image },
+                Material { metallic: 0.7, metallic_roughness_texture: image },
+                Material { emission: rgb(0.2), emission_texture: image },
+                Material { metallic: 0.4, emission: rgb(0.2), clearcoat: 0.5, texture: map,
+                           normal_texture: image, metallic_roughness_texture: image, emission_texture: image }] {
+        s.materials[0] = mat;
+        assert(validate(s) == "");
+        for spp in [1,4] {
+            var cfg = Render { width: 83, height: 67, spp: spp, bounces: 1 };
+            render(s,cfg,full);
+            cfg.shade_block = 4;
+            cfg.jobs = 3;
+            render(s,cfg,general);
+            assert(full == general);
+        }
+    }
+}
+
 fn test_filter() {
     // At block spacing, a shared impulse should have support only
     // inside its own block. The ordinary filter sees many matches.
@@ -120,6 +156,7 @@ fn test_filter() {
 fn main() {
     test_coverage();
     test_lighting();
+    test_mapped_point();
     test_filter();
     print("shared shading tests passed");
 }
