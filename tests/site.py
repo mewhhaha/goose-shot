@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess as sp
 import sys
+import zipfile
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
@@ -61,6 +62,35 @@ def check_links(page):
                 assert parts.fragment in (icons if parts.path else page.ids), url
 
 
+def game_assets(page):
+    # The small WebGL viewer only needs the subset exported by Wayfinder.
+    # Catch incompatible geometry before publishing a broken preview.
+    assert "game-assets" in page.ids and "shield-canvas" in page.ids
+    link, = [t for t in page.tags if t.get("id") == "shield-download"]
+    data = (DOCS / link["href"]).read_bytes()
+    assert data[:8] == b"glTF\x02\0\0\0"
+    model = json.loads(data[20:20+int.from_bytes(data[12:16], "little")])
+    teams = [t["data-team"] for t in page.tags if "data-team" in t]
+    assert teams == [v["name"] for v in model["extensions"]["KHR_materials_variants"]["variants"]]
+    for team in teams:
+        assert (DOCS / "wayfinder" / f"godot-{team}.png").is_file()
+    assert all(image["mimeType"] == "image/png" and "bufferView" in image for image in model["images"])
+    faces = 0
+    for node in model["nodes"]:
+        assert node["translation"] == [0]*3 and node["scale"] == [1]*3 and len(node["rotation"]) == 4
+        if "mesh" not in node:
+            assert node["rotation"] == [0, 0, 0, 1]
+            continue
+        primitive, = model["meshes"][node["mesh"]]["primitives"]
+        assert primitive.get("mode", 4) == 4
+        assert {"POSITION", "NORMAL", "TEXCOORD_0"} <= primitive["attributes"].keys()
+        faces += model["accessors"][primitive["indices"]]["count"] // 3
+    assert faces == 5220
+    with zipfile.ZipFile(DOCS / "gallery/cascade-godot.zip") as archive:
+        assert archive.read("cascade.glb") == (DOCS / "gallery/cascade.glb").read_bytes()
+        assert b"res://cascade.tscn" in archive.read("project.godot")
+
+
 def movie(path, frames, fps, aspect):
     assert path.is_file(), path
     # Keep the MP4 index ahead of the media data for streaming playback.
@@ -111,4 +141,5 @@ if __name__ == "__main__":
     page.feed((DOCS / "index.html").read_text(encoding="utf-8"))
     page.close()
     check_links(page)
+    game_assets(page)
     check_films(page, Path(sys.argv[1]) if len(sys.argv) > 1 else None)

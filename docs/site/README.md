@@ -85,3 +85,21 @@ the current branch alone. It exits without creating a commit if the trees
 already match. Keep edits on `main` because each publication replaces the
 entire site. Follow the [Pages deployment](https://github.com/mewhhaha/goose-shot/actions)
 to see when GitHub has finished serving the new version.
+
+## Game assets
+
+[The game section](https://mewhhaha.github.io/goose-shot/#game-assets)
+loads [Wayfinder](../wayfinder.md) when it approaches the viewport.
+[The viewer](wayfinder.js) draws the downloadable GLB in WebGL 2. Drag
+the shield or focus it and use the arrow keys to inspect both sides.
+Home resets the view. Switch teams, move the key light or select an
+individual material channel. The light control only affects the lit
+view. The viewer draws on demand and has no external dependencies.
+
+The preview uses a studio lighting approximation with a GGX highlight.
+The base colors decode from sRGB. Roughness, metallic and tangent normals
+use linear data. The loader handles this asset's three rigid meshes,
+local rotations, vertex attributes, embedded PNGs and variant mappings.
+Run the static check if you change the GLB. With WebGL unavailable the
+team selector switches between Godot captures. Without JavaScript the
+Goose render, links and downloads still work.
