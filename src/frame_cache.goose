@@ -22,6 +22,7 @@ root struct State {
     ready: bool = false,
     geometry_ready: bool = false,
     has_maps: bool = false,
+    has_decals: bool = false,
     fixed_input: bool = false,
 }
 
@@ -38,9 +39,10 @@ fn matches(state: State&, s: const Scene&, var cfg: Render, fixed_input: bool) -
     cfg.seed = 0; // used by exposure, independent of geometry and projection
     let maps = s.textures.len > 0 || s.wear_layers.len > 0 || s.shader_bindings.len > 0;
     let previous = state.ready;
-    var same = previous && state.config == cfg && maps == state.has_maps && state.fixed_input == fixed_input;
+    var same = previous && state.config == cfg && state.has_decals == (s.decals.len > 0) && maps == state.has_maps && state.fixed_input == fixed_input;
     state.config = cfg;
     state.has_maps = maps;
+    state.has_decals = s.decals.len > 0;
     state.fixed_input = fixed_input;
     state.ready = true;
     if !retain(state.lights,s.lights) { same = false; }

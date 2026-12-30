@@ -383,6 +383,7 @@ fn check_animation_pose(base: const Scene&, s: const Scene&, factors: const Mate
     if s.shader_programs != base.shader_programs || s.shader_operations != base.shader_operations ||
        s.shader_parameters != base.shader_parameters || s.shader_bindings != base.shader_bindings ||
        s.shader_values != base.shader_values { return "animation changed shader data"; }
+    if s.decals != base.decals { return "animation changed a decal projector"; }
     if s.wear_layers != base.wear_layers { return "animation changed a material wear mask"; }
     if s.materials.len != base.materials.len || s.textures != base.textures || s.texels != base.texels {
         return "animation changed material or texture data";

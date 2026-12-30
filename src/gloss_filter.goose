@@ -88,10 +88,17 @@ fn broaden(rough: f32, variance: f32) -> f32 {
 struct Surface { pigment: Pigment, normal: float3, lod: float3 = float3_0 }
 
 fn surface(s: const Scene&, m: const Material&, w: const World&, store: const Shading&,
-           id: i32, pt: const SamplePoint&, wo: float3) -> Surface {
+           id: i32, pt: const SamplePoint&, wo: float3, filter: bool = true) -> Surface {
+    var out = unmarked(s,m,w,store,id,pt,wo,filter);
+    if s.decals.len > 0 { decal::apply(s,pt,wo,out.pigment,out.normal); }
+    out
+}
+
+fn unmarked(s: const Scene&, m: const Material&, w: const World&, store: const Shading&,
+            id: i32, pt: const SamplePoint&, wo: float3, filter: bool) -> Surface {
     let uv = if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv };
-    if !supported(m) || store.mip_levels.len == 0 {
-        return Surface { sample_material(s,m,pt,wo),mapped_normal(s,m,w,id,uv,pt.p,pt.n,wo) };
+    if !filter || !supported(m) || store.mip_levels.len == 0 {
+        return Surface { texture::unmarked(s,m,pt,wo),mapped_normal(s,m,w,id,uv,pt.p,pt.n,wo) };
     }
     let fp = footprint(store,w,id,pt.p,wo);
     let base = sample(store,s,m,w,id,pt,fp,m.metallic_roughness_texture,m.uv_sets.metallic_roughness);
@@ -108,7 +115,7 @@ fn surface(s: const Scene&, m: const Material&, w: const World&, store: const Sh
         p.albedo *= xyz(pt.tint);
         p.alpha *= pt.tint.w;
         p
-    } else { sample_material(s,m,pt,wo) };
+    } else { texture::unmarked(s,m,pt,wo) };
     if base.active {
         sample0.roughness = m.roughness*sqrt(max(0.0,base.mean.y));
         sample0.metallic = m.metallic*base.mean.z;

@@ -18,6 +18,7 @@ fn compatible(s: const Scene&, cfg: Render) -> const u8[:] {
     }
     if shading_rate(cfg) != 1 { return "shared shading uses CPU"; }
     if cfg.filter_gloss { return "filtered gloss uses CPU"; }
+    if s.decals.len != 0 { return "projected decals use CPU"; }
     if s.lights.len != 1 || !unbounded_point(s.lights[0]) || s.suns.len != 0 {
         return "preview needs exactly one point light without a cone or range limit";
     }

@@ -159,6 +159,8 @@ MODULES = {
     "granular_setup": ("granular", "Material sand snow Limits Settings Pour Pad Key Plan Status Layout Report Cell State yield_grade layout pose packing"),
     "granular": ("granular", "reset solve field surface save"),
     "render": ("films", "Pass Render Shading"),
+    "decal_types": ("decals", "Projector Paint Hit"),
+    "decals": ("decals", "place picked project find remove"),
     "gloss_mips": ("gloss", "Report prepare"),
     "window": ("films", "Window valid_window"),
     "grade": ("grade", "Curve Grade develop"),

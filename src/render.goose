@@ -146,7 +146,7 @@ fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, sha
         if m.emission != float3_0 { shaders.has_emission = true; }
         let f = finish(m);
         shaders.finishes.push(f);
-        if point && cfg.bounces == 1 && s.textures.len == 0 && s.wear_layers.len == 0 && s.shader_bindings.len == 0 && s.colors.len == 0 && shading_rate(cfg) == 1 {
+        if point && cfg.bounces == 1 && s.decals.len == 0 && s.textures.len == 0 && s.wear_layers.len == 0 && s.shader_bindings.len == 0 && s.colors.len == 0 && shading_rate(cfg) == 1 {
             make_terms(shaders.terms, f, lut);
         }
     }
@@ -171,7 +171,7 @@ fn only_emission(s: const Scene&, cfg: Render) -> bool {
     if cfg.bounces == 1 && s.lights.len == 0 && s.suns.len == 0 { return true; }
     for &inst in s.instances {
         let m .= s.materials[inst.material];
-        if m.shader_id >= 0 || m.wear_layer >= 0 || m.albedo != float3_0 || m.ior != 1.0 || m.metallic != 0.0 ||
+        if s.decals.len > 0 || m.shader_id >= 0 || m.wear_layer >= 0 || m.albedo != float3_0 || m.ior != 1.0 || m.metallic != 0.0 ||
            m.clearcoat != 0.0 || m.transmission != 0.0 || m.sheen_color != float3_0 { return false; }
     }
     true
@@ -437,9 +437,9 @@ fn mapped_point(s: const Scene&, w: const World&, grid: const ShadowGrid&, lut: 
     var look = shaders.finishes[mat];
     var glow = m.emission;
     var grain = float2 { 1,0 };
-    let filtered = shaders.mip_active && shaders.mip_levels.len > 0;
+    let filtered = s.decals.len > 0 || (shaders.mip_active && shaders.mip_levels.len > 0);
     let n = if filtered {
-        let data = gloss::surface(s,m,w,shaders,id,pt,wo);
+        let data = gloss::surface(s,m,w,shaders,id,pt,wo,shaders.mip_active);
         map_finish(look,data.pigment);
         glow = data.pigment.emission;
         grain = data.pigment.direction;
@@ -515,7 +515,9 @@ fn diffusion::gather(s: const Scene&, w: const World&, tree: const Tree&, grid: 
             var donor = surface(w,hit.id,p,-pt.g,hit.u,hit.v);
             if donor.front != pt.front || dot(donor.g,pt.g) < 0.5 ||
                length_sq(p-pt.p) > radius*radius { continue; }
-            if m.normal_texture >= 0 {
+            if s.decals.len > 0 {
+                donor.n = gloss::surface(s,m,w,shaders,hit.id,donor,view.wo,false).normal;
+            } else if m.normal_texture >= 0 {
                 let uv = if m.uv_sets.normal == 1 { donor.uv1 } else { donor.uv };
                 donor.n = mapped_normal(s,m,w,hit.id,uv,p,donor.n,view.wo);
             }
@@ -537,9 +539,10 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         let m .= s.materials[mat];
         var look = shaders.finishes[mat];
         let mapped = s.colors.len > 0 || has_finish_maps(m);
-        let filtered = bounce == 0 && cfg.filter_gloss && shaders.mip_levels.len > 0;
+        let mips = bounce == 0 && cfg.filter_gloss && shaders.mip_levels.len > 0;
+        let filtered = s.decals.len > 0 || mips;
         let swatch = if filtered {
-            let hit = gloss::surface(s,m,w,shaders,id,pt,wo);
+            let hit = gloss::surface(s,m,w,shaders,id,pt,wo,mips);
             pt.n = hit.normal;
             hit.pigment
         } else if mapped || m.emission_texture >= 0 { sample_material(s,m,pt,wo) }
@@ -708,7 +711,7 @@ fn shade_blocks(s: const Scene&, w: const World&, tree: const Tree&, grid: const
             let ax = x0+offset%(x1-x0);
             let ay = y0+offset/(x1-x0);
             let source = hits[ay*width+ax];
-            let share = source.q > 0.0 && s.colors.len == 0 && smooth_receiver(s.materials[w.facets[source.id].material]);
+            let share = source.q > 0.0 && s.colors.len == 0 && s.decals.len == 0 && smooth_receiver(s.materials[w.facets[source.id].material]);
             // A stable block key lets the four representatives visit
             // different strata of each panel, even as the grid shifts.
             // Independent paths keep their original per-pixel keys.
@@ -746,7 +749,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
         shade_blocks(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,out,weight,area);
         return;
     }
-    if cfg.pass == Pass.Beauty && !shaders.has_fibers && !shaders.has_diffusion && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 && s.wear_layers.len == 0 && s.shader_bindings.len == 0 && s.colors.len == 0 && !cam.orthographic {
+    if cfg.pass == Pass.Beauty && !shaders.has_fibers && !shaders.has_diffusion && grid.size > 0 && cfg.bounces == 1 && s.decals.len == 0 && s.textures.len == 0 && s.wear_layers.len == 0 && s.shader_bindings.len == 0 && s.colors.len == 0 && !cam.orthographic {
         point_strip(s, grid, w.facets, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out,
                     weight, cfg.interpolate,area,shaders.has_emission,cfg.transparent);
         return;
@@ -775,7 +778,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
             let id = hits[i].id;
             let f .= w.facets[id];
             let m .= s.materials[f.material];
-            if pass == Pass.Emission && m.shader_id < 0 && m.emission_texture < 0 && (!m.unlit_base || w.colors.len == 0) {
+            if pass == Pass.Emission && s.decals.len == 0 && m.shader_id < 0 && m.emission_texture < 0 && (!m.unlit_base || w.colors.len == 0) {
                 output[x] += m.emission * weight;
                 continue;
             }
@@ -799,7 +802,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
                 Albedo => { rgb_out = surface_albedo(s,m,pt,unit(-dir)); },
                 Normal => {
                     let uv = if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv };
-                    let n = if cfg.filter_gloss { gloss::surface(s,m,w,shaders,id,pt,unit(-dir)).normal }
+                    let n = if cfg.filter_gloss || s.decals.len > 0 { gloss::surface(s,m,w,shaders,id,pt,unit(-dir),cfg.filter_gloss).normal }
                             else { mapped_normal(s,m,w,id,uv,pt.p,pt.n,-dir) };
                     rgb_out = (n+float3_1)*0.5;
                 },

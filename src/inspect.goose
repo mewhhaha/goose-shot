@@ -214,6 +214,20 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         format(line,",\"alpha\":",color.alpha);
         vector(line,"emission",color.emission);
         if filter_gloss { vector(line,"gloss_lod",hit.lod); }
+        if s.decals.len > 0 {
+            line.append(",\"decals\":[");
+            var separator = false;
+            for &p in s.decals[decal::first(s,f.object)..] {
+                if p.receiver != f.object { break; }
+                let mark = decal::project(s,p,pt);
+                if mark.weight <= 0 { continue; }
+                if separator { line.push(','); }
+                separator = true;
+                format(line,"{\"id\":",p.id,",\"order\":",p.order,",\"uv\":[",mark.uv.x,",",mark.uv.y,
+                       "],\"depth\":",mark.depth,",\"weight\":",mark.weight,"}");
+            }
+            line.push(']');
+        }
         if m.projection.space != triplanar::Space.UV {
             let frame = triplanar::frame(s,m.projection,pt.object,pt.p,pt.n);
             if !finite3(frame.p) || !finite3(frame.weights) { return "non-finite triplanar projection in --pick"; }
