@@ -55,6 +55,10 @@ without re-encoding. The output is a silent H.264 movie at
 640 × 360 and 24 fps. Each cut uses consecutive source frames, so footage
 from a 30 or 60 fps film plays more slowly here.
 
+The [reel script](https://github.com/mewhhaha/goose-shot/blob/e80533f/scripts/reel)
+and the Kinetic export below convert full-range RGB to video-range Rec. 709
+and tag both clips with the sRGB transfer curve used by the films.
+
 ```sh
 ./scripts/reel --draft
 ./scripts/reel
@@ -86,8 +90,6 @@ the number of workers.
 [Download Kinetic as a three-second MP4](kinetic.mp4). The animation
 uses inverse kinematics to guide a lens around a dial. A skinned cable
 follows the joints. The clip has 90 silent frames at 30 fps, rendered at 16 samples per pixel.
-The clip was rendered with the [earlier denoiser](https://github.com/mewhhaha/goose-shot/tree/00906ab).
-Running the same command now uses the current filter.
 
 ```sh
 ./goose-shot movie kinetic build/kinetic.mp4 --size 640x360 --spp 16 \
