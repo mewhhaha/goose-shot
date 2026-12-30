@@ -22,7 +22,7 @@ offline authoring kit. Use the launcher from that directory.
 ./goose-shot visibility rig/postmark --draft --object PalmR --at f0,f60 --min-rise-px 100
 ```
 
-Postmark's right palm rises about 139 pixels in this draft. Repeat with
+Postmark's right palm rises about 136 pixels in this draft. Repeat with
 the wave explicitly disabled.
 
 ```sh

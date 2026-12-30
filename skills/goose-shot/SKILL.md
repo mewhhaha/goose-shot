@@ -72,7 +72,7 @@ before changing them. Keep overrides consistent across passes.
 ```
 
 Open `build/wave.png`. Look for an intact letter and a readable silhouette
-through the gesture. The palm should rise about 139 px. Append `--set wave=0`
+through the gesture. The palm should rise about 136 px. Append `--set wave=0`
 to the last command as a negative control. Expect zero rise and exit 3.
 Repair [compiler and parameter errors](../../docs/diagnostics.md) from
 stderr before assessing the image.

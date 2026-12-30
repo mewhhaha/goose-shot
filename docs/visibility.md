@@ -44,7 +44,7 @@ for these checks. Anonymous hashes can change with a pose.
 ./goose-shot visibility rig/postmark --draft --at f30 --object Paper --set mail=0
 ```
 
-The first command measures a rise of about 139 pixels. The second reports
+The first command measures a rise of about 136 pixels. The second reports
 no rise, and the third reports a missing letter. Both failures exit 3.
 
 - `--at fN,fM` takes distinct increasing frames. `--range A:B` visits

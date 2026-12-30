@@ -11,8 +11,8 @@ func read_model(path: String) -> Node:
         return null
     root.add_child(model)
     # Godot 4.7.2 keeps COLOR_0 but can disable it on imported materials.
-    # Both painted meshes share a dedicated white "Markings" material.
-    for name in ["Face", "Brush"]:
+    # All three painted meshes share a dedicated white "Markings" material.
+    for name in ["Face", "Brush", "Tunic"]:
         var part: MeshInstance3D = model.find_child(name, true, false)
         if not part or not part.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
             return null
@@ -47,6 +47,21 @@ func verify(scene: Node, tall: bool, plain: Node) -> String:
     var iris: Node3D = chest.get_node("Head/EyeR/IrisR")
     var feet: Array[Node3D] = [pelvis.get_node("HipL/KneeL/FootL"), pelvis.get_node("HipR/KneeR/FootR")]
     var soles: Array[Node3D] = [feet[0].get_node("SoleL"), feet[1].get_node("SoleR")]
+    var arms := scene.find_children("*", "Skeleton3D", true, false)
+    if arms.size() != 1:
+        return "Expected one skeleton shared by all garments and the brush"
+    var arm: Skeleton3D = arms[0]
+    var joints: Array[Node3D] = []
+    for bone in arm.get_bone_count():
+        var logical := arm.get_bone_name(bone).trim_prefix("Skin_0_")
+        var joint: Node3D = scene.find_child(logical, true, false)
+        if not joint:
+            return "Missing logical joint " + logical
+        joints.append(joint)
+    for part in ["BootL", "BootR", "TrouserL", "TrouserR", "Brush", "Tunic"]:
+        var garment: MeshInstance3D = scene.find_child(part, true, false)
+        if not garment or not garment.skin or garment.get_node(garment.skeleton) != arm:
+            return "Unbound surface " + part
     var player: AnimationPlayer = scene.find_children("*", "AnimationPlayer", true, false)[0]
     var control: AnimationPlayer = plain.find_children("*", "AnimationPlayer", true, false)[0]
     var thigh := 0.326 if tall else 0.18
@@ -66,9 +81,15 @@ func verify(scene: Node, tall: bool, plain: Node) -> String:
         var time := tick / 120.0
         player.seek(time, true)
         control.seek(time, true)
+        for bone in joints.size():
+            var posed := arm.global_transform * arm.get_bone_global_pose(bone)
+            var logical := joints[bone].global_transform
+            if (posed.origin.distance_to(logical.origin) > 0.00001
+                or absf(posed.basis.get_rotation_quaternion().dot(logical.basis.get_rotation_quaternion())) < 0.99999):
+                return "Skin and socket transforms diverged at %d, %s" % [tick, joints[bone].name]
         if absf(pelvis.global_position.z - (time * 0.54 - 0.81)) > 0.00001:
             return "Wrong root travel"
-        if tick == 0 and absf(pelvis.global_position.y - (0.07 + 0.87 * (thigh + shin))) > 0.00001:
+        if tick == 0 and absf(pelvis.global_position.y - (0.07 + 0.975 * (thigh + shin) - 0.027)) > 0.00001:
             return "Pelvis did not follow new leg lengths"
         var local := grip.global_transform.affine_inverse() * letter.global_transform
         if local.origin.distance_to(Vector3(0.129, 0.027, 0.042)) > 0.00001 or not local.basis.is_equal_approx(Basis.IDENTITY):
@@ -140,7 +161,7 @@ func render_check(scene: Node, tall: bool) -> String:
     var counts := []
     for frame in [0, 76, 158, 76]:
         player.seek(frame / 60.0, true)
-        var focus := Vector3(0, 0.689 if tall else 0.61, scene.get_node("Pelvis").global_position.z)
+        var focus := Vector3(0, 0.705 if tall else 0.62, scene.get_node("Pelvis").global_position.z)
         camera.look_at_from_position(focus + Vector3(-1.28, 0.52, 3.8), focus)
         await RenderingServer.frame_post_draw
         await RenderingServer.frame_post_draw
@@ -158,8 +179,8 @@ func render_check(scene: Node, tall: bool) -> String:
         if painted < 500:
             return "Missing red forehead markings"
         var raised := 0
-        for y in 180:
-            for x in range(285, 360):
+        for y in range(65, 155):
+            for x in range(254, 360):
                 raised += int(image.get_pixel(x, y).a > 0.5)
         counts.append(raised)
     print("Raised paw region, occupied pixels ", counts)

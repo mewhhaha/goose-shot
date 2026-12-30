@@ -13,7 +13,7 @@ fn layers() {
     postmark::skeleton(walk,postmark::proportions(0));
     postmark::skeleton(wave,postmark::proportions(0));
     var both = action::Clip {};
-    postmark::greeting(both);
+    postmark::greeting(both,postmark::salute(0.95,postmark::Effort {}));
     var full = action::Pose {};
     assert(action::sample(full,wave,both,0.29) == "");
     assert(action::apply(wave,full) == "");
@@ -35,6 +35,11 @@ fn contacts(line: const viseme::Performance&, tall: f32) {
     var drift: f32 = 0;
     var error: f32 = 0;
     var offset: f32 = 0;
+    var previous = float3_0;
+    var velocity = float3_0;
+    var bend: f32[2] = [0;2];
+    var start = rig::Skeleton {};
+    postmark::perform(start,line,0,tall);
     // Six half-second stances. Include liftoff and the next heel strike.
     for i in 361 {
         let t: f32 = i*1.0/120;
@@ -42,10 +47,30 @@ fn contacts(line: const viseme::Performance&, tall: f32) {
         let pelvis = actor.joints[0].world.translation;
         assert(abs(pelvis.z-(-0.81+t*0.54)) < 0.000002);
         let chest = actor.joints[1].world;
+        let paw = actor.joints[postmark::PAW].world.translation;
+        let delta = paw-previous;
+        if i > 0 { assert(length(delta)*120 < 3.2); }
+        if i > 1 { assert(length(delta-velocity)*14400 < 36); }
+        velocity = delta;
+        previous = paw;
+        assert(take.deflection == 0);
+        if i == 360 {
+            for joint,id in actor.joints {
+                var next_pass = start.joints[id].world;
+                next_pass.translation.z += 1.62;
+                same(next_pass,joint.world);
+            }
+        }
         let grip = rig::Pose { v(-0.217,0.105,0.242),postmark::z(0.095) };
         same(actor.joints[13].world,rig::combine(chest,grip));
         assert(take.residual < 0.000002);
         for side in 2 {
+            // No knee snap at heel strike, even on the compact build.
+            let q = actor.joints[6+side*3].delta.rotation;
+            let angle = 2*trig::atan2(q.x,q.w);
+            assert(angle > 0.32 && angle < 1.45);
+            if i > 0 { assert(abs(angle-bend[side])*120 < 8); }
+            bend[side] = angle;
             let foot = actor.joints[7+side*3].world;
             let toe = foot.translation+rotate(foot.rotation,v(0,-0.07,0.1595));
             let heel = foot.translation+rotate(foot.rotation,v(0,-0.07,-0.0795));
@@ -67,6 +92,81 @@ fn contacts(line: const viseme::Performance&, tall: f32) {
     print("Postmark tall=",tall," raw travel ",drift," m, raw error ",offset," m, planted error ",error," m");
 }
 
+fn effort(line: const viseme::Performance&) {
+    let impact = postmark::Effort { impact:0.72 };
+    let weak = postmark::Effort { strength:0.55,load:0.22,impact:0.72 };
+    let strong = postmark::Effort { strength:1.55,load:0.22,impact:0.72 };
+    let up = postmark::Effort { strength:0.2,impact:-1 };
+    var base = rig::Skeleton {};
+    var hit = rig::Skeleton {};
+    var saved = rig::Skeleton {};
+    postmark::perform(saved,line,1.35,0,1,true,true,impact);
+    for e in [impact,weak,strong,up] {
+        var avoided: f32 = 0;
+        for i in 181 {
+            let t: f32 = i*1.0/60;
+            postmark::perform(base,line,t);
+            let take = postmark::perform(hit,line,t,0,1,true,true,e);
+            let stroke = take.stroke;
+            assert(stroke.shoulder >= 0.17 && stroke.shoulder <= 1.95);
+            assert(stroke.elbow >= 0.08 && stroke.elbow <= 1.59);
+            assert(abs(stroke.shoulder_torque) <= 3.2*e.strength);
+            assert(abs(stroke.elbow_torque) <= 1.25*e.strength);
+            assert(take.activation >= 0 && take.activation <= 1);
+            same(hit.joints[7].world,base.joints[7].world);
+            same(hit.joints[10].world,base.joints[10].world);
+            let grip = rig::Pose { v(-0.217,0.105,0.242),postmark::z(0.095) };
+            same(hit.joints[13].world,rig::combine(hit.joints[1].world,grip));
+            let paw = hit.joints[postmark::PAW].world;
+            // Check every probe, then verify the clearance correction
+            // also kept the final shoulder inside its bind-relative cone.
+            let head = hit.joints[postmark::HEAD].world.translation;
+            let down = v(0,-1,0);
+            let dir = rotate(paw.rotation,down);
+            assert(distance(paw.translation,head) >= 0.39199);
+            assert(distance(paw.translation+dir*0.046,head) >= 0.40699);
+            assert(distance(paw.translation+dir*0.1,head) >= 0.39599);
+            let q = hit.joints[postmark::PAW-2].delta.rotation;
+            assert(dot(rotate(q,down),down) >= trig::cos(0.94 as f32)-0.00001);
+            assert(2*trig::atan2(abs(q.y),abs(q.w)) <= 0.23001);
+            avoided = max(avoided,take.deflection);
+            if e.strength == 1 {
+                let displacement = distance(paw.translation,base.joints[postmark::PAW].world.translation);
+                if t < e.hit_time { assert(displacement < 0.000002); }
+                if i == 80 {
+                    assert(displacement > 0.20 && displacement < 0.25);
+                    assert(take.activation > 0.9);
+                    assert(abs(postmark::recoil(t,e)) > 0.04);
+                }
+                if i == 81 { for j in hit.joints.len { same(hit.joints[j].world,saved.joints[j].world); } }
+                if i == 103 { assert(displacement < 0.001); }
+            }
+            if i == 86 && e.load > 0 {
+                let height = paw.translation.y-hit.joints[1].world.translation.y;
+                if e.strength < 1 { assert(height < 0.24); }
+                else { assert(height > 0.38); }
+            }
+        }
+        if e.impact < 0 { assert(avoided > 0.35); }
+    }
+    postmark::perform(hit,line,1.35,0,0,true,true,impact);
+    postmark::perform(base,line,1.35,0,0);
+    for i in hit.joints.len { same(hit.joints[i].world,base.joints[i].world); }
+}
+
+fn folds(s: const Scene&) {
+    assert(s.attachments.len == 6);
+    for a in s.attachments {
+        let mesh = s.meshes[a.mesh];
+        for tri in s.faces[mesh.first_face..mesh.first_face+mesh.face_count] {
+            let p = s.positions[tri.x];
+            let area = cross(s.positions[tri.y]-p,s.positions[tri.z]-p);
+            let normal = s.normals[tri.x]+s.normals[tri.y]+s.normals[tri.z];
+            assert(dot(area,normal) > 0);
+        }
+    }
+}
+
 fn shot_at(line: const viseme::Performance&, t: f32, mail: bool, talk: bool,
            shape: i64, amount: f32, angle: f32) {
     var actor = rig::Skeleton {};
@@ -75,6 +175,7 @@ fn shot_at(line: const viseme::Performance&, t: f32, mail: bool, talk: bool,
     same(actor.joints[3].delta,rig::Pose { rotation:postmark::x(angle) });
     var s = Scene {};
     postmark::character(s,actor,postmark::proportions(0),take,mail);
+    folds(s);
     assert(evaluate_nodes(s) == "");
     for i in s.nodes.len { assert(find_node(s,node_name(s,i)) == i); }
     let socket = find_node(s,"MailSocket");
@@ -102,6 +203,27 @@ fn main() {
     postmark::speak(line);
     layers();
     for tall in [0 as f32,0.5,1.0] { contacts(line,tall); }
+    effort(line);
+    // Without the greeting, the full backswing rolls the rear seam
+    // under the arm. Check the three frames around the deepest bend.
+    for tall in [0 as f32,1] {
+        for frame in 31..34 {
+            var actor = rig::Skeleton {};
+            let take = postmark::perform(actor,line,(frame as f32)/60,tall,0);
+            var s = Scene {};
+            postmark::character(s,actor,postmark::proportions(tall),take,true);
+            folds(s);
+        }
+    }
+    // The full reach of the free sleeve and the forward ankle bend
+    // exercise small triangles that can fold only on the taller build.
+    for frame in [2,11,45,79,141] {
+        var actor = rig::Skeleton {};
+        let take = postmark::perform(actor,line,(frame as f32)/60,1,1,false,true,postmark::Effort { impact:-1 });
+        var s = Scene {};
+        postmark::character(s,actor,postmark::proportions(1),take,false);
+        folds(s);
+    }
     shot_at(line,1.65,true,true,3,1,0.17);
     shot_at(line,0.35,true,true,0,1,0);
     shot_at(line,0.55,true,true,1,0.93,0.23*0.93);

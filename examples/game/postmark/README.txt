@@ -15,9 +15,10 @@ the same stride and cues. A masked wave leaves the other arm free to
 carry a sealed letter. Watch each boot against the boards. The playback
 loops every three seconds and is silent.
 
-The GLBs contain local transforms for the rigid pieces of the toy.
-Keep both files beside the scripts. This project plays them directly
-in Godot. It contains no export presets.
+Each GLB contains 28 skin joints, six weighted surfaces and a hierarchy
+for the face, soles and letter. The scripts play the baked keys directly.
+Keep both GLBs beside the scripts. The source rig, effort controls and
+collision constraints live in Goose.
 
 Source, cue sheet and retargeting guide
 https://github.com/mewhhaha/goose-shot/blob/main/docs/postmark.md
