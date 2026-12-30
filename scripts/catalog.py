@@ -53,6 +53,7 @@ MODULES = {
     "soft": ("soft", "Config State bind solve center volume surface"),
     "water": ("water", "Drop Barrier Pool State frequency solve height surface"),
     "corridor": ("corridor", "Kind Knot Station Route Sample build query carve ribbon"),
+    "biome": ("biome", "Band Layer Input Paint Atlas Tile Surface build name density sample save material"),
     "terrain": ("terrain", "Grid Relief Field Ground field_bytes tile_bytes build height_range sample tile"),
     "erosion": ("erosion", "Boundary Model Sample Report bytes solve"),
     "render": ("films", "Pass Render"),
