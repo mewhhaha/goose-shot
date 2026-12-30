@@ -66,12 +66,18 @@ struct Report {
     failed: Key = Key { -1,-1 },
 }
 
-fn weight(f: Fade, age: f32) -> f32 {
-    if age < 0 || age >= f.hold+f.fade { return 0; }
-    if age <= f.hold { return 1; }
-    let t = clamp((f.hold+f.fade-age)/f.fade,0.0,1.0);
+// Compare absolute timestamps. Subtracting the birth time first can
+// move a hard cut across the last visible frame in either direction.
+fn weight_at(f: Fade, birth: f32, time: f32) -> f32 {
+    let end = birth+(f.hold+f.fade);
+    if time < birth || time >= end { return 0; }
+    let start = birth+f.hold;
+    if time <= start { return 1; }
+    let t = (end-time)/(end-start);
     t*t*(3-2*t)
 }
+
+fn weight(f: Fade, age: f32) -> f32 { weight_at(f,0,age) }
 
 fn visible(p: const decal::Projector&) -> bool {
     let a .= p.paint;
@@ -112,9 +118,18 @@ fn resample(out: Sample[>..]&, s: const Scene&, event: i64, p: const decal::Proj
         if length0 == 0 { continue; }
         let end = arc+length0;
         if end/spacing > room { return "too many mark samples"; }
-        while (out.len as f64)*spacing <= end {
+        // Decimal spacing and knot positions are authored in f32. Snap a
+        // matching step to its knot before a pause or the final cap. Bound
+        // the allowance to a small fraction of one step on long strokes.
+        let tolerance = min(1.1920929e-7*end,0.03125*(spacing as f64));
+        while (out.len as f64)*spacing <= end+tolerance {
             if out.len >= room { return "too many mark samples"; }
-            let t = (((out.len as f64)*spacing-arc)/length0) as f32;
+            let target = (out.len as f64)*spacing;
+            if target >= end-tolerance {
+                out.push(Sample { event,out.len,b });
+                break;
+            }
+            let t = ((target-arc)/length0) as f32;
             let normal = lerp(decal::axis(from.outward),decal::axis(to.outward),t);
             let up = lerp(decal::axis(from.up),decal::axis(to.up),t);
             if !(length_sq(cross(normal,up)) > 1e-10) { return "ambiguous mark stroke rotation"; }
@@ -127,7 +142,8 @@ fn resample(out: Sample[>..]&, s: const Scene&, event: i64, p: const decal::Proj
         arc = end;
         last = b;
     }
-    if arc > (((out.len-1) as f64)+1e-6)*spacing {
+    let tolerance = min(1.1920929e-7*arc,0.03125*(spacing as f64));
+    if arc > ((out.len-1) as f64)*spacing+tolerance {
         if out.len >= room { return "too many mark samples"; }
         out.push(Sample { event,out.len,last });
     }
@@ -187,9 +203,13 @@ fn record(track: Track&, s: const Scene&, id: i64, brush: Brush, path: const Kno
         if invalid != "" { return invalid; }
     }
     var longest: f32 = 0;
+    let latest = path[path.len-1].time;
     for f in [brush.color,brush.roughness,brush.detail] {
         let duration = f.hold+f.fade;
-        if f.hold < 0 || f.fade < 0 || !mesh_positive(duration) { return "invalid mark lifetime"; }
+        let end = latest+duration;
+        if f.hold < 0 || f.fade < 0 || !(end > latest && is_finite(end)) {
+            return "invalid mark lifetime";
+        }
         longest = max(longest,duration);
     }
     var pending: Sample[>..] = [];
@@ -293,31 +313,47 @@ fn first_after(track: const Track&, time: f32) -> i64 {
     lo
 }
 
-// Apply a complete layer transactionally. A freshly built scene may have
-// no previous projectors. Edited projectors belong to the caller.
+fn identity(p: const decal::Projector&) -> i64 {
+    ((p.receiver as i64)<<32)+p.id
+}
+
+// Validate the replacement before changing the scene. Index the previous
+// layer and sort once to avoid searching and shifting the full decal stack
+// for each dab. A freshly built scene can have no previous projectors.
 fn replace(s: Scene&, dst: Layer&, src: const Layer&) -> Report {
-    for &entry in dst.active {
-        let p .= entry.projector;
-        let old = decal::find(s,p.receiver,p.id);
-        if old >= 0 && s.decals[old] != p {
-            return Report { error: "managed mark was edited", failed: entry.key };
+    var managed = dictionary<i64,i64> {};
+    managed.reserve(dst.active.len);
+    for &entry,i in dst.active { managed.insert(identity(entry.projector),i); }
+    var used = dictionary<i64,bool> {};
+    used.reserve(max(s.decals.len,src.active.len));
+    var pending: decal::Projector[>..] = [];
+    for &p in s.decals {
+        let id = identity(p);
+        let old = managed.get(id);
+        if old {
+            let entry .= dst.active[old];
+            if entry.projector != p {
+                return Report { error: "managed mark was edited", failed: entry.key };
+            }
+        } else {
+            used.insert(id,true);
+            pending.push(p);
         }
-    }
-    var prior: decal::Projector[>..] = [];
-    prior.append(s.decals);
-    for &entry in dst.active {
-        let p .= entry.projector;
-        decal::remove(s,p.receiver,p.id);
     }
     for i in src.active.len {
         let entry .= src.active[src.active.len-1-i];
-        let error = decal::place(s,entry.projector);
-        if error != "" {
-            s.decals.clear();
-            s.decals.append(prior);
-            return Report { error: error, failed: entry.key };
+        let error = decal::check(s,entry.projector);
+        if error != "" { return Report { error: error, failed: entry.key }; }
+        if !used.insert(identity(entry.projector),true) {
+            return Report { error: "duplicate decal ID on receiver", failed: entry.key };
         }
+        pending.push(entry.projector);
     }
+    var order: i64[>..] = [];
+    for i in pending.len { order.push(i); }
+    sort(order[..]) { a,b => decal::before(pending[a],pending[b]) }
+    s.decals.clear();
+    for i in order { s.decals.push(pending[i]); }
     dst.active.clear();
     dst.active.append(src.active);
     dst.discarded.clear();
@@ -339,14 +375,14 @@ fn seek(s: Scene&, layer: Layer&, track: const Track&, time: f32, limit: i64 = 6
     for i in end {
         let j = track.timeline[end-1-i];
         let sample .= track.samples[j];
-        let age = time-sample.knot.time;
-        if age >= track.duration { break; }
+        let birth = sample.knot.time;
+        if time >= birth+track.duration { break; }
         let event .= track.events[sample.event];
         let brush .= event.brush;
         var p = dab(brush.projector,sample.knot);
-        let detail = weight(brush.detail,age);
-        p.paint.color_mix *= weight(brush.color,age);
-        p.paint.roughness_mix *= weight(brush.roughness,age);
+        let detail = weight_at(brush.detail,birth,time);
+        p.paint.color_mix *= weight_at(brush.color,birth,time);
+        p.paint.roughness_mix *= weight_at(brush.roughness,birth,time);
         p.paint.normal_mix *= detail;
         p.paint.metallic_mix *= detail;
         p.paint.emission_mix *= detail;

@@ -51,7 +51,8 @@ Set `projector.opacity` for overall intensity. The
 [decal mask and placement rules](decals.md) apply to each dab. Each
 `Fade { hold,fade }` holds its channel at full intensity, then decays to
 zero with smoothstep. Use a positive hold with zero fade for a hard
-cut. The `detail` fade controls normal, emission and metallic weights.
+cut. The dab is visible at birth and absent at `birth + (hold + fade)`
+for that channel. The `detail` fade controls normal, emission and metallic weights.
 For an opaque mask over a surface with albedo 0.7 and roughness 0.9,
 the example above produces these linear values.
 
@@ -85,6 +86,8 @@ the example above produces these linear values.
   Spacing defaults to 35% of the smaller projector dimension and can
   be up to 50%. Sparse masks may need a closer spacing. A stroke
   records a complete path, including any fractional step at the end.
+  A step landing on a pause uses the arrival time. A step at the
+  terminal knot paints it once.
 - For a deforming receiver, register against its rest pose before
   moving vertices. Pass `follow: true` to project each dab onto the
   nearest eligible triangle within the brush depths. Any miss rejects
@@ -101,8 +104,9 @@ Use one layer per scene and track. In a film, keep history and layer
 between calls to `draw`. Repeating exactly the same event ID and data
 does nothing. Changed content under a recorded ID fails. To edit the
 history, clear the layer with `marks::clear(s,layer)` and build a
-new track. ID, time, hold and fade must be nonnegative and each fade
-curve needs a positive total lifetime.
+new track. ID, time, hold and fade must be nonnegative. Each fade
+curve must end at a later finite `f32` timestamp. Use relative times
+for short effects in long-running simulations.
 
 Call `marks::seek(s,layer,history,f.time,limit)` after applying the
 pose. It works on a rebuilt scene or the previous one. The default

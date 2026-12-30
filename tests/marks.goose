@@ -1,4 +1,5 @@
 import shot from "../src";
+import binary;
 
 fn plate(s: Scene&) {
     var m = Mesh {};
@@ -68,6 +69,38 @@ fn drying() {
     assert(marks::seek(s,layer,history,5.5).expired == 2);
 }
 
+fn boundaries() {
+    var s = Scene {};
+    plate(s);
+    // Decimal steps can fall on either side of the mathematically exact
+    // endpoint. A pause must neither shift nor duplicate the contact.
+    let path = [marks::Knot { 0,float3_0 },marks::Knot { 1,v(1,0,0) },
+                marks::Knot { 3,v(1,0,0) },marks::Knot { 4,v(1,1,0) }];
+    for n in [10,100] {
+        var track = marks::Track {};
+        assert(marks::stroke(track,s,1,wet(),path,1.0/n) == "");
+        assert(track.samples.len == 2*n+1);
+        assert(track.samples[n].knot.time == 1 && track.samples[n].knot.center == path[1].center);
+        assert(track.samples[2*n].knot.time == 4 && track.samples[2*n].knot.center == path[3].center);
+    }
+
+    // A hard cut is inclusive at birth and exclusive at its end. Check
+    // the immediately preceding f32 timestamp in both rounding directions.
+    for interval in [float2 { 1,0.3 },float2 { 0.12,0.13 }] {
+        var track = marks::Track {};
+        var layer = marks::Layer {};
+        var brush = wet();
+        brush.color = marks::Fade { interval.y,0 };
+        brush.roughness = brush.color;
+        let end = interval.x+interval.y;
+        let prev = binary::f32_of_bits(binary::bits_of_f32(end)-1);
+        assert(marks::stamp(track,s,1,1e9,brush) == "invalid mark lifetime");
+        assert(marks::stamp(track,s,1,interval.x,brush) == "");
+        assert(marks::seek(s,layer,track,prev).active == 1);
+        assert(marks::seek(s,layer,track,end).expired == 1);
+    }
+}
+
 fn budgets() {
     var s = Scene {};
     plate(s);
@@ -106,6 +139,31 @@ fn budgets() {
     assert(marks::stamp(tiny,s,1,0,brush) == "");
     assert(marks::stamp(tiny,s,2,1,brush) != "");
     assert(marks::seek(s,layer,tiny,0).active == 1 && s.decals[2].id == 2147483647);
+}
+
+fn full_layer() {
+    var s = Scene {};
+    plate(s);
+    instance(s,1,Transform {},Material {});
+    var track = marks::Track {};
+    var layer = marks::Layer {};
+    var brush = wet();
+    // The same projector ID on another receiver is independent.
+    var manual = brush.projector;
+    manual.receiver = 1;
+    manual.id = track.first_id;
+    assert(decal::place(s,manual) == "");
+    for i in 1024 {
+        brush.projector.receiver = (i%2) as i32;
+        brush.projector.order = ((i*827)%251-125) as i32;
+        assert(marks::stamp(track,s,i,0,brush) == "");
+    }
+    for limit in [1024,73,1024,0] {
+        let r = marks::seek(s,layer,track,0.4,limit);
+        assert(r.error == "" && r.active == limit && r.discarded == 1024-limit);
+        assert(s.decals.len == limit+1 && decal::validate_stack(s) == "");
+        assert(s.decals[decal::find(s,1,manual.id)] == manual);
+    }
 }
 
 fn bind() {
@@ -278,7 +336,9 @@ fn rewind() {
 fn main() {
     if args().len > 1 { film(Film { title: "Wet print",frames: 8,fps: 4 },draw); return; }
     drying();
+    boundaries();
     budgets();
+    full_layer();
     bind();
     slide();
     contacts();
