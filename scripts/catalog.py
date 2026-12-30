@@ -24,6 +24,8 @@ MODULES = {
     "types": ("films", "Mesh MeshRange Transform ActionRange PatternKind Pattern Texture UVSets Material Instance "
               "Camera Light Sun Scene SceneNode v at add_mesh add_material instance clear_scene"),
     "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_origin camera_ray project"),
+    "cage": ("cage", "Model Face Corner Half Edge Pair RenderMap Section point face quad tube copy seal find triangulate from_obj"),
+    "cage_loops": ("cage", "Selection Remap select_loop select_ring cut slide dissolve bridge"),
     "mesh": ("modeling", "rectangle panel plane cyclorama lathe_profile lathe ring uv_sphere sphere "
              "torus cylinder box rounded_box LoftOptions loft SweepPoint sweep spline subdivide "
              "recompute_normals twist"),
@@ -56,6 +58,9 @@ MODULES = {
     "asset_curves": ("interchange", "Interpolation CurveTrack"),
     "scene_nodes": ("interchange", "add_node node_name node_extras find_node"),
     "weights": ("rigging", "Correction Settings Status Report Binding transfer"),
+    "skin_bind": ("skin", "Paint Settings Status Report Basis Pin Binding bind bytes"),
+    "skin": ("skin", "Driver Change Target response sculpt deform"),
+    "arm_limb": ("skin", "Layout elbow_v limb crease padding cover"),
     "viseme": ("dialogue", "Diagnostic Cue Track Rule Timing Performance parse load bind sample drive"),
     "rig_export": ("interchange", "save_rig save_rig_sets"),
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
