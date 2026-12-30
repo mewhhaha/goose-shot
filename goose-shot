@@ -20,6 +20,7 @@ Goose Shot    Code-first 3D films in Goose
   ./goose-shot render FILM [options]     Encode the film as build/FILM.mp4
   ./goose-shot compare REF TEST [options] Check images or sequences against tolerances
   ./goose-shot match FILM REF [options]   Try bounded parameter settings against a reference
+  ./goose-shot direction IMAGE [options]  Measure framing, brightness and color
   ./goose-shot movie FILM FILE [options] Encode .mp4 (H.264) or .mov (ProRes)
   ./goose-shot test [--full]             Run tests and check example films
 
@@ -62,7 +63,7 @@ case "${1:-}" in
         shift
         exec python3 "$root/scripts/assets.py" "$@"
         ;;
-    catalog|compare|match)
+    catalog|compare|match|direction)
         command -v python3 >/dev/null || fail "Install Python 3 to run $1."
         tool=$1
         shift
