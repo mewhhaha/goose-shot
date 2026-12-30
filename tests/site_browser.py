@@ -8,6 +8,81 @@ from urllib.parse import urljoin
 from playwright.sync_api import sync_playwright
 
 
+def game_assets(page, url):
+    page.set_viewport_size({"width": 1080, "height": 730})
+    page.click('nav a[href="#game-assets"]')
+    page.wait_for_url(urljoin(url, "#game-assets"))
+    stage = page.locator("#shield-canvas")
+    stage.wait_for(state="visible")
+    assert page.locator("#shield-download").get_attribute("href") == "wayfinder/wayfinder.glb"
+
+    def capture():
+        page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        return stage.screenshot()
+
+    tide = capture()
+    page.click("[data-team=Ember]")
+    ember = capture()
+    assert tide != ember and "Ember" in stage.get_attribute("aria-label")
+    page.locator("#shield-light").press("End")
+    assert capture() != ember
+    images = set()
+    for channel in ("1", "2", "3", "4"):
+        page.select_option("#shield-channel", channel)
+        assert page.is_disabled("#shield-light")
+        result = capture()
+        assert result not in {tide, ember} and result not in images
+        images.add(result)
+    page.click("[data-team=Tide]")
+    # Paint changes must leave the relief alone.
+    assert capture() == result
+    page.click("#shield-reset")
+    assert page.is_enabled("#shield-light") and capture() == tide
+    stage.press("ArrowRight")
+    rotated = capture()
+    assert rotated != tide
+    box = stage.bounding_box()
+    x, y = box["x"] + box["width"]/2, box["y"] + box["height"]/2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 110, y - 25)
+    page.mouse.up()
+    assert capture() != rotated
+    page.click("#shield-reset")
+    assert capture() == tide
+
+    # A slow first request may fail after WebGL has restored the viewer.
+    pending = []
+    page.route("**/wayfinder.glb", lambda route: pending.append(route), times=1)
+    with page.expect_request("**/wayfinder.glb"):
+        page.reload()
+    if stage.evaluate("c => !!(window.loss = c.getContext('webgl2').getExtension('WEBGL_lose_context'))"):
+        page.evaluate("loss.loseContext()")
+        page.locator("#shield-help", has_text="Godot still").wait_for()
+        page.evaluate("loss.restoreContext()")
+        stage.wait_for(state="visible")
+        restored = capture()
+        pending[0].abort()
+        assert capture() == restored
+    else:
+        pending[0].continue_()
+
+    # A missing model still allows a team comparison and project download.
+    page.route("**/wayfinder.glb", lambda route: route.abort())
+    page.reload()
+    page.locator("#shield-help", has_text="Godot still").wait_for()
+    page.click("[data-team=Ember]")
+    assert page.locator("#shield-still").get_attribute("src").endswith("godot-Ember.png")
+    assert not stage.is_visible()
+    page.unroute("**/wayfinder.glb")
+
+    # A missing viewer script should leave a still and no inert controls.
+    page.route("**/site/wayfinder.js*", lambda route: route.abort(), times=1)
+    page.reload()
+    assert page.is_visible("#shield-still") and page.is_visible("#shield-download")
+    assert not page.is_visible(".shield-settings")
+
+
 def check(browser, url):
     errors = []
     context = browser.new_context(viewport={"width": 1280, "height": 720}, reduced_motion="reduce",
@@ -83,6 +158,8 @@ def check(browser, url):
     page.wait_for_function("!document.querySelector('#viewer video').hasAttribute('src')")
     page.wait_for_function("document.activeElement === document.querySelector('[data-film]')")
 
+    game_assets(page, url)
+
     # A direct URL has no gallery opener. Restore focus explicitly on close.
     page = context.new_page()
     page.goto(urljoin(url, "#film/tide"))
@@ -99,6 +176,8 @@ def check(browser, url):
     page.goto(url)
     assert page.locator("#films").evaluate("el => el.scrollWidth <= el.clientWidth")
     assert page.locator("a.film").count() > 0 and not page.is_visible("#view-all")
+    assert page.is_visible("#shield-still") and page.is_visible("#shield-download")
+    assert not page.is_visible(".shield-settings")
     page.close()
 
 
