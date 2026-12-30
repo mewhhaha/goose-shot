@@ -143,9 +143,15 @@ def workflow(tmp):
         assert c.call("compare", reference=image, candidate=image)["status"] == "pass"
         assert c.call("direction", image=image, luminance=[0, 1])["status"] == "pass"
         assert c.call("match", film=film, reference=image, vary=["glow=0:1:2"])["status"] == "pass"
-        visibility = c.call("visibility", film=film, frames=[0], object="Enamel", min_pixels=100,
+        minimum = tools["shot_visibility"]["properties"]["min_pixels"]
+        assert minimum["type"] == "number" and minimum["exclusiveMinimum"] == 0
+        assert tools["shot_inspect"]["properties"]["pixel"]["items"]["maximum"] == 32767
+        invalid = c.call("visibility", film=film, frames=[0], object="Enamel", min_pixels=0,
+                         output="review/visibility", error=True)
+        assert "arguments.min_pixels" in invalid["message"]
+        visibility = c.call("visibility", film=film, frames=[0], object="Enamel", min_pixels=100.5,
                             output="review/visibility")
-        assert visibility["status"] == "pass"
+        assert visibility["status"] == "pass" and visibility["min_pixels"] == 100.5
         live = c.call("export", film=film, output="out/shield.glb", error=True)
         assert "bake the shader" in live["message"] and not (tmp / "out/shield.glb").exists()
         glb = c.call("export", film=film, settings={"glow": 0}, output="out/shield.glb")
