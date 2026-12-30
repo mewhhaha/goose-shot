@@ -33,20 +33,22 @@ Only movie encoding requires FFmpeg. For the full film, `./goose-shot render orb
 
 ## Performance
 
-On the 1080p pottery study, Goose Shot rendered shaded frames **13.43× to 16.65× faster** than Bloodshot's Linux CPU renderer after warm-up. These medians cover seven renders of 21,026 triangles under one point light on an AMD EPYC 9V74.
+On the 1080p pottery study, Goose Shot rendered shaded frames **11.94× to 16.64× faster** than Bloodshot's Linux CPU renderer after warm-up. These medians cover seven renders of 21,026 triangles under one point light on an AMD EPYC 9V74.
 
 | CPUs | Samples per pixel | Bloodshot | Goose Shot | Speedup |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 1 | 1,352.60 ms | 85.81 ms | 15.76× |
-| 1 | 4 | 5,375.59 ms | 322.94 ms | 16.65× |
-| 4 | 1 | 399.36 ms | 29.44 ms | 13.57× |
-| 4 | 4 | 1,507.66 ms | 112.26 ms | 13.43× |
+| 1 | 1 | 1,497.54 ms | 90.01 ms | 16.64× |
+| 1 | 4 | 5,484.92 ms | 347.50 ms | 15.78× |
+| 4 | 1 | 409.90 ms | 34.34 ms | 11.94× |
+| 4 | 4 | 1,542.93 ms | 106.48 ms | 14.49× |
 
 Goose Shot rasterizes primary visibility. For flat, rough, untextured surfaces it can interpolate smooth lighting. It resolves shadow edges at each sample and skips checks where an entire triangle or span is clear. The two renderers use different subpixel patterns. At four samples the linear images agreed to 56.32 dB PSNR.
 
-The [Skyline study](bench/results/README.md#a-second-scene) used 59,774 triangles and measured 10.75× to 13.01× for shaded frames. Across the two studies, 8 of 8 shaded cases reached 10× after warm-up and 5 of 8 did so including setup. With [interpolation disabled](bench/results/README.md#per-sample-shading-and-small-previews), 6 of 8 reached 10× after warm-up. These tests cover static, direct-light scenes. Performance varies with scene, resolution and hardware.
+The [Skyline study](bench/results/README.md#a-second-scene) used 59,774 triangles and measured 10.13× to 13.42× for shaded frames. Across the two studies, 8 of 8 shaded cases reached 10× after warm-up and 5 of 8 did so including setup. In a separate test on the previous build with [interpolation disabled](bench/results/README.md#per-sample-shading-and-small-previews), 6 of 8 reached 10× after warm-up. These tests cover static, direct-light scenes. Performance varies with scene, resolution and hardware.
 
-The Goose film built in 0.548 seconds with an empty compiler cache, 0.048 seconds with no change and 0.413 seconds after changing roughness. See [measurements and limitations](bench/results/README.md) for first frames, smaller previews, software versions and raw trials.
+The Goose film built in 0.554 seconds with an empty compiler cache, 0.067 seconds with no change and 0.530 seconds after changing roughness. See [measurements and limitations](bench/results/README.md) for first frames, smaller previews, software versions and raw trials.
+
+For the [ported Celadon film](bench/results/README.md#the-ported-celadon-film), the speedup from launch through PNG output was 4.13× at 640 × 360 and 2.20× at 1920 × 1080. The film uses two area lights, four samples per pixel and five bounces. These times include each film's own filtering, grading and output.
 
 ## Write a film
 

@@ -1,8 +1,8 @@
 # Goose Shot and Bloodshot on one Linux host
 
-On two 1080p CPU studies, Goose Shot reached **13.43× to 16.65×** the
+On two 1080p CPU studies, Goose Shot reached **11.94× to 16.64×** the
 shaded frame rate of Bloodshot on the pottery scene and
-**10.75× to 13.01×** on Skyline. These are steady-state measurements of
+**10.13× to 13.42×** on Skyline. These are steady-state measurements of
 direct lighting. **8 of 8** shaded cases reached 10× after warm-up.
 **5 of 8** reached it with setup included.
 A one-off image, a smaller frame, a new animation pose
@@ -20,16 +20,16 @@ The study has 21,026 triangles. Each time is the median of seven frames
 after one warm-up. For the last column we added preparation and the first
 frame for each engine, then divided the Bloodshot time by the Goose Shot
 time. That column uses one observation per engine. The other speedups
-divide the medians. [Inspect every paired trial](pottery-dc48efa.json).
+divide the medians. [Inspect every paired trial](pottery-c2af749.json).
 
 | CPUs | Pass | Bloodshot | Goose Shot | Speedup | First frame speedup |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | Depth | 462.57 ms | 17.32 ms | 26.70× | 17.92× |
-| 1 | Shaded, 1 spp | 1,352.60 ms | 85.81 ms | 15.76× | 14.95× |
-| 1 | Shaded, 4 spp | 5,375.59 ms | 322.94 ms | 16.65× | 15.37× |
-| 4 | Depth | 139.05 ms | 8.41 ms | 16.53× | 9.10× |
-| 4 | Shaded, 1 spp | 399.36 ms | 29.44 ms | 13.57× | 8.67× |
-| 4 | Shaded, 4 spp | 1,507.66 ms | 112.26 ms | 13.43× | 10.82× |
+| 1 | Depth | 467.47 ms | 19.99 ms | 23.38× | 21.26× |
+| 1 | Shaded, 1 spp | 1,497.54 ms | 90.01 ms | 16.64× | 13.33× |
+| 1 | Shaded, 4 spp | 5,484.92 ms | 347.50 ms | 15.78× | 15.75× |
+| 4 | Depth | 130.44 ms | 8.39 ms | 15.54× | 7.22× |
+| 4 | Shaded, 1 spp | 409.90 ms | 34.34 ms | 11.94× | 7.52× |
+| 4 | Shaded, 4 spp | 1,542.93 ms | 106.48 ms | 14.49× | 10.37× |
 
 Goose Shot bins projected geometry once for a fixed lens and rasterizes
 primary visibility. For a point light it can rule out occlusion of an
@@ -48,18 +48,18 @@ and workload differences.
 [Skyline](../scenes/skyline.goose) has 59,774 architectural and landscape
 triangles, many overlapping surfaces and fine silhouettes. The image
 is a 640 × 360 preview from the benchmark mesh. The [measured
-frames](skyline-dc48efa.json) are 1920 × 1080.
+frames](skyline-c2af749.json) are 1920 × 1080.
 
 ![Stepped towers and trees above an arcade](skyline.png)
 
 | CPUs | Pass | Bloodshot | Goose Shot | Speedup | First frame speedup |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | Depth | 589.71 ms | 30.74 ms | 19.19× | 14.90× |
-| 1 | Shaded, 1 spp | 1,661.73 ms | 127.75 ms | 13.01× | 11.68× |
-| 1 | Shaded, 4 spp | 6,709.30 ms | 525.98 ms | 12.76× | 11.34× |
-| 4 | Depth | 182.31 ms | 13.75 ms | 13.26× | 6.82× |
-| 4 | Shaded, 1 spp | 513.94 ms | 46.17 ms | 11.13× | 5.41× |
-| 4 | Shaded, 4 spp | 1,827.18 ms | 170.04 ms | 10.75× | 8.37× |
+| 1 | Depth | 601.71 ms | 30.83 ms | 19.51× | 15.57× |
+| 1 | Shaded, 1 spp | 1,770.65 ms | 131.96 ms | 13.42× | 10.53× |
+| 1 | Shaded, 4 spp | 6,568.38 ms | 508.38 ms | 12.92× | 13.65× |
+| 4 | Depth | 170.80 ms | 12.38 ms | 13.80× | 7.14× |
+| 4 | Shaded, 1 spp | 480.41 ms | 47.44 ms | 10.13× | 5.37× |
+| 4 | Shaded, 4 spp | 1,868.98 ms | 163.80 ms | 11.41× | 7.22× |
 
 ## Image agreement
 
@@ -89,9 +89,12 @@ We separately rendered Pottery through both film CLIs. Every one of
 6,220,800 channels in each EXR matched its renderer's linear buffer at
 both sample counts. The check compares Goose's binary32 values bit for bit
 and rounds Bloodshot's to its binary16 EXR precision. See [the plate
-results](plates-dc48efa.json) and [the comparison code](../check_plates.py).
+results](plates-c2af749.json) and [the comparison code](../check_plates.py).
 
 ## Per-sample shading and small previews
+
+These additional runs used the [previous build](dc48efa.md). A separate check of the
+new build reproduced its one-CPU buffers at both resolutions.
 
 With `--exact` Goose Shot evaluates the reflectance at every lit sample.
 This separate [five-trial run](exact-dc48efa.json) used Pottery at 1080p.
@@ -127,17 +130,17 @@ same geometry and leaves less work per worker.
 
 ## Editing and delivery
 
-The [complete CLI test](cli-dc48efa.json) used four CPUs. The empty-cache
+The [complete CLI test](cli-c2af749.json) used four CPUs. The empty-cache
 build is one observation. Each other entry is the median of three launches.
 
 | Operation | Bloodshot | Goose Shot | Speedup |
 | --- | ---: | ---: | ---: |
-| Build with an empty compiler cache | 62.108 s | 0.548 s | 113.34× |
-| Rebuild unchanged | 2.310 s | 0.048 s | 48.12× |
-| Edit the roughness and rebuild | 7.651 s | 0.413 s | 18.53× |
-| Validate 60 poses | 0.019 s | 0.015 s | 1.27× |
-| Write a PNG, 1 sample | 6.590 s | 0.177 s | 37.23× |
-| Write a PNG, 4 samples | 7.597 s | 0.221 s | 34.38× |
+| Build with an empty compiler cache | 62.108 s | 0.554 s | 112.11× |
+| Rebuild unchanged | 2.310 s | 0.067 s | 34.48× |
+| Edit the roughness and rebuild | 7.651 s | 0.530 s | 14.44× |
+| Validate 60 poses | 0.019 s | 0.018 s | 1.06× |
+| Write a PNG, 1 sample | 6.590 s | 0.165 s | 39.94× |
+| Write a PNG, 4 samples | 7.597 s | 0.256 s | 29.68× |
 
 Both tools compiled complete films. Goose reuses an unchanged native
 executable after checking the Wasm and wtime fingerprints. These builds
@@ -149,13 +152,38 @@ through SwiftShader even though the tracing backend was CPU. The earlier
 Bloodshot CLI observations were reused for this comparison. The raw
 renderer measurements above ran both engines anew.
 
+## The ported Celadon film
+
+The [cup study](../../docs/from-bloodshot.md) has two double-sided area lights,
+depth of field, a glossy ceramic coating and a brass foot. Both films
+rendered frame 57 with four spatial samples per pixel and five bounces.
+Both use zero shutter angle to hold the camera fixed.
+These times include a fresh process, scene preparation, CPU tracing,
+each film's own filtering and grade, and PNG output. Each row uses the
+median of three launches per engine on four CPUs.
+
+| Resolution | Bloodshot | Goose Shot | Speedup |
+| --- | ---: | ---: | ---: |
+| 640 × 360 | 3.766 s | 0.911 s | 4.13× |
+| 1920 × 1080 | 15.429 s | 7.004 s | 2.20× |
+
+Each film produced byte-identical PNGs across its three runs at each size.
+The two pipelines use different lens sampling sequences, material
+models and postprocessing. Goose Shot ran three denoising passes at
+strength 0.95 and range 0.3. Bloodshot wrote RGBA and Goose Shot wrote RGB.
+Bloodshot also initializes a Vulkan presentation
+path through SwiftShader. These timings describe the complete workflows.
+The paired buffer tests above are better for isolating the cost of the
+renderer. See [all six pairs](celadon-c2af749.json) and
+[how to run the test](../README.md#time-the-celadon-port).
+
 ## Machine and source versions
 
 - Linux x86-64 on an AMD EPYC 9V74, five visible logical CPUs and a
   cgroup quota equivalent to four CPUs. One CPU means affinity to logical
   CPU 0. Four means CPUs 0, 1, 2 and 3. Both processes use the same set.
   Cloud scheduling and CPU frequency vary.
-- [Goose Shot dc48efa](https://github.com/mewhhaha/goose-shot/tree/dc48efaf963db6a803be731fa3edb351d78dd69a)
+- [Goose Shot c2af749](https://github.com/mewhhaha/goose-shot/tree/c2af74938981fb804f3482ea2ea8543c81e18d07)
   compiled with goose-to-wasm v2026.6-35, Wasm64, `-O2` and wtime-aot
   v0.18.59 x64 with guard pages, whole-program compilation and huge pages.
 - [Bloodshot c5612c0](https://github.com/anomalyco/bloodshot/tree/c5612c0df46951f28f5bdbe543177db1345400e1)
@@ -165,58 +193,48 @@ renderer measurements above ran both engines anew.
 
 ## What changed
 
-The [previous renderer](ed2be70.md) used the same visibility algorithm.
-This revision passes borrowed slices together to keep the point-light
-shader within wtime's fast calling convention. It reuses the reflection
-term when all three colors share the same Fresnel response. For bounded
-pixel and table coordinates it converts integral floating-point values
-by extracting the significand at a scale where the spacing is exactly one.
+The [previous build](dc48efa.md) also reached 10× in all eight warm
+direct-light cases. This revision specializes the ray–box test
+for each of the eight direction octants and shares view-dependent reflection terms
+between the light samples and the continuation ray. These changes target
+area lights and indirect paths. The film CLI also supports a multiscale
+denoiser with parallel passes.
 
-Every Goose Shot output buffer in the four original renderer studies had the
-same SHA-256 digest as the corresponding run on ed2be70. Skyline with
-per-sample shading is new. See also the
-[first set of trials](first-run.md). Paired timings on a shared cloud
-host vary between runs.
+The twelve 1080p buffers from each engine were byte-identical to their
+respective previous results. Timings on a shared cloud host vary. See
+also the [earlier renderer](ed2be70.md) and [initial tests](first-run.md).
 
 ## Reproduce the measurements
 
 Start from the repository root. See the [benchmark guide](../README.md)
 and [Bloodshot build instructions](../bloodshot/README.md) to build the
 native reference and its pottery fixture. The renderer and scene sources
-for these tables are at [dc48efa](https://github.com/mewhhaha/goose-shot/tree/dc48efaf963db6a803be731fa3edb351d78dd69a).
-Use the Python scripts shipped with this report. They include checks
-added after the renderer revision. Substitute CPU IDs available on
+for these tables are at [c2af749](https://github.com/mewhhaha/goose-shot/tree/c2af74938981fb804f3482ea2ea8543c81e18d07).
+Use the Python scripts shipped with this report. Substitute CPU IDs available on
 your machine for 0–3.
 
 ```sh
 ./scripts/setup
-./scripts/build bench/render.goose build/render-release
-sha256sum build/render-release
+./scripts/build bench/render.goose build/render-next
+sha256sum build/render-next
 ./scripts/build bench/scenes/skyline.goose
 build/skyline --allow-files . -- build/skyline.mesh build/skyline.png
 
-python3 bench/compare.py --renderer build/render-release --size 1920x1080 --trials 7 \
+python3 bench/compare.py --renderer build/render-next --size 1920x1080 --trials 7 \
     --cores 1 4 --cpus 0,1,2,3 --modes depth rgb --spp 1 4 \
-    --json build/pottery-release-1080.json --save-images build/pottery-release-1080
-python3 bench/compare.py --renderer build/render-release --size 1920x1080 --trials 7 \
+    --json build/pottery-next-1080.json --save-images build/pottery-next-1080
+python3 bench/compare.py --renderer build/render-next --size 1920x1080 --trials 7 \
     --cores 1 4 --cpus 0,1,2,3 --modes depth rgb --spp 1 4 --mesh build/skyline.mesh \
-    --json build/skyline-release-1080.json --save-images build/skyline-release-1080
-python3 bench/compare.py --renderer build/render-release --size 1920x1080 --trials 5 \
-    --cores 1 4 --cpus 0,1,2,3 --modes rgb --spp 1 4 --exact \
-    --json build/pottery-exact-release.json --save-images build/pottery-exact-release
-python3 bench/compare.py --renderer build/render-release --size 1920x1080 --trials 5 \
-    --cores 1 4 --cpus 0,1,2,3 --modes rgb --spp 1 4 --exact --mesh build/skyline.mesh \
-    --json build/skyline-exact-release.json --save-images build/skyline-exact-release
-python3 bench/check_interpolation.py build/skyline-release-1080 build/skyline-exact-release
-python3 bench/compare.py --renderer build/render-release --size 320x180 --trials 7 \
-    --cores 1 4 --cpus 0,1,2,3 --modes depth rgb --spp 1 4 --json build/preview-release.json
-python3 bench/check_interpolation.py build/pottery-release-1080 build/pottery-exact-release \
-    --max-error 0.00001
+    --json build/skyline-next-1080.json --save-images build/skyline-next-1080
 ```
+
+See [the earlier commands](dc48efa.md#reproduce-the-measurements) for
+the per-sample shading and small preview tables.
 
 For the remaining tables follow [the CLI and build steps](../README.md#film-builds-and-iteration)
 and [the EXR checks](../README.md#check-the-full-film-outputs).
-Use `build/pottery-release-1080` for the raw buffer directory in the EXR check.
+[Time the Celadon port](../README.md#time-the-celadon-port) separately.
+Use `build/pottery-next-1080` for the raw buffer directory in the EXR check.
 
 ## Check the 10× target
 
@@ -225,6 +243,6 @@ the ratios from the recorded frame times. It checks every shaded case
 separately. A speed below the target returns status 1.
 
 ```sh
-python3 bench/check_speed.py bench/results/pottery-dc48efa.json bench/results/skyline-dc48efa.json
-python3 bench/check_speed.py --first-frame bench/results/pottery-dc48efa.json bench/results/skyline-dc48efa.json
+python3 bench/check_speed.py bench/results/pottery-c2af749.json bench/results/skyline-c2af749.json
+python3 bench/check_speed.py --first-frame bench/results/pottery-c2af749.json bench/results/skyline-c2af749.json
 ```

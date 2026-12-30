@@ -336,6 +336,29 @@ filters and display transforms differ. The script records the PNG hashes
 and checks dimensions. It measures the complete tools and makes no
 cross-engine image equivalence claim.
 
+## Check the filter on a noisy preview
+
+Compile Celadon and run the [preview comparison](check_denoise.py).
+This test takes longer than a single preview because it also renders
+two references at 128 samples per pixel.
+
+```sh
+./scripts/build examples/celadon.goose
+python3 bench/check_denoise.py --jobs 4 >build/denoise.json
+```
+
+All plates use frame 57 at 640 × 360, five bounces, seed 191 and a fixed
+camera. The script compares the 8-bit RGB output of the film at 4 and 16
+samples per pixel with two 128-sample targets. One reference is unfiltered
+and one uses a single pass. Each preview uses the same sampling settings
+across the three filter configurations. Results include each PPM digest,
+mean absolute channel difference in byte levels, RMS error, maximum
+difference and PSNR relative to 255. An exact match has null PSNR.
+This measures one film's output. A finite reference still has noise and
+cannot establish that a filter preserves every detail. Pass another
+compiled film to `--film` with `--frame` and `--bounces` to try your own
+scene.
+
 ## Versions and scope
 
 - [scripts/setup](../scripts/setup) pins

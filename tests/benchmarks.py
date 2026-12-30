@@ -1,11 +1,15 @@
 """Small input checks for saved benchmark reports. No reference build needed."""
 
 import json
+import math
 from pathlib import Path
 import struct
 import subprocess as sp
 import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench"))
+from check_denoise import metrics
 
 
 def invoke(script, expected, *args):
@@ -74,8 +78,24 @@ def check_speed(root):
     check(2)
 
 
+def check_denoise():
+    black = bytes(3)
+    m = metrics(black, bytes([0, 3, 4]))
+    assert m["mae"] == 7 / 3 and m["max_abs"] == 4
+    assert math.isclose(m["rmse"], 5 / math.sqrt(3))
+    assert math.isclose(m["psnr_db"], 20 * math.log10(255 * math.sqrt(3) / 5))
+    assert metrics(black, black)["psnr_db"] is None
+    for pair in [(black, bytes(6)), (b"", b""), (bytes(2), bytes(2))]:
+        try:
+            metrics(*pair)
+        except ValueError:
+            continue
+        raise AssertionError("invalid RGB buffer accepted")
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         check_pixels(Path(directory))
         check_speed(Path(directory))
+        check_denoise()
     print("benchmark report tests passed")

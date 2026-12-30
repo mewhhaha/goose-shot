@@ -91,3 +91,6 @@ Use `--measure 5` in place of `--still build/celadon.png` to time this
 specific shot. The [paired CPU measurements](../bench/results/README.md)
 use separate studies with one point light and a pinhole camera. Celadon
 uses two area lights, depth of field and indirect reflections.
+
+See [the end-to-end Celadon timings](../bench/results/README.md#the-ported-celadon-film)
+for both versions of this shot at four samples and five bounces.
