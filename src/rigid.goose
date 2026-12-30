@@ -2,6 +2,7 @@
 // substeps, contact history and interpolation, independent of render order.
 namespace rigid;
 import .world;
+import .rigid_links;
 
 enum Shape {
     Sphere { radius: f32 },
@@ -72,6 +73,7 @@ struct Part {
     shift: float3 = float3_0,      // position-only correction
     turn: float3 = float3_0,
     head: i64 = -1,
+    blocked: i64 = -1,
     extra: float3 = float3_0,
 }
 
@@ -101,6 +103,9 @@ struct Warm {
 }
 
 root struct State {
+    joints: Joint[>..] = [],
+    rows: Row[>..] = [],
+    excluded: Exclusion[>..] = [],
     config: Config = Config {},
     source: Body[>..] = [],
     parts: Part[>..] = [],
@@ -116,7 +121,7 @@ root struct State {
 fn positive(x: f32) -> bool { is_finite(x) && x > 0.0 }
 fn valid_surface(f: f32, r: f32) -> bool { is_finite(f) && f >= 0.0 && r >= 0.0 && r <= 1.0 }
 
-fn reset(s: State&, bodies: const Body[:], c: const Config&) -> bool {
+fn reset(s: State&, bodies: const Body[:], c: const Config&, joints: const Joint[:] = []) -> bool {
     s.ready = false;
     if c.hz < 1 || c.iterations < 1 || c.position_iterations < 1 || c.max_substeps < 1
         || !finite3(c.gravity) || !is_finite(c.damping) || c.damping < 0.0
@@ -176,10 +181,20 @@ fn reset(s: State&, bodies: const Body[:], c: const Config&) -> bool {
             || !valid_surface(p.friction, p.restitution) { return false; }
         s.parts.push(Part { friction: p.friction, restitution: p.restitution });
     }
+    s.joints.clear();
+    s.rows.clear();
+    s.excluded.clear();
+    for &j in joints {
+        if !valid_joint(j,bodies.len) || (bodies[j.a].mass == 0 && bodies[j.b].mass == 0) { return false; }
+        if !j.collide { exclude(s,j.a,j.b); exclude(s,j.b,j.a); }
+        s.joints.push(j);
+    }
     s.config = c;
     s.source.clear();
     s.source.append(bodies);
     s.tick = 0;
+    s.blend = 1;
+    s.substeps = 1;
     s.ready = true;
     return true;
 }
@@ -553,6 +568,7 @@ fn detect(s: State&) {
             if q.lo.x > p.hi.x { break; }
             if p.inv_mass + q.inv_mass == 0.0 || p.hi.y < q.lo.y || q.hi.y < p.lo.y
                 || p.hi.z < q.lo.z || q.hi.z < p.lo.z { continue; }
+            if p.blocked >= 0 && excluded(s,a,b) { continue; }
             if p.radius > 0.0 && q.radius > 0.0 { balls(s, min(a,b), max(a,b)); }
             else if p.radius > 0.0 { ball_box(s, a, b); }
             else if q.radius > 0.0 { ball_box(s, b, a); }
@@ -564,6 +580,119 @@ fn detect(s: State&) {
 fn clear_cache(s: State&) {
     s.cache.clear();
     for &p in s.parts { p.head = -1; }
+}
+
+// Each row describes a relative velocity (or split position change)
+// along one world axis. Accumulate impulse for the entire sweep so
+// damping is independent of the number of constraint iterations.
+struct Row {
+    a: i64, b: i64,
+    ra: float3, rb: float3,
+    direction: Response,
+    angular: bool,
+    position_min: f32, position_max: f32,
+    speed_min: f32 = 0, speed_max: f32 = 0,
+    keep: f32 = 0,
+    impulse: f32 = 0,
+    correction: f32 = 0,
+}
+struct Exclusion { other: i64, next: i64 }
+
+fn exclude(s: State&, a: i64, b: i64) {
+    s.excluded.push(Exclusion { b,s.parts[a].blocked });
+    s.parts[a].blocked = s.excluded.len-1;
+}
+
+fn excluded(s: const State&, a: i64, b: i64) -> bool {
+    var cursor = s.parts[a].blocked;
+    while cursor >= 0 {
+        let pair = s.excluded[cursor];
+        if pair.other == b { return true; }
+        cursor = pair.next;
+    }
+    false
+}
+
+fn assemble(s: State&, dt: f32) -> bool {
+    s.rows.clear();
+    for &j in s.joints {
+        let a .= s.parts[j.a];
+        let b .= s.parts[j.b];
+        let ra = rotate(a.now.rotation,j.local_a.offset);
+        let rb = rotate(b.now.rotation,j.local_b.offset);
+        let gap = b.now.position+rb-(a.now.position+ra);
+        let qa = mul(a.now.rotation,j.local_a.frame);
+        let qb = mul(b.now.rotation,j.local_b.frame);
+        let axes = mat3_cast(qa);
+        for d in axes {
+            let r = response(a,b,ra,rb,d);
+            if !positive(r.k) { return false; }
+            let target = dot(gap,d);
+            s.rows.push(Row { j.a,j.b,ra,rb,r,false,target,target });
+        }
+        let error,angle = alignment(j,qa,qb);
+        let keep = trig::exp2(-j.damping*dt*1.44269504);
+        let stop = j.lower > -HALF_TURN || j.upper < HALF_TURN;
+        for d,i in axes {
+            let free = j.kind == Kind.Ball || (j.kind == Kind.Hinge && i == 2);
+            if free && !stop && j.damping == 0 { continue; }
+            let wa = tensor(a.now.rotation,a.inv_inertia,d);
+            let wb = tensor(b.now.rotation,b.inv_inertia,d);
+            let r = Response { d,wa,wb,dot(d,wa+wb) };
+            if !positive(r.k) { return false; }
+            let target = if i == 0 { error.x } else if i == 1 { error.y } else { error.z };
+            var row = Row { j.a,j.b,ra,rb,r,true,target,target };
+            if free {
+                row.keep = keep;
+                if stop {
+                    // Relative velocity is A minus B. Predict motion
+                    // toward a stop but never inject a rebound to fix a
+                    // limit violation. The split solve repairs positions.
+                    row.position_min = angle-j.upper;
+                    row.position_max = angle-j.lower;
+                    row.speed_min = min(0,row.position_min/dt);
+                    row.speed_max = max(0,row.position_max/dt);
+                } else {
+                    row.position_min = -1e30;
+                    row.position_max = 1e30;
+                    row.speed_min = -1e30;
+                    row.speed_max = 1e30;
+                }
+            }
+            s.rows.push(row);
+        }
+    }
+    true
+}
+
+inline fn constrain(a: Part&, b: Part&, row: Row&) {
+    let r .= row.direction;
+    let motion = if row.angular { a.now.angular_velocity-b.now.angular_velocity }
+                 else { relative(a,b,row.ra,row.rb) };
+    let speed = dot(motion,r.d);
+    let wanted = clamp((speed-row.impulse*r.k)*row.keep,row.speed_min,row.speed_max);
+    let amount = (wanted-speed)/r.k;
+    row.impulse += amount;
+    if row.angular {
+        a.now.angular_velocity += r.a*amount;
+        b.now.angular_velocity -= r.b*amount;
+    } else { apply(a,b,r,amount); }
+}
+
+inline fn align(a: Part&, b: Part&, row: Row&) {
+    let r .= row.direction;
+    let move = if row.angular { a.turn-b.turn }
+               else { (a.shift+a.extra)-(b.shift+b.extra)+cross(a.turn,row.ra)-cross(b.turn,row.rb) };
+    let actual = dot(move,r.d);
+    let target = clamp(actual-row.correction*r.k,row.position_min,row.position_max);
+    let amount = (target-actual)/r.k;
+    row.correction += amount;
+    if !row.angular {
+        a.shift += r.d*(amount*a.inv_mass);
+        b.shift -= r.d*(amount*b.inv_mass);
+    }
+    a.turn += r.a*amount;
+    b.turn -= r.b*amount;
 }
 
 fn resolve(s: State&) {
@@ -582,12 +711,20 @@ fn resolve(s: State&) {
             var c .= s.contacts[if reverse { n - k - 1 } else { k }];
             velocity(p[c.a], p[c.b], c);
         }
+        for k in s.rows.len {
+            var row .= s.rows[if reverse { s.rows.len-1-k } else { k }];
+            constrain(p[row.a],p[row.b],row);
+        }
     }
     for &c in s.contacts {
         if c.push > 0.0 { p[c.a].extra = float3_0; p[c.b].extra = float3_0; }
     }
     for iteration in s.config.position_iterations {
         for &c in s.contacts { separate(p[c.a], p[c.b], c); }
+        for k in s.rows.len {
+            var row .= s.rows[if (iteration & 1) != 0 { s.rows.len-1-k } else { k }];
+            align(p[row.a],p[row.b],row);
+        }
     }
     for &body in p {
         if body.inv_mass == 0.0 { continue; }
@@ -613,11 +750,20 @@ fn strike(p: Part&, hit: Impact) {
     p.now.angular_velocity += tensor(p.now.rotation, p.inv_inertia, cross(r, hit.impulse));
 }
 
+// Exact tick times arrive rounded to f32. Identify them by round trip,
+// keeping adjacent off-grid inputs distinct, for both strikes and seeks.
+fn tick_at(seconds: f32, hz: i64) -> f64 {
+    let ticks = (seconds as f64)*hz;
+    let closest = floor(ticks+0.5);
+    if seconds == (closest/hz) as f32 { return closest; }
+    ticks
+}
+
 fn advance(s: State&) -> bool {
     let c .= s.config;
     for &p in s.parts { p.prior = p.now; }
     for hit in c.impacts {
-        if ceil(hit.time * c.hz) as i64 == s.tick { strike(s.parts[hit.body], hit); }
+        if ceil(tick_at(hit.time,c.hz)) as i64 == s.tick { strike(s.parts[hit.body], hit); }
     }
     // Limit linear and angular sweep to half the smallest half-extent
     // whenever the configured substep budget permits.
@@ -637,6 +783,7 @@ fn advance(s: State&) -> bool {
     let angular_keep = trig::exp2(-c.angular_damping * dt * 1.44269504);
     for step in count {
         for &p in s.parts { integrate(p, c.gravity, dt, keep, angular_keep); }
+        if s.joints.len > 0 && !assemble(s,dt) { return false; }
         detect(s);
         resolve(s);
         for &p in s.parts {
@@ -650,17 +797,18 @@ fn advance(s: State&) -> bool {
 
 // A fresh seek and an ordered run visit exactly the same simulation ticks.
 // A shutter subsample only changes interpolation between the two poses.
-fn solve(s: State&, bodies: const Body[:], c: Config, time: f32) -> bool {
-    let ticks = max(0.0, time) * c.hz;
-    if !is_finite(time) || c.hz <= 0 || !(ticks < 9.22e18) { return false; }
+fn solve(s: State&, bodies: const Body[:], c: Config, time: f32, joints: const Joint[:] = []) -> bool {
+    if !is_finite(time) || c.hz <= 0 { return false; }
+    let ticks = tick_at(max(0.0,time),c.hz);
+    if !(ticks < 9.22e18) { return false; }
     let target = ceil(ticks) as i64;
-    if !s.ready || s.tick > target || s.config != c || s.source != bodies {
-        if !reset(s, bodies, c) { return false; }
+    if !s.ready || s.tick > target || s.config != c || s.source != bodies || s.joints != joints {
+        if !reset(s, bodies, c, joints) { return false; }
     }
     while s.tick < target {
         if !advance(s) { s.ready = false; return false; }
     }
-    s.blend = 1.0 - (target - ticks);
+    s.blend = (1.0 - (target - ticks)) as f32;
     return true;
 }
 
@@ -676,4 +824,15 @@ fn pose(s: const State&, i: i64) -> Pose {
 fn transform(s: const State&, i: i64) -> Transform {
     let p = pose(s, i);
     Transform { translation: p.position, rotation: p.rotation }
+}
+
+// Diagnostics use the pose shown to the caller, including interpolation.
+fn measure(s: const State&, index: i64) -> Error {
+    let j .= s.joints[index];
+    let a = pose(s,j.a);
+    let b = pose(s,j.b);
+    let pa = a.position+rotate(a.rotation,j.local_a.offset);
+    let pb = b.position+rotate(b.rotation,j.local_b.offset);
+    let axis,angle = alignment(j,mul(a.rotation,j.local_a.frame),mul(b.rotation,j.local_b.frame));
+    Error { distance(pa,pb),length(axis),angle,abs(angle-clamp(angle,j.lower,j.upper)) }
 }

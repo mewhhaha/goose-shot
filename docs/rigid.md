@@ -115,8 +115,9 @@ axes. Face contacts clip the opposing face to the support area. The impulse
 solver reuses nearby contact forces, alternates its sweep direction and
 limits tangential impulse by the Coulomb friction bound. Positional repairs
 are kept separate from physical velocity. The supported shapes are solid
-uniform spheres, oriented boxes and fixed planes. Arbitrary mesh collision,
-articulated joints and deforming bodies are outside this module.
+uniform spheres, oriented boxes and fixed planes. For attached bodies and
+skeleton handoff see [joints and ragdolls](joints.md). Arbitrary mesh
+collision and deforming bodies remain outside this module.
 
 ## Collision shapes in game engines
 
