@@ -49,8 +49,9 @@ motor recruits the biceps and triceps to lift and brake a weight.
 ./goose-shot movie rig/postmark build/kick.mp4 --set impact=-0.65 --set hit_time=1.1 --range 0:179 --spp 7 --temporal 4 --shutter 140 --jobs 3
 ```
 
-The camera tracks forward travel. A loaded or struck arm can reach
-further sideways, so the film allows extra room for that entire take.
+The camera tracks forward travel. A partial wave, a load or a blow
+can extend the arm farther sideways. The film allows extra room for
+the entire take while keeping the framing fixed at `wave=0`.
 
 ## Adapt the rig
 

@@ -32,6 +32,14 @@ for mail, name in (("1", "Paper"), ("0", "FingerL0")):
         assert frame["selection"]["object"] is None
         assert frame["findings"][0]["reason"] == "missing" and total["issues"] == 1
 
+# The arm extends furthest sideways between the resting and raised poses.
+for tall in ("0", "1"):
+    for wave, frame in (("0.55", "f47"), ("0.7", "f104")):
+        pose, total = lines("rig/postmark", "--at", frame, "--set", "tall=" + tall,
+                            "--set", "wave=" + wave, "--qa", "--qa-name", "PalmR",
+                            "--qa-margin", "8", "--qa-strict")
+        assert pose["selection"]["object_name"] == "PalmR" and total["issues"] == 0
+
 fixture = "tests/fixtures/subjects.goose"
 path = "/A~1B~0/Pin"
 a, b, summary = lines(fixture, "--qa", "--qa-name", path, "--qa-jump", "1",
