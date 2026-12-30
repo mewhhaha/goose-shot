@@ -123,7 +123,18 @@ enum FileImages {
     },
 }
 
+struct SceneNode {
+    parent: i64 = -1,
+    instance_id: i64 = -1,
+    local: Transform = Transform {},
+    start: i64 = 0, name_len: i64 = 0, extras_len: i64 = 0,
+    // Preserve the local mesh when rendering needs a baked world shear.
+    source_mesh: i32 = -1,
+}
+
 root struct Scene {
+    nodes: SceneNode[>..] = [],
+    node_text: u8[>..] = [],
     positions: float3[>..] = [],
     normals: float3[>..] = [],
     uvs: float2[>..] = [],
@@ -200,6 +211,8 @@ fn clear_scene(s: Scene&) {
     s.meshes.clear();
     s.materials.clear();
     s.instances.clear();
+    s.nodes.clear();
+    s.node_text.clear();
     s.lights.clear();
     s.suns.clear();
     s.textures.clear();
