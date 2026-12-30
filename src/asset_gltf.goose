@@ -207,6 +207,37 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
 
 fn read_gltf(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:],
              with_maps: bool = true, sample: AnimationSample = AnimationSample {}) -> const u8[:] {
+    return with_document(s, path, text, bin, with_maps) { doc => pose_model(s, doc, sample) };
+}
+
+// These views borrow the decoded document for the duration of a film.
+// Keep the backing JSON nodes, strings and external buffers in scope
+// while the caller samples arbitrary times, including shutter offsets.
+struct Document {
+    root: json::Node? = null,
+    meshes: const Span[:] = [],
+    parts: const Primitive[:] = [],
+    sources: const MorphSource[:] = [],
+    defaults: const MorphWeights[:] = [],
+    views: const View[:] = [],
+    accessors: json::Node?[:] = [],
+}
+
+fn pose_model(s: Scene&, source: const Document&, sample: AnimationSample) -> const u8[:] {
+    let root = source.root;
+    guard root else { return "missing glTF document"; }
+    // Only copy mesh descriptions. Sampled weights and materialized
+    // variants belong to one pose and must never leak across frames.
+    var plan = MeshPlan {};
+    plan.meshes.append(source.meshes);
+    plan.parts.append(source.parts);
+    plan.sources.append(source.sources);
+    plan.weights.append(source.defaults);
+    return read_nodes(s, root, plan, source.views, source.accessors, sample);
+}
+
+fn with_document<Use>(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:],
+                      with_maps: bool) -> const u8[:] {
     var doc: json::Node[>..] = [];
     var decoded: u8[>..] = [];
     let root .= gltf_json(text, doc, decoded);
@@ -239,7 +270,8 @@ fn read_gltf(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:],
     while a { accessors.push(a); a .= a.next; }
     let mesh_err = read_primitives(s, root, views, uv_sets, accessors, plan);
     if mesh_err.len != 0 { return mesh_err; }
-    return read_nodes(s, root, plan, views, accessors, sample);
+    return Use(Document { root, plan.meshes[..], plan.parts[..], plan.sources[..],
+                          plan.weights[..], views[..], accessors[..] });
 }
 
 fn read_glb(s: Scene&, path: const u8[:], data: const u8[:],

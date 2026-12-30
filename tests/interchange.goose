@@ -203,6 +203,17 @@ fn check_image_maps() {
         assert(copy.materials[0] == paint && copy.materials[1].texture == 1);
         assert(copy.materials[2].texture == -1);
         assert(copy.instances[1].transform == mirror);
+        // Restoring the same model on a later frame must rebase
+        // map indices on the panorama exactly once.
+        var retained = Scene {};
+        let result = with_input(retained,path,-1) { doc =>
+            for i in 3 {
+                assert(apply_model(copy,retained) == "");
+                assert(copy.materials[0] == paint && retained.materials[0].texture == 0);
+                assert(copy.textures.len == 2 && copy.texels[2..] == s.texels);
+            }
+        };
+        assert(result == "");
         assert(copy.uvs == s.uvs);
         let uv = float2 { 0.3, 0.4 };
         assert(material_color(copy, copy.materials[0], uv, float3_0) == material_color(s, paint, uv, float3_0));

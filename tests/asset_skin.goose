@@ -72,8 +72,27 @@ fn near(a: float3, b: float3) -> bool { length_sq(a-b) < 1e-9 }
 
 fn first(s: const Scene&, i: i64) -> i64 { s.meshes[s.instances[i].mesh].first_vertex }
 
+// A retained bind pose must not accumulate joint transforms, shape
+// changes or face reversals from earlier samples.
+fn check_retained() {
+    var base = Scene {};
+    var pose = Scene {};
+    let result = with_input(base,path,0) { doc =>
+        for t in [1,2,0,1] {
+            var expected = Scene {};
+            assert(load_scene_at(expected,path,0,t) == "");
+            assert(apply_model(pose,base) == "");
+            assert(asset::pose_model(pose,doc,asset::AnimationSample {0,t}) == "");
+            assert(pose.instances == expected.instances && pose.positions == expected.positions);
+            assert(pose.normals == expected.normals && pose.faces == expected.faces);
+        }
+    };
+    assert(result == "" && pose.instances.len == 4);
+}
+
 fn check_pose(s: Scene&) {
     document();
+    check_retained();
     assert(load_scene(s,path) == "");
     assert(s.instances.len == 4 && s.meshes.len == 3 && asset::check_scene(s) == "");
     assert(s.instances[0].mesh == s.instances[1].mesh && s.instances[0].transform == Transform {});

@@ -108,6 +108,29 @@ fn check_samples(path: const u8[:]) {
     assert(scene.instances[1].transform.translation == v(10,0,0));
 }
 
+// A retained input must be independent of sampling order, even when
+// the previous pose hid part of the node hierarchy.
+fn check_retained(path: const u8[:]) {
+    var base = Scene {};
+    var pose = Scene {};
+    pose.camera.eye = v(5,6,7);
+    let result = with_input(base,path,0) { doc =>
+        for sample in [asset::AnimationSample {0,2}, asset::AnimationSample {4,3},
+                       asset::AnimationSample {0,-1}, asset::AnimationSample {0,2}] {
+            var expected = Scene {};
+            assert(load_scene_at(expected,path,sample.clip,sample.time) == "");
+            assert(apply_model(pose,base) == "");
+            assert(asset::pose_model(pose,doc,sample) == "");
+            assert(pose.camera.eye == v(5,6,7));
+            assert(pose.instances == expected.instances && pose.positions == expected.positions);
+            assert(pose.normals == expected.normals && pose.faces == expected.faces);
+            assert(base.instances.len == 0 && base.positions.len == 3);
+            pose.positions[0] = v(12,13,14);
+        }
+    };
+    assert(result == "" && pose.instances.len == 2);
+}
+
 fn check_errors(data: u8[>..]&) {
     let path = "build/pose.gltf";
     var s = Scene {};
@@ -172,6 +195,8 @@ fn main() {
     assert(write_file("build/pose.gltf",text));
     check_samples("build/pose.glb");
     check_samples("build/pose.gltf");
+    check_retained("build/pose.glb");
+    check_retained("build/pose.gltf");
     check_errors(data);
     print("asset animation tests passed");
 }

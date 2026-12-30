@@ -150,7 +150,7 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
 
 // Loading a new model replaces its material maps. Keep the active panorama
 // at the start of the scene so repeated loads do not accumulate old pixels.
-fn replace_model_maps(scene: Scene&, model: Scene&) -> const u8[:] {
+fn replace_model_maps(scene: Scene&, model: const Scene&) -> const u8[:] {
     let sky = scene.environment_texture;
     if sky < -1 || sky >= scene.textures.len { return "invalid environment texture index"; }
     if sky == -1 {
@@ -174,13 +174,22 @@ fn replace_model_maps(scene: Scene&, model: Scene&) -> const u8[:] {
             Procedural _ => { return "environment needs an image texture"; },
         }
     }
-    let base = scene.textures.len as i32;
-    for &m in model.materials {
+    let base = append_images(scene,model);
+    scene.materials.clear();
+    scene.materials.append(model.materials);
+    for &m in scene.materials {
         if m.texture >= 0 { m.texture += base; }
         if m.normal_texture >= 0 { m.normal_texture += base; }
         if m.metallic_roughness_texture >= 0 { m.metallic_roughness_texture += base; }
         if m.emission_texture >= 0 { m.emission_texture += base; }
     }
+    return "";
+}
+
+// Referenced file images keep their offsets relative to their own
+// pixel buffer. Rebase once when copying them into this pose.
+fn append_images(scene: Scene&, model: const Scene&) -> i32 {
+    let base = scene.textures.len as i32;
     for tex in model.textures {
         match tex {
             Image img => {
@@ -190,5 +199,5 @@ fn replace_model_maps(scene: Scene&, model: Scene&) -> const u8[:] {
         }
     }
     scene.texels.append(model.texels);
-    return "";
+    return base;
 }

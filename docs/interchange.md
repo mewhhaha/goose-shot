@@ -64,7 +64,9 @@ Use `--input` with `--clip` to sample an animation while keeping
 the film's camera and lights. Clip zero is the first animation. If the
 flag is omitted the film uses the default pose. Both rendering and
 inspection use the current film time. Motion blur samples the animation
-at each shutter time. The import runs once per evaluated pose.
+at each shutter time. The CLI keeps the model document, base geometry and
+images in memory for the run, then evaluates a new pose for each sample.
+Start a new command to pick up file changes.
 
 ```sh
 ./goose-shot orbit --input model.glb --clip 0 --at f24 --still build/pose.png
@@ -94,9 +96,10 @@ Skinned meshes follow the transforms of their joints. At least one mesh
 instance must remain. Sampling rejects other singular transforms and
 transform channels targeting matrix nodes.
 
-Each call rereads the file and produces a static pose, so you can seek in any
-order. `save_scene` writes that pose without the animation tracks. `load_scene`
-and `load_mesh` always use the authored node transforms and ignore animation.
+Each library call to `load_scene_at` rereads the file and produces a
+static pose. You can seek in any order. `save_scene` writes that pose without
+the animation tracks. `load_scene` and `load_mesh` always use the authored
+node transforms and ignore animation.
 
 ### Morph targets
 

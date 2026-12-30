@@ -72,10 +72,60 @@ fn film<Draw>(var spec: Film) {
     var opt = Options {};
     var arguments = args();
     parse_options(spec, opt, arguments);
-    let write = opt.still.len > 0 || opt.directory.len > 0 || opt.pipe;
     if opt.directory.len > 0 && !make_dir(opt.directory) { fail("unable to create frame directory"); }
-    var audit = qa::State {};
     let start = clock_ns();
+    var model = Scene {};
+    let issue = with_input(model,opt.input,opt.clip) { input =>
+        shoot(spec,opt,model,input,start,Draw);
+    };
+    if issue.len > 0 { fail(issue); }
+}
+
+// These paths are constant throughout a film invocation. Decode the
+// images once and bind their material slots after each call to draw.
+fn read_overrides(images: Scene&, opt: const Options&) {
+    for map,i in opt.maps {
+        let srgb = map.slot == MapSlot.Color || map.slot == MapSlot.Emission;
+        let index, issue = load_texture(images,map.path,srgb);
+        if issue.len > 0 { fail(issue); }
+        assert(index == i);
+    }
+    if opt.sky.len > 0 {
+        let issue = load_environment(images, opt.sky, opt.sky_rotation, opt.sky_gain);
+        if issue.len > 0 { fail(issue); }
+    }
+}
+
+fn apply_overrides(s: Scene&, images: const Scene&, opt: const Options&) {
+    let base = asset::append_images(s,images);
+    for map,i in opt.maps {
+        if map.material >= s.materials.len { fail("unknown material index for --map"); }
+        let index = base + (i as i32);
+        let m .= s.materials[map.material];
+        match map.slot {
+            Color => { m.texture = index; },
+            Normal => { m.normal_texture = index; },
+            MetallicRoughness => { m.metallic_roughness_texture = index; },
+            Emission => { m.emission_texture = index; },
+        }
+    }
+    if images.environment_texture >= 0 {
+        s.environment_texture = base + images.environment_texture;
+        s.environment_rotation = images.environment_rotation;
+        s.environment_strength = images.environment_strength;
+    } else {
+        s.environment_rotation += opt.sky_rotation;
+        if s.environment_texture >= 0 { s.environment_strength *= opt.sky_gain; }
+        else { s.environment *= opt.sky_gain; }
+    }
+}
+
+fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
+               input: const asset::Document&, start: i64) {
+    let write = opt.still.len > 0 || opt.directory.len > 0 || opt.pipe;
+    var overrides = Scene {};
+    read_overrides(overrides,opt);
+    var audit = qa::State {};
     let frames = if opt.selection.len > 0 { opt.selection.len } else { opt.last-opt.first+1 };
     for index in frames {
         let number = if opt.selection.len > 0 { opt.selection[index] } else { opt.first+index };
@@ -90,31 +140,15 @@ fn film<Draw>(var spec: Film) {
             let seconds = (number + offset) / spec.fps;
             Draw(s, Frame { number, seconds, spec.fps, spec.frames, spec.params });
             if opt.input.len > 0 {
-                let err = if opt.clip >= 0 { load_scene_at(s, opt.input, opt.clip, seconds) }
-                          else { load_scene(s, opt.input) };
+                let err = apply_model(s,model);
                 if err.len > 0 { fail(err); }
-            }
-            for map in opt.maps {
-                if map.material >= s.materials.len { fail("unknown material index for --map"); }
-                let srgb = map.slot == MapSlot.Color || map.slot == MapSlot.Emission;
-                let index, issue = load_texture(s,map.path,srgb);
-                if issue.len > 0 { fail(issue); }
-                let m .= s.materials[map.material];
-                match map.slot {
-                    Color => { m.texture = index; },
-                    Normal => { m.normal_texture = index; },
-                    MetallicRoughness => { m.metallic_roughness_texture = index; },
-                    Emission => { m.emission_texture = index; },
+                if opt.clip >= 0 {
+                    let sample = asset::AnimationSample { opt.clip,seconds };
+                    let problem = asset::pose_model(s,input,sample);
+                    if problem.len > 0 { fail(problem); }
                 }
             }
-            if opt.sky.len > 0 {
-                let issue = load_environment(s, opt.sky, opt.sky_rotation, opt.sky_gain);
-                if issue.len > 0 { fail(issue); }
-            } else {
-                s.environment_rotation += opt.sky_rotation;
-                if s.environment_texture >= 0 { s.environment_strength *= opt.sky_gain; }
-                else { s.environment *= opt.sky_gain; }
-            }
+            apply_overrides(s,overrides,opt);
             if opt.aperture >= 0.0 { s.camera.aperture = opt.aperture; }
             let err = validate(s);
             if err.len > 0 { fail(err); }

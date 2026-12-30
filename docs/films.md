@@ -113,6 +113,8 @@ At one bounce, the renderer counts visible emission and direct point or area lig
 
 For external images, `--map 0=wood.png` modulates the first material. `--environment studio.hdr --env-rotation 45 --env-strength 1.3` sets a latitude-longitude background with a Y rotation in degrees. See the [texture guide](textures.md) for image conventions.
 
+For a sequence, pass `--input`, `--map` and `--environment` on a single command. The film reads those files once and reuses the decoded data across frames and shutter samples. [Animated models](interchange.md#sample-a-transform-animation) still follow film time. To change the input path on every frame, call `load_scene` or `load_scene_at` inside your draw function.
+
 ## Choose an output
 
 `--still FILE` defaults to frame zero. `--stills DIR` defaults to the whole film. `--range 10:19` includes both endpoints. For sparse review frames, use an increasing, comma-separated list such as `--at f0,0.5s,f32`. Multiple images require `--stills DIR`, `--pipe` or a movie command. Sequence names have six digits and preserve original frame numbers. With `--stills`, select `--format png`, `ppm`, `exr` or `pfm`. For one `--still`, the extension selects the format. PNG and PPM carry display RGB. EXR and PFM hold linear floating-point values before grading. `--exposure` is a multiplier. See [grading](grade.md).

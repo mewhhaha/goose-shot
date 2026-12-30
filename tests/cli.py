@@ -254,6 +254,16 @@ def check(tmp):
         xyz = pose("f36", "--clip", "0")
         assert abs(xyz[0] - 3.8660254) < 1e-5 and abs(xyz[1] - 0.5) < 1e-5
 
+        # Seek across clip keys and compare with independent shutter exposures.
+        flags = ("--input", source, "--clip", "0", "--temporal", "2", "--shutter", "270",
+                 "--size", "88x57", "--spp", "1")
+        sequence = tmp / f"clip-{ext}"
+        run(*flags, "--stills", sequence, "--at", "f0,f32,f36")
+        for frame in (0, 32, 36):
+            target = tmp / f"single-{frame}.png"
+            run(*flags, "--at", f"f{frame}", "--still", target)
+            assert target.read_bytes() == (sequence / f"f{frame:06}.png").read_bytes()
+
     for ext, header in [("exr", b"v/1\x01"), ("pfm", b"PF\n97 83\n"), ("ppm", b"P6\n97 83\n")]:
         directory = tmp / ext
         run("--at", "f12", "--size", "97x83", "--pass", "depth", "--format", ext,
@@ -262,6 +272,15 @@ def check(tmp):
     run("--at", "f12", "--environment", tmp / "pfm/f000012.pfm", "--env-strength", "0.2",
         "--env-rotation", "123", "--map", f"0={tmp}/f000012.png", "--size", "33x21",
         "--bounces", "2", "--still", tmp / "mapped.png")
+    # File maps are decoded once. The second frame still needs the
+    # right slots after the film and the model have loaded their maps.
+    settings = ("--input", "build/paint.glb", "--environment", tmp / "pfm/f000012.pfm",
+                "--map", f"0={tmp}/f000012.png", "--map", f"1.normal={tmp}/f000012.png",
+                "--size", "69x43", "--spp", "1")
+    repeated = tmp / "mapped-input"
+    run(*settings, "--at", "f0,f12", "--stills", repeated)
+    run(*settings, "--at", "f12", "--still", tmp / "mapped-input.png")
+    assert (repeated / "f000012.png").read_bytes() == (tmp / "mapped-input.png").read_bytes()
     maps = ["--map", f"0.normal={tmp}/f000012.png", "--map", f"0.emission={tmp}/f000012.png",
             "--map", f"0.metallic-roughness={tmp}/f000012.png"]
     for channel in ("roughness", "metallic", "emission", "geometric", "position", "normal"):

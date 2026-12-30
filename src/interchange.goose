@@ -54,6 +54,12 @@ fn import_scene(scene: Scene&, path: const u8[:], sample: asset::AnimationSample
     var s = Scene {};
     let err = read_model_file(s, path, true, sample);
     if err.len != 0 { return err; }
+    return apply_model(scene, s);
+}
+
+// Preserve the film's lights, camera and environment. Copy into the
+// current pose before resolving map indices or deforming any meshes.
+fn apply_model(scene: Scene&, s: const Scene&) -> const u8[:] {
     let maps = asset::replace_model_maps(scene, s);
     if maps.len != 0 { return maps; }
     scene.positions.clear();
@@ -61,14 +67,12 @@ fn import_scene(scene: Scene&, path: const u8[:], sample: asset::AnimationSample
     scene.uvs.clear();
     scene.faces.clear();
     scene.meshes.clear();
-    scene.materials.clear();
     scene.instances.clear();
     scene.positions.append(s.positions);
     scene.normals.append(s.normals);
     scene.uvs.append(s.uvs);
     scene.faces.append(s.faces);
     scene.meshes.append(s.meshes);
-    scene.materials.append(s.materials);
     scene.instances.append(s.instances);
     return "";
 }
@@ -92,4 +96,35 @@ fn load_mesh(mesh: Mesh&, path: const u8[:]) -> const u8[:] {
     mesh.uvs.append(world.uvs);
     mesh.faces.append(world.faces);
     return "";
+}
+
+// Retain a single decoded base model for a sequence or shutter exposure.
+// With no animation, all object transforms can be resolved up front.
+fn with_input<Run>(model: Scene&, path: const u8[:], clip: i64) -> const u8[:] {
+    if clip < 0 {
+        if path.len > 0 {
+            let err = read_model_file(model,path);
+            if err.len > 0 { return err; }
+        }
+        Run(asset::Document {});
+        return "";
+    }
+    let glb = file_format::has_suffix(path, ".glb");
+    if !glb && !file_format::has_suffix(path, ".gltf") {
+        return "animation needs a .glb or .gltf file";
+    }
+    var data: u8[>..] = [];
+    if !read_file(path, data) { return "unable to read model file"; }
+    var text: const u8[:] = data[..];
+    var bin: const u8[:] = data[..0];
+    if glb {
+        let json_data, binary_data, valid = asset::glb_chunks(data);
+        if !valid { return "invalid GLB 2.0 header or chunk range"; }
+        text = json_data;
+        bin = binary_data;
+    }
+    return asset::with_document(model, path, text, bin, true) { source =>
+        Run(source);
+        ""
+    };
 }
