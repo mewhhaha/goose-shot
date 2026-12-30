@@ -63,9 +63,16 @@ manifest fits beside a project's films and art directory.
   same-stem JSON. For `godot`, `decals` and `vat`, see [effects
   bundles](#effects-bundles). Use unique paths for every output, including sidecars
   and reports. The builder checks declared paths before compilation.
-  [Custom readers](readers.md) can report extra inputs during export.
-  The builder checks these paths, including those from cached builds,
-  before publishing any group.
+  The builder then compiles each film or reads its cached dependency list.
+  It checks compiler inputs such as images loaded with `embed_file` and
+  extra inputs reported by [custom readers](readers.md) against the full
+  set of destinations. For example, an atlas cannot replace a PNG
+  embedded in a later film, even on a cache hit. A conflict stops the
+  manifest before any asset is published. If compilation fails, the
+  builder protects paths from the last successful receipts and any new
+  dependency report. Other assets can still build. A syntax error can
+  prevent the compiler from reporting a new input. Declare that path
+  in `inputs` to protect it before the first successful build.
 * A `model` or `animation` GLB or glTF output can name a JSON `report` and an optional `level`
   label. To enforce [asset budgets](budgets.md), define a named entry
   under the top-level `targets` object with `budgets` (file), `profile`

@@ -288,6 +288,16 @@ h1 {
 }
 .choose select:hover { background: #30363f }
 .choose .icon { position: absolute; right: 9px; width: 15px; height: 15px; pointer-events: none }
+.bench-options {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr;
+  gap: clamp(9px, 1.2vw, 14px);
+  padding: 18px 22px 0;
+}
+#film-options { grid-template-columns: 1fr 1fr }
+.bench-options label { min-width: 0; color: var(--muted); font-size: 13px; font-weight: 500 }
+.bench-options .choose { display: flex; align-items: center; margin-top: 6px }
+.bench-options select { width: 100%; color: var(--text) }
 .comparison figure { padding: 18px 22px 24px }
 .stats { display: flex; align-items: baseline; gap: 8px; font-size: 16px; font-weight: 500; color: #ced5df }
 .stats strong { font-weight: 600; font-size: 36px; letter-spacing: -.05em; color: var(--text) }
@@ -418,7 +428,7 @@ dialog video { display: block; width: 100%; aspect-ratio: 16/9; background: #000
   .terminal code { width: auto; font-size: clamp(12px, 2.8vw, 14px); line-height: 1.8; overflow-wrap: anywhere }
   .command { display: block; padding-left: 1.4em; text-indent: -1.4em }
   .command + .command { margin-top: 6px }
-  .toolbar, .output, .comparison figure { padding-inline: 18px }
+  .toolbar, .output, .bench-options, .comparison figure { padding-inline: 18px }
   .section-intro h2 { margin: 16px 0 }
   .text-link { margin-top: 19px }
   .film-heading, .film-links { padding: 10px 14px; min-height: 60px; gap: 12px }
@@ -456,6 +466,9 @@ dialog video { display: block; width: 100%; aspect-ratio: 16/9; background: #000
   .section-top h2 { font-size: 25px }
   .toolbar { padding-inline: 13px; font-size: 13px }
   .choose select { font-size: 12px }
+  .bench-options { padding-inline: 14px }
+  .bench-options select { padding-inline: 9px 23px }
+  .bench-options .icon { right: 6px }
   .stats { font-size: 14px }
   .stats strong { font-size: 27px }
   .film-links { gap: 9px }
