@@ -195,7 +195,8 @@ For a Godot bundle named `guard.glb`, reserve the sibling names
 is a nonnegative index. The selected pose determines which files it
 generates. The build hashes and publishes the files referenced by the
 bindings, including shared textures. Files left over from older poses
-are left on disk. Follow the current JSON when packaging the game.
+are left on disk. [Package the current files](#package-and-verify-a-handoff)
+or follow the current JSON when copying them into a game.
 Budget reports apply to plain models and animations. The builder rejects
 budget profiles on shader and decal bundles. Limit VAT size separately
 with `vat-mib` and `vat-limit`.
@@ -211,6 +212,83 @@ build again. Only `guard` should rebuild. Lowering Bonbon's `vat-mib` to
 remain available. Restore the original limit to reuse those good files.
 Run `python3 tests/asset_bundles.py` to check these cases in a temporary
 project.
+
+## Package and verify a handoff
+
+The following example delivers just the shield and its runtime files.
+Use a fresh destination. Move the entire directory to the receiving
+project before checking it.
+
+```sh
+./goose-shot assets game-effects.json --only guard --package build/shield-kit
+mv build/shield-kit build/received-shield
+./goose-shot assets --verify build/received-shield
+./goose-shot assets --verify build/received-shield --godot
+```
+
+`--package DIR` uses the manifest's working directory. It runs the
+incremental build, includes prerequisites and publishes the directory
+only when all selected jobs succeed. The builder checks copied files
+against the current receipts under the project lock. An obsolete shader
+from a previous pose stays in the work area. A failed build never
+packages previous good files as a new release. Choose a destination
+outside the output files and cache. Existing destinations are refused.
+
+The result includes `bundle.manifest` and a file count. Inside the
+directory, `bundle.json` uses format `goose-shot.bundle`, version 1.
+
+* `build` records the CPU setting, debug mode and both compiler hashes.
+* `assets` lists IDs in dependency order, film names, common arguments,
+  budget settings and each output's kind, relative path, arguments,
+  optional report and required Godot adapters. A film outside the project
+  is identified by its filename. These settings describe the build.
+  Rebuilding still requires the source project and its inputs.
+* `files` gives the relative path, role, byte count and SHA-256 of every
+  delivered file except the index. Asset files under `files/` retain
+  their project paths, keeping bindings and textures beside their GLB.
+  Shared scripts, runtime shaders and their license use `godot/`.
+
+For the example above, the receiving project can use
+`preload("res://godot/goose_shader.gd")` and
+`load_bundle("res://files/build/game/guard")` after copying both
+subdirectories into its project root. See the [shader guide](shader_godot.md)
+for runtime access and Godot export settings.
+
+### What the checks prove
+
+`--verify DIR` reads a directory relative to the **current** working
+directory. It requires Python and this launcher. It never consults a
+film, compiler or build cache. It checks sizes and hashes, derives the
+required files from output kinds and actual bindings, and rejects
+missing files, unlisted files, path aliases and symbolic links. A file
+can match its hash and still refer to the wrong mesh. Keep a trusted
+copy of the index if you need to detect deliberate replacement.
+
+Use `--godot` with trusted bundles and Godot 4.7.2 on PATH, or set
+`GODOT` to its absolute path. The checker copies the verified files into
+a temporary project and compares runtime adapter code to the installed
+checkout before loading it. Use the matching Goose Shot version. No
+examples are regenerated. The package stays unchanged.
+
+| Output | Headless check |
+| --- | --- |
+| GLB or embedded glTF | Instantiate the scene. When present, load live bodies and switch a material variant. |
+| Animation | Seek the imported clip at the start, midpoint and end. Apply animated color tracks when present. |
+| Godot shaders or decals | Match material overrides to the actual mesh nodes. Advance the live shader clock. |
+| VAT | Load vertex textures, seek to the middle and sample a vertex. |
+| Sprite atlas or PNG | Construct sprite frames with timing and pivot data, or decode a still. |
+
+`verified.godot.checked` lists the exercised outputs and measurements.
+OBJ, EXR, PFM and PPM receive file checks and appear under
+`verified.godot.file_only`. Requesting Godot for a bundle with no
+supported outputs fails. Headless checks do not compare rendered
+pixels or establish artistic quality. For graphical comparisons see
+[engine checks](engine_checks.md). Failures exit 2 with JSON errors.
+
+Run `python3 tests/asset_handoff.py --godot` for the relocation test.
+It removes the source project, disables the compilers, checks every
+output kind and rehashes a deliberately incorrect material binding to
+confirm the receiving engine detects the mismatch.
 
 ## Incremental builds and recovery
 

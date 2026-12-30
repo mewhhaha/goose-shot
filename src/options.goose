@@ -203,10 +203,10 @@ fn help(spec: const Film&) {
     print("  --quiet             Omit frame timings");
 }
 
-fn integer(s: u8[:], lo: i64, hi: i64) -> i64 {
+fn integer(s: u8[:], lo: i64, hi: i64, message: const u8[:] = "expected an integer in the supported range") -> i64 {
     let n, ok = parse_int(s);
     if !ok || n < lo || n > hi {
-        fail("expected an integer in the supported range",if ok { "out_of_range" } else { "invalid_integer" },
+        fail(message,if ok { "out_of_range" } else { "invalid_integer" },
              "",str(",\"min\":",lo,",\"max\":",hi));
     }
     return n;
@@ -221,10 +221,10 @@ fn decimal(s: u8[:], lo: f32, hi: f32) -> f32 {
     return x as f32;
 }
 
-fn pair(s: u8[:], sep: u8, low: i64, high: i64) -> i64, i64 {
+fn pair(s: u8[:], sep: u8, low: i64, high: i64, message: const u8[:]) -> i64, i64 {
     let k = position(s, sep);
     if k <= 0 || k + 1 >= s.len { fail("expected two separated integers"); }
-    return integer(s[..k],low,high), integer(s[k+1..],low,high);
+    return integer(s[..k],low,high,message), integer(s[k+1..],low,high,message);
 }
 
 fn crop_rect(s: u8[:]) -> Window {
@@ -640,7 +640,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--set" { override_param(spec, value); }
         else if key == "--size" {
             size_chosen = true;
-            let w, h = pair(value,'x',1,32768);
+            let w, h = pair(value,'x',1,32768,"invalid image size");
             r.width = w;
             r.height = h;
         } else if key == "--pick" {
@@ -650,7 +650,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             opt.x = x;
             opt.y = y;
         } else if key == "--range" {
-            let begin, end = pair(value,':',0,spec.frames-1);
+            let begin, end = pair(value,':',0,spec.frames-1,"invalid frame range");
             if selected { fail("use only one frame selection"); }
             opt.first = begin;
             opt.last = end;

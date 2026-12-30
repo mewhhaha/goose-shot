@@ -10,31 +10,21 @@ import os
 from pathlib import Path
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
 from urllib.parse import unquote
-import zlib
 
 if __name__ == "__main__":
     # A cold --plan must also work in a read-only checkout.
     sys.dont_write_bytecode = True
+import asset_bundle
 from asset_graph import Graph
+from asset_files import KINDS, SIDECARS, file_hash, gltf_document, require, shader_suffixes, unique
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path("build/.shot-assets")
 BUILD = ROOT / "scripts/build"
-KINDS = {
-    "model": ("--export", (".gltf", ".glb", ".obj")),
-    "animation": ("--export-animation", (".glb", ".gltf")),
-    "still": ("--still", (".png", ".ppm", ".pfm", ".exr")),
-    "atlas": ("--atlas", (".png",)),
-    "vat": ("--export-vat", (".gsvat",)),
-    "decals": ("--export-decals", (".glb",)),
-    "godot": ("--export-godot", (".glb",)),
-}
-SIDECARS = {"atlas": ".json", "decals": ".decals.json", "godot": ".shaders.json"}
 FLAGS = {"fit", "transparent", "exact", "draft", "preview", "filter-gloss",
          "input-lights", "export-camera", "export-lights"}
 OPTIONS = FLAGS | set("""
@@ -43,19 +33,6 @@ OPTIONS = FLAGS | set("""
     pivot atlas-limit env-rotation env-strength shade-block layers matte-pairs variant input-camera
     vat-instance vat-substeps vat-limit vat-mib animate-material
 """.split())
-
-
-def require(test, message):
-    if not test:
-        raise ValueError(message)
-
-
-def unique(pairs):
-    result = {}
-    for key, value in pairs:
-        require(key not in result, f"duplicate key {key}")
-        result[key] = value
-    return result
 
 
 def fields(obj, keys, what):
@@ -107,16 +84,7 @@ def external(path):
     """Follow local buffer and image URIs, including external images in GLBs."""
     if path.suffix.lower() not in (".gltf", ".glb"):
         return set()
-    if path.suffix.lower() == ".glb":
-        with path.open("rb") as stream:
-            header = stream.read(20)
-            require(len(header) == 20 and header[:4] == b"glTF" and header[16:] == b"JSON", f"bad GLB {path}")
-            size, = struct.unpack_from("<I", header, 12)
-            require(size <= path.stat().st_size-20, f"invalid GLB JSON size in {path}")
-            doc = json.loads(stream.read(size))
-    else:
-        doc = json.loads(path.read_bytes())
-    require(isinstance(doc, dict), f"expected glTF object in {path}")
+    doc = gltf_document(path)
     paths = set()
     for key in ("buffers", "images"):
         records = doc.get(key, [])
@@ -274,22 +242,6 @@ def encode(obj):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
-
-
-def file_hash(path, observed=None):
-    """Check optional reader observations against the same bytes we hash."""
-    h = hashlib.sha256()
-    size, crc, adler = 0, 0, 1
-    with Path(path).open("rb") as stream:
-        for block in iter(lambda: stream.read(1024*1024), b""):
-            h.update(block)
-            if observed is not None:
-                size += len(block)
-                crc = zlib.crc32(block, crc)
-                adler = zlib.adler32(block, adler)
-    if observed is not None:
-        require(observed == [size, crc, adler], f"reader input changed during export: {path}")
-    return h.hexdigest()
 
 
 def snapshot(files):
@@ -479,23 +431,11 @@ def shader_files(asset, staged=None):
             continue
         model, metadata = paths
         table = metadata if staged is None else staged[metadata]
-        doc = json.loads(table.read_bytes())
-        require(isinstance(doc, dict) and doc.get("version") == 1 and
-                isinstance(doc.get("bindings"), list) and doc["bindings"], "invalid shader bindings")
-        for entry in doc["bindings"]:
-            require(isinstance(entry, dict) and isinstance(entry.get("textures"), list),
-                    "invalid shader binding")
-            suffixes = [entry.get("source")]
-            for texture in entry["textures"]:
-                require(isinstance(texture, dict), "invalid shader texture")
-                suffixes.append(texture.get("file"))
-            for suffix in suffixes:
-                require(isinstance(suffix, str) and re.fullmatch(
-                    r"\.(node-[0-9]+\.gdshader|tex-[0-9]+\.png)", suffix), "invalid shader file")
-                path = model.with_suffix(suffix)
-                require(not path.is_symlink() and (not path.exists() or path.is_file()),
-                        f"expected a shader file at {path}")
-                files[path] = table.parent / path.name
+        for suffix in shader_suffixes(table):
+            path = model.with_suffix(suffix)
+            require(not path.is_symlink() and (not path.exists() or path.is_file()),
+                    f"expected a shader file at {path}")
+            files[path] = table.parent / path.name
     return files
 
 
@@ -511,7 +451,8 @@ def reader_paths(names, reserved):
 
 def asset_key(asset, program, before):
     commands = [(kind, list(map(str, paths)), flags) for kind, paths, flags in asset.outputs]
-    return digest(encode([file_hash(__file__), asset.name, program, before, asset.common,
+    builder = [file_hash(ROOT/"scripts"/name) for name in ("assets.py", "asset_files.py", "asset_graph.py")]
+    return digest(encode([builder, asset.name, program, before, asset.common,
                           asset.target, commands, asset.depends_on]))
 
 
@@ -817,9 +758,11 @@ def execute(graph, clean, results, paths, records, toolchain):
                 results["failed"].append(asset.name)
 
 
-def build(file, clean, results, only=None, dry_run=False):
+def build(file, clean, results, only=None, dry_run=False, package=None):
     os.chdir(file.parent)
     graph = plan(file, only)
+    if package is not None:
+        package = asset_bundle.destination(package, graph, CACHE)
     records = CACHE / "assets" / digest(os.fsencode(file))
     lockfile = CACHE / "build.lock"
     with ExitStack() as stack:
@@ -838,21 +781,35 @@ def build(file, clean, results, only=None, dry_run=False):
                 version = None
             inspect_plan(graph, clean, results, paths, records, version)
         else:
-            execute(graph, clean, results, paths, records, tools())
+            toolchain = tools()
+            execute(graph, clean, results, paths, records, toolchain)
+            if package is not None and not results["errors"]:
+                results["bundle"] = asset_bundle.package(package, graph, records, toolchain[0], shader_files)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", type=Path)
+    parser.add_argument("manifest", nargs="?", type=Path)
+    parser.add_argument("--package", type=Path, metavar="DIR", help="copy successful outputs and adapters to a new directory")
+    parser.add_argument("--verify", type=Path, metavar="DIR", help="check a relocated bundle without building")
+    parser.add_argument("--godot", action="store_true", help="exercise the verified bundle in headless Godot")
     parser.add_argument("--clean", action="store_true", help="ignore receipts and regenerate selected assets")
     parser.add_argument("--plan", "--dry-run", action="store_true", help="report dependencies and cache decisions without writing")
     parser.add_argument("--only", nargs="+", action="extend", metavar="ID", help="build selected assets and their prerequisites")
     options = parser.parse_args()
     results = {"version": 1, "built": [], "skipped": [], "failed": [], "errors": {}}
     try:
-        build(options.manifest.resolve(), options.clean, results, options.only, options.plan)
+        if options.verify is not None:
+            require(not (options.manifest or options.package or options.only or options.plan or options.clean),
+                    "use --verify DIR [--godot] without build options or a manifest")
+            results["verified"] = asset_bundle.verify(options.verify, options.godot)
+        else:
+            require(options.manifest, "choose a manifest or use --verify DIR")
+            require(not options.godot, "--godot requires --verify DIR")
+            require(not (options.plan and options.package), "choose --plan or --package DIR")
+            build(options.manifest.resolve(), options.clean, results, options.only, options.plan, options.package)
     except (OSError, ValueError, OverflowError, RuntimeError) as error:
-        failure(results, "manifest", error)
+        failure(results, "bundle" if options.verify is not None else "manifest", error)
     print(json.dumps(results))
     return 2 if results["errors"] else 0
 
