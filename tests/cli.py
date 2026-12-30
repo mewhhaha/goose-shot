@@ -161,6 +161,32 @@ def check_fit(tmp):
     assert summary["checked"] == 6 and summary["issues"] == 0
 
 
+def check_output_paths(tmp):
+    # A model export captures only the selected pose. Losing the input
+    # file would also discard its animation, skin and morph targets.
+    src = tmp / "two poses.glb"
+    original = Path("build/pose.glb").read_bytes()
+    src.write_bytes(original)
+    alias = tmp / "linked.glb"
+    os.link(src, alias)
+    for path in (src, f"./{tmp}//two poses.glb", alias):
+        assert not run("--export", path, "--clip", "0", "--input", src, ok=False)
+        assert src.read_bytes() == alias.read_bytes() == original
+    dst = tmp / "one pose.glb"
+    dst.write_bytes(original)
+    run("--input", src, "--clip", "0", "--export", dst)
+    assert src.read_bytes() == original and dst.read_bytes() != original
+    run("--input", dst, "--lint", "--at", "f0")
+
+    plate = tmp / "f000012.png"
+    pixels = Path("build/slots.png").read_bytes()
+    plate.write_bytes(pixels)
+    for args in [("--environment", plate), ("--map", f"0={plate}")]:
+        for output in [("--still", f"./{plate}"), ("--stills", tmp)]:
+            assert not run(*args, "--at", "f12", *output, ok=False)
+            assert plate.read_bytes() == pixels
+
+
 def check_inspection():
     size = ("--size", "97x65")
     assert "--json" in run("--help")
@@ -477,6 +503,7 @@ if __name__ == "__main__":
         check_catalog(tmp)
         check(tmp)
         check_fit(tmp)
+        check_output_paths(tmp)
         check_inspection()
         check_draft(tmp)
         check_shared_shading(tmp)

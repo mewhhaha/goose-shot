@@ -135,6 +135,13 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
     let frames = if opt.selection.len > 0 { opt.selection.len } else { opt.last-opt.first+1 };
     for index in frames {
         let number = if opt.selection.len > 0 { opt.selection[index] } else { opt.first+index };
+        var path: u8[>..] = [];
+        if opt.directory.len > 0 {
+            format(path, opt.directory, "/f");
+            format_int(path, number, 10, 6, '0');
+            format(path, ".", opt.extension);
+            check_output(opt,path);
+        } else { path.append(opt.still); }
         let tick = clock_ns();
         let passes = if write { opt.temporal } else { 1 };
         var pixels: float3[>..] = [];
@@ -212,12 +219,6 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             if passes > 1 {
                 for p,i in sum { pixels[i] = p / passes; }
             }
-            var path: u8[>..] = [];
-            if opt.directory.len > 0 {
-                format(path, opt.directory, "/f");
-                format_int(path, number, 10, 6, '0');
-                format(path, ".", opt.extension);
-            } else { path.append(opt.still); }
             let err = save_frame(path, spec.render, grade, pixels, opt.pipe);
             if err.len > 0 { fail(err); }
             if opt.pipe && opt.progress && !opt.quiet {

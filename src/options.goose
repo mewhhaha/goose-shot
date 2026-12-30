@@ -49,6 +49,28 @@ fn fail(msg: const u8[:]) {
     exit(2);
 }
 
+// wtime writes mode, size, mtime, ctime, inode and device for a path
+// within the current file grant. Compare identities so a different
+// spelling of the same name cannot turn a posed export into a lost rig.
+extern fn wt_stat(path: const u8[:], out: i64[6]&) -> i32;
+
+fn same_file(path: const u8[:], destination: const i64[6]&) -> bool {
+    if path.len == 0 { return false; }
+    var info: i64[6] = [0; 6];
+    wt_stat(path, info) != 0 && info[4] == destination[4] && info[5] == destination[5]
+}
+
+fn check_output(opt: const Options&, path: const u8[:]) {
+    if path.len == 0 || (opt.input.len == 0 && opt.sky.len == 0 && opt.maps.len == 0) { return; }
+    var info: i64[6] = [0; 6];
+    if wt_stat(path,info) == 0 { return; }
+    if same_file(opt.input,info) { fail(str("choose a separate output file for --input ",opt.input)); }
+    if same_file(opt.sky,info) { fail(str("choose a separate output file for --environment ",opt.sky)); }
+    for map in opt.maps {
+        if same_file(map.path,info) { fail(str("choose a separate output file for --map ",map.path)); }
+    }
+}
+
 fn help(spec: const Film&) {
     print(spec.title, "   ", spec.frames, " frames at ", spec.fps, " fps");
     print("  --still FILE        PNG or PPM display image, EXR or PFM linear image");
@@ -401,4 +423,6 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if opt.first != opt.last { fail("a range of images requires --stills DIR or --pipe"); }
         opt.still = "still.png";
     }
+    check_output(opt,opt.model);
+    check_output(opt,opt.still);
 }
