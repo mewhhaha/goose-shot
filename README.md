@@ -113,25 +113,25 @@ A [check with matched sample positions](bench/bloodshot/center.md)
 raised one-sample agreement from 32.58 to 56.46 dB. The speed tests
 use the usual sample positions of each engine.
 
-In the [build benchmark](bench/results/dc6e50d.md#build-and-delivery), the
-Goose film built in 0.531 seconds with an empty compiler cache,
-0.046 seconds with no change and 0.502 seconds after changing roughness.
-The [paired first-frame test](bench/results/3cd92af.md#first-frames-across-goose-builds)
-compares two Goose Shot builds at 320 × 180 and 1920 × 1080.
+In the [build benchmark](bench/results/d6961a5.md#build-and-delivery), the
+Goose film built in 0.566 seconds with an empty compiler cache,
+0.046 seconds with no change and 0.606 seconds after changing roughness.
+The [small preview comparison](bench/results/d6961a5.md#small-previews-with-depth-of-field)
+shows how splitting lens samples across workers affects seven films.
 
-The [Celadon film test](bench/results/dc6e50d.md) includes process launch,
-two area lights, four samples per pixel, five bounces, denoising and
-writing finished PNGs. Full shading traces independent light paths.
+The [Celadon film test](bench/results/d6961a5.md#camera-move) includes process
+launch, two area lights, four samples per pixel, five bounces, denoising
+and writing finished PNGs. Full shading traces independent light paths.
 The optional [`--preview` preset](docs/films.md#preview-indirect-lighting)
 shares paths between similar pixels, which can soften shadows and reflections.
 
 | 1080p delivery | Bloodshot | Full shading | Preview | Full vs Bloodshot | Preview vs Bloodshot |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Frame 57 | 12.686 s | 5.346 s | 0.955 s | 2.37× | 13.28× |
-| Eight frames | 71.352 s | 38.850 s | 6.221 s | 1.84× | 11.47× |
+| Frame 57 | 13.894 s | 5.599 s | 1.001 s | 2.48× | 13.89× |
+| Eight frames | 80.516 s | 42.070 s | 6.864 s | 1.91× | 11.73× |
 
-At 640 × 360 the sequence reached 1.87× in full shading and 8.88×
-in preview. [Compare the images](bench/results/dc6e50d.md#image-checks)
+At 640 × 360 the sequence reached 1.97× in full shading and 9.13×
+in preview. [Compare the images](bench/results/d6961a5.md#image-checks)
 and see how closely each mode followed the 48-sample reference during the move.
 
 ## Write a film

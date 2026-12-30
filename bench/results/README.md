@@ -1,15 +1,21 @@
 # Goose Shot and Bloodshot on one Linux host
 
-**[Direct lighting at d6961a5](d6961a5.md)**
+**[Direct lighting, filmmaking and builds at d6961a5](d6961a5.md)**
 
 On the [1080p direct-light test](d6961a5.md#direct-lighting), shaded
 frames were **12.40× to 19.51× faster** than Bloodshot after warm-up.
 Seven of eight cases reached 10× with setup included. The two depth passes agreed on all hits and misses.
 
-The [Celadon film test at dc6e50d](dc6e50d.md) includes process launch,
-two area lights, five bounces, denoising and PNG delivery. The 1080p
-camera move reached **1.84×** with independent light paths and **11.47×**
-in preview. Sharing paths can soften fine detail.
+[Eight 1080p Celadon frames](d6961a5.md#camera-move) reached **1.91×**
+with independent light paths and **11.73×** with shared paths.
+Sharing can soften shadows and reflections.
+[Frame 57 on its own](d6961a5.md#single-frame) reached 2.48× and 13.89×.
+The [build test](d6961a5.md#build-and-delivery) measured 0.566 seconds with
+an empty compiler cache and 0.606 seconds after a material change.
+
+[Seven small previews](d6961a5.md#small-previews-with-depth-of-field)
+compare the old and new work distribution for cameras with a finite aperture.
+All seven produced identical float images.
 
 ## Check the 10× target
 
