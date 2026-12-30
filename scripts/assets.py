@@ -353,7 +353,15 @@ def source_state(sources):
     return state
 
 
-def compile_film(film, toolchain, clean):
+def compiler_sources(film, deps):
+    sources = {film: None}
+    for entry in json.loads(deps.read_bytes()):
+        if entry.get("path") and entry.get("exists", True) and entry.get("kind") != "probe":
+            sources[Path(entry["path"]).absolute()] = entry.get("text")
+    return sources
+
+
+def compile_film(film, toolchain, clean, protect):
     env, version = toolchain
     folder = CACHE / "films" / digest(os.fsencode(film))
     folder.mkdir(parents=True, exist_ok=True)
@@ -361,29 +369,38 @@ def compile_film(film, toolchain, clean):
     wasm = folder / "film.wasm"
     receipt = folder / "sources.json"
     old = read_cache(receipt)
+    state = old.get("inputs", {})
+    prior = state.get("sources") if isinstance(state, dict) else None
     # The compiler lists transitive .goose sources and embedded binaries.
     # Check contents, including when a file has the old size and timestamp.
     if not clean and version == old.get("tools") and os.access(exe, os.X_OK) and wasm.is_file():
         try:
-            state = old.get("inputs", {})
-            if (isinstance(state, dict) and isinstance(state.get("sources"), dict)
-                    and str(film) in state["sources"] and source_state(snapshot(state["sources"])) == state
+            if (isinstance(prior, dict) and str(film) in prior and source_state(snapshot(prior)) == state
                     and snapshot([exe, wasm]) == old.get("compiled")):
-                return exe, digest(encode(old)), state["sources"]
+                protect(prior)
+                return exe, digest(encode(old))
         except OSError:
             pass
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         deps = Path(tmp)/"inputs.json"
-        run([BUILD, film, exe], {**env, "SHOT_DEPS_FILE": str(deps)})
-        sources = {film: None}
-        for entry in json.loads(deps.read_bytes()):
-            if entry.get("path") and entry.get("exists", True) and entry.get("kind") != "probe":
-                sources[Path(entry["path"]).absolute()] = entry.get("text")
-        hashes = {str(p): source_hash(p, text) for p, text in sources.items()}
-        data = {"tools": version, "inputs": source_state(hashes), "compiled": snapshot([exe, wasm])}
-        deps.write_bytes(encode(data))
-        deps.replace(receipt)
-        return exe, digest(encode(data)), hashes
+        sources = None
+        try:
+            run([BUILD, film, exe], {**env, "SHOT_DEPS_FILE": str(deps)})
+            sources = compiler_sources(film, deps)
+            protect(sources)
+            hashes = {str(p): source_hash(p, text) for p, text in sources.items()}
+            data = {"tools": version, "inputs": source_state(hashes), "compiled": snapshot([exe, wasm])}
+            deps.write_bytes(encode(data))
+            deps.replace(receipt)
+            return exe, digest(encode(data))
+        except (OSError, ValueError):
+            # A syntax error may prevent a new dependency report entirely.
+            if isinstance(prior, dict):
+                protect(prior)
+            # goosew can finish collecting dependencies before wtime fails.
+            if sources is None and deps.is_file():
+                protect(compiler_sources(film, deps))
+            raise
 
 
 def publish(staged):
@@ -530,6 +547,11 @@ def build(file, clean, results):
         return stage_asset(asset, exe, program, dependencies[asset.name],
                            records / (asset.name+".json"), clean, reserved)
 
+    def protect(sources):
+        for source in sources:
+            if reserved(Path(source).resolve()):
+                raise RuntimeError(f"output shadows compiler input {source}")
+
     with (CACHE / "build.lock").open("a") as lock, ExitStack() as pending:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
         # A later film may embed a PNG that an earlier export would
@@ -538,13 +560,9 @@ def build(file, clean, results):
         failures = {}
         for film in dict.fromkeys(asset.film for asset in assets):
             try:
-                exe, key, sources = compile_film(film, toolchain, clean)
+                programs[film] = compile_film(film, toolchain, clean, protect)
             except (OSError, ValueError) as error:
                 failures[film] = str(error)
-                continue
-            for source in sources:
-                require(not reserved(Path(source).resolve()), f"output shadows compiler input {source}")
-            programs[film] = exe, key
         for asset in assets:
             if asset.film in failures:
                 errors.setdefault(asset.name, failures[asset.film])
@@ -558,6 +576,11 @@ def build(file, clean, results):
                     readers[asset.name] = pending.enter_context(prepare(asset))
                 except (OSError, ValueError) as error:
                     errors[asset.name] = str(error)
+            # A failed compile or early decode can hide a known dependency.
+            if asset.custom and asset.name in errors:
+                prior = read_cache(records / (asset.name+".json")).get("reader_inputs")
+                if isinstance(prior, dict):
+                    reader_paths(prior, reserved)
         for asset in assets:
             if asset.name not in errors:
                 try:

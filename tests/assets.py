@@ -203,6 +203,15 @@ def check(project):
     path = group[1]["outputs"][1]
     path["path"] = "stamp.png"
     good = contents()
+    # Fail the native compilation only for the film that embeds the PNG.
+    # Its fresh goosew dependency report must still protect the original.
+    fail_aot = project / "fail-aot"
+    fail_aot.write_text('#!/bin/sh\nif grep -q "stamp.png" "$SHOT_DEPS_FILE"; then exit 7; fi\n'
+                        'exec "$REAL_AOT" "$@"\n')
+    fail_aot.chmod(0o755)
+    with patch.dict(os.environ, WTIME_AOT_BIN=str(fail_aot.resolve()), REAL_AOT=assets.tools()[0]["WTIME_AOT_BIN"]):
+        invoke(problem="output shadows compiler input", clean=True)
+    assert contents() == good and embedded.read_bytes() == data
     invoke(problem="output shadows compiler input")
     assert contents() == good and embedded.read_bytes() == data
     path["path"] = "out/b.png"
@@ -214,6 +223,12 @@ def check(project):
     assert embedded.read_bytes() == data
     path["path"] = "notes.png"
     invoke(problem="output shadows compiler input")
+    # A parser error can stop goosew before it emits a new report.
+    # The last good receipt still protects the embedded document.
+    valid = sources[1].read_text()
+    sources[1].write_text(valid + "fn broken(")
+    invoke(problem="output shadows compiler input")
+    sources[1].write_text(valid)
     assert sidecar.read_text() == '{"author":"Goose"}' and not (project/"notes.png").exists()
     path["path"] = "out/b.png"
     invoke(skipped="ABC")

@@ -68,7 +68,11 @@ manifest fits beside a project's films and art directory.
   extra inputs reported by [custom readers](readers.md) against the full
   set of destinations. For example, an atlas cannot replace a PNG
   embedded in a later film, even on a cache hit. A conflict stops the
-  manifest before any asset is published.
+  manifest before any asset is published. If compilation fails, the
+  builder protects paths from the last successful receipts and any new
+  dependency report. Other assets can still build. A syntax error can
+  prevent the compiler from reporting a new input. Declare that path
+  in `inputs` to protect it before the first successful build.
 * A `model` or `animation` GLB or glTF output can name a JSON `report` and an optional `level`
   label. To enforce [asset budgets](budgets.md), define a named entry
   under the top-level `targets` object with `budgets` (file), `profile`
