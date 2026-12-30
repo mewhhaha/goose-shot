@@ -142,9 +142,14 @@ fn assemble(b: Builder&, model: cage::Model&) -> bool {
     }
     let issue = cage::seal(model);
     if issue.len != 0 {
-        // seal appends an area only after a polygon has passed validation.
-        let row = if b.polygons.len == 0 { 0 } else { b.polygons[min(model.areas.len,b.polygons.len-1)].record };
-        return problem(b,row,"topology",issue);
+        // A polygon failure stops before its area is stored. The final
+        // fan check can instead identify a point on any earlier polygon.
+        if model.areas.len < b.polygons.len {
+            return problem(b,b.polygons[model.areas.len].record,"topology",issue);
+        }
+        let id = cage::disconnected_vertex(model);
+        let record = if id < 0 { 0 } else { b.points[id].record };
+        return problem(b,record,"topology",issue);
     }
     true
 }

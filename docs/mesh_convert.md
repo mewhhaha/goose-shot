@@ -85,7 +85,9 @@ The destination cage, render mesh and correspondence tables all keep
 their previous values if validation fails. Inspect `b.error`, for example
 `fold.tpl record 19 [UV] index out of range`. Record zero identifies
 model-wide settings. The cage validation also rejects collapsed edges,
-invalid winding and nonmanifold fans. This builder targets editable
+invalid winding and nonmanifold fans. A disconnected fan points to the
+shared position record. A polygon error points to the source face.
+This builder targets editable
 manifold surfaces with optional boundaries. A triangle soup with
 disconnected fans at one point needs separate logical points.
 

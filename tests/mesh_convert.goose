@@ -116,8 +116,28 @@ fn seams() {
     assert(convert::build(b,edit,mesh,map) && b.error.len == 0);
 }
 
+fn fan_location() {
+    var b = convert::Builder {};
+    convert::begin(b,"panels.obj");
+    for p,i in [v(0,0,0),v(1,0,0),v(0,1,0),v(-1,0,0),v(0,-1,0),
+                v(4,4,0),v(5,4,0),v(4,5,0)] { convert::point(b,p,10+i); }
+    convert::polygon(b,[convert::Corner { 0 },convert::Corner { 1 },convert::Corner { 2 }],50);
+    convert::polygon(b,[convert::Corner { 0 },convert::Corner { 3 },convert::Corner { 4 }],51);
+    // This final polygon is unrelated to the disconnected fans at point 0.
+    convert::polygon(b,[convert::Corner { 5 },convert::Corner { 6 },convert::Corner { 7 }],52);
+    var edit = cage::Model {};
+    var mesh = Mesh {};
+    var map = cage::RenderMap {};
+    assert(!convert::build(b,edit,mesh,map));
+    assert(b.error == "panels.obj record 10 [topology] nonmanifold vertex fan");
+    assert(!edit.ready && mesh.faces.len == 0 && map.vertices.len == 0);
+    b.corners[3].point = convert::point(b,float3_0,18);
+    assert(convert::build(b,edit,mesh,map) && b.error.len == 0);
+}
+
 fn main() {
     triangle();
     seams();
+    fan_location();
     print("basis and normal conversion, textured triangle, UV seams and transactional cage validation passed");
 }
