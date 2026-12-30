@@ -227,7 +227,7 @@ fn surface(w: const World&, id: i32, p: float3, dir: float3, u: f32, t: f32) -> 
         let start = w.colors[f.idx.x];
         tint = start+(w.colors[f.idx.y]-start)*u+(w.colors[f.idx.z]-start)*t;
     }
-    SamplePoint { p, n, uv, g, front, uv1, tint, flipped }
+    SamplePoint { p, n, uv, g, front, uv1, tint, flipped, f.object }
 }
 
 struct Emitter {

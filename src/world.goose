@@ -55,7 +55,7 @@ fn area_light(s: Scene&, center: float3, aim: float3, up: float3,
 
 struct SamplePoint {
     p: float3, n: float3, uv: float2, g: float3, front: bool, uv1: float2 = float2_0, tint: float4 = float4_1,
-    normal_flipped: bool = false,
+    normal_flipped: bool = false, object: i32 = -1,
 }
 
 struct Vertex { p: float3, n: float3, uv: float2 }

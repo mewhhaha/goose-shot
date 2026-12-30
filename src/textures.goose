@@ -5,6 +5,7 @@ import .trig;
 import .texture_io;
 import .sampling;
 import .shader_eval;
+import .triplanar_sample;
 
 fn texture::valid_rgb(c: float3) -> bool {
     finite3(c) && c.x >= 0.0 && c.y >= 0.0 && c.z >= 0.0
@@ -54,6 +55,8 @@ fn validate_pose_textures(s: const Scene&) -> const u8[:] {
                    m.anisotropy_texture, m.sheen_color_texture, m.sheen_roughness_texture] {
             if id < -1 || id >= s.textures.len { return "invalid material texture index"; }
         }
+        let projection = triplanar::check(m,s.textures.len);
+        if projection.len > 0 { return projection; }
         if !valid_fibers(m) { return "invalid material anisotropy or sheen"; }
         if !is_finite(m.occlusion_strength) || m.occlusion_strength < 0 || m.occlusion_strength > 1 { return "invalid occlusion strength"; }
         if !is_finite(m.alpha) || m.alpha < 0 || m.alpha > 1 || !is_finite(m.alpha_cutoff) ||
@@ -330,7 +333,8 @@ inline fn texture::factors(m: const Material&) -> Pigment {
 
 fn sample_material(s: const Scene&, m: const Material&, pt: const SamplePoint&,
                    wo: float3 = float3_0) -> Pigment {
-    var sample = wear::shade(s,m,pt);
+    var sample = if m.projection.space == triplanar::Space.UV { wear::shade(s,m,pt) }
+                 else { triplanar::pigment(s,m,pt) };
     if m.shader_id >= 0 { sample = shader::shade(s,m.shader_id,pt,wo,sample); }
     sample.albedo *= xyz(pt.tint);
     if m.unlit_base { sample.emission *= xyz(pt.tint); }
@@ -431,6 +435,16 @@ fn texture::from_maps(s: const Scene&, m: const Material&, uv: float2, p: float3
 fn mapped_normal(s: const Scene&, m: const Material&, w: const World&, id: i32, uv: float2,
                  p: float3, n: float3, wo: float3) -> float3 {
     if m.normal_texture < 0 || m.normal_scale == 0.0 { return n; }
+    if m.projection.space != triplanar::Space.UV {
+        let face .= w.facets[id];
+        let back = dot(n,face.normal) < 0;
+        let mapped = triplanar::normal(s,m,face.object,p,if back { -n } else { n });
+        // The UV normal path preserves the chart's tangent and bitangent
+        // on the reverse side. Reflect only the normal component so the
+        // live projection agrees with a bake viewed from either side.
+        let oriented = if back { mapped-n*(2*dot(mapped,n)) } else { mapped };
+        return if dot(oriented,wo) > 0 { oriented } else { n };
+    }
     let q = texture::transform_uv(m,uv) + m.uv_offset;
     if !texture::finite2(q) { return n; }
     let f = w.facets[id].idx;
@@ -510,6 +524,6 @@ fn wear::shade(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> P
 }
 
 fn surface_albedo(s: const Scene&, m: const Material&, pt: const SamplePoint&, wo: float3 = float3_0) -> float3 {
-    if m.wear_layer >= 0 || m.shader_id >= 0 { return sample_material(s,m,pt,wo).albedo; }
+    if m.projection.space != triplanar::Space.UV || m.wear_layer >= 0 || m.shader_id >= 0 { return sample_material(s,m,pt,wo).albedo; }
     xyz(pt.tint)*material_color(s,m,if m.uv_sets.base_color == 1 { pt.uv1 } else { pt.uv },pt.p)
 }

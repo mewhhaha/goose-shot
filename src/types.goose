@@ -4,6 +4,7 @@ import std;
 import vec;
 import quat;
 import .shader_types;
+import .triplanar_types;
 import .screen_types;
 import .cutscene_types;
 
@@ -105,6 +106,7 @@ struct Material {
     sheen_color_texture: i32 = -1, sheen_roughness_texture: i32 = -1, // sRGB, linear alpha
     subsurface: f32 = 0, // share of diffuse direct lighting that travels laterally
     subsurface_radius: float3 = float3_0, // maximum RGB travel in scene units
+    projection: triplanar::Mapping = triplanar::Mapping {},
 }
 
 inline fn diffusion_enabled(m: const Material&) -> bool {
@@ -124,7 +126,7 @@ inline fn has_layer_maps(m: const Material&) -> bool {
 }
 
 inline fn has_finish_maps(m: const Material&) -> bool {
-    m.shader_id >= 0 || m.wear_layer >= 0 || has_fixed_maps(m)
+    m.projection.space != triplanar::Space.UV || m.shader_id >= 0 || m.wear_layer >= 0 || has_fixed_maps(m)
 }
 
 inline fn has_fixed_maps(m: const Material&) -> bool {
@@ -290,7 +292,10 @@ fn add_mesh(s: Scene&, mesh: const Mesh&) -> i32 {
     s.meshes.push(MeshRange { base, mesh.positions.len, s.faces.len, mesh.faces.len, mesh.uvs1.len > 0, mesh.colors.len > 0 });
     s.positions.append(mesh.positions);
     s.normals.append(mesh.normals);
-    s.uvs.append(mesh.uvs);
+    // A UV-less mesh still needs a placeholder in the shared vertex
+    // stream. Partial charts remain invalid and cannot be baked.
+    if mesh.uvs.len == 0 { for i in mesh.positions.len { s.uvs.push(float2_0); } }
+    else { s.uvs.append(mesh.uvs); }
     if mesh.colors.len > 0 {
         if s.colors.len == 0 { for i in base { s.colors.push(float4_1); } }
         s.colors.append(mesh.colors);

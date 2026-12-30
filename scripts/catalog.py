@@ -71,6 +71,8 @@ MODULES = {
     "wear": ("wear", "bind bake"),
     "normal_bake": ("normal_bake", "Settings Stats Result project bake"),
     "bake_texture": ("bake_texture", "bake_texture"),
+    "triplanar_types": ("triplanar", "Space Mapping"),
+    "triplanar": ("triplanar", "bake"),
     "baker": ("channel_bake", "Settings Channels Point Maps bake bake_with save"),
     "vat": ("vat", "Limits Status Report Plan Clip reason estimate plan record sample encode save"),
     "fit": ("interchange", "fit_camera"),
