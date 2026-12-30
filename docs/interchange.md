@@ -276,6 +276,58 @@ up to 128 targets. One import allows up to 65,536 distinct morphed primitive
 shapes, 512 MiB of morphed vertex and triangle data and 134,217,728 pairs
 of vertices and targets.
 
+### Export editable shapes
+
+`save_morphs` writes named targets on one shared mesh in a scene. Each
+`MorphTarget` carries a name, sparse `rig::Delta` entries indexed from
+zero within that mesh and a default weight. Positions and normals are
+additive deltas in unskinned local coordinates. The writer normalizes the
+base normal and scales its deltas by the same factor. A nonzero normal
+delta needs a nonzero, normalizable base normal. Vertices not listed get
+zero deltas. Mesh weights apply unless replaced by a complete
+`MorphOverride` on a node. A `weights` curve replaces both during
+playback. Weights can be negative.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var s = Scene {};
+    var panel = Mesh {};
+    box(panel,v(1,1,0.2));
+    let mesh = add_mesh(s,panel);
+    let slot = add_material(s,Material {});
+    for i in 2 { instance(s,mesh,at(v(2*i,0,0)),slot); }
+    let dent = [rig::Delta { 0,v(0,0,-0.05) }];
+    let targets = [MorphTarget { "Dent",dent[..],0.1 }];
+    let raised: f32[1] = [-0.5];
+    let other = [MorphOverride { 1,raised[..] }];
+    let times: f32[2] = [0,1];
+    let weights: f32[2] = [0,1];
+    let track = CurveTrack { 0,"weights",times[..],weights[..] };
+    let err, index = save_morphs(s,"dents.glb",mesh,targets,other,[track]);
+    assert(err == "" && index == -1);
+}
+```
+
+Keep one scalar per target for each key, in target order, then advance
+to the next time. The same layout applies to cubic tangents. Mixed
+transform and weight channels can use independent schedules. Names use
+the common glTF `mesh.extras.targetNames` convention. The second return
+value identifies the offending target, override or channel, or -1 for a
+file or scene error. Up to 128 targets and 512 MiB of expanded float32
+deltas are supported.
+
+For frame samples, `capture_morph(base,sample,base_ids,mesh,frame,changes,error)`
+requires the original zero-based IDs carried along with the vertices,
+matching UVs and identical triangle indices. Keep these IDs with the
+source data through edits. Rebuilding an identity sequence after a
+reorder defeats this check. On failure it reports the mesh and frame and
+keeps the previous deltas. Pass targets as the final argument to
+`save_rig` to apply their defaults before skinning. See the
+[combined test](../tests/morph_export.goose) for a moving joint and
+a shape with both position and normal deltas.
+
 ### Independent keyframe tracks
 
 `save_tracks` writes exactly the keys and interpolation you supply. Each

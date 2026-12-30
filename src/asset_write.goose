@@ -2,7 +2,7 @@ namespace asset;
 import .asset_image_write;
 import .asset_tangents;
 import .asset_rig_write;
-import .asset_curves;
+import .asset_morph_write;
 import dictionary;
 import base64;
 
@@ -110,7 +110,7 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
 }
 
 fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes: const SceneNode[:],
-                   first_pair: i64, pairs: i64) {
+                   first_pair: i64, pairs: i64, shapes: Shapes, first_shape: i64) {
     // Link siblings in reverse order for a linear-time walk in scene order.
     var first: i64[>..] = [];
     var sibling: i64[>..] = [];
@@ -123,6 +123,11 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes
             sibling[i] = first[parent];
             first[parent] = i;
         }
+    }
+    var override: i64[>..] = [];
+    if shapes.overrides.len > 0 {
+        override.resize(nodes.len,-1);
+        for &entry,i in shapes.overrides { override[entry.node] = i; }
     }
     var variants = dictionary<i64, i64> {};
     var meshes: u8[>..] = [];
@@ -161,6 +166,14 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes
         if n.instance_id >= 0 {
             if pairs > 0 { out.append("\"skin\":0,"); }
             let item = export_instance(s,n);
+            if override.len > 0 && override[i] >= 0 {
+                out.append("\"weights\":[");
+                for w,k in shapes.overrides[override[i]].weights {
+                    if k != 0 { out.push(','); }
+                    format(out,w);
+                }
+                out.append("],");
+            }
             let key = ((item.mesh as i64) << 32) | item.material;
             let next = variants.count;
             let id = variants.get_or_insert(key, next);
@@ -176,7 +189,10 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes
                 if tangents[item.mesh] >= 0 && needs_tangents(s, item.material) {
                     format(meshes, ",\"TANGENT\":", tangents[item.mesh]);
                 }
-                format(meshes, "},\"indices\":", a + 3, ",\"material\":", item.material, "}]}");
+                format(meshes, "},\"indices\":", a + 3, ",\"material\":", item.material);
+                if item.mesh == shapes.mesh && shapes.targets.len > 0 {
+                    shape_keys(meshes,first_shape,shapes.targets);
+                } else { meshes.append("}]}"); }
             }
             format(out,"\"mesh\":",id,",");
         }
@@ -206,7 +222,7 @@ fn write_animation(out: u8[>..]&, s: const Scene&, glb: bool,
 
 fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip,
                   skin: SkinData = SkinData {}, actions: const ActionRange[:] = [],
-                  curves: const CurveTrack[:] = []) -> const u8[:] {
+                  curves: const CurveTrack[:] = [], shapes: Shapes = Shapes {}) -> const u8[:] {
     var nodes: SceneNode[>..] = [];
     let issue = node_table(s,nodes);
     if issue.len != 0 { return issue; }
@@ -230,9 +246,19 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
         if problem.len != 0 { return problem; }
         pairs = skin.sets.len/skin.count;
     }
-    write_instances(text,s,tangents,nodes,first_pair,pairs);
+    let first_shape = first_view+2*s.meshes.len;
+    if shapes.targets.len > 0 {
+        let checked, _ = check_shapes(s,nodes,shapes);
+        if checked.len > 0 { return checked; }
+        let r = s.meshes[shapes.mesh];
+        let normals = s.normals[r.first_vertex..r.first_vertex+r.vertex_count];
+        if !write_shapes(bin,views,acc,first_view,normals,shapes.targets) {
+            return "glTF morphs exceed the buffer limit";
+        }
+    }
+    write_instances(text,s,tangents,nodes,first_pair,pairs,shapes,first_shape);
     if curves.len != 0 {
-        if !write_curves(text,bin,views,acc,curves,clip.name,s.meshes.len,first_view) {
+        if !write_curves(text,bin,views,acc,curves,clip.name,s.meshes.len,first_view,shapes.targets.len) {
             return "glTF curves exceed the buffer limit";
         }
     } else if actions.len != 0 {
