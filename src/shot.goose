@@ -179,6 +179,88 @@ fn fail_pose(issue: const u8[:], number: i64, step: i64, temporal: i64) {
     fail(str("f",number," - ",issue));
 }
 
+// Image output, inspection and model exports all use the same pose,
+// decoded input data and per-frame material overrides. Pass the document
+// descriptor by value so Draw may reset its own persistent buffers. The
+// slices still refer to the same decoded arrays.
+fn draw_pose<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: const Scene&,
+                   input: asset::Document, overrides: const Scene&, number: i64, step: i64) {
+    let offset: f32 = (step+0.5)*opt.shutter/(360.0*opt.temporal);
+    let seconds = (number + offset) / spec.fps;
+    Draw(s, Frame { number, seconds, spec.fps, spec.frames, spec.params,
+                    spec.render.width, spec.render.height });
+    if opt.input.len > 0 {
+        let err = asset::stage_model(s,model,true);
+        if err.len > 0 { fail_pose(err,number,step,opt.temporal); }
+        if opt.clip >= 0 {
+            let sample = asset::AnimationSample { opt.clip,seconds };
+            let problem = asset::pose_model(s,input,sample);
+            if problem.len > 0 { fail_pose(problem,number,step,opt.temporal); }
+        }
+    }
+    // Descriptors are ordered by source. An authored sky, when
+    // present, precedes the model. File overrides come last.
+    let split = s.textures.len;
+    apply_overrides(s,overrides,opt);
+    let shared = model.textures.len > 0 || overrides.textures.len > 0;
+    if shared {
+        s.file_images = FileImages.Shared {
+            split-model.textures.len, split, s.textures.len, model.texels, overrides.texels
+        };
+    }
+    if opt.aperture >= 0.0 { s.camera.aperture = opt.aperture; }
+    let err = if shared { validate_pose(s) } else { validate(s) };
+    if err.len > 0 { fail_pose(err,number,step,opt.temporal); }
+    if opt.fit {
+        let problem = fit_validated(s,spec.render.width,spec.render.height);
+        if problem.len > 0 { fail_pose(problem,number,step,opt.temporal); }
+    }
+}
+
+// glTF channels target node indices. A draw function must keep the same
+// instances, meshes and material data in the same order between samples.
+// The model and override image arrays are immutable throughout the clip.
+fn check_animation_pose(base: const Scene&, s: const Scene&) -> const u8[:] {
+    if s.instances.len != base.instances.len { return "animation changed the instance count"; }
+    for &item,i in s.instances {
+        if item.mesh != base.instances[i].mesh || item.material != base.instances[i].material {
+            return "animation changed an instance's mesh or material binding";
+        }
+    }
+    if s.meshes != base.meshes || s.positions != base.positions || s.normals != base.normals ||
+       s.uvs != base.uvs || s.faces != base.faces {
+        return "animation changed mesh data. Use --export for a single deformed pose";
+    }
+    if s.materials != base.materials || s.textures != base.textures || s.texels != base.texels {
+        return "animation changed material or texture data";
+    }
+    return "";
+}
+
+fn export_animation<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
+                          input: asset::Document, overrides: const Scene&, frames: i64) {
+    var base = Scene {};
+    draw_pose(base,spec,opt,model,input,overrides,opt.first,0,Draw);
+    // Keep two scenes and a dense array of transforms. Bound the latter
+    // before looping over a potentially long user-supplied frame range.
+    if frames > (512*1024*1024)/(40*base.instances.len+4) { fail("animation samples exceed 512 MiB"); }
+    var times: f32[>..] = [0];
+    var poses: Transform[>..] = [];
+    for &item in base.instances { poses.push(item.transform); }
+    for index in 1..frames {
+        let number = if opt.selection.len > 0 { opt.selection[index] } else { opt.first+index };
+        var s = Scene {};
+        draw_pose(s,spec,opt,model,input,overrides,number,0,Draw);
+        let err = check_animation_pose(base,s);
+        if err.len > 0 { fail_pose(err,number,0,1); }
+        times.push(((number-opt.first) as f32)/spec.fps);
+        for &item in s.instances { poses.push(item.transform); }
+    }
+    let problem = save_animation(base,opt.animation,times,poses);
+    if problem.len > 0 { fail(problem); }
+    if !opt.quiet { print(spec.title,"  ",frames," keys  ",opt.animation); }
+}
+
 fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                input: const asset::Document&, start: i64) {
     let write = opt.still.len > 0 || opt.directory.len > 0 || opt.pipe;
@@ -192,6 +274,10 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
     let base = if opt.resuming { resume::sequence(spec,opt,model,overrides) } else { 0 as u64 };
     var audit = qa::State {};
     let frames = if opt.selection.len > 0 { opt.selection.len } else { opt.last-opt.first+1 };
+    if opt.animation.len > 0 {
+        export_animation(spec,opt,model,input,overrides,frames,Draw);
+        return;
+    }
     var world = World {};
     var tree = Tree {};
     var grid = ShadowGrid {};
@@ -233,36 +319,7 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
         var varying = false;
         for step in passes {
             var s = Scene {};
-            let offset: f32 = (step+0.5)*opt.shutter/(360.0*opt.temporal);
-            let seconds = (number + offset) / spec.fps;
-            Draw(s, Frame { number, seconds, spec.fps, spec.frames, spec.params,
-                            spec.render.width, spec.render.height });
-            if opt.input.len > 0 {
-                let err = asset::stage_model(s,model,true);
-                if err.len > 0 { fail_pose(err,number,step,opt.temporal); }
-                if opt.clip >= 0 {
-                    let sample = asset::AnimationSample { opt.clip,seconds };
-                    let problem = asset::pose_model(s,input,sample);
-                    if problem.len > 0 { fail_pose(problem,number,step,opt.temporal); }
-                }
-            }
-            // Descriptors are ordered by source. An authored sky, when
-            // present, precedes the model. File overrides come last.
-            let split = s.textures.len;
-            apply_overrides(s,overrides,opt);
-            let shared = model.textures.len > 0 || overrides.textures.len > 0;
-            if shared {
-                s.file_images = FileImages.Shared {
-                    split-model.textures.len, split, s.textures.len, model.texels, overrides.texels
-                };
-            }
-            if opt.aperture >= 0.0 { s.camera.aperture = opt.aperture; }
-            let err = if shared { validate_pose(s) } else { validate(s) };
-            if err.len > 0 { fail_pose(err,number,step,opt.temporal); }
-            if opt.fit {
-                let problem = fit_validated(s,spec.render.width,spec.render.height);
-                if problem.len > 0 { fail_pose(problem,number,step,opt.temporal); }
-            }
+            draw_pose(s,spec,opt,model,input,overrides,number,step,Draw);
             if opt.resuming {
                 signature = resume::pose(signature,s);
                 if receipt.present { continue; }

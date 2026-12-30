@@ -1,9 +1,32 @@
-import interchange from "../src";
+import shot from "../src";
 
 fn expect_error(s: const Scene&, times: const f32[:], poses: const Transform[:]) {
     var out: u8[>..] = [31];
     let err = asset::write_animation(out,s,true,times,poses);
     assert(err.len > 0 && out.len == 1 && out[0] == 31);
+}
+
+fn check_pose_changes(base: const Scene&) {
+    var other = Scene {};
+    assert(apply_model(other,base) == "");
+    other.instances[0].transform.translation.x = 2;
+    other.camera.eye.y = 3;
+    assert(check_animation_pose(base,other) == "");
+    other.materials[0].metallic = 1;
+    assert(check_animation_pose(base,other) != "");
+    other.materials[0] = base.materials[0];
+    other.texels[0].z = 1;
+    assert(check_animation_pose(base,other) != "");
+    other.texels[0] = base.texels[0];
+    other.instances[0].material = 1;
+    assert(check_animation_pose(base,other) != "");
+    other.instances[0].material = base.instances[0].material;
+    other.positions[0].y = 0.1;
+    assert(check_animation_pose(base,other) != "");
+    other.positions[0] = base.positions[0];
+    assert(check_animation_pose(base,other) == "");
+    other.instances.clear();
+    assert(check_animation_pose(base,other) != "");
 }
 
 fn main() {
@@ -25,6 +48,7 @@ fn main() {
     let other = add_mesh(s,m);
     instance(s,other,at(v(0,-2,0)),Material {});
     assert(asset::check_scene(s) == "");
+    check_pose_changes(s);
     var poses: Transform[>..] = [];
     let times: f32[4] = [0,0.5,1.25,2.0];
     for frame in times.len {

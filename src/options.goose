@@ -28,6 +28,7 @@ struct Options {
     resuming: bool = false,
     extension: const u8[:] = "png",
     model: const u8[:] = "",
+    animation: const u8[:] = "",
     input: const u8[:] = "",
     clip: i64 = -1,
     fit: bool = false,
@@ -107,6 +108,7 @@ fn help(spec: const Film&) {
     print("  --params            Show adjustable parameters");
     print("  --set NAME=VALUE    Override a parameter without rebuilding");
     print("  --export FILE       Export this pose to GLB, glTF or OBJ");
+    print("  --export-animation FILE  Save moving instance transforms to GLB or glTF");
     print("  --input FILE        Replace geometry from GLB, glTF or OBJ");
     print("  --fit               Frame the current --input pose in the film camera");
     print("  --clip N            Sample a glTF or GLB animation at film time (zero-based)");
@@ -344,6 +346,10 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--crop" { opt.crop = crop_rect(value); }
         else if key == "--stills" { opt.directory = value; }
         else if key == "--export" { opt.model = value; }
+        else if key == "--export-animation" {
+            if opt.animation.len > 0 { fail("choose one animation file"); }
+            opt.animation = value;
+        }
         else if key == "--input" { opt.input = value; }
         else if key == "--clip" { opt.clip = integer(value,0,2147483647); }
         else if key == "--map" {
@@ -430,7 +436,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         }
     }
     if !selected {
-        opt.last = if opt.directory.len > 0 || opt.lint || opt.pipe || opt.audit { spec.frames - 1 } else { opt.first };
+        opt.last = if opt.directory.len > 0 || opt.lint || opt.pipe || opt.audit || opt.animation.len > 0 { spec.frames - 1 } else { opt.first };
     }
     if opt.first < 0 || opt.first > opt.last || opt.last >= spec.frames { fail("invalid frame range"); }
     if opt.last != opt.first && (opt.still.len > 0 || opt.model.len > 0) {
@@ -482,6 +488,18 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     if opt.shutter > 0.0 && !temporal_chosen { opt.temporal = 4; }
     if opt.temporal > 1 && !angle_chosen { opt.shutter = 180.0; }
     if opt.shutter == 0.0 { opt.temporal = 1; }
+    if opt.animation.len > 0 {
+        if opt.model.len > 0 || opt.still.len > 0 || opt.directory.len > 0 || opt.pipe || opt.crop.width > 0 ||
+           opt.scout || opt.picked || opt.audit || qa_option || opt.lint || opt.trials > 0 || opt.shutter > 0.0 {
+            fail("--export-animation uses the frame time without shutter, inspection or other output options");
+        }
+        if opt.first == opt.last { fail("--export-animation requires at least two frames"); }
+        if !file_format::has_suffix(opt.animation,".glb") && !file_format::has_suffix(opt.animation,".gltf") {
+            fail("--export-animation expects a .glb or .gltf file");
+        }
+        check_output(opt,opt.animation);
+        return;
+    }
     if opt.json_output && opt.shutter > 0.0 { fail("--json inspections use the frame time without shutter sampling"); }
     if qa_option && !opt.audit { fail("inspection settings require --qa"); }
     if opt.audit {
