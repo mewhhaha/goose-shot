@@ -13,6 +13,31 @@ from check import HERE, VALIDATOR
 ROOT = HERE.parents[1]
 GALLERY = ROOT / "docs/gallery"
 GODOT = os.environ.get("GODOT", "godot")
+sys.path.insert(0, str(ROOT / "scripts"))
+from godot_zip import write_project
+
+
+def archive_writes():
+    with tempfile.TemporaryDirectory(dir=ROOT / "build") as temp:
+        folder = Path(temp)
+        project = folder / "project.godot"
+        project.write_bytes(b"project")
+        zip_path = folder / "download.zip"
+        zip_path.write_bytes(b"previous build")
+        try:
+            write_project(zip_path, {"project.godot": project, "lost.glb": folder / "lost.glb"})
+        except FileNotFoundError:
+            pass
+        else:
+            raise AssertionError("Published an incomplete project")
+        assert zip_path.read_bytes() == b"previous build"
+        try:
+            write_project(project, {"project.godot": project})
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("ZIP overwrote a project input")
+        assert project.read_bytes() == b"project"
 
 
 def godot(folder, *args, display=False):
@@ -87,5 +112,6 @@ if __name__ == "__main__":
     parser.add_argument("--graphical-editor", action="store_true", help="also open the editor on a display")
     options = parser.parse_args()
     (ROOT / "build").mkdir(exist_ok=True)
+    archive_writes()
     check_game("alder-ford", "bench/valley.py", "valley.tscn", options)
     check_game("postmark", "scripts/postmark_game.py", "postmark.tscn", options)

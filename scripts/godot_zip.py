@@ -7,6 +7,9 @@ import zipfile
 def write_project(archive, sources):
     """Use only the named project files. Ignore timestamps, permissions and editor caches."""
     archive = Path(archive)
+    target = archive.resolve()
+    if any(source.resolve() == target for source in sources.values()):
+        raise ValueError(f"{archive} is a project input. Choose a separate ZIP path.")
     archive.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=archive.parent) as temp:
         path = Path(temp) / "game.zip"
