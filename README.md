@@ -123,6 +123,11 @@ Goose Shot took 4.90 seconds (**2.32×**). The optional
 [Compare the images](bench/results/preview.md#image-agreement) for the
 effect on noise and fine detail.
 
+For [eight consecutive 1080p frames](bench/results/3cd92af.md#moving-camera-over-eight-frames)
+in one process, full shading reached **1.89×** and preview reached
+**9.77×**. At 640 × 360 the sequence reached
+1.92× and 7.98× respectively.
+
 ## Write a film
 
 Start with a working example. The `new` command copies Orbit by default. Give it a different example name to use that film instead. It creates parent directories, adjusts the library import and leaves existing files alone.

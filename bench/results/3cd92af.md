@@ -166,6 +166,54 @@ can soften shadows, reflections and small details.
 
 [Raw trials](celadon-3cd92af.json) · [Display errors](quality-3cd92af.json) · [Preview quality on five films](../README.md#audit-the-preview-on-five-films)
 
+## Moving camera over eight frames
+
+To check the cost of a sequence, we rendered frames 50 through 57
+from one process per film. The camera moves through the lift, and
+two area lights illuminate the cup. Every frame uses four spatial
+samples, five bounces and a closed shutter. Full-rate shading traces
+independent paths. The optional preview shares nearby paths.
+
+The table reports total wall time for eight finished PNGs on four
+CPUs, including startup, shading, grading, filtering and writing. Each
+number is the median of three launches, with each mode going first once.
+The [timing script](../time_celadon.py) comes from [aa7517f](https://github.com/mewhhaha/goose-shot/tree/aa7517f7e4abf15061fc7ac59aa4273f9c0809b9).
+It runs the same two film binaries used for the separate frame 57 test.
+
+| Resolution | Bloodshot | Full rate | Preview | Full vs Bloodshot | Preview vs Bloodshot |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 640 × 360 | 10.084 s | 5.263 s | 1.264 s | 1.92× | 7.98× |
+| 1920 × 1080 | 78.104 s | 41.345 s | 7.992 s | 1.89× | 9.77× |
+
+At 1080p the median time per frame was 9.763 seconds
+for Bloodshot, 5.168 for full shading and
+0.999 for the preview. Multi-frame rendering
+spreads startup over more images. The single-frame ratio does not predict
+the sequence ratio.
+
+The [batch checks](../check_move.py) covered 144 PNGs. Each batch
+contained eight distinct images. All repeated sequences were byte-identical.
+For each resolution and mode, the last frame matched the individually
+rendered PNG. We compare repeatability within each mode because the
+two engines use different materials and display transforms.
+
+### Image error during the lift
+
+For a separate quality check we rendered all eight poses at 640 × 360
+with 48 samples per pixel and five bounces in Goose Shot. The first
+column of errors is the mean absolute difference from these references
+in displayed RGB values from 0 to 255. The second compares the change
+at each pixel between consecutive frames with the change in the
+reference. It covers seven frame pairs. Lower values are closer to the
+reference. Fine edges, noise and blur can all affect this measure.
+
+| Goose Shot mode | Image error | Error in frame-to-frame changes |
+| --- | ---: | ---: |
+| Full rate | 0.916 | 0.567 |
+| Preview | 1.247 | 0.645 |
+
+[Batch timings and SHA-256 hashes](celadon-move-3cd92af.json) · [Frame errors](move-quality-3cd92af.json) · [Reproduction commands](../README.md#time-the-camera-move)
+
 ## Build and delivery
 
 The [Pottery CLI comparison](cli-3cd92af.json) uses fresh Goose Shot

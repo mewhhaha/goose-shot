@@ -16,6 +16,9 @@ full shading took 4.901 seconds at 1080p and reached 2.32×. The
 optional preview delivered a PNG in 0.947 seconds, reaching 11.99×.
 See the [earlier preview study](preview.md) for stills and error measurements.
 
+The [eight-frame camera move](3cd92af.md#moving-camera-over-eight-frames)
+measured 1.89× with full shading and 9.77× in preview mode at 1080p.
+
 [The earlier measurements](2b1e303.md) include a double-precision
 check of the single pixel where 4K Pottery coverage differed.
 [The previous five-launch comparison](98e2868.md) tested the adaptive
