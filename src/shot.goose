@@ -38,6 +38,7 @@ import .measure;
 import .image;
 import .resume;
 import .frame_cache;
+import .coverage;
 import .texture_io;
 import .bake_texture;
 
@@ -45,14 +46,26 @@ fn linear_plate(path: const u8[:]) -> bool {
     file_format::has_suffix(path, ".pfm") || file_format::has_suffix(path, ".exr")
 }
 
-fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], pipe: bool = false) -> const u8[:] {
+fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], pipe: bool = false,
+              alpha: const f32[:] = []) -> const u8[:] {
+    if !image::dimensions(cfg.width,cfg.height,pixels.len) { return "frame dimensions do not match pixel count"; }
+    // Validate author-supplied coverage before grading or converting it to
+    // bytes. Film renders send their already resolved values to save_window.
+    for a in alpha {
+        if !(a >= 0.0 && a <= 1.0) { return "coverage must be finite and between zero and one"; }
+    }
     let frame = Window { 0,0,cfg.width,cfg.height };
-    save_window(path,cfg,grade,pixels,pipe,frame,frame)
+    save_window(path,cfg,grade,pixels,pipe,frame,frame,"",0,alpha)
 }
 
 // Develop the filter margin with the image, then emit only the request.
 fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], pipe: bool,
-               area: Window, target: Window, stamp: const u8[:] = "", signature: u64 = 0) -> const u8[:] {
+               area: Window, target: Window, stamp: const u8[:] = "", signature: u64 = 0,
+               alpha: const f32[:] = []) -> const u8[:] {
+    if cfg.transparent || alpha.len != 0 {
+        if pipe || !file_format::has_suffix(path,".png") { return "transparent output requires a PNG file"; }
+        if alpha.len != pixels.len { return "expected one coverage value per pixel"; }
+    }
     var encoded: u8[>..] = [];
     if linear_plate(path) {
         assert(area == target);
@@ -62,22 +75,29 @@ fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], 
     }
     let display = display_grade(cfg.pass,grade);
     if cfg.pass == Pass.Depth {
-        for &p in pixels {
-            if p.x > 0.0 { p = rgb(max(0.0, 1.0 - p.x / cfg.depth_range)); }
+        for &p,i in pixels {
+            let a = if alpha.len == 0 { 1.0 } else { alpha[i] };
+            if p.x > 0.0 { p = rgb(max(0.0, a - p.x / cfg.depth_range)); }
         }
     }
     var bytes: u8[>..] = [];
-    develop(pixels,area.width,area.height,display,bytes,cfg.jobs,shading_rate(cfg),area,cfg.width,cfg.height);
+    develop(pixels,area.width,area.height,display,bytes,cfg.jobs,shading_rate(cfg),area,cfg.width,cfg.height,alpha);
+    let channels = if alpha.len == 0 { 3 } else { 4 };
+    if channels == 4 { coverage::pack(bytes,alpha); }
     if area != target {
         // The destination is never ahead of the source. Compact rows in
         // place so a large request needs just one display byte buffer.
-        let length = target.width*3;
+        let length = target.width*channels;
         for y in target.height {
-            let first = ((target.y-area.y+y)*area.width+target.x-area.x)*3;
+            let first = ((target.y-area.y+y)*area.width+target.x-area.x)*channels;
             let out = y*length;
             for i in length { bytes[out+i] = bytes[first+i]; }
         }
         bytes.resize(length*target.height);
+    }
+    if channels == 4 {
+        png::encode(encoded,target.width,target.height,bytes,display.curve != Curve.Linear,true);
+        return resume::publish(path,encoded,stamp,signature);
     }
     if pipe && stamp.len == 0 {
         var header: u8[>..] = [];
@@ -111,6 +131,17 @@ fn render(s: const Scene&, cfg: Render, dst: float3[>..]&, crop: Window = Window
     var shaders = Shading {};
     var state = frame_cache::State { world,tree,grid,shaders };
     render_sample(state,s,cfg,dst,crop,false,false);
+}
+
+// Premultiplied scene-linear color and geometric coverage, before grading.
+// The underlying shared visibility buffers are copied into caller storage.
+fn render_covered(s: const Scene&, var cfg: Render, pixels: float3[>..]&, alpha: f32[>..]&,
+                  crop: Window = Window {}) {
+    cfg.transparent = true;
+    render(s,cfg,pixels,crop);
+    alpha.clear();
+    coverage::accumulate(alpha,cfg,frame_window(crop,cfg.width,cfg.height),pixels);
+    coverage::resolve(alpha,cfg,1);
 }
 
 fn render_sample(state: frame_cache::State&, s: const Scene&, cfg: Render, dst: float3[>..]&,
@@ -371,6 +402,7 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
         }
         var pixels: float3[>..] = [];
         var sum: float3[>..] = [];
+        var alpha: f32[>..] = [];
         var first_exposure: f32 = 1.0;
         var varying = false;
         for step in passes {
@@ -412,6 +444,7 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             }
             if write {
                 render_sample(cache,s,cfg,pixels,area,frames > 1 || passes > 1,fixed_input);
+                if cfg.transparent { coverage::accumulate(alpha,cfg,area,pixels); }
                 if passes > 1 {
                     if step == 0 { sum.resize(pixels.len, float3_0); }
                     // Keep a constant exposure in the grade, preserving
@@ -444,7 +477,8 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             }
             var grade = spec.grade;
             if !varying { grade.exposure *= first_exposure; }
-            let err = save_window(path,spec.render,grade,pixels,opt.pipe,area,target,stamp,signature);
+            if spec.render.transparent { coverage::resolve(alpha,spec.render,passes); }
+            let err = save_window(path,spec.render,grade,pixels,opt.pipe,area,target,stamp,signature,alpha);
             if err.len > 0 { fail(err); }
             if opt.pipe && opt.progress && !opt.quiet {
                 var line: u8[>..] = [];

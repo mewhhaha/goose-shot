@@ -301,8 +301,57 @@ fn grade_margin(grade: Grade, stride: i64, frame_width: i64, frame_height: i64) 
 var filter_pages: float3[>..] = [];
 var filter_shared = false;
 
+// Premultiplied filtering with fixed geometric coverage. Compare straight
+// colors for the bilateral weights and normalize by covered area. A missed
+// ray cannot darken an opaque neighbor or grow a silhouette.
+fn covered_rows(src: const float3[:], alpha: const f32[:], dst: float3[:],
+                width: i64, height: i64, first: i64, end: i64, step: i64,
+                strength: f32, tolerance: f32, despeckle: bool) {
+    let scale = 0.25/max(1e-12,tolerance*tolerance);
+    for y in first..end {
+        for x in width {
+            let i = y*width+x;
+            let a = alpha[i];
+            if a <= 0.0 { dst[i] = float3_0; continue; }
+            let center = src[i]/a;
+            let k = scale/(length_sq(center)+0.0012);
+            var weight = 4.0*a;
+            var sum = src[i]*4.0;
+            var high: f32 = 0.0;
+            var area: f32 = 0.0;
+            var neighbors = float3_0;
+            for dy in [-1,0,1] {
+                let v = y+dy*step;
+                if v < 0 || v >= height { continue; }
+                for dx in [-1,0,1] {
+                    let u = x+dx*step;
+                    if u < 0 || u >= width || (dy == 0 && dx == 0) { continue; }
+                    let j = v*width+u;
+                    if alpha[j] <= 0.0 { continue; }
+                    let color = src[j]/alpha[j];
+                    let t = max(0.0,1.0-k*length_sq(color-center));
+                    let w = t*t*(if dx == 0 || dy == 0 { 2.0 } else { 1.0 });
+                    weight += alpha[j]*w;
+                    sum += src[j]*w;
+                    if despeckle {
+                        high = max(high,color.x+color.y+color.z);
+                        neighbors += src[j];
+                        area += alpha[j];
+                    }
+                }
+            }
+            var value = sum/weight;
+            if despeckle && area >= 3.0 && weight < 10.0 && center.x+center.y+center.z > 1.5*high+0.006 {
+                value = neighbors/area;
+            }
+            dst[i] = lerp(src[i],value*a,strength);
+        }
+    }
+}
+
 fn filter_display(src: const float3[:], width: i64, height: i64, grade: Grade, out: u8[:], jobs: i64, stride: i64 = 1,
-                  area: Window = Window {}, frame_width: i64 = 0, frame_height: i64 = 0) {
+                  area: Window = Window {}, frame_width: i64 = 0, frame_height: i64 = 0,
+                  alpha: const f32[:] = []) {
     let passes = clamp(grade.denoise_passes,1,5);
     let size = src.len;
     let needed = (if passes == 1 { size } else { 2*size }) + 2*GUARD;
@@ -322,8 +371,13 @@ fn filter_display(src: const float3[:], width: i64, height: i64, grade: Grade, o
     var tolerance = grade.denoise_range;
     let first = filter_pages[GUARD..GUARD+size];
     workers(n) { lane, total =>
-        grade_filter(src,width,height,strength,tolerance,grade.despeckle,first,
-                     height*lane/total,height*(lane+1)/total,stride);
+        if alpha.len == 0 {
+            grade_filter(src,width,height,strength,tolerance,grade.despeckle,first,
+                         height*lane/total,height*(lane+1)/total,stride);
+        } else {
+            covered_rows(src,alpha,first,width,height,height*lane/total,height*(lane+1)/total,
+                         stride,strength,tolerance,grade.despeckle);
+        }
     };
     var result = first;
     if passes > 1 {
@@ -335,13 +389,18 @@ fn filter_display(src: const float3[:], width: i64, height: i64, grade: Grade, o
             let step = refine_stride(stride,i);
             let check = grade.despeckle && (i == 0 || stride > 1);
             workers(n) { lane, total =>
-                refine_rows(result,target,width,height,height*lane/total,height*(lane+1)/total,
-                            step,strength,tolerance,check);
+                if alpha.len == 0 {
+                    refine_rows(result,target,width,height,height*lane/total,height*(lane+1)/total,
+                                step,strength,tolerance,check);
+                } else {
+                    covered_rows(result,alpha,target,width,height,height*lane/total,height*(lane+1)/total,
+                                 step,strength,tolerance,check);
+                }
             };
             swap(result,target);
         }
     }
-    grade_display(result,width,height,grade,out,area,frame_width,frame_height,jobs);
+    grade_display(result,width,height,grade,out,area,frame_width,frame_height,jobs,alpha);
 }
 
 struct BloomTap { a: i64, b: i64, t: f32 }
@@ -466,7 +525,8 @@ var display_pages: u8[>..] = [];
 var display_shared = false;
 
 fn grade_display(src: const float3[:], width: i64, height: i64, grade: Grade, dst: u8[:],
-                 area: Window = Window {}, frame_width: i64 = 0, frame_height: i64 = 0, jobs: i64 = 1) {
+                 area: Window = Window {}, frame_width: i64 = 0, frame_height: i64 = 0, jobs: i64 = 1,
+                 alpha: const f32[:] = []) {
     var table: GradeStep[2048] = [GradeStep { 0.0, 0 }; 2048];
     grade_table(grade.curve, table);
     let exposure = max(0.0, grade.exposure);
@@ -488,20 +548,20 @@ fn grade_display(src: const float3[:], width: i64, height: i64, grade: Grade, ds
             let buffer = display_pages[padding..padding+size];
             workers(n) { lane,total =>
                 grade_rows(src,width,height,exposure,vignette,table,grid,buffer,area,frame_width,frame_height,
-                           height*lane/total,height*(lane+1)/total);
+                           height*lane/total,height*(lane+1)/total,alpha);
             };
             dst[..size].move_from(buffer);
             return;
         }
     }
-    grade_rows(src,width,height,exposure,vignette,table,grid,dst,area,frame_width,frame_height,0,height);
+    grade_rows(src,width,height,exposure,vignette,table,grid,dst,area,frame_width,frame_height,0,height,alpha);
 }
 
 fn grade_rows(src: const float3[:], width: i64, height: i64, exposure: f32, vignette: f32,
               table: const GradeStep[:], grid: const BloomGrid&, dst: u8[:], area: Window,
-              frame_width: i64, frame_height: i64, start: i64, end: i64) {
+              frame_width: i64, frame_height: i64, start: i64, end: i64, alpha: const f32[:] = []) {
     let glow = grid.light.len > 0;
-    if !glow && vignette == 0.0 {
+    if !glow && vignette == 0.0 && alpha.len == 0 {
         for &p, offset in src[start*width..end*width] {
             let i = start*width+offset;
             dst[3*i] = grade_byte(p.x*exposure, table);
@@ -524,7 +584,13 @@ fn grade_rows(src: const float3[:], width: i64, height: i64, exposure: f32, vign
         for &p, x in input {
             let dx = 2*(x+area.x) - cx;
             let r2 = dx*dx + dy*dy;
-            let gain = exposure * (1.0 - loss*r2*r2);
+            var gain = exposure * (1.0 - loss*r2*r2);
+            // Bloom sees covered light. Return to straight RGB before the
+            // nonlinear display curve, leaving uncovered pixels black.
+            if alpha.len > 0 {
+                let a = alpha[row+x];
+                gain = if a > 0.0 { gain/a } else { 0.0 };
+            }
             var r = p.x;
             var g = p.y;
             var b = p.z;
@@ -546,7 +612,9 @@ fn grade_rows(src: const float3[:], width: i64, height: i64, exposure: f32, vign
 
 fn develop(src: const float3[:], width: i64, height: i64, grade: Grade,
            out: u8[>..]&, jobs: i64 = 1, shade_block: i64 = 1,
-           area: Window = Window {}, frame_width: i64 = 0, frame_height: i64 = 0) {
+           area: Window = Window {}, frame_width: i64 = 0, frame_height: i64 = 0,
+           alpha: const f32[:] = []) {
+    assert(alpha.len == 0 || alpha.len == src.len);
     assert(width > 0 && height > 0 && src.len/width == height && src.len%width == 0);
     if frame_width > 0 {
         assert(area.width == width && area.height == height && area.x >= 0 && area.y >= 0 &&
@@ -556,8 +624,8 @@ fn develop(src: const float3[:], width: i64, height: i64, grade: Grade,
     out.resize(3*src.len, 0);
     if grade.denoise > 0.0 && grade.denoise_range > 0.0 {
         assert(shade_block == 1 || shade_block == 2 || shade_block == 4);
-        filter_display(src,width,height,grade,out,jobs,shade_block,region,frame_width,frame_height);
+        filter_display(src,width,height,grade,out,jobs,shade_block,region,frame_width,frame_height,alpha);
     } else {
-        grade_display(src,width,height,grade,out,region,frame_width,frame_height,jobs);
+        grade_display(src,width,height,grade,out,region,frame_width,frame_height,jobs,alpha);
     }
 }

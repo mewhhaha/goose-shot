@@ -17,6 +17,18 @@ fn save_rgb(path: const u8[:], width: i64, height: i64, pixels: const u8[:], srg
     return "";
 }
 
+// Save user-supplied straight RGBA8 bytes. The alpha channel is linear.
+fn save_rgba(path: const u8[:], width: i64, height: i64, pixels: const u8[:], srgb: bool = true) -> const u8[:] {
+    if !file_format::has_suffix(path,".png") { return "expected a .png file"; }
+    if pixels.len%4 != 0 || !image::dimensions(width,height,pixels.len/4) {
+        return "expected four bytes per pixel and positive image dimensions";
+    }
+    var out: u8[>..] = [];
+    png::encode(out,width,height,pixels,srgb,true);
+    if !write_file_atomic(path,out) { return "unable to write RGBA image"; }
+    return "";
+}
+
 fn image::encode_rgb(out: u8[>..]&, path: const u8[:], width: i64, height: i64,
                      pixels: const u8[:], srgb: bool) -> const u8[:] {
     if pixels.len % 3 != 0 || !image::dimensions(width, height, pixels.len / 3) {

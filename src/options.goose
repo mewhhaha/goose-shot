@@ -80,6 +80,7 @@ fn help(spec: const Film&) {
     print(spec.title, "   ", spec.frames, " frames at ", spec.fps, " fps");
     print("  --still FILE        PNG or PPM display image, EXR or PFM linear image");
     print("  --stills DIR        Render f000000.png, f000001.png, ...");
+    print("  --transparent       RGBA PNG with transparent camera misses");
     print("  --resume            Reuse verified frames from --stills DIR (PPM with --pipe or movie)");
     print("  --pipe              Stream binary PPM frames to stdout");
     print("  --progress          Report streamed frame numbers on stderr");
@@ -303,6 +304,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             for p in spec.params { print(p.name,"=",p.value,"  [",p.low,", ",p.high,"]"); }
             exit(0);
         }
+        if key == "--transparent" { r.transparent = true; continue; }
         if key == "--fit" { opt.fit = true; continue; }
         if key == "--lint" { opt.lint = true; continue; }
         if key == "--qa" { opt.audit = true; continue; }
@@ -461,6 +463,11 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     if opt.resuming && opt.pipe {
         if format_chosen && opt.extension != "ppm" { fail("streaming with --resume requires PPM"); }
         opt.extension = "ppm";
+    }
+    if r.transparent && (opt.pipe || movie_info ||
+       (opt.still.len > 0 && !file_format::has_suffix(opt.still,".png")) ||
+       (opt.directory.len > 0 && opt.extension != "png")) {
+        fail("--transparent requires PNG output");
     }
     if opt.fit && opt.input.len == 0 { fail("--fit requires --input FILE"); }
     if opt.clip >= 0 && opt.input.len == 0 { fail("--clip requires --input FILE"); }
