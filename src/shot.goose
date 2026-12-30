@@ -42,6 +42,7 @@ import .ecology;
 import .chunks;
 import .water;
 import .water_foam;
+import .liquid_surface;
 import .corridor;
 import .biome;
 import .terrain;
