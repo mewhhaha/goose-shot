@@ -171,3 +171,53 @@ Check `ok` before placing an attachment. Missing faces or vertices,
 collapsed or nearly collinear edges, singular transforms and nonfinite
 inputs return `false` with an identity transform. Weights must be finite,
 nonnegative and have a positive sum. The sampler normalizes them.
+
+## Reach with joint limits
+
+For a position target on a longer arm, call `ik::solve` from a film that
+imports `shot`. This example gives the elbow 90 degrees of travel around
+its local Z axis. The wrist can swing 30 degrees around local X and twist
+15 degrees in either direction. The shoulder turns freely.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var arm = rig::Skeleton {};
+    let shoulder = rig::joint(arm, -1, float3_0);
+    let elbow = rig::joint(arm, shoulder, v(1,0,0));
+    let wrist = rig::joint(arm, elbow, v(1,0,0));
+    let tip = rig::joint(arm, wrist, v(1,0,0));
+    let limits = [
+        ik::Limit { elbow, v(0,0,1), 0, 1.57079633 },
+        ik::Limit { wrist, v(1,0,0), -0.26179939, 0.26179939, 0.52359878 }
+    ];
+    let goal = v(2,1.5,0);
+    let result = ik::solve(arm, shoulder, tip, goal, v(0,-2,0), limits);
+    assert(result.status == ik::Status.Reached && result.residual <= 0.00001);
+}
+```
+
+- Supply the goal and pole as points in skeleton space. The pole suggests
+  the first bend. The solver tries the opposite side if needed. Each limit
+  applies to a joint's local delta relative to its rest frame. Set
+  `min_twist` and `max_twist` in radians within ±π. `swing` is the cone
+  half-angle from zero to π. Zero makes a hinge. Equal twist bounds with
+  zero swing fix a joint. Give at most one limit per rotating joint.
+- The solver starts from bind rotations on the path from the chosen root
+  through the tip's parent. It preserves translations, parent poses and
+  the tip's local rotation. This makes seeking independent of earlier IK
+  calls when the other inputs are unchanged. Reapply authored translations
+  and ancestor poses before each solve if those are animated.
+- The optional last arguments are `tolerance` in scene units (default
+  0.00001) and `iterations` (default 96, valid range 1–1024). Each cyclic
+  coordinate descent sweep costs linear time in chain length. The setup
+  and final hierarchy evaluation visit the skeleton once each.
+- `ik::Status.Reached` means the tip is within tolerance.
+  `Constrained` returns the best legal pose sampled by the local search.
+  This can also mean the iteration budget ran out before convergence.
+  Inspect `residual` for the final tip distance and `iterations` for the
+  sweep count. `Invalid` leaves the rig unchanged, for example when a
+  limit references the tip, a link is shorter than 1e-7 scene units, or
+  the selected root is outside the chain. This solver targets position
+  and does not resolve mesh collisions.
