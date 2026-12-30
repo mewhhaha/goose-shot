@@ -8,6 +8,7 @@ import .rig;
 import .rig_export;
 import .ik;
 import .action;
+import .bvh;
 import .weights;
 import .groom;
 import .scatter;

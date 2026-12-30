@@ -11,6 +11,8 @@ stride. The example uses rigid pieces so you can bake it directly to GLB.
 
 ## Author once, sample any frame
 
+Load [BVH motion capture](bvh.md) directly or write tracks as shown below.
+
 An `action::Clip` owns its keys. Each `action::add` call copies one track
 for a joint ID in the [skeleton](rigging.md). Supply increasing nonnegative
 times in seconds and bind-relative `rig::Pose` deltas. Keys outside the
