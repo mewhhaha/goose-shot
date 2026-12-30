@@ -120,7 +120,7 @@ fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, sha
     }
     shaders.finishes.clear();
     prepare_energy(lut);
-    let point = s.suns.len == 0 && s.lights.len == 1 && s.lights[0].u == float3_0;
+    let point = s.suns.len == 0 && s.lights.len == 1 && unbounded_point(s.lights[0]);
     shaders.has_emission = false;
     shaders.has_fibers = false;
     for &m in s.materials {
@@ -165,7 +165,7 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
     var done = false;
     shaders.emission_only = only_emission(s,cfg);
     let point = cfg.pass == Pass.Beauty && !shaders.emission_only && !masked_scene(s) &&
-                s.suns.len == 0 && s.lights.len == 1 && s.lights[0].u == float3_0;
+                s.suns.len == 0 && s.lights.len == 1 && unbounded_point(s.lights[0]);
     grid.size = 0;
     if point {
         // A sparse preview may shade fewer samples than it has
@@ -228,15 +228,43 @@ struct Emitter {
     center: float3, intensity: float3, u: float3, v: float3,
     normal: float3, area: f32, du: float3, dv: float3,
     two_sided: bool,
+    range: f32 = 0, spot: bool = false, inner_cos: f32 = 0, outer_cos: f32 = 0,
+}
+
+inline fn unbounded_point(l: const Light&) -> bool {
+    l.u == float3_0 && l.beam.direction == float3_0 && l.beam.range == 0
+}
+
+// KHR_lights_punctual multiplies inverse-square intensity by a smooth
+// range cutoff and the angular penumbra between the two cone cosines.
+fn beam_weight(l: const Emitter&, wi: float3, distance: f32) -> f32 {
+    var rate: f32 = 1;
+    if l.range > 0 {
+        if distance >= l.range { return 0; }
+        let x = distance/l.range;
+        rate = 1-x*x*x*x;
+    }
+    if l.spot {
+        let c = -dot(l.normal,wi);
+        if c >= l.inner_cos { return rate; }
+        if c <= l.outer_cos { return 0; }
+        let x = (c-l.outer_cos)/(l.inner_cos-l.outer_cos);
+        rate *= x*x*(3-2*x);
+    }
+    rate
 }
 
 fn emitter(l: const Light&) -> Emitter {
+    if l.beam.direction != float3_0 {
+        return Emitter { l.center,l.intensity,l.u,l.v,l.beam.direction,0,float3_0,float3_0,
+                         false,l.beam.range,true,trig::cos(l.beam.inner),trig::cos(l.beam.outer) };
+    }
     let cross_uv = cross(l.u, l.v);
     let extent = length(cross_uv);
     let n = unit(cross_uv);
     let k = if extent > 0.0 { 1.0/extent } else { 0.0 };
     Emitter { l.center, l.intensity, l.u, l.v, n, 4.0*extent,
-              cross(l.v, n)*k, cross(n, l.u)*k, l.two_sided }
+              cross(l.v, n)*k, cross(n, l.u)*k, l.two_sided,l.beam.range }
 }
 
 // Explicit light samples. A panel's stored intensity is its radiance
@@ -285,6 +313,9 @@ fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGr
             let side = if l.two_sided { abs(cosine_in) } else { cosine_in };
             if side <= 0.0 { continue; }
             scale *= side;
+        } else if l.spot || l.range > 0 {
+            scale *= beam_weight(l,wi,dist);
+            if scale <= 0 { continue; }
         }
         if panels.len > 0 && nearest_panel(panels,pt.p,wi,dist,i).id >= 0 { continue; }
         if grid.size > 0 {

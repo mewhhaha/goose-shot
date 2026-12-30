@@ -163,8 +163,8 @@ QA and timing commands separately.
 
 | Record | Fields |
 | --- | --- |
-| Scout | `object`, `mesh` and `material` are zero-based scene indices. `bounds` is `[[min_x,min_y],[max_x,max_y]]` in pixels. `depth_range` gives the nearest and farthest axial depths. Both use referenced vertices at or beyond the near plane. |
-| Scout clipping | `clipped` means at least one referenced vertex is closer than the near plane or outside the image. When all are closer, `behind` is true and both ranges are null. These bounds do not test occlusion. |
+| Scout | `object`, `mesh` and `material` are zero-based scene indices. `bounds` is `[[min_x,min_y],[max_x,max_y]]` in pixels. `depth_range` gives the nearest and farthest axial depths. Both use referenced vertices between the near and far planes. |
+| Scout clipping | `clipped` means at least one referenced vertex lies outside the camera depth interval or the image. When all lie outside the depth interval, `behind` is true and both ranges are null. These bounds do not test occlusion. |
 | Pick hit | `hit` is true. The same three indices identify the surface, and `triangle` indexes the posed world triangles. `position` is the world point. `front` reports a front-facing hit. |
 | Surface coordinates | `face` is the zero-based triangle index in the object's own mesh. `weights` contains three barycentric weights in that face's original corner order, even on a mirrored instance. |
 | Scale | `depth` measures along the camera axis. `distance` measures from the pixel’s ray origin. `units_per_pixel` gives the width of one pixel in scene units on a plane parallel to the image at this depth. |
@@ -196,7 +196,7 @@ gives an empty array. Indices start at zero. Each entry has these fields.
 
 | Fields | Meaning |
 | --- | --- |
-| `index`, `kind`, `slot` | Report order follows `s.lights` (`point` or `panel`), then `s.suns` (`sun`). `slot` indexes the corresponding scene array. |
+| `index`, `kind`, `slot` | Report order follows `s.lights` (`point`, `spot` or `panel`), then `s.suns` (`sun`). `slot` indexes the corresponding scene array. |
 | `samples`, `tested`, `visible` | Total samples, samples facing both receiver and emitter, and how many of those reached the light. Shadow tests include camera-hidden meshes and panels with `cast_shadow` enabled. |
 | `visibility`, `occluded`, `partially_occluded` | Visibility is `visible / tested`. When `tested` is zero it reads zero and both flags are false. Otherwise the flags mean all or some tested rays were blocked. |
 | `rgb`, `unoccluded_rgb`, `luma`, `unoccluded_luma` | Direct scene-linear RGB and luminance with and without blockers. Highlights and distance affect each sample's brightness, so a half-visible light can lose more than half its energy. |
@@ -260,6 +260,11 @@ in the lighting scene. The [pixel comparison](../tests/orthographic_export.py)
 uses albedo and depth at one sample to isolate projection from lighting.
 
 ## Frame the shot
+
+Use [glTF cameras and punctual lights](cutscene.md) to import or export
+the framing and direct light nodes. `Camera.aspect` optionally fixes the
+gate ratio and `Camera.far` sets an upper clip distance. Zero defaults to
+the viewport ratio and unlimited far depth respectively.
 
 The world is right-handed with Y up. `Camera.fov` is vertical in degrees. The camera looks from `eye` to `aim`. `near` clips triangles against the image plane. `focus` is axial distance, and `aperture` is a lens radius. `photograph(eye, aim, focus, sensor_height, focal, stop)` computes the lens from a sensor and f-stop. Use the same length units for sensor height, focal length and scene coordinates. `orbit(aim, radius, yaw, rise, fov)` takes yaw in radians.
 

@@ -1,5 +1,6 @@
 // Public entry point. A film is a Goose function of time and parameters.
 import .mesh;
+import .cutscene;
 import .bevel;
 import .lod_export;
 import .cage_loops;
@@ -291,6 +292,12 @@ fn draw_at<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: const
             if problem.len > 0 { fail_pose(problem,number,step,opt.temporal); }
         }
     }
+    if opt.input_camera >= 0 || opt.input_lights {
+        let id = cutscene::camera_node(s,opt.input_camera);
+        if opt.input_camera >= 0 && id < 0 { fail_pose("missing input camera node",number,step,opt.temporal); }
+        let err = cutscene::activate(s,id,opt.input_lights);
+        if err != "" { fail_pose(err,number,step,opt.temporal); }
+    }
     if opt.input.len == 0 && s.nodes.len > 0 {
         let issue = evaluate_nodes(s);
         if issue.len != 0 { fail_pose(issue,number,step,opt.temporal); }
@@ -329,6 +336,11 @@ fn draw_at<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: const
         let problem = fit_validated(s,spec.render.width,spec.render.height);
         if problem.len > 0 { fail_pose(problem,number,step,opt.temporal); }
     }
+    if opt.export_camera || opt.export_lights {
+        let aspect = (spec.render.width as f32)/spec.render.height;
+        let problem = cutscene::capture(s,opt.export_camera,opt.export_lights,aspect);
+        if problem != "" { fail_pose(problem,number,step,opt.temporal); }
+    }
 }
 
 // glTF channels target node indices. A draw function must keep the same
@@ -336,6 +348,10 @@ fn draw_at<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: const
 // The model and override image arrays are immutable throughout the clip.
 fn check_animation_pose(base: const Scene&, s: const Scene&, factors: const MaterialTarget[:] = []) -> const u8[:] {
     if s.instances.len != base.instances.len { return "animation changed the instance count"; }
+    if s.cameras != base.cameras || s.punctual != base.punctual || s.rig_text != base.rig_text ||
+       s.require_punctual != base.require_punctual {
+        return "animation changed camera projection or light parameters, use static values and animate node poses";
+    }
     if s.nodes.len != base.nodes.len || s.node_text != base.node_text {
         return "animation changed the scene hierarchy";
     }

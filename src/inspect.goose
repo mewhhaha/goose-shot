@@ -25,6 +25,9 @@ fn validate_pose(s: const Scene&) -> const u8[:] {
         !is_finite(c.aperture) || c.aperture < 0.0 || !is_finite(c.focus) || c.focus <= 0.0 {
         return "invalid camera or lens";
     }
+    if !is_finite(c.aspect) || c.aspect < 0 || !is_finite(c.far) || (c.far != 0 && c.far <= c.near) {
+        return "invalid camera aspect or far plane";
+    }
     if !is_finite(c.ortho_height) || c.ortho_height < 0 || (c.ortho_height > 0 && c.ortho_height < 1e-12) {
         return "orthographic height must be zero or at least 1e-12";
     }
@@ -52,6 +55,9 @@ fn validate_pose(s: const Scene&) -> const u8[:] {
     for &l in s.lights {
         if !finite3(l.center) || !nonnegative(l.intensity) || !finite3(l.u) || !finite3(l.v) {
             return "invalid light";
+        }
+        if !cutscene::valid(l.beam) || ((l.u != float3_0 || l.v != float3_0) && l.beam != (cutscene::Beam {})) {
+            return "invalid light range or spot cone";
         }
         if (l.u != float3_0 || l.v != float3_0) && length_sq(cross(l.u,l.v)) == 0.0 {
             return "area light must have two independent half-edges";
@@ -87,7 +93,7 @@ fn inspect::report_scout(s: const Scene&, cam: const View&, number: i64, as_json
             if !referenced(refs,j) { continue; }
             let p = project(cam, rotate(t.rotation, local*t.scale) + t.translation);
             if as_json && !finite3(p) { return "non-finite projection in --scout"; }
-            if p.z < cam.near { behind = true; continue; }
+            if p.z < cam.near || (cam.far > 0 && p.z > cam.far) { behind = true; continue; }
             if !visible { box.lo = p; box.hi = p; visible = true; }
             else { box.lo = min3(box.lo,p); box.hi = max3(box.hi,p); }
         }
@@ -136,7 +142,8 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     // trace uses a strict lower bound, so pass the previous float and keep
     // the original ray origin. The usual self-hit epsilon is for bounces.
     let after = binary::f32_of_bits(binary::bits_of_f32(cam.near)-1);
-    let h = trace(tree, origin, ray, 1.0e30, -1, false, after);
+    let limit: f32 = if cam.far > 0 { binary::f32_of_bits(binary::bits_of_f32(cam.far)+1) } else { 1.0e30 };
+    let h = trace(tree, origin, ray, limit, -1, false, after);
     var line: u8[>..] = [];
     if as_json {
         header(line,"pick",number,cam);
