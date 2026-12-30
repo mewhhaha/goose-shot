@@ -38,6 +38,7 @@ MODULES = {
     "asset_curves": ("interchange", "Interpolation CurveTrack"),
     "scene_nodes": ("interchange", "add_node node_name node_extras find_node"),
     "weights": ("rigging", "Correction Settings Status Report Binding transfer"),
+    "viseme": ("dialogue", "Diagnostic Cue Track Rule Timing Performance parse load bind sample drive"),
     "rig_export": ("interchange", "save_rig save_rig_sets"),
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
             "sample swing reach Delta Morph capture morph Influence Weights pair skin SurfacePin sample_pin"),

@@ -10,6 +10,7 @@ import .ik;
 import .action;
 import .bvh;
 import .weights;
+import .viseme;
 import .groom;
 import .scatter;
 import .water;
