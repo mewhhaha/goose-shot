@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Build the lightweight images used by GitHub Pages. Full-size film stills stay in docs/gallery.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ $# -gt 1 || (${1:-} != "" && $1 != --covers) ]]; then
+    echo "Usage: ./scripts/site-stills [--covers]" >&2
+    exit 2
+fi
+mkdir -p docs/site/posters build
+stage=$(mktemp -d build/posters.XXXXXXXX)
+trap 'rm -rf -- "$stage"' EXIT
+
+encode() {
+    local src=$1 dest=$2 quality=$3
+    shift 3
+    ffmpeg -hide_banner -loglevel error -nostdin -n -i "$src" "$@" -c:v libwebp \
+        -quality "$quality" -compression_level 6 "$stage/frame.webp"
+    mv -- "$stage/frame.webp" "$dest"
+}
+
+for file in examples/*.goose; do
+    film=$(basename "$file" .goose)
+    if [[ -f "docs/gallery/$film.png" ]]; then
+        encode "docs/gallery/$film.png" "docs/site/posters/$film.webp" 88 -vf scale=640:360:flags=lanczos
+    fi
+done
+
+if [[ ${1:-} == --covers ]]; then
+    for model in flight glide; do
+        ./goose-shot "docs/$model.goose" --at f0 --size 1440x960 --spp 64 --still "$stage/$model.png"
+        encode "$stage/$model.png" "docs/site/$model.webp" 94
+    done
+fi
