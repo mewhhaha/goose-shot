@@ -37,6 +37,7 @@ struct Finish {
     coat: f32, coat_a2: f32, glossy: bool,
     tangent: float3 = float3_0, bitangent: float3 = float3_0, anisotropy: f32 = 0,
     sheen: float3 = float3_0, sheen_roughness: f32 = 0,
+    glass_roughness: f32 = -1, // negative selects the legacy smooth interface
 }
 
 fn finish(m: const Material&) -> Finish {
@@ -46,7 +47,8 @@ fn finish(m: const Material&) -> Finish {
     let kd = m.albedo * ((1.0 - m.metallic) * (1.0 - m.transmission));
     return Finish { f0, kd, sq(sq(rough)), d, min(1.0, d * 25.0), rough,
                     m.clearcoat, sq(sq(max(0.02, m.coat_roughness))), d > 0.0 || m.metallic > 0.0,
-                    float3_0,float3_0,m.anisotropy,m.sheen_color,m.sheen_roughness };
+                    float3_0,float3_0,m.anisotropy,m.sheen_color,m.sheen_roughness,
+                    if m.rough_transmission && m.ior > 1 { m.roughness } else { -1 } };
 }
 
 // The directional albedo integral depends only on roughness and elevation.

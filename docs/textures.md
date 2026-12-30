@@ -132,7 +132,7 @@ green. Load the image once with `load_texture(s, "glaze.png", false)` and
 use its index for both coat slots. Set `clearcoat: 1.0, coat_roughness: 1.0`
 to use the channels directly. The default `clearcoat` and `transmission`
 are zero, so assigning a map alone leaves those effects off. Transmission
-controls ideal refraction. Give the path enough bounces to leave the object.
+controls the refracted fraction. See [rough transmission](frost.md) for etched masks. Give the path enough bounces to leave the object.
 
 The tangent frame uses the triangle's UV derivatives, orthogonalized
 against the interpolated normal. It preserves mirrored UV handedness.

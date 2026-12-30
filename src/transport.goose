@@ -66,7 +66,12 @@ fn sampled_lobes(f: const Finish&, nv: f32, metal: f32, transmission: f32) -> Lo
     // The top coat intercepts light before it can enter the glass. Even
     // an index-matched substrate needs a chance of reflecting at the coat.
     let reflection = f.coat*(0.04+0.96*edge);
-    let g = (1.0 - metal)*transmission*(1.0 - f.dielectric)*(1.0-f.tail*edge)*(1.0-reflection);
+    // A rough surface can transmit through a tilted microfacet even at
+    // grazing incidence. Correct this sampling probability at the hit.
+    // Match the full Schlick term in evaluate_view even for IOR < 1.5.
+    // Keep the legacy grazing response only for the ideal interface.
+    let transmission_edge = if f.glass_roughness > 0 { edge*(1.0-f.rough) } else { f.tail*edge };
+    let g = (1.0 - metal)*transmission*(1.0 - f.dielectric)*(1.0-transmission_edge)*(1.0-reflection);
     let d = peak(f.kd)+peak(f.sheen);
     let r = peak(f.f0);
     // Give each active glossy lobe a nonzero sampling weight. A floor
@@ -109,6 +114,47 @@ struct Scatter {
     wi: float3 = float3_0, weight: float3 = float3_0, pdf: f32 = 0.0,
 }
 
+// Both lobes sample exactly the same visible microfacet distribution.
+fn base_facet(f: const Finish&, b: const Basis&, wo: float3, p: float2) -> float3 {
+    if f.anisotropy > 0 && f.tangent != float3_0 {
+        let frame = Basis { f.tangent,f.bitangent,b.z };
+        return world_axes(frame,visible_normal(local_axes(frame,wo),brushed_width(f),sq(f.rough),p));
+    }
+    world_axes(b,visible_normal(local_axes(b,wo),sqrt(f.a2),p))
+}
+
+// Single-scattering GGX BTDF, for one closed dielectric in air. In the
+// ratio of BTDF to visible-normal sampling density, D, G1(wo) and the
+// refraction Jacobian cancel. G1(wi), the Fresnel correction and the
+// radiance eta² factor remain. Only continuation samples this component,
+// so its competing direct-light density (Scatter.pdf) stays zero.
+fn rough_interface(m: const Material&, f: const Finish&, view: const ViewTerms&,
+                   n: float3, front: bool, color: float3, p: float2) -> Scatter {
+    let b = basis(n);
+    let h = base_facet(f,b,view.wo,p);
+    let vh = cosine(dot(view.wo,h));
+    if vh <= 0 { return Scatter {}; }
+    let eta = if front { 1.0/m.ior } else { m.ior };
+    let k = 1.0-eta*eta*max(0.0,1.0-vh*vh);
+    let tir = k <= 0 || !is_finite(k);
+    let wi = if tir { unit(h*(2*vh)-view.wo) }
+             else { unit(h*(eta*vh-sqrt(k))-view.wo*eta) };
+    let cosine_i = dot(n,wi);
+    if !finite3(wi) || (if tir { cosine_i <= 0 } else { cosine_i >= 0 }) { return Scatter {}; }
+    let nl = abs(cosine_i);
+    let gl = if f.anisotropy > 0 && f.tangent != float3_0 { brushed_mask(f,wi,nl) }
+             else { smith_denominator(nl,f.a2) };
+    let g1 = 2.0*nl/gl;
+    let macro = 1.0-fifth(1.0-view.nv)*(1.0-f.rough);
+    let travel = (1.0-fifth(1.0-vh))/macro;
+    // At total internal reflection redirect the would-be transmitted
+    // share, leaving the ordinary reflected component undisturbed.
+    let tint = if front && !tir { color } else { float3_1 };
+    let weight = tint*(travel*g1*(if tir { 1.0 } else { eta*eta }));
+    if !finite3(weight) { return Scatter {}; }
+    return Scatter { wi:wi,weight:weight };
+}
+
 fn scatter(m: const Material&, f: const Finish&, lut: const Energy&, weights: const Lobes&,
            n: float3, wo: float3, front: bool, color: float3, state: u32&) -> Scatter {
     let nv = clamp(dot(n,wo), 0.00001, 1.0);
@@ -122,6 +168,9 @@ fn scatter_view(m: const Material&, f: const Finish&, view: const ViewTerms&, we
     let wo = view.wo;
     let choice = next_random(state);
     if choice < weights.glass {
+        if f.glass_roughness > 0 {
+            return rough_interface(m,f,view,n,front,color,unit_disk(state));
+        }
         // Ideal refraction with a tinted entry interface. The radiance
         // change across the exit interface cancels the entry eta squared.
         let eta = if front { 1.0/m.ior } else { m.ior };
@@ -138,13 +187,8 @@ fn scatter_view(m: const Material&, f: const Finish&, view: const ViewTerms&, we
     var wi = float3_0;
     if choice < weights.glass + weights.base + weights.coat {
         let base = choice < weights.glass + weights.base;
-        let h = if base && f.anisotropy > 0 && f.tangent != float3_0 {
-            let frame = Basis { f.tangent,f.bitangent,n };
-            world_axes(frame,visible_normal(local_axes(frame,wo),brushed_width(f),sq(f.rough),p))
-        } else {
-            let a2 = if base { f.a2 } else { f.coat_a2 };
-            world_axes(b,visible_normal(local_axes(b,wo),sqrt(a2),p))
-        };
+        let h = if base { base_facet(f,b,wo,p) }
+                else { world_axes(b,visible_normal(local_axes(b,wo),sqrt(f.coat_a2),p)) };
         let scale = 2.0*dot(h,wo);
         wi = v(h.x*scale-wo.x, h.y*scale-wo.y, h.z*scale-wo.z);
     } else {

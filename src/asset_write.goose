@@ -98,10 +98,19 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
             json::format_string(out,label);
             out.push(',');
         }
-        if m.subsurface > 0 || m.subsurface_radius != float3_0 {
-            let r = m.subsurface_radius;
-            format(out,"\"extras\":{\"gooseShotSubsurface\":{\"version\":1,\"weight\":",m.subsurface,
-                   ",\"radius\":[",r.x,",",r.y,",",r.z,"]}},");
+        let wax = m.subsurface > 0 || m.subsurface_radius != float3_0;
+        if wax || m.rough_transmission {
+            out.append("\"extras\":{");
+            if wax {
+                let r = m.subsurface_radius;
+                format(out,"\"gooseShotSubsurface\":{\"version\":1,\"weight\":",m.subsurface,
+                       ",\"radius\":[",r.x,",",r.y,",",r.z,"]}");
+            }
+            if m.rough_transmission {
+                if wax { out.push(','); }
+                out.append("\"gooseShotRoughTransmission\":1");
+            }
+            out.append("},");
         }
         if m.unlit_base {
             // COLOR_0 multiplies base color in glTF, never emissiveFactor.
