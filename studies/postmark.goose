@@ -1,6 +1,7 @@
 // The courier's choreography. Lengths in metres, angles in radians.
 namespace postmark;
-import shot from "../src";
+// Package roots supply rig, body, action, retarget, viseme and options.
+// The web solver needs only those modules. The film imports all of shot.
 
 const HZ: i64 = 60;
 const LAST: i64 = 180;

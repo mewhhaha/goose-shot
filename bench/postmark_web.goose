@@ -1,6 +1,11 @@
 // The site calls the same solver as the film. Keep the GLB's jaw and
 // expression tracks. All other bind-relative locals come from this pose.
-import shot from "../src";
+import body from "../src";
+import body.body_cone;
+import body.viseme;
+import body.retarget;
+import body.action;
+import body.options;
 import postmark from "../studies";
 
 extern fn bone(id: i32, tx: f32, ty: f32, tz: f32, x: f32, y: f32, z: f32, w: f32);
