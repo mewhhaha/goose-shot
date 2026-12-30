@@ -7,6 +7,7 @@ import .screen_types;
 struct Pixel {
     x: i64, y: i64, width: i64, height: i64, seconds: f32, radius: i64, area: Window,
     colors: const float3[:], depths: const float3[:], normals: const float3[:],
+    view: View,
 }
 
 root struct Plan {
@@ -179,6 +180,9 @@ fn apply_with_cache<Shade>(cache: frame_cache::State&, beauty_ready: bool, s: co
     }
     var scratch: float3[>..] = [];
     scratch.resize(count,float3_0);
+    // Match the center rays used for depth, after film, CLI and glTF
+    // camera selection. The crop has full-frame pixel coordinates.
+    let center = view(s.camera,cfg.width,cfg.height);
     var margin = plan.margin;
     for &effect,k in plan.stages {
         let src = if k%2 == 0 { pixels[..] } else { scratch[..] };
@@ -187,7 +191,7 @@ fn apply_with_cache<Shade>(cache: frame_cache::State&, beauty_ready: bool, s: co
         // pass never reads the uncomputed edge of the scratch buffer.
         margin -= effect.radius;
         let output = expand_window(target,cfg.width,cfg.height,margin);
-        var p = Pixel { 0,0,cfg.width,cfg.height,seconds,effect.radius,area,src,depths[..0],normals[..0] };
+        var p = Pixel { 0,0,cfg.width,cfg.height,seconds,effect.radius,area,src,depths[..0],normals[..0],center };
         if effect.depth || effect.normals { p.depths = depths[..]; }
         if effect.normals { p.normals = normals[..]; }
         for y in output.y..output.y+output.height {

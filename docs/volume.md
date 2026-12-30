@@ -97,8 +97,11 @@ A `Sample` stores integrated linear RGB `C` and scalar transmittance `T`.
 `volume::over` and `volume::composite` evaluate **`C + T * background`**.
 The latter modifies an existing full-frame linear RGB buffer. Composite
 before applying any display transform. The [screen pass](screen.md) in
-Flare calls `volume::pixel` with `screen::depth` and combines it with
-`screen::color`. A screen pass leaves geometry coverage unchanged. Use
+Flare passes `p.view` and `screen::depth(p)` to `volume::pixel`, then
+combines that sample with `screen::color(p)`. Use the view from the
+screen pass so the plume follows changes from `--ortho`, `--fit` and
+`--input-camera`. The draw function runs before these overrides.
+A screen pass leaves geometry coverage unchanged. Use
 the isolated layer below for a transparent game effect.
 
 ## Budgets
