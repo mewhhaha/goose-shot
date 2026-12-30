@@ -58,7 +58,8 @@ fn inputs(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> Maps {
     factors.occlusion_strength = 1;
     factors.alpha = 1;
     let q = sample_material(s,factors,pt.uv,pt.p,pt.uv1);
-    Maps { q.albedo,q.emission,q.roughness,q.metallic,q.occlusion,q.alpha }
+    let color = if m.unlit_base { q.emission } else { q.albedo };
+    Maps { color,q.emission,q.roughness,q.metallic,q.occlusion,q.alpha }
 }
 
 fn bounded(c: float3) -> bool {
@@ -178,11 +179,19 @@ fn publish(s: Scene&, cfg: Settings, pixels: const float3[:], alpha: const float
     id
 }
 
-fn bake_with<Paint>(s: Scene&, instance_id: i64, cfg: Settings, var output: Material) -> const u8[:] {
+fn bake_with<Paint>(s: Scene&, instance_id: i64, var cfg: Settings, var output: Material) -> const u8[:] {
+    // KHR_materials_unlit stores one RGBA base map. Its RGB drives
+    // emission in the renderer while the same image supplies coverage.
+    if output.unlit_base {
+        if !cfg.channels.color { return "unlit material baking needs base color"; }
+        if !bounded(output.emission) { return "invalid unlit base color factor"; }
+        cfg.channels = Channels { emission:false,roughness:false,metallic:false };
+    }
     let size = dimensions(cfg);
     if size.len > 0 { return size; }
     if instance_id < 0 || instance_id >= s.instances.len { return "unknown bake instance"; }
     let obj = s.instances[instance_id];
+    if obj.original >= 0 { return "reset material variant before baking"; }
     if obj.material < 0 || obj.material >= s.materials.len { return "unknown bake material"; }
     let source = s.materials[obj.material];
     let invalid = channel_error(source,s.textures.len);
@@ -195,13 +204,14 @@ fn bake_with<Paint>(s: Scene&, instance_id: i64, cfg: Settings, var output: Mate
     if cfg.uv_set == 1 && !mesh.has_uv1 { return "missing bake TEXCOORD_1"; }
     let c = cfg.channels;
     let packed = c.roughness || c.metallic;
-    let retained = (!c.color && output.texture >= 0) || (!c.emission && output.emission_texture >= 0) ||
+    let retained = (!c.color && output.texture >= 0) ||
+        (!c.emission && !output.unlit_base && output.emission_texture >= 0) ||
         (!c.occlusion && output.occlusion_texture >= 0) || (!packed && output.metallic_roughness_texture >= 0) ||
         output.normal_texture >= 0 || has_layer_maps(output);
     if retained && (output.uv_scale != float2_1 || output.uv_offset != float2_0 || output.uv_rotation != 0) {
         return "unbaked maps need an identity UV transform";
     }
-    if !asset::valid_material(output) { return "invalid bake material factors"; }
+    if !asset::valid_material(output) || !is_finite(output.normal_scale) { return "invalid bake material factors"; }
     for slot in asset::MAP_SLOTS {
         let map = asset::map_texture(output,slot);
         if map < -1 || map >= s.textures.len { return "invalid output texture index"; }
@@ -237,6 +247,10 @@ fn bake_with<Paint>(s: Scene&, instance_id: i64, cfg: Settings, var output: Mate
     if c.color {
         output.texture = publish(s,cfg,dst.color,dst.alpha);
         output.uv_sets.base_color = cfg.uv_set;
+        if output.unlit_base {
+            output.emission_texture = output.texture;
+            output.uv_sets.emission = cfg.uv_set;
+        }
     }
     if c.emission {
         output.emission_texture = publish(s,cfg,dst.emission,[]);
@@ -247,7 +261,7 @@ fn bake_with<Paint>(s: Scene&, instance_id: i64, cfg: Settings, var output: Mate
         if packed { output.metallic_roughness_texture = id; output.uv_sets.metallic_roughness = cfg.uv_set; }
         if c.occlusion { output.occlusion_texture = id; output.uv_sets.occlusion = cfg.uv_set; }
     }
-    let material = add_material(s,output);
+    let material = atlas::copy_material(s,obj.material,output);
     s.instances[instance_id].material = material;
     ""
 }
@@ -266,6 +280,7 @@ fn save(s: Scene&, instance_id: i64, path: const u8[:], cfg: Settings = Settings
     }
     if instance_id < 0 || instance_id >= s.instances.len { return "unknown bake instance"; }
     let original = s.instances[instance_id].material;
+    let names = s.material_names.len;
     let textures = s.textures.len;
     let texels = s.texels.len;
     let issue = bake(s,instance_id,cfg);
@@ -275,6 +290,7 @@ fn save(s: Scene&, instance_id: i64, path: const u8[:], cfg: Settings = Settings
         s.texels.resize(texels);
         s.textures.resize(textures);
         s.materials.pop();
+        s.material_names.resize(names);
         s.instances[instance_id].material = original;
     }
     saved

@@ -24,10 +24,12 @@ fn check_maps() {
     var mesh = Mesh {};
     panel(mesh);
     let original = raw(s,mesh);
+    assert(name_material(s,0,"Painted steel") == "");
     let cfg = baker::Settings { width:8,height:4,channels:baker::Channels { occlusion:true } };
     assert(baker::save(s,0,"build/chart.glb",cfg) == "");
     assert(save_scene(s,"build/chart.gltf") == "");
     assert(s.instances[0].material == 1 && s.instances[1].material == 0 && s.materials[0] == original);
+    assert(material_name(s,1) == "Painted steel");
     let baked = s.materials[1];
     assert(baked.metallic_roughness_texture == baked.occlusion_texture && s.textures.len == 6);
     var copy = Scene {};
@@ -50,12 +52,19 @@ fn check_maps() {
     assert(baker::bake_with(s,1,cfg,original,fail_sample) == "roughness sample outside [0,1]");
     assert(baker::save(s,1,"build/missing-baker-directory/test.glb",cfg) != "");
     assert(s.instances[1].material == 0 && s.materials.len == 2 && s.materials[0] == original);
+    assert(s.material_names.len == 2 && material_name(s,0) == "Painted steel");
     assert(s.texels.len == pixels && s.textures.len == 6);
     s.materials[0].emission_texture = 44;
     assert(baker::save(s,1,"build/chart.glb",cfg) == "invalid emission texture");
     s.materials[0] = original;
     assert(baker::bake(s,1,baker::Settings { uv_set:1 }) != "");
     assert(s.texels.len == pixels && s.textures.len == 6 && s.instances[1].material == 0);
+    assert(add_variant(s,"Steel") == "" && bind_variant(s,1,"Steel",1) == "");
+    assert(select_variant(s,"Steel") == "");
+    assert(baker::bake_with(s,1,cfg,original,fail_sample) == "reset material variant before baking");
+    assert(baker::save(s,1,"build/chart.glb",cfg) == "reset material variant before baking");
+    assert(s.instances[1].material == 1 && s.materials.len == 2 && s.texels.len == pixels && s.textures.len == 6);
+    assert(select_variant(s,"") == "" && s.instances[1].material == 0);
     assert(baker::bake(s,1,baker::Settings { width:4,height:4 }) == "");
     let last = s.materials[s.instances[1].material];
     assert(last.occlusion_texture == original.occlusion_texture);
@@ -96,7 +105,39 @@ fn partial() {
     assert(save_scene(s,"build/chart-alpha.glb") == "");
 }
 
+fn unlit() {
+    var scene = Scene {};
+    var mesh = Mesh {};
+    panel(mesh);
+    for uv in mesh.uvs { mesh.uvs1.push(uv); }
+    let tex,problem = texture_rgba(scene,2,1,[128,192,64,204,64,32,255,41]);
+    assert(problem == "");
+    let material = Material { albedo:float3_0,emission:v(0.6,0.7,0.8),ior:1,
+                              texture:tex,emission_texture:tex,alpha:0.9,alpha_mask:true,unlit_base:true };
+    instance(scene,add_mesh(scene,mesh),Transform {},material);
+    assert(save_scene(scene,"build/chart-unlit-source.glb") == "");
+    var s = Scene {};
+    assert(load_scene(s,"build/chart-unlit-source.glb") == "");
+    let bad = baker::Settings { width:2,height:1,channels:baker::Channels { color:false } };
+    assert(baker::bake(s,0,bad) == "unlit material baking needs base color");
+    let cfg = baker::Settings { width:2,height:1,uv_set:1 };
+    assert(baker::save(s,0,"build/chart-unlit.glb",cfg) == "");
+    assert(s.textures.len == 2);
+    var copy = Scene {};
+    assert(load_scene(copy,"build/chart-unlit.glb") == "");
+    let m = copy.materials[copy.instances[0].material];
+    assert(m.unlit_base && m.alpha_mask && m.uv_sets.base_color == 1 && m.uv_sets.emission == 1);
+    for x in 2 {
+        let uv = float2 { (x+0.5)/2,0.5 };
+        let expected = sample_material(scene,material,uv,float3_0);
+        let sample = sample_material(copy,m,float2_0,float3_0,uv);
+        assert(length(sample.emission-expected.emission) < 0.008);
+        assert(abs(sample.alpha-expected.alpha) < 0.002);
+    }
+}
+
 fn main() {
+    unlit();
     check_maps();
     partial();
     var s = Scene {};

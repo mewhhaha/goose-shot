@@ -14,14 +14,14 @@ def compare(data, expected):
     assert len(data) == len(expected) and all(abs(a-b) <= 1 for a, b in zip(data, expected)), (data, expected)
 
 
-def image(doc, blob, slot, color):
+def image(doc, blob, slot, color, channels=3, width=8, height=4):
     source = doc["textures"][slot["index"]]["source"]
     view = doc["bufferViews"][doc["images"][source]["bufferView"]]
     i = view["byteOffset"]
     png = blob[i:i+view["byteLength"]]
     assert (b"sRGB" in png) == color
-    rows = decode_png(png, 3)
-    assert len(rows) == 4 and len(rows[0]) == 8*3
+    rows = decode_png(png, channels)
+    assert len(rows) == height and len(rows[0]) == width*channels
     return rows
 
 
@@ -30,6 +30,7 @@ for ext in ["glb", "gltf"]:
     assert len(doc["images"]) == 3
     assert [m["primitives"][0]["material"] for m in doc["meshes"]] == [1, 0]
     source, baked = doc["materials"]
+    assert source["name"] == baked["name"] == "Painted steel"
     assert "baseColorTexture" not in source["pbrMetallicRoughness"]
     pbr = baked["pbrMetallicRoughness"]
     assert pbr["baseColorFactor"] == [.4, .6, .94, 1]
@@ -50,4 +51,12 @@ for ext in ["glb", "gltf"]:
             compare(colors[y][part], list(map(srgb, rgb)))
             compare(emission[y][part], list(map(srgb, glow)))
             compare(orm[y][part], [round(c*255) for c in packed])
-print("decoded both glTF channel sets with independent transfer curves and factors")
+doc, blob = unpack(Path("build/chart-unlit.glb"))
+primitive = doc["meshes"][0]["primitives"][0]
+baked = doc["materials"][primitive["material"]]
+assert baked["alphaMode"] == "MASK" and "KHR_materials_unlit" in baked["extensions"]
+slot = baked["pbrMetallicRoughness"]["baseColorTexture"]
+assert slot["texCoord"] == 1
+rgba, = image(doc, blob, slot, True, 4, 2, 1)
+compare(rgba, [128, 192, 64, 204, 64, 32, 255, 41])
+print("decoded both glTF channel sets and unlit coverage with independent transfer curves and factors")

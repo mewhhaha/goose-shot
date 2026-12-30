@@ -49,6 +49,12 @@ store multipliers. Factors and vertex paint still apply exactly once
 at shading time. Keep map values within [0,1] and put luminous intensity
 in the material.
 
+* A baked material keeps its display name. Reset a variant preview with
+  `select_variant(scene, "")` before baking an overridden instance.
+* Imported `KHR_materials_unlit` materials use one RGBA image. Select
+  `color` and edit `Maps.color` and `Maps.alpha` in a callback. Other
+  channel selections have no effect on an unlit output. The renderer uses
+  its RGB for emission and preserves alpha clipping on export.
 * Choose `uv_set:0` or `uv_set:1` for the output. Each source reads its
   own UV set and transform. An unbaked map needs an identity transform
   because the source material shares one transform across slots.
