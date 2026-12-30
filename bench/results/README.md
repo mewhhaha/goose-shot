@@ -1,6 +1,10 @@
 # Goose Shot and Bloodshot on one Linux host
 
-**[Latest measurements for 2b1e303](2b1e303.md)** cover 1080p and 4K
+The [five-bounce lighting preview](preview.md) rendered Celadon at
+1080p in 1.098 seconds including PNG delivery. This measured 12.25×
+against Bloodshot. Full shading took 5.751 seconds and reached 2.34×.
+
+**[Measurements for 2b1e303](2b1e303.md)** cover 1080p and 4K
 direct light, the five-bounce Celadon film and complete builds.
 All eight 1080p direct-light cases reached 10× after warm-up, spanning
 11.54× to 19.51×. Seven reached it on the first frame with setup included.

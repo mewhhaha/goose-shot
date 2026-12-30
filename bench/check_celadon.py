@@ -33,6 +33,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("images", type=Path, help="directory used with --include-preview --save-images")
     parser.add_argument("--report", type=Path, help="verify both images against trial one of the timing JSON")
+    parser.add_argument("--preview-image", type=Path, help="use a separately named preview with the same full-rate PNG")
     args = parser.parse_args()
     try:
         row = None
@@ -48,6 +49,8 @@ def main():
         }
         for engine in ("goose_shot", "preview"):
             path = args.images / f"{engine}-{SIZE}.png"
+            if engine == "preview" and args.preview_image:
+                path = args.preview_image
             image = identify(path)
             if row and image["sha256"] != row[engine]["png_sha256"][0]:
                 parser.error(f"{path} does not match trial one in {args.report}")
