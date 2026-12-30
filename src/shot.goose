@@ -75,6 +75,8 @@ import .octahedral;
 import .texture_io;
 import .bake_texture;
 import .baker;
+import .decal_bake;
+import .decal_export;
 import .triplanar;
 import .unwrap;
 import .wear;
@@ -658,7 +660,9 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
                 for i in s.textures.len { check_output(opt,str(prefix,".tex-",i,".png")); }
                 for i in s.instances.len+s.nodes.len { check_output(opt,str(prefix,".node-",i,".gdshader")); }
             }
-            let failure = if opt.godot_bundle { godot::save(s,opt.model[..opt.model.len-4]) }
+            if opt.decal_bundle { check_output(opt,str(opt.model[..opt.model.len-4],".decals.json")); }
+            let failure = if opt.decal_bundle { decal::save(s,opt.model[..opt.model.len-4]) }
+                          else if opt.godot_bundle { godot::save(s,opt.model[..opt.model.len-4]) }
                           else if opt.report.len > 0 { cost::save(s,opt.model,opt.report,opt.costs) }
                           else { save_scene(s,opt.model) };
             if failure.len > 0 { fail(failure); }

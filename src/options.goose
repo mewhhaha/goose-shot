@@ -41,7 +41,7 @@ struct Options {
     preview_link: gpu_preview::Link = gpu_preview::Link.Off,
     extension: const u8[:] = "png",
     layered: bool = false, layers: layers::Passes = layers::Passes {},
-    model: const u8[:] = "", godot_bundle: bool = false,
+    model: const u8[:] = "", godot_bundle: bool = false, decal_bundle: bool = false,
     report: const u8[:] = "", costs: cost::Check = cost::Check {},
     animation: const u8[:] = "",
     factors: MaterialTarget[..64] = [],
@@ -142,6 +142,7 @@ fn help(spec: const Film&) {
     print("  --params            Show adjustable parameters");
     print("  --set NAME=VALUE    Override a parameter without rebuilding");
     print("  --export FILE       Export this pose to GLB, glTF or OBJ");
+    print("  --export-decals FILE.glb  Write a GLB and editable local decal sidecar");
     print("  --export-godot FILE.glb  Write a GLB and editable surface shader files");
     print("  --asset-report FILE   Save GLB or glTF cost breakdown as JSON");
     print("  --budgets FILE --profile NAME  Check inclusive per-asset limits");
@@ -455,10 +456,14 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--budgets" { opt.costs.budgets = value; }
         else if key == "--profile" { opt.costs.profile = value; }
         else if key == "--lod" { opt.costs.level = value; lod_option = true; }
-        else if key == "--export" || key == "--export-godot" {
+        else if key == "--export" || key == "--export-godot" || key == "--export-decals" {
             if opt.model.len > 0 { fail("choose one model export"); }
             opt.model = value;
             opt.godot_bundle = key == "--export-godot";
+            opt.decal_bundle = key == "--export-decals";
+            if opt.decal_bundle && (value.len <= 4 || value[value.len-4..] != ".glb") {
+                fail("--export-decals requires FILE.glb");
+            }
             if opt.godot_bundle && (value.len <= 4 || value[value.len-4..] != ".glb") {
                 fail("--export-godot requires FILE.glb");
             }
@@ -627,7 +632,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         fail("--input-deps needs a quiet file export");
     }
     if opt.report.len > 0 {
-        if opt.godot_bundle || (opt.model.len == 0 && opt.animation.len == 0) || opt.lint || opt.picked || opt.scout ||
+        if opt.godot_bundle || opt.decal_bundle || (opt.model.len == 0 && opt.animation.len == 0) || opt.lint || opt.picked || opt.scout ||
            opt.still.len > 0 || opt.directory.len > 0 || opt.pipe || opt.audit || opt.trials > 0 {
             fail("--asset-report requires an isolated GLB or glTF export");
         }
