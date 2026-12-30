@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Render the two camera pairs on the Postmark page without a video editor.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dest=build/character-clips
+jobs=${SHOT_JOBS:-4}
+case "${1:-}" in
+    postmark)
+        name=postmark
+        # Six full steps on both builds, shown at film speed.
+        takes=(tall=0 tall=1)
+        flags=(--size 432x480 --range 0:179 --spp 7 --temporal 4)
+        rate=60
+        poster=76
+        ;;
+    impact)
+        name=postmark-impact
+        # Sample the original 60 Hz movement and play those keys at 24 Hz.
+        # The impulse lands at frame 76.8, or 1.2 s into this excerpt.
+        takes=(strength=0.55 strength=1.55)
+        flags=(--size 648x720 --range 48:143 --spp 5 --temporal 3 --set load=0.22 --set impact=0.72)
+        rate=24
+        poster=38
+        ;;
+    *) echo "Usage: ./scripts/character-clips {postmark|impact}" >&2; exit 2 ;;
+esac
+mkdir -p "$dest"
+still=$name
+if [[ $name == postmark ]]; then still=postmark-pair; fi
+if [[ -e "$dest/$name.mp4" || -e "$dest/$still.png" ]]; then
+    echo "Move the existing $name clip and $still poster out of $dest first." >&2
+    exit 1
+fi
+stage=$(mktemp -d "$dest/.render.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+./scripts/build examples/rig/postmark.goose "$dest/courier"
+inputs=()
+for i in 0 1; do
+    echo "Rendering ${takes[i]}"
+    "$dest/courier" --allow-files . --allow-fork -- --set "${takes[i]}" "${flags[@]}" \
+        --shutter 140 --bounces 1 --jobs "$jobs" --pipe --progress >"$stage/$i.ppm"
+    inputs+=(-f image2pipe -vcodec ppm -framerate "$rate" -i "$stage/$i.ppm")
+done
+pair='[0][1]hstack=inputs=2'
+transfer='scale=in_range=full:out_range=tv:out_color_matrix=bt709'
+transfer+=',setparams=range=limited:color_primaries=bt709:colorspace=bt709:color_trc=iec61966-2-1'
+ffmpeg -v error -nostdin -n "${inputs[@]}" -filter_complex "$pair,select='eq(n,$poster)'" \
+    -frames:v 1 "$stage/$still.png"
+ffmpeg -v error -nostdin -n "${inputs[@]}" -filter_complex "$pair,$transfer" -an \
+    -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc iec61966-2-1 \
+    -c:v libx264 -preset slow -crf 15 -pix_fmt yuv420p -movflags +faststart -threads 3 "$stage/$name.mp4"
+ln "$stage/$still.png" "$dest/$still.png"
+ln "$stage/$name.mp4" "$dest/$name.mp4"
+echo "Wrote $dest/$name.mp4 at $rate fps and $dest/$still.png"

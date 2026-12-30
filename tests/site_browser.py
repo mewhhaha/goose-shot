@@ -136,6 +136,151 @@ def performance(page):
     assert page.input_value("#scene-choice") == "skyline" and page.input_value("#spp-choice") == "4"
 
 
+def postmark(browser, url):
+    """Use the published replay ZIP and WASM, including the custom GLB download."""
+    page = browser.new_page(permissions=["clipboard-read", "clipboard-write"], reduced_motion="reduce")
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
+    page.goto(url)
+    page.locator('h3 a[href="postmark.html"]').click()
+    page.wait_for_url(urljoin(url, "postmark.html"))
+    surface = page.locator("#surface")
+    surface.wait_for(state="visible")
+    page.evaluate("document.fonts.ready")
+    for width in (320, 390, 412, 700, 896, 1080, 1440):
+        page.set_viewport_size({"width": width, "height": 920})
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), width
+        assert surface.bounding_box()["height"] > 260
+    assert page.inner_text("#key") == "f76"
+    assert page.inner_text("#height") == "47 cm"
+    assert page.locator("#play").get_attribute("aria-label") == "Play animation"
+    assert not page.is_visible("#bones") and not page.is_visible("#fallback")
+    assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.endsWith('.mp4'))")
+
+    surface.focus()
+    upright = surface.screenshot()
+    surface.press("ArrowRight")
+    assert surface.screenshot() != upright
+    surface.press("Home")
+    assert surface.screenshot() == upright
+    page.click("#skeleton")
+    assert page.locator("#bones").is_visible()
+    page.click("[data-take=yield]")
+    assert page.inner_text("#height") == "21 cm" and page.inner_text("#effort") == "100%"
+    assert page.inner_text("#key") == "f86" and page.is_visible("#mark")
+    page.click("[data-take=resist]")
+    assert page.inner_text("#height") == "39 cm" and page.inner_text("#key") == "f86"
+    page.click('[data-tall="1"]')
+    assert "Tall" in surface.get_attribute("aria-label")
+    assert page.inner_text("#height") == "39 cm"
+    page.click("[data-take=lift]")
+    assert "the face" in page.inner_text("#hint")
+    page.click("#next")
+    assert page.inner_text("#key") == "f78"
+    page.click("#prev")
+    assert page.inner_text("#key") == "f77"
+    page.locator("#strength").press("ArrowLeft")
+    assert page.inner_text("#strength-out") == "0.95×"
+    assert not page.locator('[data-take][aria-pressed=true]').count()
+    page.locator("#brace").press("End")
+    page.locator("#load").press("End")
+    page.locator("#impact").press("End")
+    page.locator("#hit_time").press("ArrowRight")
+    assert page.inner_text("#key") == "f85"
+    page.click("[data-format=still]")
+    assert page.inner_text("#command").endswith("--at f85 --still build/postmark.png")
+    page.click("[data-format=clip]")
+    page.click("#copy")
+    page.wait_for_function("document.querySelector('#copy span').textContent === 'Copied'")
+    assert page.evaluate("navigator.clipboard.readText()") == (
+        "./goose-shot rig/postmark --set tall=1 --set strength=0.95 --set brace=1 --set load=0.5 "
+        "--set impact=1 --set hit_time=1.26 --set stage=0 --export-animation build/postmark.glb"
+    )
+    with page.expect_download() as downloaded:
+        page.click("#bake")
+    assert downloaded.value.suggested_filename == "postmark-tall.glb"
+    glb = downloaded.value.path().read_bytes()
+    assert glb[:4] == b"glTF" and int.from_bytes(glb[8:12], "little") == len(glb)
+    model = json.loads(glb[20:20+int.from_bytes(glb[12:16], "little")])
+    assert len(model["skins"][0]["joints"]) == 28
+    assert model["animations"][0]["extras"]["gooseShot"] == {
+        "film": "rig/postmark", "tall": 1, "strength": .95, "brace": 1, "load": .5,
+        "impact": 1, "hit_time": 1.26,
+    }
+
+    page.click('[data-tall="0"]')
+    assert "Save all 181 poses" in page.inner_text("#save-note")
+    page.click('[data-tall="1"]')
+    page.click("#replay")
+    assert page.is_visible("#pause-icon") and not page.is_visible("#play-icon")
+    assert page.get_attribute("#slow", "aria-pressed") == "true"
+    page.wait_for_function("document.querySelector('#play').getAttribute('aria-label') === 'Play animation'")
+    assert page.inner_text("#key") == "f116"
+    assert page.is_visible("#play-icon") and not page.is_visible("#pause-icon")
+    assert page.get_attribute("#slow", "aria-pressed") == "false"
+    page.locator("#frame").press("Home")
+    assert page.is_disabled("#prev") and page.inner_text("#key") == "f0"
+    page.click("#slow")
+    page.click("#play")
+    page.wait_for_function("document.querySelector('#frame').valueAsNumber > 1")
+    page.click("#play")
+    assert page.get_attribute("#slow", "aria-pressed") == "true"
+    page.locator("#frame").press("End")
+    assert page.is_disabled("#next") and page.inner_text("#key") == "f180"
+    assert surface.evaluate("c => c.getContext('webgl2').getError()") == 0
+    if surface.evaluate("c => !!(window.loss = c.getContext('webgl2').getExtension('WEBGL_lose_context'))"):
+        page.evaluate("loss.loseContext()")
+        page.locator("#fallback").wait_for(state="visible")
+        page.evaluate("loss.restoreContext()")
+        surface.wait_for(state="visible")
+        assert page.inner_text("#key") == "f180" and page.is_visible("#bones")
+    page.locator("#response").scroll_into_view_if_needed()
+    page.locator("#trace").wait_for(state="visible")
+    assert page.inner_text("#weak") == "21 cm" and page.inner_text("#strong") == "39 cm"
+    with page.expect_download() as downloaded:
+        page.click("#csv")
+    assert downloaded.value.suggested_filename == "postmark-impact.csv"
+    data = downloaded.value.path().read_text().splitlines()
+    assert len(data) == 193
+    for row, height in ((data[39], 21), (data[135], 39)):
+        cells = row.split(",")
+        assert cells[0] == "86" and round(float(cells[6])*100) == height
+    assert page.locator("video").count() == 3
+    for video, duration in zip(page.locator("video").all(), [4, 3, 4]):
+        video.evaluate("v => v.play()")
+        assert video.evaluate("v => v.duration") == duration
+        video.evaluate("v => v.pause()")
+    page.locator("#pair").evaluate("v => v.currentTime = 2.5")
+    page.locator("#stamp", has_text="f108").wait_for()
+    # The comparison video is available before either the solver or the
+    # chart. Start it while the WASM request is still in flight.
+    pending = []
+    page.route("**/site/postmark.wasm", lambda route: pending.append(route), times=1)
+    page.reload(wait_until="domcontentloaded")
+    pair = page.locator("#pair")
+    pair.evaluate("v => { v.playbackRate = 0.25; return v.play() }")
+    pending.pop().continue_()
+    page.locator("#response").scroll_into_view_if_needed()
+    page.locator("#trace").wait_for(state="visible")
+    stamp = page.inner_text("#stamp")
+    page.wait_for_function("""stamp => !document.querySelector('#pair').paused &&
+        document.querySelector('#stamp').textContent !== stamp""", arg=stamp, timeout=5000)
+    pair.evaluate("v => v.pause()")
+
+    page.route("**/site/postmark.wasm", lambda route: route.abort(), times=1)
+    page.reload()
+    page.locator("#status", has_text="couldn’t start").wait_for()
+    assert page.is_visible("#fallback a[download]") and not page.is_visible("#bake")
+    assert not errors, errors
+    page.close()
+    page = browser.new_page(java_script_enabled=False)
+    page.goto(urljoin(url, "postmark.html"))
+    assert page.is_visible("#fallback img") and page.is_visible("#fallback a[download]")
+    assert not page.is_visible("#studio") and not page.is_visible("#source")
+    page.close()
+
+
 def agents(browser, url):
     permissions = ["clipboard-read", "clipboard-write"]
     page = browser.new_page(permissions=permissions, reduced_motion="reduce")
@@ -296,5 +441,6 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=chromium)
         check(browser, target)
         agents(browser, target)
+        postmark(browser, target)
         browser.close()
     print("Browser checks passed for", target)

@@ -35,6 +35,13 @@ Only enable `--allow-source-edits` when you intend to accept code changes.
 
 ## Pose a character and measure effort
 
+[Try Postmark in the browser](https://mewhhaha.github.io/goose-shot/postmark.html)
+to see how strength changes the courier’s response to a hit. When moving
+between examples, check `--params --json` and the units in each guide.
+[Postmark](postmark.md) takes a strength multiplier and a linear impulse
+at the paw. [Catch](catch.md) takes a torque limit in N·m and an angular
+impulse in N·m·s at the elbow.
+
 For a biped, start with `./goose-shot recipes pose-biped --json`.
 Run the listed commands in order in a fresh project. They look up the
 body and skin APIs, create a Postmark film, and export a three-key walk
@@ -46,7 +53,9 @@ To author your own rig, start with [body::adult](body.md) for a standing
 height in metres or edit `body::Shape` directly. Keep the indices returned
 by `body::build`, apply the root motion, then call `body::reach` with a
 goal and pole point. Measure the endpoint residual. Keep the same world
-goal and orientation during foot contact. For an animated sleeve use the
+goal and orientation during foot contact. Generate [starter weights](body_weights.md)
+with `weights::biped` and inspect the results at the limits of the bend.
+For an animated sleeve use the
 [rig::attach example](rigging.md#animate-weighted-surfaces-and-rigid-props)
 to supply rest vertices, weights and a matching logical node hierarchy.
 

@@ -1,11 +1,18 @@
-# Goose Shot 0.2.0 for agents
+# Goose Shot 0.3.0 for agents
 
 [Read the skill](../skills/goose-shot/SKILL.md) · [Connect an MCP client](mcp.md) · [Try the interactive check](https://mewhhaha.github.io/goose-shot/agents.html) · [Browse game features](game_features.md)
 
-An agent can now start a project, inspect a named part, make a measured
-change and verify a game asset after moving it. The launcher includes 56
-films and 15 searchable recipes. The new [Headland library](library.md)
-shows how to build a scene from reusable, seedable Goose functions.
+The launcher includes 57 films and 17 searchable recipes. For a character
+brief, use `./goose-shot recipes pose-biped --json` to compare two sets
+of leg lengths and reload a walk. Run `./goose-shot catalog weights::biped`
+to [fit starter skin weights](body_weights.md) to a rest mesh.
+Try `./goose-shot recipes catch-impact --json`
+to verify muscle effort, a dip after contact and recovery.
+[Adjust the Postmark rig](https://mewhhaha.github.io/goose-shot/postmark.html)
+in a browser or [read about the character tools](game_features.md#character-animation-in-030).
+
+For a scene, the [Headland library](library.md) shows how to build
+reusable props from seedable Goose functions.
 
 [![An enamel storm lantern, a stone cairn and three succulents in the Headland scene](library/headland.png)](../examples/library/headland.goose)
 
@@ -36,6 +43,10 @@ the world-space [contact plan](../examples/rig/plant.contacts.json).
 
 ## Changes since 0.1.0
 
+The [character tools](game_features.md#character-animation-in-030)
+cover the new body, skinning, action and impact workflows in 0.3.0.
+The table below lists the workflows introduced in 0.2.0.
+
 | Workflow | Issue | Pull request |
 | --- | ---: | ---: |
 | [Check the host, compilers and missing inputs](probe.md) | [#204](https://github.com/mewhhaha/goose-shot/issues/204) | [#214](https://github.com/mewhhaha/goose-shot/pull/214) |
@@ -61,6 +72,11 @@ also exercises UV seam splits, packed material maps and embedded images.
 
 ## Upgrade notes
 
+- Postmark keeps the original walk and wave controls. The new 28-joint
+  rig adds clothing and tail joints, and the face now has a `LipPlane`
+  parent. Update cached joint indices and paths, use the [current contact
+  thresholds](postmark.md#measure-foot-slide) and regenerate previews
+  and game exports together.
 - The CLI still compiles Goose to Wasm64 and uses wtime for native code.
   Set up a fresh copy or use the matching authoring kit. The prebuilt
   film archive runs the included examples without a compiler.
