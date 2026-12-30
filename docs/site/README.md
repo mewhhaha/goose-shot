@@ -30,6 +30,12 @@ counts, aspect ratios and playback rates. `./goose-shot test --full`
 validates every pose of both homepage models and compares the film cards
 with the metadata from the compiled Goose examples.
 
+For an optional browser check, install Python Playwright and a build of
+Chromium or Chrome with H.264 playback. Set `CHROME_PATH` if the browser
+is outside your PATH. With the local server running, use
+`python3 tests/site_browser.py` or pass the deployed URL as an argument
+to test GitHub Pages directly.
+
 ## Rebuild the media
 
 The site includes the rendered assets. To change one, set up the
