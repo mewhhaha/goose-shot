@@ -323,7 +323,7 @@ inline fn texture::factors(m: const Material&) -> Pigment {
 }
 
 fn sample_material(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> Pigment {
-    var sample = sample_material(s,m,pt.uv,pt.p,pt.uv1);
+    var sample = wear::shade(s,m,pt);
     sample.albedo *= xyz(pt.tint);
     if m.unlit_base { sample.emission *= xyz(pt.tint); }
     sample.alpha *= pt.tint.w;
@@ -335,6 +335,14 @@ fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3) -
 }
 
 fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3, uv1: float2) -> Pigment {
+    if m.wear_layer >= 0 {
+        let pt = SamplePoint { p,float3_0,uv,float3_0,true,uv1 };
+        return wear::shade(s,m,pt);
+    }
+    return texture::from_maps(s,m,uv,p,uv1);
+}
+
+fn texture::from_maps(s: const Scene&, m: const Material&, uv: float2, p: float3, uv1: float2) -> Pigment {
     var sample = texture::factors(m);
     if m.emission_texture < 0 && !has_finish_maps(m) { return sample; }
     let first = texture::transform_uv(m,uv) + m.uv_offset;
@@ -408,4 +416,65 @@ fn mapped_normal(s: const Scene&, m: const Material&, w: const World&, id: i32, 
     let mapped = unit((tangent*local.x + bitangent*local.y)*m.normal_scale + n*local.z);
     if !finite3(mapped) || dot(mapped,n) <= 0.0 || dot(mapped,wo) <= 0.0 { return n; }
     mapped
+}
+
+// Evaluate a wear texture in local coordinates. Procedural patterns can
+// then cover several UV islands without a seam or slide during motion.
+fn wear::weight(s: const Scene&, layer: const wear::Layer&, pt: const SamplePoint&) -> f32 {
+    let mask .= layer.mask;
+    var c = float4_1;
+    if mask.vertex {
+        c = pt.tint;
+    } else if mask.texture >= 0 {
+        let q = (if mask.uv_set == 1 { pt.uv1 } else { pt.uv }) + float2 { mask.offset.x,mask.offset.y };
+        let id = mask.texture;
+        match s.textures[id] {
+            Image img => {
+                let pixels = image_pixels(s,id);
+                if mask.channel == wear::Channel.Alpha {
+                    if img.alpha {
+                        c.w = texture::bilinear(pixels,img.first+img.width*img.height,img.width,img.height,q,false).x;
+                    }
+                } else {
+                    let rgb0 = texture::bilinear(pixels,img.first,img.width,img.height,q,false);
+                    c = float4 { rgb0.x,rgb0.y,rgb0.z,1 };
+                }
+            },
+            Procedural proc => {
+                let t = s.instances[layer.owner].transform;
+                let local = rotate(conjugate(normalize(t.rotation)),pt.p-t.translation)/t.scale;
+                let p = texture::pattern(proc.pattern,q,local+mask.offset);
+                c = float4 { p.x,p.y,p.z,1 };
+            },
+        }
+    }
+    let raw = match mask.channel { Red => c.x, Green => c.y, Blue => c.z, Alpha => c.w };
+    let value = clamp(raw,0.0,1.0);
+    mask.amount * (if mask.invert { 1.0-value } else { value })
+}
+
+// Mix the material responses, then apply COLOR_0 once in sample_material.
+// Only the paint's color and two scalar finish channels participate.
+fn wear::shade(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> Pigment {
+    var mixed = texture::from_maps(s,m,pt.uv,pt.p,pt.uv1);
+    if m.wear_layer < 0 { return mixed; }
+    let layer .= s.wear_layers[m.wear_layer];
+    let w = weight(s,layer,pt);
+    if w == 0 { return mixed; }
+    let b = texture::from_maps(s,s.materials[layer.exposed],pt.uv,pt.p,pt.uv1);
+    if w == 1 {
+        mixed.albedo = b.albedo;
+        mixed.roughness = b.roughness;
+        mixed.metallic = b.metallic;
+    } else {
+        mixed.albedo = lerp(mixed.albedo,b.albedo,w);
+        mixed.roughness += w*(b.roughness-mixed.roughness);
+        mixed.metallic += w*(b.metallic-mixed.metallic);
+    }
+    mixed
+}
+
+fn surface_albedo(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> float3 {
+    if m.wear_layer >= 0 { return sample_material(s,m,pt).albedo; }
+    xyz(pt.tint)*material_color(s,m,if m.uv_sets.base_color == 1 { pt.uv1 } else { pt.uv },pt.p)
 }

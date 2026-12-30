@@ -54,6 +54,15 @@ struct UVSets {
     clearcoat: u8 = 0, coat_roughness: u8 = 0, transmission: u8 = 0, occlusion: u8 = 0,
 }
 
+enum wear::Channel { Red, Green, Blue, Alpha }
+struct wear::Mask {
+    texture: i32 = -1, vertex: bool = false, channel: wear::Channel = wear::Channel.Red,
+    amount: f32 = 1, invert: bool = false, uv_set: u8 = 0, offset: float3 = float3_0,
+}
+struct wear::Layer {
+    owner: i64, base: i32, exposed: i32, mask: wear::Mask,
+}
+
 struct Material {
     albedo: float3 = float3 { 0.6, 0.6, 0.6 },
     roughness: f32 = 0.5,
@@ -83,6 +92,7 @@ struct Material {
     occlusion_texture: i32 = -1,
     occlusion_strength: f32 = 1.0,
     uv_sets: UVSets = UVSets {},
+    wear_layer: i32 = -1,
     unlit_base: bool = false, // Imported KHR_materials_unlit stores base RGB in emission.
 }
 
@@ -91,7 +101,7 @@ inline fn has_layer_maps(m: const Material&) -> bool {
 }
 
 inline fn has_finish_maps(m: const Material&) -> bool {
-    m.texture >= 0 || m.metallic_roughness_texture >= 0 || m.occlusion_texture >= 0 || has_layer_maps(m)
+    m.wear_layer >= 0 || m.texture >= 0 || m.metallic_roughness_texture >= 0 || m.occlusion_texture >= 0 || has_layer_maps(m)
 }
 
 struct LookName { offset: i64 = 0, size: i64 = 0 }
@@ -177,6 +187,7 @@ root struct Scene {
     faces: int3[>..] = [], // global indices, even for the second mesh
     meshes: MeshRange[>..] = [],
     materials: Material[>..] = [],
+    wear_layers: wear::Layer[>..] = [],
     look_text: u8[>..] = [],
     material_names: LookName[>..] = [],
     variant_names: LookName[>..] = [],
@@ -280,6 +291,7 @@ fn clear_scene(s: Scene&) {
     s.faces.clear();
     s.meshes.clear();
     s.materials.clear();
+    s.wear_layers.clear();
     s.look_text.clear();
     s.material_names.clear();
     s.variant_names.clear();
