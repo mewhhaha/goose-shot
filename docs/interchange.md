@@ -429,6 +429,9 @@ a skinned hip.
 
 ### Skinned meshes
 
+For named joints, reusable bind geometry and per-instance posing, see
+[Edit a skinned glTF character](characters.md).
+
 Use the same `--input` and `--clip` flags for a rigged GLB. The importer
 computes the joint hierarchy at each requested time. It applies local
 morph deltas first, then blends joint matrices in world space with the
