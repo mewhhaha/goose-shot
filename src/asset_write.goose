@@ -108,36 +108,75 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
     return true;
 }
 
-fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:]) {
-    // glTF attaches the material to the primitive. Variants reuse the same
-    // vertex/index accessors and repeated instances share one mesh record.
+fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes: const SceneNode[:]) {
+    // Link siblings in reverse order for a linear-time walk in scene order.
+    var first: i64[>..] = [];
+    var sibling: i64[>..] = [];
+    first.resize(nodes.len,-1);
+    sibling.resize(nodes.len,-1);
+    for j in nodes.len {
+        let i = nodes.len-1-j;
+        let parent = nodes[i].parent;
+        if parent >= 0 {
+            sibling[i] = first[parent];
+            first[parent] = i;
+        }
+    }
     var variants = dictionary<i64, i64> {};
     var meshes: u8[>..] = [];
     out.append(",\"scene\":0,\"scenes\":[{\"nodes\":[");
-    for i in s.instances.len {
-        if i != 0 { out.push(','); }
-        format(out, i);
+    var comma = false;
+    for &n,i in nodes {
+        if n.parent >= 0 { continue; }
+        if comma { out.push(','); }
+        format(out,i);
+        comma = true;
     }
     out.append("]}],\"nodes\":[");
-    for item, i in s.instances {
-        let key = ((item.mesh as i64) << 32) | item.material;
-        let next = variants.count;
-        let id = variants.get_or_insert(key, next);
-        if id == next {
-            if id != 0 { meshes.push(','); }
-            let a = (item.mesh as i64) * 4;
-            format(meshes, "{\"primitives\":[{\"attributes\":{\"POSITION\":", a, ",\"NORMAL\":", a + 1,
-                   ",\"TEXCOORD_0\":", a + 2);
-            if tangents[item.mesh] >= 0 && needs_tangents(s, item.material) {
-                format(meshes, ",\"TANGENT\":", tangents[item.mesh]);
-            }
-            format(meshes, "},\"indices\":", a + 3, ",\"material\":", item.material, "}]}");
-        }
+    for &n,i in nodes {
         if i != 0 { out.push(','); }
-        let t = item.transform.translation;
-        let q = normalize(item.transform.rotation);
-        let k = item.transform.scale;
-        format(out, "{\"mesh\":", id, ",\"translation\":[", t.x, ",", t.y, ",", t.z, "],\"rotation\":[",
+        out.push('{');
+        if n.name_len > 0 {
+            out.append("\"name\":");
+            json::format_string(out,node_name(s,i));
+            out.push(',');
+        }
+        if n.extras_len > 0 {
+            out.append("\"extras\":");
+            out.append(node_extras(s,i));
+            out.push(',');
+        }
+        if first[i] >= 0 {
+            out.append("\"children\":[");
+            var child = first[i];
+            while child >= 0 {
+                format(out,child);
+                child = sibling[child];
+                if child >= 0 { out.push(','); }
+            }
+            out.append("],");
+        }
+        if n.instance_id >= 0 {
+            let item = export_instance(s,n);
+            let key = ((item.mesh as i64) << 32) | item.material;
+            let next = variants.count;
+            let id = variants.get_or_insert(key, next);
+            if id == next {
+                if id != 0 { meshes.push(','); }
+                let a = (item.mesh as i64) * 4;
+                format(meshes, "{\"primitives\":[{\"attributes\":{\"POSITION\":", a, ",\"NORMAL\":", a + 1,
+                       ",\"TEXCOORD_0\":", a + 2);
+                if tangents[item.mesh] >= 0 && needs_tangents(s, item.material) {
+                    format(meshes, ",\"TANGENT\":", tangents[item.mesh]);
+                }
+                format(meshes, "},\"indices\":", a + 3, ",\"material\":", item.material, "}]}");
+            }
+            format(out,"\"mesh\":",id,",");
+        }
+        let t = n.local.translation;
+        let q = normalize(n.local.rotation);
+        let k = n.local.scale;
+        format(out, "\"translation\":[", t.x, ",", t.y, ",", t.z, "],\"rotation\":[",
                q.x, ",", q.y, ",", q.z, ",", q.w, "],\"scale\":[", k.x, ",", k.y, ",", k.z, "]}");
     }
     out.append("],\"meshes\":[");
@@ -158,6 +197,9 @@ fn write_animation(out: u8[>..]&, s: const Scene&, glb: bool,
 }
 
 fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip) -> const u8[:] {
+    var nodes: SceneNode[>..] = [];
+    let issue = node_table(s,nodes);
+    if issue.len != 0 { return issue; }
     var bin: u8[>..] = [];
     var views: u8[>..] = [];
     var acc: u8[>..] = [];
@@ -166,9 +208,9 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
     text.append("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Goose Shot\"}");
     var tangents: i64[>..] = [];
     tangents.resize(s.meshes.len, -1);
-    var first_view = write_tangents(s, bin, views, acc, tangents);
+    var first_view = write_tangents(s, bin, views, acc, tangents, nodes);
     if first_view < 0 { return "glTF tangent stream exceeds the buffer limit"; }
-    write_instances(text, s, tangents);
+    write_instances(text,s,tangents,nodes);
     if clip.targets.len != 0 && !write_tracks(text, bin, views, acc, s, clip, first_view) {
         return "glTF animation exceeds the buffer limit";
     }
