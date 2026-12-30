@@ -96,6 +96,62 @@ for model in flight glide; do
 done
 ```
 
+## Rebuild Postmark
+
+[Postmark](../postmark.html) runs the film's
+[pose solver](../../bench/postmark_web.goose) on demand in an 8 MiB
+WebAssembly instance. The film CLI uses wtime for a native executable.
+The browser builds the same Goose pose function for 32-bit WebAssembly.
+With the [pinned tools](../../scripts/setup) installed, run the following
+from the repository root and compare the results with the copies in
+`docs/site/` and `docs/gallery/`.
+
+```sh
+mkdir -p build
+GOOSEW_DAEMON=0 .tools/goose-to-wasm-v2026.6-35/bin/goosew bench/postmark_web.goose \
+    --target wasm-direct --wasm-max-pages 128 --wasm-fixed-regions -O2 -o build/postmark.wasm
+python3 scripts/postmark_game.py --zip build/postmark-godot.zip
+cmp build/postmark.wasm docs/site/postmark.wasm
+cmp build/postmark-godot.zip docs/gallery/postmark-godot.zip
+python3 tests/postmark_web.py
+```
+
+[The model reader](postmark-model.js) extracts both GLBs from the same
+ZIP available to Godot users. It needs `DecompressionStream` with raw
+deflate support. [The viewport](postmark-view.js) uses WebGL 2 for
+skinning, shadows and lighting. The pose callback replaces 27 logical
+joint transforms. The GLB supplies the jaw, blink and other expression
+keys. **Save GLB** updates the shared joint and socket tracks in a fresh
+copy. It includes the controls in `animations[0].extras.gooseShot`. The
+browser uses a separate studio camera and lights. If the live view is
+unavailable, the films, guide and Godot project remain accessible.
+
+The Node.js parity test rebuilds the module byte for byte, compares
+all 181 default keys on each build and checks four browser downloads
+against native exports. The browser test also exercises a live change
+of strength, an upward strike, the timing chart, the clipboard, export,
+context recovery and the static fallback.
+
+To render the two pairs in [the gallery](../gallery/), use the commands
+below. The first takes six steps on both builds at 60 fps. The second
+compares **Yield** with **Resist** over keys 48–143. It plays the 60 Hz
+keys at 24 fps so you can follow the impact. Both renders use a 140°
+shutter. Each command writes a movie and a matching poster under
+`build/character-clips/` and keeps existing files intact.
+
+```sh
+./scripts/character-clips postmark
+./scripts/character-clips impact
+./goose-shot rig/catch --at f60 --still build/catch.png --size 864x486 --spp 56
+./goose-shot movie rig/catch build/catch.mp4 --range 0:119 --size 768x432 --spp 20 --bounces 2 --jobs 3
+```
+
+The [chart](postmark.js) under the live rig uses the clip's two fixed
+presets. The CSV includes all 96 pairs of wrist heights in metres,
+fractional effort, both joint torques and the guard angle in radians.
+Time is measured on the original three-second clock, including the
+first 0.8 seconds omitted from the comparison clip.
+
 ## Publish an update
 
 Preview the page on a phone-sized screen and a desktop. Play the reel,

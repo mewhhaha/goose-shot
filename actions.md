@@ -9,9 +9,10 @@ stride. The example uses rigid pieces so you can bake it directly to GLB.
 ./goose-shot examples/rig/wave.goose --export-animation build/wave.glb
 ```
 
-[Postmark](postmark.md) combines the arm mask with a moving prop,
-dialogue cues and planted feet on two different body proportions.
-It includes a side-by-side film and a Godot replay check.
+[Postmark](postmark.md) combines the arm mask with [torque limits](body.md),
+six skinned surfaces, a moving prop, dialogue cues and planted feet on
+two different body proportions. It includes a side-by-side film and a
+Godot replay check.
 
 ## Author once, sample any frame
 
@@ -70,6 +71,8 @@ fn main() {
    `inverse(reference) × sampled` after the current local rotation.
 5. Call `action::apply(skeleton,pose)` to evaluate the hierarchy once.
    Attach rigid pieces with `rig::place` or call `rig::skin` on a rest mesh.
+   For [mixed skinned and rigid scene exports](rigging.md#animate-weighted-surfaces-and-rigid-props),
+   apply the action and joint constraints before calling `rig::attach`.
    To bake local samples, append each frame's `pose.deltas` in joint order.
 
 Give each action its own local time, including any loop or start offsets.

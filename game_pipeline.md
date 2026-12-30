@@ -43,7 +43,7 @@ description. Only one system writes their transforms at a time.
 | What the engine needs | Export | Where to start |
 | --- | --- | --- |
 | Static prop or a snapshot of a deformation | GLB with `--export` | [Meshes, materials and nodes](interchange.md#gltf-20) |
-| Moving rigid parts | GLB with `--export-animation` | [Local tracks](interchange.md#export-a-transform-animation), [sockets](interchange.md#named-nodes-and-sockets) and [collision shapes](rigid.md#collision-shapes-in-game-engines) |
+| Moving parts and skinned garments | GLB with `--export-animation` | [Shared skin](rigging.md#animate-weighted-surfaces-and-rigid-props), [local tracks](interchange.md#export-a-transform-animation), [sockets](interchange.md#named-nodes-and-sockets) and [collision shapes](rigid.md#collision-shapes-in-game-engines) |
 | Editable skeleton or facial controls | `save_rig` or `save_morphs` | [Skin and inverse bind matrices](interchange.md#export-an-editable-rig) and [shape weights](interchange.md#export-editable-shapes) |
 | A fixed-topology simulation | `.gsvat` with `--export-vat` | [Rest mesh, position and normal textures](vat.md) |
 | Editable surface effects | GLB and adjacent files with `--export-godot` or `--export-decals` | [Spatial shaders](shader_godot.md) and [decal delivery](decal_delivery.md) |
@@ -60,12 +60,20 @@ or export a representative pose.
 
 [Postmark](postmark.md) blends a greeting over a walk without moving
 the planted sole. Change `tall` to alter the leg proportions. Change
-`wave` to control how far the forepaw lifts. This example uses a rigid
-hierarchy. For a deforming mesh, start with [an editable skinned
-character](characters.md).
+`wave` to control how far the forepaw lifts. The two builds share the
+same choreography, six weighted surfaces and a removable letter.
+
+Start with [body::adult or your own measurements](body.md). Set the
+elbow and knee range, constrain the shoulder's swing and twist, and
+give the paw clearance around the head. [Catch](catch.md) isolates the
+effect of a weight and an impulse on the biceps and triceps. Run
+`./goose-shot recipes pose-biped` or `./goose-shot recipes catch-impact`
+for a short walkthrough.
 
 * Define a [skeleton and weights](rigging.md), solve joint limits, or
   [bring in BVH motion](bvh.md) and [retarget the stride](retarget.md).
+* [Generate skin weights](body_weights.md) on an A- or T-pose. Check
+  for unbound vertices and adjust the bend across each sleeve or knee.
 * Blend [actions and joint masks](actions.md). Keep [root motion](interchange.md#named-actions-and-root-motion),
   [keyframe curves](interchange.md#independent-keyframe-tracks),
   [game events](events.md) and [dialogue cues](dialogue.md) on the same clock.

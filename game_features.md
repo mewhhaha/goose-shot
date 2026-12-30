@@ -7,6 +7,7 @@ to see the acceptance checks or a pull request to inspect the code and review.
 
 [Start with a playable project](game_pipeline.md) · [Agent workflows](agent_features.md) · [Run the engine checks](engine_checks.md) · [See the combined examples](#combined-examples-and-follow-up-fixes)
 
+- [Character animation in 0.3.0](#character-animation-in-030)
 - [Bring a scene into a game](#bring-a-scene-into-a-game)
 - [Rig and animate a character](#rig-and-animate-a-character)
 - [Model and sculpt](#model-and-sculpt)
@@ -16,6 +17,25 @@ to see the acceptance checks or a pull request to inspect the code and review.
 - [Generate and stream a landscape](#generate-and-stream-a-landscape)
 - [Simulate movement and impacts](#simulate-movement-and-impacts)
 - [Deliver sprites and cutscenes](#deliver-sprites-and-cutscenes)
+
+## Character animation in 0.3.0
+
+[Try the strength controls](https://mewhhaha.github.io/goose-shot/postmark.html)
+on Postmark’s waving arm. The browser runs the film’s Goose pose solver.
+Choose **Save GLB** to take all 181 poses into a game. The downloadable
+[Godot replay](postmark.md) includes the compact and tall walks.
+
+| Guide | Issue | Pull request |
+| --- | ---: | ---: |
+| [Build a biped, pin a foot and drive a joint against a load](body.md) | [#236](https://github.com/mewhhaha/goose-shot/issues/236) | [#242](https://github.com/mewhhaha/goose-shot/pull/242) |
+| [Shape the courier’s face and expressions](postmark.md) | [#238](https://github.com/mewhhaha/goose-shot/issues/238) | [#243](https://github.com/mewhhaha/goose-shot/pull/243) |
+| [Animate weighted surfaces alongside rigid props](rigging.md#animate-weighted-surfaces-and-rigid-props) | [#237](https://github.com/mewhhaha/goose-shot/issues/237) | [#244](https://github.com/mewhhaha/goose-shot/pull/244) |
+| [Watch opposing muscles lift and brake a weight](catch.md) | [#241](https://github.com/mewhhaha/goose-shot/issues/241) | [#245](https://github.com/mewhhaha/goose-shot/pull/245) |
+| [Measure a stride, a lift and a hit from agent recipes](recipes.md#pose-a-character-and-measure-effort) | [#240](https://github.com/mewhhaha/goose-shot/issues/240) | [#246](https://github.com/mewhhaha/goose-shot/pull/246) |
+| [Keep a hand clear of the head](body.md#keep-a-hand-clear-of-an-obstacle) | [#247](https://github.com/mewhhaha/goose-shot/issues/247) | [#249](https://github.com/mewhhaha/goose-shot/pull/249) |
+| [Limit shoulder swing and twist](body.md#limit-a-shoulder-in-its-bind-frame) | [#248](https://github.com/mewhhaha/goose-shot/issues/248) | [#250](https://github.com/mewhhaha/goose-shot/pull/250) |
+| [Fit clothing and animate two courier builds](postmark.md) | [#239](https://github.com/mewhhaha/goose-shot/issues/239) | [#251](https://github.com/mewhhaha/goose-shot/pull/251) |
+| [Generate editable biped skin weights](body_weights.md) | [#252](https://github.com/mewhhaha/goose-shot/issues/252) | [#253](https://github.com/mewhhaha/goose-shot/pull/253) |
 
 ## Bring a scene into a game
 
