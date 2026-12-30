@@ -1,0 +1,14 @@
+{
+  "game/breakwater": [
+    "examples/game/breakwater.glb"
+  ],
+  "rig/dialogue": [
+    "examples/rig/dialogue.cues"
+  ],
+  "rig/mocap": [
+    "examples/rig/reach.bvh"
+  ],
+  "rig/postmark": [
+    "examples/rig/postmark.cues"
+  ]
+}
