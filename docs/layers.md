@@ -19,6 +19,8 @@ balanced lens samples as preview beauty, even when beauty is omitted.
 Standalone data passes use the ordinary aperture pattern. Leave
 `--preview` off when comparing them to EXR layers.
 
+[Breakwater](breakwater.md#composite-the-impact-in-blender) uses the same passes to warm airborne spray and add distant haze behind a moving game prop.
+
 ## Channel meanings
 
 All channel names start with `ViewLayer.`. The file uses OpenEXR version 2, one part, uncompressed scanlines and float32 channels. The display window covers the whole camera frame. The data window retains the crop's upper-left pixel and inclusive lower-right pixel. Y increases downward in the file. All vectors use Goose Shot's right-handed world with +Y up.
