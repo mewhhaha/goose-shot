@@ -1,0 +1,199 @@
+{
+  "timestamp_utc": "2026-12-30T02:02:48.001299+00:00",
+  "host": {
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "system": "Linux",
+    "kernel": "6.18.64",
+    "architecture": "x86_64",
+    "python": "3.12.14",
+    "available_cpus": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "cpu_max": "400000 100000"
+  },
+  "frame": 57,
+  "samples_per_pixel": 4,
+  "bounces": 5,
+  "workers": 4,
+  "trials": 3,
+  "format": "PNG",
+  "shutter_degrees": 0,
+  "goose_denoise": {
+    "strength": 0.95,
+    "passes": 3,
+    "range": 0.3
+  },
+  "scope": "Process start through finished still, including each film's own grade and filtering",
+  "executables": {
+    "goose_shot": {
+      "path": "build/celadon",
+      "sha256": "7819618f1c1006c025af1774c2a41c098aa6f197fbaaff1346da0d35d1c38532"
+    },
+    "bloodshot": {
+      "path": "target/celadon",
+      "sha256": "a727f03f7792b7b31881a1800cf79c025fcc59ba3c17967126f1b70126156d93"
+    },
+    "preview": {
+      "path": "build/celadon",
+      "sha256": "7819618f1c1006c025af1774c2a41c098aa6f197fbaaff1346da0d35d1c38532"
+    }
+  },
+  "sources": {
+    "goose_shot": {
+      "path": "examples/celadon.goose",
+      "sha256": "c1e1fd88c353fdeeadfa694f328175e3fc1aafc5bdc31618d06f3ad2576ae70b"
+    },
+    "bloodshot": {
+      "path": "src/examples/flagship/celadon.blood",
+      "sha256": "2fb67083589b1f540cb53c0cbd457850d5aca92873252518ca024e176f4489f8"
+    },
+    "preview": {
+      "path": "examples/celadon.goose",
+      "sha256": "c1e1fd88c353fdeeadfa694f328175e3fc1aafc5bdc31618d06f3ad2576ae70b"
+    }
+  },
+  "runs": [
+    {
+      "size": "640x360",
+      "order": [
+        [
+          "bloodshot",
+          "goose_shot",
+          "preview"
+        ],
+        [
+          "goose_shot",
+          "preview",
+          "bloodshot"
+        ],
+        [
+          "preview",
+          "bloodshot",
+          "goose_shot"
+        ]
+      ],
+      "bloodshot": {
+        "wall_s": [
+          3.930557437,
+          3.383655046,
+          3.155675538
+        ],
+        "png_sha256": [
+          "49de9ce4e78d619d5908d9291ea898baa99e60322746317e0ef7d1203298d304",
+          "49de9ce4e78d619d5908d9291ea898baa99e60322746317e0ef7d1203298d304",
+          "49de9ce4e78d619d5908d9291ea898baa99e60322746317e0ef7d1203298d304"
+        ],
+        "median_s": 3.383655046,
+        "identical_repeats": true
+      },
+      "goose_shot": {
+        "wall_s": [
+          0.749910634,
+          0.931245193,
+          0.774919578
+        ],
+        "png_sha256": [
+          "5a24167b31af8d85fe03cc49a258c80bd1f2a17e28459239ec3169267d4cb38b",
+          "5a24167b31af8d85fe03cc49a258c80bd1f2a17e28459239ec3169267d4cb38b",
+          "5a24167b31af8d85fe03cc49a258c80bd1f2a17e28459239ec3169267d4cb38b"
+        ],
+        "median_s": 0.774919578,
+        "identical_repeats": true
+      },
+      "preview": {
+        "wall_s": [
+          0.194705818,
+          0.225675093,
+          0.250044496
+        ],
+        "png_sha256": [
+          "867e35040735d2ca437f87eba03ec581db5a75d67c1b4ff419d00912ecea4ddc",
+          "867e35040735d2ca437f87eba03ec581db5a75d67c1b4ff419d00912ecea4ddc",
+          "867e35040735d2ca437f87eba03ec581db5a75d67c1b4ff419d00912ecea4ddc"
+        ],
+        "median_s": 0.225675093,
+        "identical_repeats": true
+      },
+      "speedup": 4.3664596198910335,
+      "preview_speedup_vs_bloodshot": 14.993480233106629,
+      "preview_speedup_vs_goose_shot": 3.433784241311911
+    },
+    {
+      "size": "1920x1080",
+      "order": [
+        [
+          "goose_shot",
+          "preview",
+          "bloodshot"
+        ],
+        [
+          "preview",
+          "bloodshot",
+          "goose_shot"
+        ],
+        [
+          "bloodshot",
+          "goose_shot",
+          "preview"
+        ]
+      ],
+      "bloodshot": {
+        "wall_s": [
+          13.667133793,
+          13.599297655,
+          13.702711491
+        ],
+        "png_sha256": [
+          "d23157d4841af3b24bfa1441dbcaeb92cb421f5323d0557e331555bdc3a6e5cd",
+          "d23157d4841af3b24bfa1441dbcaeb92cb421f5323d0557e331555bdc3a6e5cd",
+          "d23157d4841af3b24bfa1441dbcaeb92cb421f5323d0557e331555bdc3a6e5cd"
+        ],
+        "median_s": 13.667133793,
+        "identical_repeats": true
+      },
+      "goose_shot": {
+        "wall_s": [
+          6.169931235,
+          6.054277355,
+          6.039761042
+        ],
+        "png_sha256": [
+          "eb0a8da5bb312be3db54157b8b25778f9998fa784dfd4a35165afcabbe41b312",
+          "eb0a8da5bb312be3db54157b8b25778f9998fa784dfd4a35165afcabbe41b312",
+          "eb0a8da5bb312be3db54157b8b25778f9998fa784dfd4a35165afcabbe41b312"
+        ],
+        "median_s": 6.054277355,
+        "identical_repeats": true
+      },
+      "preview": {
+        "wall_s": [
+          1.11402321,
+          1.057106356,
+          1.155385849
+        ],
+        "png_sha256": [
+          "0baad5164415a859644193ea2547c8e92431407eeaaf5276a97ffe8293fa9c01",
+          "0baad5164415a859644193ea2547c8e92431407eeaaf5276a97ffe8293fa9c01",
+          "0baad5164415a859644193ea2547c8e92431407eeaaf5276a97ffe8293fa9c01"
+        ],
+        "median_s": 1.11402321,
+        "identical_repeats": true
+      },
+      "speedup": 2.2574343710422893,
+      "preview_speedup_vs_bloodshot": 12.268266648591638,
+      "preview_speedup_vs_goose_shot": 5.434606120100495
+    }
+  ],
+  "goose_seed": 191,
+  "preview_settings": {
+    "shade_block": 4,
+    "denoise": {
+      "strength": 0.95,
+      "passes": 4,
+      "range": 0.65
+    }
+  }
+}

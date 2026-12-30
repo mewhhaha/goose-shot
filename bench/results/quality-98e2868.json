@@ -1,0 +1,34 @@
+{
+  "frame": 57,
+  "size": "1920x1080",
+  "units": "8-bit display RGB, peak 255",
+  "reference": {
+    "path": "docs/gallery/celadon.png",
+    "sha256": "009a26be7f91dec830b347d989542728c6e4427975d7ac68371664b6db948c03",
+    "spp": 48
+  },
+  "goose_shot": {
+    "path": "bench/results/celadon/goose_shot-1920x1080.png",
+    "sha256": "eb0a8da5bb312be3db54157b8b25778f9998fa784dfd4a35165afcabbe41b312",
+    "vs_reference": {
+      "mae": 0.91400189686214,
+      "rmse": 2.824172765048478,
+      "psnr_db": 39.11297839697461,
+      "max_abs": 217
+    }
+  },
+  "preview": {
+    "path": "bench/results/celadon/preview-1920x1080.png",
+    "sha256": "0baad5164415a859644193ea2547c8e92431407eeaaf5276a97ffe8293fa9c01",
+    "vs_reference": {
+      "mae": 1.2490557484567901,
+      "rmse": 3.2625501588626418,
+      "psnr_db": 37.85965966274969,
+      "max_abs": 204
+    }
+  },
+  "timing_report": {
+    "path": "bench/results/celadon-98e2868.json",
+    "sha256": "b5b8871bcd6bad105ff810916962832d27c01288019e8780d92b5d4226eb03f3"
+  }
+}

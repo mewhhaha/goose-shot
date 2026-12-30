@@ -97,5 +97,5 @@ specific shot. The [paired CPU measurements](../bench/results/README.md)
 use separate studies with one point light and a pinhole camera. Celadon
 uses two area lights, depth of field and indirect reflections.
 
-See [the end-to-end Celadon timings](../bench/results/README.md#the-ported-celadon-film)
+See [the end-to-end Celadon timings](../bench/results/98e2868.md#five-bounces-and-two-area-lights)
 for both versions of this shot at four samples and five bounces.
