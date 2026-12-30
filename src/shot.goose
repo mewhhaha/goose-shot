@@ -7,6 +7,7 @@ import .rig;
 import .ik;
 import .weights;
 import .groom;
+import .scatter;
 import .water;
 import .terrain;
 import .soft;
