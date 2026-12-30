@@ -4,6 +4,9 @@ Choose a file format by its extension. Each function returns an empty byte
 slice on success or an error message on failure. Loads replace the destination
 only after successful parsing. Saves use atomic file replacement.
 
+Use [asset budgets](budgets.md) to check geometry, materials and texture
+memory against a target profile before an export replaces the last build.
+
 A standalone program under `examples/` can convert a file like this.
 
 ```goose

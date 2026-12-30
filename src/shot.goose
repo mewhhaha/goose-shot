@@ -278,7 +278,8 @@ fn export_animation<Draw>(spec: const Film&, opt: const Options&, model: const S
         times.push(((number-opt.first) as f32)/spec.fps);
         append_pose(poses,s);
     }
-    let problem = save_animation(base,opt.animation,times,poses);
+    let problem = if opt.report.len > 0 { cost::save(base,opt.animation,opt.report,opt.costs,times,poses) }
+                  else { save_animation(base,opt.animation,times,poses) };
     if problem.len > 0 { fail(problem); }
     if !opt.quiet { print(spec.title,"  ",frames," keys  ",opt.animation); }
 }
@@ -380,7 +381,8 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                     if problem.len > 0 { fail(problem); }
                 }
                 if opt.model.len > 0 {
-                    let failure = save_scene(s, opt.model);
+                    let failure = if opt.report.len > 0 { cost::save(s,opt.model,opt.report,opt.costs) }
+                                  else { save_scene(s,opt.model) };
                     if failure.len > 0 { fail(failure); }
                 }
             }

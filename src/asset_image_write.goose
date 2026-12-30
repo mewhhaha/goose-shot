@@ -4,6 +4,16 @@ import .format_path;
 import .image_png;
 import .grade;
 
+// Optional per-export facts, collected where geometry variants are interned
+// and where compressed PNG spans are still known without a second encode.
+struct ImageCost { id: i32, srgb: bool, width: i64, height: i64, bytes: i64 }
+struct MeshCost { placements: i64 = 0, primitives: i64 = 0, bytes: i64 = 0 }
+root struct ExportCosts {
+    enabled: bool = false,
+    meshes: MeshCost[>..] = [],
+    images: ImageCost[>..] = [],
+}
+
 struct ImageUse { id: i32, srgb: bool }
 struct ImageIndices { color: i32 = -1, data: i32 = -1 }
 
@@ -45,7 +55,7 @@ fn write_image(bin: u8[>..]&, s: const Scene&, use: ImageUse,
 // A scene texture can serve two roles. Emit one PNG per transfer curve,
 // even when the image is reused across many materials.
 fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
-                indices: ImageIndices[:], first_view: i64) -> const u8[:] {
+                indices: ImageIndices[:], first_view: i64, costs: ExportCosts&) -> const u8[:] {
     var ids: ImageUse[>..] = [];
     for &m in s.materials {
         for slot in MAP_SLOTS {
@@ -76,6 +86,12 @@ fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
         let table = if use.srgb { color[..] } else { data[..] };
         let err = write_image(bin, s, use, table);
         if err.len != 0 { return err; }
+        if costs.enabled {
+            match s.textures[use.id] {
+                Image image => { costs.images.push(ImageCost { use.id,use.srgb,image.width,image.height,bin.len-start }); },
+                Procedural _ => {},
+            }
+        }
         if bin.len > 1500000000 { return "glTF images exceed the buffer limit"; }
         format(views, ",{\"buffer\":0,\"byteOffset\":", start, ",\"byteLength\":", bin.len - start, "}");
         while bin.len % 4 != 0 { bin.push(0); }
