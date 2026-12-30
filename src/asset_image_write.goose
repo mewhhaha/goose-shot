@@ -10,6 +10,7 @@ struct ImageCost { id: i32, srgb: bool, width: i64, height: i64, bytes: i64 }
 struct MeshCost { placements: i64 = 0, primitives: i64 = 0, bytes: i64 = 0 }
 root struct ExportCosts {
     enabled: bool = false,
+    node_meshes: i64[>..] = [], // optional output for engine binding files
     meshes: MeshCost[>..] = [],
     images: ImageCost[>..] = [],
 }

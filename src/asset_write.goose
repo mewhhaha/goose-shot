@@ -227,6 +227,7 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
             let key = LookKey { item.mesh,item.material,mapping };
             let next = variants.count;
             let id = variants.get_or_insert(key, next);
+            if i < costs.node_meshes.len { costs.node_meshes[i] = id; }
             if costs.enabled {
                 costs.meshes[item.mesh].placements += 1;
                 if id == next { costs.meshes[item.mesh].primitives += 1; }

@@ -122,7 +122,7 @@ fn fragment_code(out: u8[>..]&, s: const Scene&, m: Material, p: shader::Program
 }
 
 fn generate(out: u8[>..]&, meta: u8[>..]&, used: bool[:], s: const Scene&,
-            node: i64, id: i64, stage: Vertex) -> const u8[:] {
+            node: i64, id: i64, mesh: i64, stage: Vertex) -> const u8[:] {
     let item = s.instances[id];
     let m = s.materials[item.material];
     let p = s.shader_programs[s.shader_bindings[m.shader_id].program];
@@ -134,7 +134,7 @@ fn generate(out: u8[>..]&, meta: u8[>..]&, used: bool[:], s: const Scene&,
     out.append("shader_type spatial;\nrender_mode cull_disabled;\n\n");
     out.append("// Preview: 1 color, 2 emission, 3 world normal, 4 local position, 5 local normal.\n");
     out.append("uniform int gs_preview : hint_range(0,5) = 0;\n");
-    format(meta,"{\"node\":",node,",\"instance\":",id,",\"mesh\":",item.mesh,",\"material\":",item.material,
+    format(meta,"{\"node\":",node,",\"instance\":",id,",\"mesh\":",mesh,",\"material\":",item.material,
            ",\"source\":\".node-",node,".gdshader\",\"margin\":",stage.margin,",\"uniforms\":[");
     uniforms(out,meta,s,m.shader_id,"surface");
     if stage.binding >= 0 { uniforms(out,meta,s,stage.binding,"vertex"); }
@@ -188,6 +188,11 @@ fn save(s: const Scene&, prefix: const u8[:], stages: const Vertex[:] = []) -> c
     var nodes: SceneNode[>..] = [];
     let structure = asset::node_table(s,nodes);
     if structure.len > 0 { return structure; }
+    var model: u8[>..] = [];
+    var costs = asset::ExportCosts {};
+    costs.node_meshes.resize(nodes.len,-1);
+    let portable = asset::encode_document(model,s,true,asset::TransformClip {},costs,asset::SkinData {},[],[],asset::Shapes {},true);
+    if portable.len > 0 { return portable; }
     var meta: u8[>..] = [];
     var source: u8[>..] = [];
     var parts: Part[>..] = [];
@@ -205,22 +210,27 @@ fn save(s: const Scene&, prefix: const u8[:], stages: const Vertex[:] = []) -> c
         if node.source_mesh >= 0 { return "Godot shader export needs an unsheared mesh"; }
         if parts.len > 0 { meta.push(','); }
         let start = source.len;
-        let err = generate(source,meta,used,s,i,id,by_instance[id]);
+        let err = generate(source,meta,used,s,i,id,costs.node_meshes[i],by_instance[id]);
         if err.len > 0 { return err; }
         parts.push(Part { i,start,source.len });
     }
     if parts.len == 0 { return "no surface shaders to export"; }
     meta.append("]}\n");
-    var model: u8[>..] = [];
-    var costs = asset::ExportCosts {};
-    let portable = asset::encode_document(model,s,true,asset::TransformClip {},costs,asset::SkinData {},[],[],asset::Shapes {},true);
-    if portable.len > 0 { return portable; }
     var table = [GradeStep { 0.0,0 };2048];
     grade_table(Curve.Linear,table);
     var pngs: u8[>..] = [];
     var maps: Part[>..] = [];
     for needed,id in used {
         if !needed { continue; }
+        match s.textures[id] {
+            Image img => {
+                let pixels = image_pixels(s,id as i32);
+                for texel in pixels[img.first..img.first+img.width*img.height] {
+                    if max(texel.x,max(texel.y,texel.z)) > 1 { return "Godot image input exceeds linear PNG range"; }
+                }
+            },
+            Procedural _ => { return "expected a Godot image texture"; },
+        }
         let start = pngs.len;
         let err = asset::write_image(pngs,s,asset::ImageUse { id as i32,false },table);
         if err.len > 0 { return err; }

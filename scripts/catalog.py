@@ -22,8 +22,10 @@ MODULES = {
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
                   "blend photograph orbit CameraMove move_camera pin_subject"),
     "shader_types": ("shader", "Kind Op Parameter Node Outputs Graph Program Binding"),
-    "shader": ("shader", "add op scalar color vector input image ramp compile bind set time validate"),
+    "shader": ("shader", "add op scalar color vector input image ramp compile bind set time vertex validate"),
     "shader_bake": ("shader", "bake fallback"),
+    "shader_vertex": ("shader_godot", "deform"),
+    "shader_godot": ("shader_godot", "Vertex save"),
     "variants": ("variants", "material_name name_material variant_name add_variant bind_variant select_variant"),
     "types": ("films", "Mesh MeshRange Transform ActionRange PatternKind Pattern Texture UVSets Material Instance "
               "Camera Light Sun Scene SceneNode ScalarChannel wear::Mask v at paint_vertex add_mesh add_material instance clear_scene"),
