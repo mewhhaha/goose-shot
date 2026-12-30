@@ -144,6 +144,26 @@ fn stops(shape: quad::Shape) {
     assert(firm.capacity > loose.capacity && firm.angle < loose.angle);
 }
 
+fn late_hit() {
+    // At 15 seconds the dog is 10 m down the path. World coordinates
+    // are coarser there, but a small downward hit still has full reach.
+    let shape = quad::dog();
+    var s = rig::Skeleton {};
+    let ids,error = quad::build(s,shape);
+    assert(error == "");
+    let walk = gait::walk(shape);
+    for start in [15 as f32,30] {
+        let e = gait::Effort { hit_time:start,impact:0.6 };
+        for frame in 31 {
+            let t: f32 = e.hit_time+frame/60.0;
+            let pose = gait::pose(s,ids,shape,t,walk);
+            let hit = gait::absorb(s,ids,shape,pose,t,e);
+            assert(hit.message == "" && !hit.limited && hit.gain == 1 && hit.angle == hit.motor.angle);
+            assert(hit.residual < 1e-5*shape.fore.height);
+        }
+    }
+}
+
 fn invalid() {
     var s = rig::Skeleton {};
     let shape = quad::dog();
@@ -178,6 +198,7 @@ fn invalid() {
 
 fn main() {
     control();
+    late_hit();
     invalid();
     var reduced = false;
     for shape in [quad::cat(),quad::dog(),quad::horse()] {

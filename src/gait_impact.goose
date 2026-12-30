@@ -69,7 +69,7 @@ fn reaction(shape: quad::Shape, time: f32, e: Effort) -> Reaction {
 // Every attempt starts at the same gait pose, including when a leg
 // reaches its stop. Replant all four original targets before committing.
 fn replant(work: rig::Skeleton&, base: const rig::Skeleton&, ids: quad::Ids,
-           shape: quad::Shape, pose: Report, r: Reaction&, gain: f32) -> bool {
+           shape: quad::Shape, baseline: const Reaction&, r: Reaction&, gain: f32) -> bool {
     work.joints.clear();
     work.joints.append(base.joints);
     let angle = gain*r.motor.angle;
@@ -81,17 +81,22 @@ fn replant(work: rig::Skeleton&, base: const rig::Skeleton&, ids: quad::Ids,
     }
     for i in 2 {
         let root = ids.legs[i].root;
-        let slide = -angle*shape.fore.height*(0.06+0.05*pose.feet[i].load);
+        let slide = -angle*shape.fore.height*(0.06+0.05*baseline.feet[i].load);
         work.joints[root].delta.translation += rotate(conjugate(work.joints[root].bind.rotation),v(0,slide,0));
     }
     r.residual = 0;
     for &foot,i in r.feet {
         let pin = quad::plant(work,ids,shape,i,foot.target,foot.rotation);
         if pin.message != "" { r.message = pin.message; return false; }
-        // Preserve the original precision even when an upward kick
-        // puts a fully extended leg right against its reach boundary.
+        // Compare radii before the rounded world translations of the three
+        // links accumulate. A reachable step far from the origin may have
+        // a larger residual even with no change in available reach.
         let leg = if i < 2 { shape.fore } else { shape.hind };
-        if pin.limited || pin.residual > pose.feet[i].residual+1.5e-6*leg.height { return false; }
+        let root = work.joints[ids.legs[i].root].world.translation;
+        let radius = length(rig::pin_vector(foot.target-root));
+        let y,z = quad::offset(leg,pin.flex);
+        let miss = abs(radius-sqrt(y*y+z*z));
+        if pin.limited || miss > baseline.feet[i].residual+1.5e-6*leg.height { return false; }
         foot.residual = pin.residual;
         r.residual = max(r.residual,pin.residual);
     }
@@ -127,14 +132,14 @@ fn absorb(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, pose: Report,
     if r.angle == 0 { return r; }
     var work = rig::Skeleton {};
     let baseline = r;
-    if !replant(work,base,ids,shape,pose,r,1) {
+    if !replant(work,base,ids,shape,baseline,r,1) {
         if r.message != "" { return Reaction { r.message }; }
         r.limited = true;
         var lo: f32 = 0;
         var hi: f32 = 1;
         for iteration in 14 {
             let gain = (lo+hi)*0.5;
-            if replant(work,base,ids,shape,pose,r,gain) { lo = gain; }
+            if replant(work,base,ids,shape,baseline,r,gain) { lo = gain; }
             else if r.message != "" { return Reaction { r.message }; }
             else { hi = gain; }
         }
@@ -145,7 +150,7 @@ fn absorb(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, pose: Report,
             r.feet = baseline.feet;
             return r;
         }
-        if !replant(work,base,ids,shape,pose,r,lo) {
+        if !replant(work,base,ids,shape,baseline,r,lo) {
             return Reaction { "failed to seat quadruped after impact" };
         }
     }
