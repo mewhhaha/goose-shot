@@ -120,6 +120,19 @@ fn diagnostics() {
     assert(solid::step(s,[stationary,invalid]).status == solid::Status.InvalidMotion);
     let keys = [solid::MotionKey { 0,stationary };2];
     assert(solid::solve(s,1,[solid::Drive { keys[..] };2]).status == solid::Status.InvalidMotion);
+    // A valid key at 0.15 s must survive even when the next tick inverts.
+    // A sample one representable float later really does need that tick.
+    var timed = solid::State {};
+    assert(solid::bind(timed,cage,rest,regions,pins,solid::Settings { hz:100 }).status == solid::Status.Ok);
+    let wall = [solid::MotionKey { 0,stationary }];
+    let press = [solid::MotionKey { 0.15,stationary },solid::MotionKey { 0.16,inverted }];
+    let tracks = [solid::Drive { wall[..] },solid::Drive { press[..] }];
+    let last = solid::solve(timed,0.15,tracks);
+    assert(last.status == solid::Status.Ok && timed.tick == 15 && last.time == 0.15);
+    let next = binary::f32_of_bits(binary::bits_of_f32(0.15)+1);
+    let broken = solid::solve(timed,next,tracks);
+    assert(broken.status == solid::Status.Inverted && broken.time == 0.16 && timed.tick == 15);
+    assert(solid::solve(timed,0.15,tracks).status == solid::Status.Ok && timed.sample == cage.points);
     assert(solid::bind(s,cage,rest).status == solid::Status.InvalidRest);
     rest.positions[1] = v(2,0,0);
     let outside = solid::bind(s,cage,rest,regions);

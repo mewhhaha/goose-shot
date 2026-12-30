@@ -81,8 +81,9 @@ cofactor matrix and rebuilds missing normals from triangles.
   locks the point, zero releases it and intermediate values pull it toward
   the target each tick. The last drive key holds its final weight.
 - Supply strictly increasing key times in seconds. A change to the keys or
-  a backward seek replays fixed ticks. A fractional time blends adjacent
-  positions for display. Call `step` with live targets to advance one tick
+  a backward seek replays fixed ticks. An exact tick samples only through
+  that tick. A fractional time solves through the next tick and blends the
+  two adjacent positions for display. Call `step` with live targets to advance one tick
   manually, or `reset` to restore rest. Calling `solve` after manual stepping
   begins a fresh replay. Rebind to change materials or solver settings.
 - The defaults use 120 Hz, six passes and zero acceleration. Stronger
@@ -125,8 +126,8 @@ bindings, excluding spare capacity, temporary allocations and caller data.
 
 | Grid | Points | Cells | ms per tick | State bytes | Peak local volume error | Peak shear |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 4 × 2 × 2 | 45 | 96 | 0.145 | 85,080 | 3.88% | 0.332 |
-| 8 × 4 × 4 | 225 | 768 | 1.163 | 163,368 | 4.20% | 0.408 |
+| 4 × 2 × 2 | 45 | 96 | 0.152 | 85,080 | 3.88% | 0.332 |
+| 8 × 4 × 4 | 225 | 768 | 1.093 | 163,368 | 4.20% | 0.408 |
 
 Start with the coarse cage for timing. The finer one gives nine driven
 points under the ram instead of one and resolves the edge of the contact.

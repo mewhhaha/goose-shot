@@ -103,7 +103,7 @@ fn advance(s: State&, targets: const Target[:], initial: bool) -> Report {
     let cfg = s.settings;
     let tick = if initial { 0 } else { s.tick+1 };
     let dt: f32 = 1.0/cfg.hz;
-    let time = dt*tick;
+    let time: f32 = tick*1.0/cfg.hz;
     if s.tick < 0 || targets.len != s.anchors { return Report { status:Status.InvalidMotion,time:time }; }
     for target in targets {
         if !valid(target) { return Report { status:Status.InvalidMotion,time:time }; }
@@ -147,15 +147,19 @@ fn step(s: State&, targets: const Target[:] = []) -> Report {
 
 fn interpolate(keys: const MotionKey[:], time: f32) -> Target {
     if time <= keys[0].time { return keys[0].target; }
-    for i in 1..keys.len {
-        let b = keys[i];
-        if time <= b.time {
-            let a = keys[i-1];
-            let k = ramp(time,a.time,b.time);
-            return Target { rig::interpolate(a.target.pose,b.target.pose,k),lerp(a.target.weight,b.target.weight,k) };
-        }
+    var low = 0;
+    var high = keys.len-1;
+    if time >= keys[high].time { return keys[high].target; }
+    while high-low > 1 {
+        let mid = low+(high-low)/2;
+        if time > keys[mid].time { low = mid; }
+        else { high = mid; }
     }
-    keys[keys.len-1].target
+    let b = keys[high];
+    if time == b.time { return b.target; }
+    let a = keys[low];
+    let k = ramp(time,a.time,b.time);
+    Target { rig::interpolate(a.target.pose,b.target.pose,k),lerp(a.target.weight,b.target.weight,k) }
 }
 
 // Sample a fresh or cached timeline. Rewind and edited keys replay
@@ -178,7 +182,12 @@ fn solve(s: State&, seconds: f32, tracks: const Drive[:] = []) -> Report {
         signature = hash_combine(signature,::hash(bytes_of(track.keys)));
     }
     signature |= 1;
-    let ticks = seconds*s.settings.hz;
+    var ticks = seconds*s.settings.hz;
+    // At 100 Hz, 0.15f * 100 is just above 15. A plain ceil would
+    // simulate tick 16 and could report an inversion a whole tick early.
+    // Compare the exact f32 timestamp to avoid snapping nearby samples.
+    let closest = floor(ticks+0.5);
+    if seconds == closest/s.settings.hz { ticks = closest; }
     let goal = ceil(ticks) as i64;
     var targets: Target[>..] = [];
     targets.resize(tracks.len,Target {});
@@ -187,12 +196,14 @@ fn solve(s: State&, seconds: f32, tracks: const Drive[:] = []) -> Report {
         let start = advance(s,targets[..],true);
         if start.status != Status.Ok { return start; }
         s.signature = signature;
+        if goal == 0 { return start; }
     }
     while s.tick < goal {
         let next: f32 = (s.tick+1)*1.0/s.settings.hz;
         for &track,i in tracks { targets[i] = interpolate(track.keys,next); }
         let result = advance(s,targets[..],false);
-        if result.status != Status.Ok { return result; }
+        // advance already measured every element and committed the sample.
+        if result.status != Status.Ok || ticks == s.tick { return result; }
     }
     let weight = ticks-(goal-1);
     for &p,i in s.work {
