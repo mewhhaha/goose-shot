@@ -66,6 +66,12 @@ root struct World {
 }
 
 fn bake(w: World&, s: const Scene&) {
+    bake_faces(w,s) { face => };
+}
+
+// Inspection needs the local face even if an earlier triangle collapsed
+// in this pose. Specialize the callback away for ordinary rendering.
+fn bake_faces<Visit>(w: World&, s: const Scene&) {
     w.vertices.clear();
     w.facets.clear();
     for obj, id in s.instances {
@@ -96,7 +102,7 @@ fn bake(w: World&, s: const Scene&) {
                 w.vertices.push(Vertex { p, n, s.uvs[i] });
             }
         }
-        for f in s.faces[mesh.first_face..mesh.first_face + mesh.face_count] {
+        for f,face in s.faces[mesh.first_face..mesh.first_face + mesh.face_count] {
             let a = (f.x + offset) as i32;
             var b = (f.y + offset) as i32;
             var c = (f.z + offset) as i32;
@@ -119,6 +125,7 @@ fn bake(w: World&, s: const Scene&) {
             if n2 > 1.0e-30 {
                 let k = 1.0/sqrt(n2);
                 w.facets.push(Facet { int3 { a, b, c }, obj.material, id as i32, v(nx*k,ny*k,nz*k) });
+                Visit(face);
             }
         }
     }

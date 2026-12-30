@@ -231,7 +231,7 @@ def check_unlit(tmp):
             assert result.read_bytes() == expected
 
 
-def check_inspection():
+def check_inspection(tmp):
     size = ("--size", "97x65")
     assert "--json" in run("--help")
     misses = run(*size, "--range", "1:2", "--quiet", "--pick", "0,0", "--json")
@@ -249,6 +249,8 @@ def check_inspection():
         assert x0 < 48 < x1 and y0 < 32 < y1
         assert hit["hit"] and hit["front"] and (hit["x"], hit["y"]) == (48, 32)
         assert hit["mesh"] == hit["material"] == 1 and hit["triangle"] >= 0
+        assert hit["face"] == hit["triangle"] - 96 * 24 * 2  # Orbit's hoop precedes the sphere.
+        assert min(hit["weights"]) >= 0 and math.isclose(sum(hit["weights"]), 1, abs_tol=1e-6)
         assert sphere["depth_range"][0] <= hit["depth"] <= sphere["depth_range"][1]
         assert math.isclose(hit["distance"], hit["depth"], rel_tol=1e-6)
         assert hit["albedo"] == [0.95, 0.38, 0.095] and hit["uv"] == hit["texture_uv"]
@@ -275,6 +277,34 @@ def check_inspection():
     override = json.loads(run(*flags, "--map", "0.metallic-roughness=build/slots.png"))
     assert math.isclose(override["roughness"], 0.4 * 64/255, rel_tol=1e-6)
     assert override["metallic"] == 0.9 and hit["metallic"] != override["metallic"]
+
+    # A collapsed face precedes two triangles. Mirroring the second
+    # instance moves the ray to the other side of their common edge.
+    src = tmp / "coords.goose"
+    src.write_text(f'import shot from "{os.path.relpath("src", tmp)}";\n' + """
+fn draw(s: Scene&, f: Frame) {
+    var m = Mesh {};
+    panel(m);
+    m.faces.push(m.faces[1]);
+    m.faces[1] = m.faces[0];
+    m.faces[0] = int3 { 0,0,0 };
+    let id = add_mesh(s,m);
+    instance(s,id,at(v(5,0,0)),Material {});
+    let sx: f32 = if f.number == 0 { 2.0 } else { -2.0 };
+    instance(s,id,Transform { scale: v(sx,1,1) },Material {});
+    s.camera = Camera { eye: v(-0.25,-0.05,3), aim: v(-0.25,-0.05,0) };
+}
+fn main() { film(Film { title: "Coordinates", frames: 2 },draw); }
+""")
+    exe = tmp / "coords"
+    sp.run(["./scripts/build", src, exe], check=True)
+    lines = sp.check_output([exe, "--", *size, "--range", "0:1", "--pick", "48,32", "--json"]).splitlines()
+    assert len(lines) == 2
+    for i, hit in enumerate(map(json.loads, lines)):
+        assert hit["front"] and (hit["object"], hit["triangle"], hit["face"]) == (1, 2+i, 1+i)
+        assert math.dist(hit["position"], [-0.25, -0.05, 0]) < 1e-5
+        weights = [0.175, 0.375, 0.45] if i == 0 else [0.375, 0.55, 0.075]
+        assert math.dist(hit["weights"], weights) < 1e-6
 
     assert not run("--json", ok=False)
     for args in [("--info",), ("--params",), ("--lint",), ("--pipe",), ("--qa",),
@@ -651,7 +681,7 @@ if __name__ == "__main__":
         check_fit(tmp)
         check_output_paths(tmp)
         check_unlit(tmp)
-        check_inspection()
+        check_inspection(tmp)
         check_draft(tmp)
         check_preview(tmp)
         check_shared_shading(tmp)

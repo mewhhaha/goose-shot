@@ -119,7 +119,8 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         return "invalid camera ray in --pick";
     }
     var w = World {};
-    bake(w, s);
+    var faces: i32[>..] = [];
+    bake_faces(w,s) { face => faces.push(face as i32); };
     var tree = Tree {};
     build_tree(tree, w);
     let h = trace(tree, cam.eye + ray*cam.near, ray, 1.0e30, -1, false);
@@ -134,6 +135,11 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         return "";
     }
     let f = w.facets[h.id];
+    let scale = s.instances[f.object].transform.scale;
+    // bake_faces swaps the last two corners under a reflection. Surface
+    // coordinates belong to the authored mesh, before that swap.
+    var weights = v(1.0-(h.u+h.v),h.u,h.v);
+    if scale.x*scale.y*scale.z < 0.0 { swap(weights.y,weights.z); }
     let pt = surface(w, h.id, cam.eye + ray*(h.t+cam.near), ray, h.u, h.v);
     let m .= s.materials[f.material];
     let color = sample_material(s,m,pt.uv,pt.p);
@@ -152,9 +158,10 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
             return "non-finite intersection or material in --pick";
         }
         format(line,",\"object\":",f.object,",\"mesh\":",s.instances[f.object].mesh,
-               ",\"material\":",f.material,",\"triangle\":",h.id,",\"front\":",pt.front,
+               ",\"material\":",f.material,",\"triangle\":",h.id,",\"face\":",faces[h.id],",\"front\":",pt.front,
                ",\"depth\":",depth,",\"distance\":",(depth as f64)*length(ray),
                ",\"units_per_pixel\":",(depth as f64)/cam.focal);
+        vector(line,"weights",weights);
         vector(line,"position",pt.p);
         vector(line,"geometric_normal",pt.g);
         vector(line,"normal",normal);
@@ -172,6 +179,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     print("object=", f.object, " material=", f.material, " triangle=", h.id,
           " depth=", h.t+cam.near, " position=", pt.p, " normal=", normal, " uv=", pt.uv,
           " albedo=", color.albedo, " roughness=", color.roughness,
-          " metallic=", color.metallic, " emission=", color.emission);
+          " metallic=", color.metallic, " emission=", color.emission,
+          " face=",faces[h.id]," weights=",weights);
     return "";
 }

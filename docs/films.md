@@ -134,9 +134,17 @@ QA and timing commands separately.
 | Scout | `object`, `mesh` and `material` are zero-based scene indices. `bounds` is `[[min_x,min_y],[max_x,max_y]]` in pixels. `depth_range` gives the nearest and farthest axial depths. Both use referenced vertices at or beyond the near plane. |
 | Scout clipping | `clipped` means at least one referenced vertex is closer than the near plane or outside the image. When all are closer, `behind` is true and both ranges are null. These bounds do not test occlusion. |
 | Pick hit | `hit` is true. The same three indices identify the surface, and `triangle` indexes the posed world triangles. `position` is the world point. `front` reports a front-facing hit. |
+| Surface coordinates | `face` is the zero-based triangle index in the object's own mesh. `weights` contains three barycentric weights in that face's original corner order, even on a mirrored instance. |
 | Scale | `depth` measures along the camera axis. `distance` measures from the eye along the ray. `units_per_pixel` gives the width of one pixel in scene units on a plane parallel to the image at this depth. |
 | Directions | `geometric_normal` is the face normal oriented toward the eye. `normal` includes smooth shading and normal mapping. `view_dir` points from the hit to the eye. `reflect_dir` points from the hit toward a mirror reflection. All are world-space unit vectors. |
 | Texture and material | `uv` is the interpolated mesh UV. `texture_uv` includes the material transform before wrapping. `albedo` and `emission` are linear RGB. `roughness` and `metallic` include map samples. Other factors are `clearcoat`, `coat_roughness`, `transmission`, `ior` and `normal_scale`. |
+
+To follow the same spot as a mesh bends, keep the picked face and weights.
+For corners A, B and C, the local point in a new pose is
+`A * weights.x + B * weights.y + C * weights.z`. Apply the instance
+transform to get its world position. This works while the mesh keeps
+the same face and corner order. The global `triangle` number can change
+when another object enters the shot or a triangle collapses.
 
 ### Animate a pose
 
