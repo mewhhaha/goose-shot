@@ -1,5 +1,10 @@
 # Films made in Goose
 
+[Play all twelve films in the showcase](https://mewhhaha.github.io/goose-shot/#showcase).
+Each film opens with links to its Goose source, a guide and the full-size still.
+The [paper](../flight.goose) and [porcelain](../glide.goose) geese on the
+homepage are Goose scenes too.
+
 Every still here comes from the Goose renderer. Run `./scripts/gallery` in
 the repository root to reproduce the stills in `build/gallery/`. It uses four workers and
 the films' lighting, cameras, exposure and grades. The script sets the

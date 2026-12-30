@@ -4,7 +4,7 @@ Write a 3D film as a Goose function of time and compile it to one Linux executab
 
 [![Tide, three glowing paper lanterns reflected in a simulated pool](docs/gallery/tide.png)](examples/tide.goose)
 
-[Watch the 16-second reel](docs/gallery/reel.mp4) · [Twelve example films](docs/gallery/README.md) · [Measured performance](bench/results/README.md)
+[Visit the website](https://mewhhaha.github.io/goose-shot/) · [Watch the 16-second reel](docs/gallery/reel.mp4) · [Twelve example films](docs/gallery/README.md) · [Measured performance](bench/results/README.md)
 
 Goose Shot takes its code-first workflow from [Bloodshot](https://github.com/anomalyco/bloodshot). The scene, modeling tools, CPU renderer, image codecs and film CLI are written in Goose. [goose-to-wasm](https://github.com/mewhhaha/goose-to-wasm) emits Wasm64 and [wtime](https://github.com/mewhhaha/wtime) compiles it ahead of time to x86-64. The resulting film runs without either compiler, a C toolchain or a GPU.
 
