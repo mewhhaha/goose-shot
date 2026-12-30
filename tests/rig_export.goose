@@ -4,6 +4,26 @@ fn single(joint: i32, weight: f32) -> rig::Weights {
     rig::Weights { links: [rig::Influence { joint,weight }] }
 }
 
+fn check_four_sets(m: const Mesh&) {
+    var arm = rig::Skeleton {};
+    var sets: rig::Weights[>..] = [];
+    for group in 4 {
+        var w = rig::Weights {};
+        for lane in 4 {
+            let id = rig::joint(arm,-1,float3_0);
+            w.links.push(rig::Influence { id,1 });
+        }
+        for i in m.positions.len { sets.push(w); }
+    }
+    let names = ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P"];
+    let path = "build/rig-16.glb";
+    assert(save_rig_sets(path,m,Material {},arm,sets,names) == "");
+    var scene = Scene {};
+    assert(load_scene(scene,path) == "");
+    let start = scene.meshes[scene.instances[0].mesh].first_vertex;
+    for p,i in m.positions { assert(length(scene.positions[start+i]-p) < 1e-5); }
+}
+
 fn main() {
     var arm = rig::Skeleton {};
     rig::joint(arm,-1,v(1,0,0));
@@ -13,6 +33,7 @@ fn main() {
     m.normals.append([v(0,0,1);3]);
     m.uvs.append([float2_0;3]);
     m.faces.push(int3 { 0,1,2 });
+    check_four_sets(m);
     let names = ["Shoulder","Elbow"];
     let times: f32[3] = [0,1,2];
     let still = rig::Pose {};
@@ -39,7 +60,12 @@ fn main() {
     assert(save_rig_sets(path,m,Material {},arm,too_many,names)
            == "glTF rig export supports at most 16 influences per vertex");
     assert(save_rig(path,m,Material {},arm,weights,names,times,motion[..5]) != "");
+    let bad_name: u8[1] = [0xff];
+    assert(save_rig(path,m,Material {},arm,weights,["Shoulder",bad_name[..]]) == "invalid UTF-8 joint name");
     arm.joints[1].inverse_bind.translation.x = -1;
+    assert(save_rig(path,m,Material {},arm,weights,names) == "inverse bind does not match joint rest pose");
+    // Both float32 lengths would overflow to infinity and mask this error.
+    arm.joints[1].bind.translation.x = 1e20;
     assert(save_rig(path,m,Material {},arm,weights,names) == "inverse bind does not match joint rest pose");
     // All of the failing writes must preserve the previous two-set animation.
     assert(load_scene_at(s,path,0,0.5) == "");

@@ -30,12 +30,16 @@ fn save_rig_sets(path: const u8[:], mesh: const Mesh&, material: Material,
     for &j,i in skeleton.joints {
         if j.parent < -1 || j.parent >= i { return "invalid rig parent or cycle"; }
         if names[i].len == 0 { return "empty joint name"; }
+        if !events::valid_text(names[i]) { return "invalid UTF-8 joint name"; }
         let local = asset::joint_transform(j.bind);
         let back = asset::joint_transform(j.inverse_bind);
         if !asset::valid_transform(local) || !asset::valid_transform(back) { return "invalid bind transform"; }
         let rest = if j.parent < 0 { j.bind } else { rig::combine(world[j.parent],j.bind) };
         let check = rig::combine(rest,j.inverse_bind);
-        if !asset::finite(check.translation) || length(check.translation) > 0.0001*(1+length(rest.translation))
+        // Compare lengths in double precision even for finite float32
+        // translations whose squares exceed the float32 range.
+        if !asset::finite(check.translation) ||
+           length(rig::pin_vector(check.translation)) > 0.0001*(1+length(rig::pin_vector(rest.translation)))
            || abs(check.rotation.w) < 0.999999 {
             return "inverse bind does not match joint rest pose";
         }
