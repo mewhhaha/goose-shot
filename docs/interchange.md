@@ -30,7 +30,7 @@ fn main() {
 Geometry uses right-handed coordinates, Y up. Vertex indices are zero-based in
 Goose. Each position has one normal and one UV, with V increasing downward.
 Missing UVs become zero. A glTF primitive without `NORMAL` uses flat
-triangle normals. OBJ fills missing normals by area-weighted averaging.
+triangle normals. OBJ fills missing normals according to its smoothing groups.
 Baking applies the inverse transpose to normals and reverses the
 winding of reflected objects.
 
@@ -261,7 +261,14 @@ The reader accepts separate position, UV and normal indices, negative indices,
 groups and objects. It triangulates simple planar polygons, using ear clipping
 for concave faces. The writer emits one object per instance with baked
 transforms. OBJ V coordinates are flipped during both import and export.
-Material libraries and smoothing group directives are ignored.
+Material libraries are ignored.
+
+Nonzero `vn` normals take precedence. For corners without one, the default
+and `s off` or `s 0` give each polygon one flat normal, even when it splits
+into several triangles. A positive `s` group number averages the polygon
+normals by area at each shared position index in that group, including
+across UV seams. `s on` means group 1. The writer emits explicit normals
+so the shading survives a round trip.
 
 ## Verification
 

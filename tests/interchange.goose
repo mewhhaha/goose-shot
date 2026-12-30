@@ -72,7 +72,58 @@ fn check_round_trip() {
     assert(asset::check_scene(s) != "");
 }
 
+fn check_obj_normals() {
+    let path = "build/smoothing.obj";
+    let vertices = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 2\nvt 0 0\nvt 1 0\nvn 1 0 0\n";
+    let z = v(0,0,1);
+    let y = v(0,1,0);
+    var m = Mesh {};
+    var source: u8[>..] = [];
+    // Perpendicular triangles. The second has twice the first one's area.
+    for faces in ["f 1 2 3\nf 1 4 2", "s off\nf 1 2 3\ns 0\nf 1 4 2",
+                  "s 3\nf 1 2 3\ns 4\nf 1 4 2", "s 1\nf 1 2 3\ns off\nf 1 4 2"] {
+        source.clear();
+        source.append(vertices);
+        source.append(faces);
+        assert(write_file(path, source) && load_mesh(m, path) == "");
+        assert(m.positions.len == 6 && m.faces.len == 2);
+        for i in 3 { assert(m.normals[i] == z && m.normals[i+3] == y); }
+    }
+    assert(save_mesh(m, "build/obj-hard.glb") == "");
+    assert(load_mesh(m, "build/obj-hard.glb") == "");
+    assert(m.normals[m.faces[0].x] == z && m.normals[m.faces[1].x] == y);
+
+    // Sharing a position across a UV seam still gives a single smooth normal.
+    source.clear();
+    source.append(vertices);
+    source.append("s on\nf 1/1 2 3\ns 1 # same group\nf 1/2 4 2\n");
+    assert(write_file(path, source) && load_mesh(m, path) == "");
+    let smooth = normalize(v(0,2,1));
+    assert(m.positions.len == 5 && m.uvs[0] != m.uvs[3]);
+    for i in [0,1,3] { assert(close3(m.normals[i], smooth)); }
+    assert(m.normals[2] == z && m.normals[4] == y);
+
+    // Explicit normals take precedence even on a partially specified face.
+    source.clear();
+    source.append(vertices);
+    source.append("s 8\nf 1//1 2 3\ng side\nf 1 4 2");
+    assert(write_file(path, source) && load_mesh(m, path) == "");
+    assert(m.positions.len == 6 && m.normals[0] == v(1,0,0));
+    assert(close3(m.normals[1], smooth) && close3(m.normals[5], smooth));
+    assert(m.normals[2] == z && m.normals[3] == y);
+    assert(write_file(path, "s -1\nv 0 0 0\nf 1 1 1"));
+    assert(load_mesh(m, path) != "" && m.positions.len == 6);
+
+    // Collinear leading corners cannot determine this pentagon's normal.
+    assert(write_file(path, "v 0 0 0\nv 1 0 0\nv 2 0 0\nv 2 0 1\nv 0 0 1\nf 1 2 3 4 5"));
+    assert(load_mesh(m, path) == "" && m.faces.len == 3);
+    for n in m.normals { assert(n == v(0,-1,0)); }
+    assert(write_file(path, "v 0 0 0\nf 1 1 1"));
+    assert(load_mesh(m, path) == "" && m.normals[0] == z);
+}
+
 fn check_obj() {
+    check_obj_normals();
     var m = Mesh {};
     let path = "build/corners.obj";
     var source: u8[>..] = [];

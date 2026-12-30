@@ -54,7 +54,7 @@ fn matrix(t: Transform) -> float4x4 {
     compose(t.translation, t.rotation, t.scale)
 }
 
-// Fill absent OBJ normals or singular skinned normals by area averaging.
+// Fill singular skinned normals by area averaging.
 // A glTF primitive with no NORMAL attribute instead uses flat shading.
 fn generate_normals(s: Scene&, range: MeshRange) {
     var sums: float3[>..] = [];

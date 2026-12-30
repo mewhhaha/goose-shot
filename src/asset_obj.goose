@@ -7,6 +7,11 @@ import dictionary;
 struct Corner { p: i64, uv: i64, n: i64 }
 fn hash(c: Corner) -> u64 { hash_combine(hash_combine(::hash(c.p), ::hash(c.uv)), ::hash(c.n)) }
 
+// A UV split or an object boundary can create several output vertices for
+// the same smooth normal. Keep the sum keyed by the original position.
+struct SmoothPoint { p: i64, group: i64 }
+fn hash(k: SmoothPoint) -> u64 { hash_combine(::hash(k.p), ::hash(k.group)) }
+
 fn token(line: const u8[:], at: i64&) -> const u8[:] {
     while at < line.len && is_space(line[at]) { at++; }
     let start = at;
@@ -37,10 +42,9 @@ fn obj_corner(field: const u8[:], np: i64, nt: i64, nn: i64) -> Corner, bool {
     return c, true;
 }
 
-fn obj_end(s: Scene&, v0: i64, f0: i64, missing: bool) {
+fn obj_end(s: Scene&, v0: i64, f0: i64) {
     if f0 == s.faces.len { return; }
     let range = MeshRange { v0, s.positions.len - v0, f0, s.faces.len - f0 };
-    if missing { generate_normals(s, range); }
     let id = s.meshes.len as i32;
     s.meshes.push(range);
     s.instances.push(Instance { mesh: id, material: 0 });
@@ -58,17 +62,29 @@ fn turn(normal: double3, a: double3, b: double3, c: double3) -> f64 {
     dot(normal, cross(b - a, c - a))
 }
 
-fn polygon(s: Scene&, corners: const i32[:]) -> bool {
-    if corners.len == 3 {
-        s.faces.push(int3 { corners[0], corners[1], corners[2] });
-        return true;
-    }
+fn obj_area(s: const Scene&, corners: const i32[:]) -> double3 {
     let origin = position64(s, corners[0]);
     var normal = double3_0;
     for i in 2..corners.len {
         normal += cross(position64(s, corners[i-1]) - origin, position64(s, corners[i]) - origin);
     }
+    return normal;
+}
+
+fn obj_unit(area: double3) -> float3 {
+    let d = length_sq(area);
+    if d == 0.0 { return v(0,0,1); }
+    let n = area / sqrt(d);
+    return v(n.x as f32, n.y as f32, n.z as f32);
+}
+
+fn polygon(s: Scene&, corners: const i32[:], normal: double3) -> bool {
+    if corners.len == 3 {
+        s.faces.push(int3 { corners[0], corners[1], corners[2] });
+        return true;
+    }
     if normal == double3_0 { return false; }
+    let origin = position64(s, corners[0]);
     var fan = true;
     for i in 2..corners.len {
         let b = position64(s, corners[i-1]);
@@ -115,10 +131,13 @@ fn read_obj(s: Scene&, data: const u8[:]) -> const u8[:] {
     var normals: float3[>..] = [];
     var uvs: float2[>..] = [];
     var indices = dictionary<Corner, i32> {};
+    var smooth_points = dictionary<SmoothPoint, i32> {};
+    var smooth_vertices: i32[>..] = [];
+    var sums: double3[>..] = [];
+    var smoothing = 0;
     var corners: i32[>..] = [];
     var v0 = 0;
     var f0 = 0;
-    var missing = false;
     var cursor = 0;
     s.materials.push(Material {});
     while cursor < data.len {
@@ -140,34 +159,70 @@ fn read_obj(s: Scene&, data: const u8[:]) -> const u8[:] {
             if !oz || !fits_float(z) { return "OBJ needs a finite third coordinate"; }
             let p = v(x as f32, y as f32, z as f32);
             if tag == "v" { positions.push(p); }
-            else { normals.push(unit_normal(p)); }
+            else { normals.push(if p == float3_0 { float3_0 } else { obj_unit(double3 { p.x, p.y, p.z }) }); }
+        } else if tag == "s" {
+            let mode = token(line, at);
+            if mode == "off" { smoothing = 0; }
+            else if mode == "on" { smoothing = 1; }
+            else {
+                let id, ok = parse_int(mode);
+                if !ok || id < 0 { return "OBJ smoothing group must be off, on or a nonnegative integer"; }
+                smoothing = id;
+            }
         } else if tag == "f" {
             corners.clear();
+            var missing = false;
             loop {
                 let field = token(line, at);
                 if field.len == 0 { break; }
                 let c, ok = obj_corner(field, positions.len, uvs.len, normals.len);
                 if !ok { return "OBJ face index is invalid or out of range"; }
-                let idx = indices.get_or_insert(c, s.positions.len as i32);
-                if idx == s.positions.len {
+                if s.positions.len >= 2147483647 { return "OBJ mesh exceeds the index limit"; }
+                let authored = c.n >= 0 && normals[c.n] != float3_0;
+                if !authored { missing = true; }
+                // Authored normal indices are nonnegative. Negate smoothing
+                // group IDs and bypass the cache for flat polygon corners.
+                let key = Corner { c.p, c.uv, if authored { c.n } else { -smoothing } };
+                let next = s.positions.len as i32;
+                let idx = if !authored && smoothing == 0 { next } else { indices.get_or_insert(key, next) };
+                if idx == next {
                     s.positions.push(positions[c.p]);
-                    s.normals.push(if c.n >= 0 { normals[c.n] } else { float3_0 });
+                    s.normals.push(if authored { normals[c.n] } else { float3_0 });
                     s.uvs.push(if c.uv >= 0 { uvs[c.uv] } else { float2_0 });
-                    if c.n < 0 { missing = true; }
+                    if !authored && smoothing != 0 {
+                        let point = SmoothPoint { c.p, smoothing };
+                        let id = smooth_points.get_or_insert(point, sums.len as i32);
+                        if id == sums.len { sums.push(double3_0); }
+                        smooth_vertices.resize(s.positions.len, -1);
+                        smooth_vertices[idx] = id;
+                    }
                 }
                 corners.push(idx);
             }
             if corners.len < 3 { return "OBJ face needs at least three corners"; }
-            if !polygon(s, corners) { return "unable to triangulate OBJ polygon"; }
+            let area = if missing || corners.len > 3 { obj_area(s, corners) } else { double3_0 };
+            if !polygon(s, corners, area) { return "unable to triangulate OBJ polygon"; }
+            if missing {
+                // Use the entire face once per corner, independent of the
+                // diagonals chosen by the triangulator.
+                let flat = if smoothing == 0 { obj_unit(area) } else { float3_0 };
+                for idx in corners {
+                    if s.normals[idx] != float3_0 { continue; }
+                    if smoothing == 0 { s.normals[idx] = flat; }
+                    else { sums[smooth_vertices[idx]] += area; }
+                }
+            }
         } else if (tag == "o" || tag == "g") && f0 != s.faces.len {
-            obj_end(s, v0, f0, missing);
+            obj_end(s, v0, f0);
             indices.clear();
             v0 = s.positions.len;
             f0 = s.faces.len;
-            missing = false;
         }
     }
-    obj_end(s, v0, f0, missing);
+    obj_end(s, v0, f0);
+    for id, i in smooth_vertices {
+        if id >= 0 { s.normals[i] = obj_unit(sums[id]); }
+    }
     if s.faces.len == 0 { return "OBJ contains no faces"; }
     return "";
 }
