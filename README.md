@@ -74,33 +74,33 @@ With Python 3 installed, [search the local API](docs/catalog.md) for signatures,
 ## Performance
 
 On two static scenes with one point light and hard shadows, Goose Shot
-[rendered shaded frames](bench/results/3cd92af.md) **11.81× to 20.76× faster**
+[rendered shaded frames](bench/results/d6961a5.md#direct-lighting) **12.40× to 19.51× faster**
 than Bloodshot’s Linux CPU renderer at 1920 × 1080 after warm-up.
-All eight cases reached 10× at steady state. With setup included,
-seven reached it. The first frame of one-sample Skyline on four CPUs
-reached 9.90×. The table shows medians of 15 warm frames over five
-launches per case on an AMD EPYC 9V74.
+All 40 launch pairs cleared 10× after warm-up. Seven of eight cases reached 10× with setup included.
+One-sample Skyline on four CPUs reached 9.70× on the first frame.
+The table shows medians of 15 warm frames over five launches per case
+on an AMD EPYC 9V74.
 
 | Scene | CPUs | Samples per pixel | Bloodshot | Goose Shot | Speedup |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Pottery | 1 | 1 | 1,419.42 ms | 68.36 ms | 20.76× |
-| Pottery | 1 | 4 | 5,145.08 ms | 261.89 ms | 19.65× |
-| Pottery | 4 | 1 | 385.49 ms | 24.75 ms | 15.57× |
-| Pottery | 4 | 4 | 1,462.91 ms | 84.57 ms | 17.30× |
-| Skyline | 1 | 1 | 1,552.97 ms | 112.53 ms | 13.80× |
-| Skyline | 1 | 4 | 6,123.58 ms | 404.41 ms | 15.14× |
-| Skyline | 4 | 1 | 449.73 ms | 38.09 ms | 11.81× |
-| Skyline | 4 | 4 | 1,759.97 ms | 124.30 ms | 14.16× |
+| Pottery | 1 | 1 | 1,425.22 ms | 73.07 ms | 19.51× |
+| Pottery | 1 | 4 | 5,225.55 ms | 269.01 ms | 19.43× |
+| Pottery | 4 | 1 | 398.64 ms | 26.52 ms | 15.03× |
+| Pottery | 4 | 4 | 1,525.11 ms | 87.58 ms | 17.41× |
+| Skyline | 1 | 1 | 1,609.29 ms | 111.11 ms | 14.48× |
+| Skyline | 1 | 4 | 6,279.96 ms | 407.32 ms | 15.42× |
+| Skyline | 4 | 1 | 500.25 ms | 40.33 ms | 12.40× |
+| Skyline | 4 | 4 | 1,756.57 ms | 133.69 ms | 13.14× |
 
 Goose Shot rasterizes primary visibility. On flat, rough, untextured
 surfaces it can interpolate smooth lighting. It resolves shadow edges at
-each sample. [With interpolation disabled](bench/results/3cd92af.md#per-sample-shading-at-1080p),
+each sample. [In the earlier test with interpolation disabled](bench/results/3cd92af.md#per-sample-shading-at-1080p),
 seven of eight warm cases reached 10×. One-sample Skyline on four CPUs measured 8.59×.
 The engines use different subpixel
 patterns. At four samples, the 1080p linear images agreed to 56.32 dB
 PSNR on Pottery and 51.00 dB on Skyline.
 
-At [4K on four CPUs](bench/results/3cd92af.md#4k-on-four-cpus), all four
+In the earlier [4K test on four CPUs](bench/results/3cd92af.md#4k-on-four-cpus), all four
 shaded cases reached 10× with setup included. First-frame speedups ranged
 from 12.28× to 16.71× and warm speedups from 15.47× to 19.79×. The depth
 passes differed on one hit out of 8,294,400 pixels in Pottery and none

@@ -1,5 +1,13 @@
 # Goose Shot and Bloodshot on one Linux host
 
+**[Direct lighting at d6961a5](d6961a5.md)**
+
+On the [1080p direct-light test](d6961a5.md#direct-lighting), shaded
+frames were **12.40× to 19.51× faster** than Bloodshot after warm-up.
+Seven of eight cases reached 10× with setup included. The two depth passes agreed on all hits and misses.
+
+## Earlier measurements for dc6e50d and 3cd92af
+
 **[Film timings at dc6e50d](dc6e50d.md)**
 
 For [five-bounce Celadon](dc6e50d.md#camera-move), eight 1080p frames took
