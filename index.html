@@ -17,7 +17,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="site/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="site/style.css?v=2">
-  <script defer src="site/site.js?v=2"></script>
+  <script defer src="site/site.js?v=2.1"></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -51,8 +51,14 @@
         </div>
         <figure class="hero-art">
           <div class="stage">
-            <img id="flight" class="goose" src="site/flight.webp" width="1440" height="960" fetchpriority="high" alt="A folded paper goose on dark water, lit by amber and blue reflections">
-            <img id="glide" class="goose" src="site/glide.webp" width="1440" height="960" fetchpriority="low" alt="A cream porcelain goose with a bright orange beak floating on rippling blue water" aria-hidden="true">
+            <img id="flight" class="goose" src="site/flight.webp" width="1440" height="960" fetchpriority="high"
+              srcset="site/flight-900.webp 900w, site/flight.webp 1440w"
+              sizes="(max-width: 565px) 108vw, (max-width: 720px) 610px, (max-width: 1580px) 56vw, 885px"
+              alt="A folded paper goose on dark water, lit by amber and blue reflections">
+            <img id="glide" class="goose" src="site/glide.webp" width="1440" height="960" fetchpriority="low"
+              srcset="site/glide-900.webp 900w, site/glide.webp 1440w"
+              sizes="(max-width: 565px) 108vw, (max-width: 720px) 610px, (max-width: 1580px) 56vw, 885px"
+              alt="A cream porcelain goose with a bright orange beak floating on rippling blue water" aria-hidden="true">
           </div>
           <figcaption class="art-controls">
             <div class="switch enhanced" role="group" aria-label="Goose model">
@@ -267,7 +273,7 @@
       </div>
       <video playsinline controls muted preload="none" aria-labelledby="view-title" aria-describedby="view-description"></video>
       <span class="visually-hidden" id="view-description"></span>
-      <p class="play-error" role="status" hidden>Playback failed. <a download>Download the MP4</a> or open the still below.</p>
+      <p class="play-error" role="status" hidden>Playback failed. <a href="gallery/reel.mp4" download>Download the MP4</a> or open the still below.</p>
       <div class="film-links">
         <a id="open-source" href="https://github.com/mewhhaha/goose-shot/blob/main/scripts/reel"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#code"></use></svg> View source</a>
         <a id="open-guide" href="https://github.com/mewhhaha/goose-shot/blob/main/docs/gallery/README.md#motion">Guide <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a>

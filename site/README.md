@@ -1,12 +1,21 @@
 # Goose Shot on GitHub Pages
 
 [The homepage](https://mewhhaha.github.io/goose-shot/) lives in
-[docs/index.html](../index.html). All its paths are relative to the project,
-so it also works under a local server. Run this from the repository root
-and visit <http://127.0.0.1:4173/>.
+[docs/index.html](../index.html). Asset paths are relative to the project,
+so it also works under a local server. For a quick layout check, run this
+from the repository root and visit <http://127.0.0.1:4173/>.
 
 ```sh
 python3 -m http.server 4173 --directory docs --bind 127.0.0.1
+```
+
+For video testing, use a server that supports HTTP byte ranges like
+GitHub Pages does. WebKit requests ranges when seeking or looping and
+can stop playback if the server responds with the entire file. If you
+have Node.js, the following command serves the site at the same address.
+
+```sh
+npx --yes http-server@14.1.1 docs -a 127.0.0.1 -p 4173 -c-1
 ```
 
 The page uses plain HTML, CSS and JavaScript. It loads the silent MP4 files
@@ -14,6 +23,18 @@ on request. The film cards link directly to the clips when JavaScript is
 disabled. The locally hosted typeface comes from the Latin variable weight
 file in `@fontsource-variable/dm-sans` 6.0.1 under the
 [SIL Open Font License](dm-sans-LICENSE.txt).
+
+Run `python3 tests/site.py` from the repository root to check the page
+links and assets. With ffprobe installed it also checks the clips' frame
+counts, aspect ratios and playback rates. `./goose-shot test --full`
+validates every pose of both homepage models and compares the film cards
+with the metadata from the compiled Goose examples.
+
+For an optional browser check, install Python Playwright and a build of
+Chromium or Chrome with H.264 playback. Set `CHROME_PATH` if the browser
+is outside your PATH. With the local server running, use
+`python3 tests/site_browser.py` or pass the deployed URL as an argument
+to test GitHub Pages directly.
 
 ## Rebuild the media
 
