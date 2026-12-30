@@ -119,3 +119,5 @@ color-space conversion. `Curve.SRGB` applies only the standard sRGB transfer.
 
 Each curve uses a lookup table of byte transitions computed once per frame.
 The pixel loop resolves the final rounding threshold with one comparison.
+
+Use [full-screen effects](screen.md) for a custom pass chain before the display grade.
