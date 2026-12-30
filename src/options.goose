@@ -37,7 +37,7 @@ struct Options {
     sheet: sprite::Settings = sprite::Settings {},
     resuming: bool = false,
     extension: const u8[:] = "png",
-    model: const u8[:] = "",
+    model: const u8[:] = "", godot_bundle: bool = false,
     report: const u8[:] = "", costs: cost::Check = cost::Check {},
     animation: const u8[:] = "",
     factors: MaterialTarget[..64] = [],
@@ -132,6 +132,7 @@ fn help(spec: const Film&) {
     print("  --params            Show adjustable parameters");
     print("  --set NAME=VALUE    Override a parameter without rebuilding");
     print("  --export FILE       Export this pose to GLB, glTF or OBJ");
+    print("  --export-godot FILE.glb  Write a GLB and editable surface shader files");
     print("  --asset-report FILE   Save GLB or glTF cost breakdown as JSON");
     print("  --budgets FILE --profile NAME  Check inclusive per-asset limits");
     print("  --budget-strict      Block over-budget exports before publishing");
@@ -414,7 +415,14 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--budgets" { opt.costs.budgets = value; }
         else if key == "--profile" { opt.costs.profile = value; }
         else if key == "--lod" { opt.costs.level = value; lod_option = true; }
-        else if key == "--export" { opt.model = value; }
+        else if key == "--export" || key == "--export-godot" {
+            if opt.model.len > 0 { fail("choose one model export"); }
+            opt.model = value;
+            opt.godot_bundle = key == "--export-godot";
+            if opt.godot_bundle && (value.len <= 4 || value[value.len-4..] != ".glb") {
+                fail("--export-godot requires FILE.glb");
+            }
+        }
         else if key == "--animate-material" {
             if opt.factors.len == 64 { fail("choose at most 64 material tracks"); }
             let at = position(value,'.');
@@ -563,7 +571,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         fail("--input-deps needs a quiet file export");
     }
     if opt.report.len > 0 {
-        if (opt.model.len == 0 && opt.animation.len == 0) || opt.lint || opt.picked || opt.scout ||
+        if opt.godot_bundle || (opt.model.len == 0 && opt.animation.len == 0) || opt.lint || opt.picked || opt.scout ||
            opt.still.len > 0 || opt.directory.len > 0 || opt.pipe || opt.audit || opt.trials > 0 {
             fail("--asset-report requires an isolated GLB or glTF export");
         }

@@ -125,3 +125,5 @@ took 86.94 ms. All 147,456 linear RGB pixels matched exactly in each
 pair. The compiler recognizes this pattern and emits a direct lookup.
 Other graphs run a bounded sequence of register operations at each hit.
 Ordinary materials use the existing material path.
+
+See [Godot shader export](shader_godot.md) to keep view-dependent outputs and editable uniforms in a game.

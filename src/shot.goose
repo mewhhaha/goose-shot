@@ -67,6 +67,8 @@ import .baker;
 import .unwrap;
 import .wear;
 import .shader_bake;
+import .shader_vertex;
+import .shader_godot;
 import .vat;
 
 fn linear_plate(path: const u8[:]) -> bool {
@@ -555,7 +557,14 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                     if problem.len > 0 { fail(problem); }
                 }
                 if opt.model.len > 0 {
-                    let failure = if opt.report.len > 0 { cost::save(s,opt.model,opt.report,opt.costs) }
+                    if opt.godot_bundle {
+                        let prefix = opt.model[..opt.model.len-4];
+                        check_output(opt,str(prefix,".shaders.json"));
+                        for i in s.textures.len { check_output(opt,str(prefix,".tex-",i,".png")); }
+                        for i in s.instances.len+s.nodes.len { check_output(opt,str(prefix,".node-",i,".gdshader")); }
+                    }
+                    let failure = if opt.godot_bundle { godot::save(s,opt.model[..opt.model.len-4]) }
+                                  else if opt.report.len > 0 { cost::save(s,opt.model,opt.report,opt.costs) }
                                   else { save_scene(s,opt.model) };
                     if failure.len > 0 { fail(failure); }
                 }

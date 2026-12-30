@@ -227,6 +227,7 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
             let key = LookKey { item.mesh,item.material,mapping };
             let next = variants.count;
             let id = variants.get_or_insert(key, next);
+            if i < costs.node_meshes.len { costs.node_meshes[i] = id; }
             if costs.enabled {
                 costs.meshes[item.mesh].placements += 1;
                 if id == next { costs.meshes[item.mesh].primitives += 1; }
@@ -288,14 +289,14 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
 
 fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip, costs: ExportCosts&,
                    skin: SkinData = SkinData {}, actions: const ActionRange[:] = [],
-                   curves: const CurveTrack[:] = [], shapes: Shapes = Shapes {}) -> const u8[:] {
+                   curves: const CurveTrack[:] = [], shapes: Shapes = Shapes {}, shader_fallback: bool = false) -> const u8[:] {
     var strengths: f32[>..] = [];
     let invalid = factor_plan(s,clip.times.len,clip.materials,strengths);
     if invalid.len > 0 { return invalid; }
     var nodes: SceneNode[>..] = [];
     let issue = node_table(s,nodes);
     for item in s.instances {
-        if s.materials[looks::original(item)].shader_id >= 0 { return "bake the shader or select its fallback before export"; }
+        if !shader_fallback && s.materials[looks::original(item)].shader_id >= 0 { return "bake the shader or select its fallback before export"; }
         if s.materials[looks::original(item)].wear_layer >= 0 { return "call wear::bake before exporting a mixed surface"; }
     }
     if issue.len != 0 { return issue; }
