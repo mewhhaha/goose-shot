@@ -1,5 +1,8 @@
 # Projected decals
 
+For timed footprints, drying and attachment to deforming surfaces, see
+[contact marks](marks.md).
+
 [Northbound](../examples/game/crest.goose) carries a painted goose across
 the seam between two mirrored UV islands. A polished thumbprint catches
 the blue light on the lower right. Both marks follow the shield as it

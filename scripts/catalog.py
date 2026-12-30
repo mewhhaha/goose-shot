@@ -24,6 +24,8 @@ MODULES = {
     "costs": ("budgets", "Check save"),
     "options": ("films", "Film fail"),
     "events": ("events", "Marker Range Kind Signal Clip bake seconds active poll encode save"),
+    "marks_binding": ("marks", "Binding"),
+    "marks": ("marks", "Fade Brush Knot Touch Event Sample Track Key Active Layer Report weight stamp pin stroke contact touch seek clear"),
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
                   "blend photograph orbit CameraMove move_camera pin_subject"),
     "screen_types": ("screen", "Kind Input Effect Stage"),
@@ -191,6 +193,8 @@ HINTS = {
     "save_rgba": "Write straight RGBA bytes to a PNG.",
     "save_rgb": "Write RGB bytes to PNG or PPM.",
     "save_linear": "Write linear RGB to OpenEXR or PFM.",
+    "marks::stamp": "Record a timed footprint or wet patch on a receiver.",
+    "marks::stroke": "Space a skid mark along a sliding contact path.",
     "foliage::grow": "Generate wind-blown branches and leaves as two reusable meshes.",
     "fracture::voronoi": "Split a block of material into convex shards with matching cut faces.",
     "soft::bind": "Prepare a closed mesh for soft body simulation.",
