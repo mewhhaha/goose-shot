@@ -196,6 +196,14 @@ HINTS = {
     "save_rgba": "Write straight RGBA bytes to a PNG.",
     "save_rgb": "Write RGB bytes to PNG or PPM.",
     "save_linear": "Write linear RGB to OpenEXR or PFM.",
+    "body::adult": "Start a humanoid biped from standing height in metres. The origin lies on the floor between the heels.",
+    "body::build": "Create a named biped skeleton from measurements. Replace the existing character rig only on success.",
+    "body::reach": "Two-bone inverse kinematics (IK) with a pole and bend limits. Lock a foot or reach with a hand. "
+                   "Pin the world orientation and check residual distance for unreachable goals.",
+    "body::sample": "Seek a joint motor from rest at the first key. See rig/catch for muscle effort, velocity and torque "
+                    "after an impact under load. The 240 Hz solve splits steps at keys, impulses and the requested time.",
+    "rig::attach": "Add a skinned mesh to existing logical joint nodes. Supply the rest mesh in model space, skin weights "
+                   "and nodes in skeleton order starting at first_joint, with bind * delta locals. Failure preserves the scene.",
     "marks::stamp": "Record a timed footprint or wet patch on a receiver.",
     "marks::stroke": "Space a skid mark along a sliding contact path.",
     "foliage::grow": "Generate wind-blown branches and leaves as two reusable meshes.",
