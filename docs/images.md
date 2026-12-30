@@ -63,7 +63,9 @@ fn main() {
 ```
 
 - **PNG** accepts grayscale, RGB, palette, gray-alpha and RGBA with their
-  standard bit depths, including Adam7 interlacing. Alpha is dropped.
+  standard bit depths, including Adam7 interlacing. `load_rgb` drops
+  alpha. `load_texture` retains linear alpha and PNG transparency keys
+  for [cutout materials](textures.md#cutout-materials).
   Grayscale becomes RGB. For 16-bit samples the reader keeps the high byte.
   Returned values remain in the file's encoding. Profiles are ignored.
 - **JPEG** accepts `.jpg` and `.jpeg` files with 8-bit Huffman-coded

@@ -52,6 +52,8 @@ fn validate_pose_textures(s: const Scene&) -> const u8[:] {
                    m.clearcoat_texture, m.coat_roughness_texture, m.transmission_texture] {
             if id < -1 || id >= s.textures.len { return "invalid material texture index"; }
         }
+        if !is_finite(m.alpha) || m.alpha < 0 || m.alpha > 1 || !is_finite(m.alpha_cutoff) ||
+           m.alpha_cutoff < 0 { return "invalid material alpha or cutoff"; }
         if !is_finite(m.normal_scale) { return "invalid normal map scale"; }
         if !texture::finite2(m.uv_scale) || !texture::finite2(m.uv_offset)
             || !is_finite(m.uv_rotation) || abs(m.uv_rotation) > 1e12 { return "invalid UV transform"; }
@@ -60,7 +62,7 @@ fn validate_pose_textures(s: const Scene&) -> const u8[:] {
         match tex {
             Image img => {
                 if !file_format::texture_size(img.width, img.height) || img.first < 0
-                    || img.first > image_pixels(s,i).len - img.width * img.height {
+                    || img.first > image_pixels(s,i).len - img.width * img.height * (if img.alpha { 2 } else { 1 }) {
                     return "image texture points outside its pixel buffer";
                 }
             },
@@ -103,6 +105,19 @@ fn texture_rgb(s: Scene&, width: i64, height: i64, pixels: const u8[:],
     if !file_format::texture_size(width, height) || pixels.len != width * height * 3 {
         return -1, "expected three RGB bytes per pixel";
     }
+    return texture::from_bytes(s,width,height,pixels,srgb,3);
+}
+
+fn texture_rgba(s: Scene&, width: i64, height: i64, pixels: const u8[:],
+                srgb: bool = true) -> i32, const u8[:] {
+    if !file_format::texture_size(width,height) || pixels.len != width*height*4 {
+        return -1,"expected four RGBA bytes per pixel";
+    }
+    return texture::from_bytes(s,width,height,pixels,srgb,4);
+}
+
+fn texture::from_bytes(s: Scene&, width: i64, height: i64, pixels: const u8[:],
+                       srgb: bool, channels: i64) -> i32, const u8[:] {
     var curve: f32[256] = [0.0; 256];
     for &c, i in curve {
         let x: f32 = i / 255.0;
@@ -110,9 +125,21 @@ fn texture_rgb(s: Scene&, width: i64, height: i64, pixels: const u8[:],
             else { trig::pow((x + 0.055) / 1.055, 2.4) };
     }
     let id = texture::image(s, width, height);
+    let first = s.texels.len;
+    var masked = false;
     for i in width * height {
-        let j = 3 * i;
+        let j = channels * i;
+        if channels == 4 && pixels[j+3] != 255 { masked = true; }
         s.texels.push(v(curve[pixels[j]], curve[pixels[j + 1]], curve[pixels[j + 2]]));
+    }
+    // Only non-opaque images need an extra plane. Keeping alpha beside
+    // the RGB data lets file-backed maps share the usual borrowed range.
+    if masked {
+        s.textures[id] = Texture.Image { first,width,height,true };
+        for i in width*height {
+            let a: f32 = pixels[4*i+3]/255.0;
+            s.texels.push(v(a,a,a));
+        }
     }
     return id, "";
 }
@@ -127,6 +154,13 @@ fn load_texture(s: Scene&, path: const u8[:], srgb: bool = true) -> i32, const u
         return texture_linear(s, w, h, pixels);
     }
     var bytes: u8[>..] = [];
+    if file_format::has_suffix(path,".png") {
+        var data: u8[>..] = [];
+        if !read_file(path,data) { return -1,"unable to read RGB texture"; }
+        let w,h,issue = png::decode(data,bytes,true);
+        if issue.len != 0 { return -1,issue; }
+        return texture_rgba(s,w,h,bytes,srgb);
+    }
     let w, h, err = load_rgb(path, bytes);
     if err.len != 0 { return -1, err; }
     return texture_rgb(s, w, h, bytes, srgb);
@@ -280,11 +314,11 @@ fn material_color(s: const Scene&, m: const Material&, uv: float2, p: float3) ->
 
 struct Pigment {
     albedo: float3, emission: float3, roughness: f32, metallic: f32,
-    clearcoat: f32, coat_roughness: f32, transmission: f32,
+    clearcoat: f32, coat_roughness: f32, transmission: f32, alpha: f32 = 1.0,
 }
 
 inline fn texture::factors(m: const Material&) -> Pigment {
-    Pigment { m.albedo, m.emission, m.roughness, m.metallic, m.clearcoat, m.coat_roughness, m.transmission }
+    Pigment { m.albedo, m.emission, m.roughness, m.metallic, m.clearcoat, m.coat_roughness, m.transmission, m.alpha }
 }
 
 fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3) -> Pigment {
@@ -292,7 +326,18 @@ fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3) -
     if m.emission_texture < 0 && !has_finish_maps(m) { return sample; }
     let q = texture::transform_uv(m,uv) + m.uv_offset;
     if !texture::finite2(q) { return sample; }
-    if m.texture >= 0 { sample.albedo *= texture::sample(s,m.texture,q,p); }
+    if m.texture >= 0 {
+        sample.albedo *= texture::sample(s,m.texture,q,p);
+        match s.textures[m.texture] {
+            Image img => {
+                if img.alpha {
+                    sample.alpha *= texture::bilinear(image_pixels(s,m.texture),img.first+img.width*img.height,
+                                                      img.width,img.height,q,false).x;
+                }
+            },
+            Procedural _ => {},
+        }
+    }
     if m.emission_texture >= 0 { sample.emission *= texture::sample(s,m.emission_texture,q,p); }
     if m.metallic_roughness_texture >= 0 {
         // glTF packs roughness into green and metalness into blue.

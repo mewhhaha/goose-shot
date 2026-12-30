@@ -69,6 +69,7 @@ fn geometry(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&) -> b
 
 fn fraction(x: f32) -> bool { finite(x) && x >= 0.0 && x <= 1.0 }
 fn valid_material(m: Material) -> bool {
+    fraction(m.alpha) && finite(m.alpha_cutoff) && m.alpha_cutoff >= 0.0 &&
     fraction(m.albedo.x) && fraction(m.albedo.y) && fraction(m.albedo.z) &&
     fraction(m.metallic) && fraction(m.roughness) && fraction(m.clearcoat) &&
     fraction(m.coat_roughness) && fraction(m.transmission) &&
@@ -87,10 +88,12 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
         let strength = max(max(e.x, e.y), max(e.z, 1.0));
         let color = e / strength;
         format(out, "{\"pbrMetallicRoughness\":{\"baseColorFactor\":[", c.x, ",", c.y, ",", c.z,
-               ",1],\"roughnessFactor\":", m.roughness, ",\"metallicFactor\":", m.metallic);
+               ",",m.alpha,"],\"roughnessFactor\":", m.roughness, ",\"metallicFactor\":", m.metallic);
         if !write_map(out, m, MapSlot.BaseColor, indices, transformed) ||
            !write_map(out, m, MapSlot.MetallicRoughness, indices, transformed) { return false; }
-        format(out, "},\"emissiveFactor\":[", color.x, ",", color.y, ",", color.z, "]");
+        out.push('}');
+        if m.alpha_mask { format(out,",\"alphaMode\":\"MASK\",\"alphaCutoff\":",m.alpha_cutoff); }
+        format(out, ",\"emissiveFactor\":[", color.x, ",", color.y, ",", color.z, "]");
         if !write_map(out, m, MapSlot.Normal, indices, transformed) ||
            !write_map(out, m, MapSlot.Emission, indices, transformed) { return false; }
         format(out, ",\"extensions\":{\"KHR_materials_ior\":{\"ior\":", m.ior,
