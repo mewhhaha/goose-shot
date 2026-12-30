@@ -591,7 +591,7 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
                 render_sample(cache,s,cfg,pixels,sample_area,frames > 1 || passes > 1,fixed_input);
                 if cfg.transparent { coverage::accumulate(alpha,cfg,area,pixels[..area.width*area.height]); }
                 if active {
-                    let err = screen::apply(s,cfg,plan,seconds,area,pixels,Shade);
+                    let err = screen::apply_with_cache(cache,true,s,cfg,plan,seconds,area,pixels,Shade);
                     if err.len > 0 { fail_pose(err,number,step,opt.temporal); }
                 }
                 if passes > 1 {

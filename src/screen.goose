@@ -134,8 +134,18 @@ fn unavailable(p: const Pixel&, effect: const Effect&) -> float3,bool {
     return float3_0,false;
 }
 
-fn apply<Shade>(s: const Scene&, var cfg: Render, plan: const Plan&, seconds: f32, target: Window,
+fn apply<Shade>(s: const Scene&, cfg: Render, plan: const Plan&, seconds: f32, target: Window,
                 pixels: float3[>..]&) -> const u8[:] {
+    var world = World {};
+    var tree = Tree {};
+    var grid = ShadowGrid {};
+    var shaders = Shading {};
+    var cache = frame_cache::State { world,tree,grid,shaders };
+    apply_with_cache(cache,false,s,cfg,plan,seconds,target,pixels,Shade)
+}
+
+fn apply_with_cache<Shade>(cache: frame_cache::State&, beauty_ready: bool, s: const Scene&, var cfg: Render,
+                           plan: const Plan&, seconds: f32, target: Window, pixels: float3[>..]&) -> const u8[:] {
     if !valid_window(target,cfg.width,cfg.height) || !is_finite(seconds) { return "invalid screen pass window or time"; }
     let area = expand_window(target,cfg.width,cfg.height,plan.margin);
     let count = area.width*area.height;
@@ -148,12 +158,24 @@ fn apply<Shade>(s: const Scene&, var cfg: Render, plan: const Plan&, seconds: f3
     cfg.shade_block = 1;
     cfg.balanced_preview = false;
     if plan.depth {
+        // A normal pass also requires depth. Reuse the current geometry,
+        // mask index and fixed projection across both center samples.
+        cfg.pass = if plan.normals { Pass.Normal } else { Pass.Depth };
+        let shaders .= cache.shaders;
+        if !beauty_ready { prepare(s,cfg,cache.world,cache.tree,cache.grid,film_energy,shaders); }
+        let dynamic_lens = shaders.offsets.len == 0;
+        if dynamic_lens { plan_camera(s,cfg,cache.world,shaders); }
         cfg.pass = Pass.Depth;
-        render(s,cfg,depths,area);
-    }
-    if plan.normals {
-        cfg.pass = Pass.Normal;
-        render(s,cfg,normals,area);
+        render_prepared(cache,s,cfg,depths,area);
+        if plan.normals {
+            cfg.pass = Pass.Normal;
+            let emission_only = shaders.emission_only;
+            shaders.emission_only = false;
+            render_prepared(cache,s,cfg,normals,area);
+            shaders.emission_only = emission_only;
+        }
+        // The beauty cache uses empty offsets to signal per-lens projection.
+        if dynamic_lens { shaders.offsets.clear(); }
     }
     var scratch: float3[>..] = [];
     scratch.resize(count,float3_0);

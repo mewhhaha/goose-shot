@@ -8,7 +8,46 @@ fn shift(p: const screen::Pixel&, e: const screen::Effect&) -> float3,bool {
     return float3_0,false;
 }
 
+fn surface_probe(p: const screen::Pixel&, e: const screen::Effect&) -> float3,bool {
+    let z = screen::depth(p);
+    let n = screen::normal(p);
+    if z > 0 { assert(abs(z-2.0) < 0.00001 && n == v(0,0,1)); }
+    else { assert(n == float3_0); }
+    return v(z,n.z,screen::color(p).x),true;
+}
+
+fn surface_buffers() {
+    // The film reuses its beauty setup. The center probe needs normals
+    // even on an emissive scene, and must leave the lens cache intact.
+    var s = Scene {};
+    var m = Mesh {};
+    panel(m);
+    instance(s,add_mesh(s,m),Transform {},Material { emission:rgb(0.37) });
+    s.camera = Camera { eye:v(0,0,2),aim:float3_0,aperture:0.1 };
+    let cfg = Render { width:27,height:19,spp:4,bounces:1 };
+    let area = Window { 1,1,25,17 };
+    var plan = screen::Plan {};
+    assert(screen::bind(plan,[screen::Effect { name:"probe",normals:true }],[screen::Stage { "probe" }]) == "");
+    var world = World {};
+    var tree = Tree {};
+    var grid = ShadowGrid {};
+    var shaders = Shading {};
+    var cache = frame_cache::State { world,tree,grid,shaders };
+    var reference: float3[>..] = [];
+    var image: float3[>..] = [];
+    render(s,cfg,reference,area);
+    assert(screen::apply(s,cfg,plan,0,area,reference,surface_probe) == "");
+    assert(reference[0].x == 0 && reference[reference.len/2].x > 0);
+    for i in 2 {
+        let change = render_sample(cache,s,cfg,image,area,true,false);
+        assert(i == 0 || change == frame_cache::Change.Unchanged);
+        assert(screen::apply_with_cache(cache,true,s,cfg,plan,0,area,image,surface_probe) == "");
+        assert(shaders.emission_only && shaders.offsets.len == 0 && image == reference);
+    }
+}
+
 fn main() {
+    surface_buffers();
     var s = Scene {};
     let east = screen::Effect { name:"east",radius:1 };
     let down = screen::Effect { name:"down",radius:1 };
