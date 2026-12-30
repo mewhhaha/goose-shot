@@ -31,9 +31,12 @@ fn main() {
     // and emission signal separate from the logo and fingerprint.
     let x: f32 = -0.56;
     let y: f32 = -0.52;
+    let mask,problem = texture_rgba(s,1,1,[0,0,0,204],false);
+    expect(problem);
     let relief = decal::Projector { receiver:0,id:9,order:2,center:v(x,y,crest::height(x,y)),
         outward:unit(v(0.47*x,0.47*y,1)),size:float2 { 0.17,0.18 },edge:0.16,
-        paint:decal::Paint { normal:v(-0.3,0.24,0.87),normal_mix:0.8,emission:v(0.6,0.09,0.31),emission_mix:0.87 } };
+        mask:mask,channel:ScalarChannel.Alpha,
+        paint:decal::Paint { normal:v(-0.3,0.24,0.87),normal_mix:1,emission:v(0.75,0.1125,0.3875),emission_mix:0.87 } };
     expect(decal::place(s,relief));
     let parent = add_node(s,-1,Transform {},"Stand");
     add_node(s,parent,Transform {},"Crest",0);

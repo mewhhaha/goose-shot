@@ -54,7 +54,11 @@ fn evaluate(s: const Scene&, pt: baker::Point, var raw: baker::Maps,
     // them at draw time, after it reads the new base-color image.
     var surface = pt.surface;
     surface.tint = float4_1;
-    apply_stack(s,surface,float3_0,shade,raw.normal,chosen);
+    // Interpolate in receiver space. Inverting the rounded world point
+    // can shift a mark by whole texels on a distant instance.
+    let t = s.instances[pt.instance_id].transform;
+    let normal = axis(rotate(conjugate(normalize(t.rotation)),surface.g)*t.scale);
+    apply_stack(s,surface,float3_0,shade,raw.normal,chosen,Local { pt.local,normal });
     raw.color = shade.albedo;
     raw.roughness = shade.roughness;
     raw.metallic = shade.metallic;

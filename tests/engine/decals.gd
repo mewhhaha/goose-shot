@@ -56,7 +56,7 @@ func run() -> void:
         check(not asset.update_mark(0, 900, Vector3.ZERO, 0), "accepted missing ID")
         check(not asset.update_mark(0, 23, Vector3.ZERO, -0.5), "accepted negative coverage")
         if label == "live":
-            for bad in ["fraction", "order", "mask", "axis", "unsupported", "version"]:
+            for bad in ["fraction", "order", "mask", "alpha", "tiny", "axis", "unsupported", "version"]:
                 check(asset.load_bundle("res://" + bad) != "", "accepted bad " + bad)
                 check(asset.materials[0] == material, "failed import changed the previous scene")
         if render:

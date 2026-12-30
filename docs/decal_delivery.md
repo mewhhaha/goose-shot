@@ -113,6 +113,8 @@ material override, leaving its shared mesh and GLB untouched.
   including width, height and a base64-encoded linear PNG in `png`.
   Keeping sidecar texels linear lets the shader interpolate them in
   the same space as the CPU. Input images must fit [0,1].
+- An alpha mask requires a PNG with an alpha channel. Both the Goose
+  preview and the Godot adapter reject an RGB image used as an alpha mask.
 - The Godot adapter supports all five decal channels, including normal
   detail. It supports up to eight marks per receiver and uses one
   vertically packed image sheet with a white fallback row. The maximum

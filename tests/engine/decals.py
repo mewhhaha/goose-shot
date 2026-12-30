@@ -82,7 +82,7 @@ def update_checks():
 
 
 def bad_fixtures():
-    for bad in ["fraction", "order", "mask", "axis", "unsupported", "version"]:
+    for bad in ["fraction", "order", "mask", "alpha", "tiny", "axis", "unsupported", "version"]:
         data = json.loads((OUT / "live.decals.json").read_text())
         entry = data["receivers"][0]
         mark = entry["stack"][0]
@@ -92,6 +92,10 @@ def bad_fixtures():
             mark["order"] = 9
         elif bad == "mask":
             mark["mask"] = 96
+        elif bad == "alpha":
+            mark["channel"] = 3  # RGB image, no alpha plane
+        elif bad == "tiny":
+            mark["size"][0] = 1e-100
         elif bad == "axis":
             mark["up"] = mark["outward"]
         elif bad == "unsupported":

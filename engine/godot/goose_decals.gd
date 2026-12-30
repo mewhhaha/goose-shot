@@ -34,7 +34,7 @@ static func _axis(v: Vector3) -> Vector3:
     var h := maxf(absf(v.x), maxf(absf(v.y), absf(v.z)))
     return (v/h).normalized() if h > 0 else Vector3.ZERO
 
-static func _atlas(images: Array, rects: Dictionary) -> ImageTexture:
+static func _atlas(images: Array, rects: Dictionary, alpha: Dictionary) -> ImageTexture:
     var height := 1
     var width := 1
     rects[-1] = Vector4(0, 0, 1, 1)
@@ -54,6 +54,8 @@ static func _atlas(images: Array, rects: Dictionary) -> ImageTexture:
         if image.load_png_from_buffer(Marshalls.base64_to_raw(it.png)) != OK or \
                 image.get_width() != it.width or image.get_height() != it.height:
             return null
+        if image.get_format() == Image.FORMAT_RGBA8:
+            alpha[int(it.id)] = true
         image.convert(Image.FORMAT_RGBA8)
         sheet.blit_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), Vector2i(0, int(rects[int(it.id)].y)))
     return ImageTexture.create_from_image(sheet)
@@ -84,10 +86,13 @@ static func _pack(p: Variant, rects: Dictionary, data: PackedVector4Array, k: in
     var right := _axis(_v(p.up)).cross(axis)
     if right.length_squared() <= 1e-10 or not _vector(a.get("normal")) or a.normal[2] <= 0 or not _map(rects, a.get("normal_map")):
         return false
+    var extent := Vector4(p.size[0], p.size[1], p.behind, p.ahead)
+    if minf(extent.x, extent.y) <= 0 or extent.z + extent.w <= 0 or _v(a.normal).z <= 0:
+        return false
     data[k] = _four(_v(p.center), p.opacity)
     data[k+1] = _four(axis, cos(deg_to_rad(p.cutoff_deg)))
     data[k+2] = _four(right.normalized(), p.edge)
-    data[k+3] = Vector4(p.size[0], p.size[1], p.behind, p.ahead)
+    data[k+3] = extent
     data[k+4] = _four(_v(a.color), a.color_mix)
     data[k+5] = Vector4(a.roughness, a.roughness_mix, a.metallic, a.metallic_mix)
     data[k+6] = _four(_v(a.emission), a.emission_mix)
@@ -100,7 +105,7 @@ static func _pack(p: Variant, rects: Dictionary, data: PackedVector4Array, k: in
     data[k+11] = channel
     return true
 
-static func _bind(entry: Dictionary, sheet: Texture2D, rects: Dictionary, slots: Dictionary) -> ShaderMaterial:
+static func _bind(entry: Dictionary, sheet: Texture2D, rects: Dictionary, alpha: Dictionary, slots: Dictionary) -> ShaderMaterial:
     if not _paint(entry.get("base"), rects) or not _map(rects, entry.base.get("orm_map")) or \
             not _map(rects, entry.base.get("emission_map")) or not entry.get("stack") is Array or \
             entry.stack.is_empty() or entry.stack.size() > MAX_MARKS:
@@ -110,6 +115,8 @@ static func _bind(entry: Dictionary, sheet: Texture2D, rects: Dictionary, slots:
     for i in entry.stack.size():
         var p = entry.stack[i]
         if not _pack(p, rects, data, i*STRIDE) or slots.has(int(p.id)):
+            return null
+        if p.mask >= 0 and p.channel == 3 and not alpha.has(int(p.mask)):
             return null
         if i > 0:
             var prev: Dictionary = entry.stack[i-1]
@@ -135,7 +142,8 @@ func load_bundle(prefix: String) -> String:
             not d.get("images") is Array or not d.get("receivers") is Array or d.receivers.is_empty():
         return "Invalid Goose Shot decal manifest."
     var rects := {}
-    var sheet := _atlas(d.images, rects)
+    var alpha := {}
+    var sheet := _atlas(d.images, rects, alpha)
     if not sheet:
         return "Invalid or oversized decal images."
     var doc := GLTFDocument.new()
@@ -169,7 +177,7 @@ func load_bundle(prefix: String) -> String:
             scene.free()
             return "Decal receiver does not match model."
         var slots := {}
-        var mat := _bind(entry, sheet, rects, slots)
+        var mat := _bind(entry, sheet, rects, alpha, slots)
         if not mat:
             scene.free()
             return "Invalid decal data or more than eight marks on a receiver."

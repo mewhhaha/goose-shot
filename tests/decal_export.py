@@ -3,6 +3,7 @@ import base64
 import json
 from pathlib import Path
 import subprocess
+import tempfile
 
 from export_animation import unpack
 from png_reader import decode_png
@@ -51,6 +52,12 @@ export("--export", model, expected="decal::bake")
 export("--export-decals", folder/"invalid.obj", expected="requires FILE.glb")
 export("--export-decals", model, "--set", "print=0", "--set", "paint=0", expected="no live decals")
 assert (model.read_bytes(), sidecar.read_bytes()) == original
+with tempfile.TemporaryDirectory(dir=folder) as temp:
+    blocked = Path(temp) / "guard.glb"
+    blocked.write_bytes(b"previous model")
+    blocked.with_suffix(".decals.json").mkdir()
+    export("--export-decals", blocked, expected="regular files")
+    assert blocked.read_bytes() == b"previous model"
 
 # The small mirrored chart in decal_bake.goose carries nonwhite vertex
 # tint, HDR emission, alpha, an independently packed ORM map and a bump.

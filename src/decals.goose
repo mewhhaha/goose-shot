@@ -222,13 +222,13 @@ fn apply(s: const Scene&, pt: const SamplePoint&, wo: float3, pigment: Pigment&,
     if !pt.front || pt.object < 0 || pt.object >= s.instances.len { return; }
     let start = first(s,pt.object);
     if start == s.decals.len || s.decals[start].receiver != pt.object { return; }
-    apply_stack(s,pt,wo,pigment,n,s.decals[start..]);
+    let q = local(s.instances[pt.object].transform,pt);
+    apply_stack(s,pt,wo,pigment,n,s.decals[start..],q);
 }
 
 fn apply_stack(s: const Scene&, pt: const SamplePoint&, wo: float3, pigment: Pigment&, n: float3&,
-               stack: const Projector[:]) {
+               stack: const Projector[:], q: Local) {
     let t = s.instances[pt.object].transform;
-    let q = local(t,pt);
     for &p in stack {
         if p.receiver != pt.object { break; }
         let h = project_local(s,p,q);

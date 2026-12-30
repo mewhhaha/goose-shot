@@ -87,6 +87,30 @@ fn selected() {
     compare(loaded,control,0.012);
 }
 
+fn translated() {
+    var s = Scene {};
+    var m = Mesh {};
+    panel(m);
+    let pose = Transform { rotation:spin(unit(v(0.5,1,0.2)),0.85),scale:v(-1.5,0.85,1.3) };
+    instance(s,add_mesh(s,m),pose,Material { albedo:float3_0 });
+    let paint = decal::Paint { color_mix:1,normal:v(0.35,0.2,0.9),normal_mix:1 };
+    let mark = decal::Projector { receiver:0,id:1,size:float2 { 0.5,0.5 },paint:paint };
+    for offset in [0.0 as f32,524288] {
+        s.instances[0].transform.translation = rgb(offset);
+        s.instances[0].material = 0;
+        assert(decal::place(s,mark) == "");
+        assert(decal::bake(s,0,[1],64,64,0) == "");
+    }
+    // Both the painted footprint and tangent-space slopes are local.
+    assert(s.texels.len == 16384 && s.texels[..8192] == s.texels[8192..]);
+    for i in 4096 {
+        let x = i%64;
+        let y = i/64;
+        let painted = x >= 16 && x < 48 && y >= 16 && y < 48;
+        assert(s.texels[i] == (if painted { float3_1 } else { float3_0 }));
+    }
+}
+
 fn failed() {
     var s = Scene {};
     scene(s);
@@ -121,6 +145,7 @@ fn failed() {
 
 fn main() {
     selected();
+    translated();
     failed();
     var s = Scene {};
     crest::shield(s,Transform {},128);

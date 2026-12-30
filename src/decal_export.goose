@@ -3,6 +3,7 @@
 // used by the GLB writer. GLB mesh indices can differ from scene IDs.
 namespace decal;
 import .decal_bake;
+import .file_info;
 import .inspect;
 import base64;
 import os;
@@ -98,6 +99,11 @@ fn images(out: u8[>..]&, s: const Scene&, used: const bool[:]) -> const u8[:] {
 fn save(s: const Scene&, prefix: const u8[:]) -> const u8[:] {
     if prefix.len == 0 { return "missing decal bundle prefix"; }
     if s.decals.len == 0 { return "no live decals to export"; }
+    let model_path = str(prefix,".glb");
+    let meta_path = str(prefix,".decals.json");
+    if !regular_or_missing(model_path) || !regular_or_missing(meta_path) {
+        return "decal model and sidecar paths must name regular files";
+    }
     let scene = validate(s);
     if scene != "" { return scene; }
     var nodes: SceneNode[>..] = [];
@@ -129,7 +135,7 @@ fn save(s: const Scene&, prefix: const u8[:]) -> const u8[:] {
     let problem = images(meta,s,used);
     if problem != "" { return problem; }
     meta.append("]}\n");
-    if !write_file_atomic(str(prefix,".glb"),model) || !write_file_atomic(str(prefix,".decals.json"),meta) {
+    if !write_file_atomic(model_path,model) || !write_file_atomic(meta_path,meta) {
         return "unable to write decal model or sidecar";
     }
     ""
