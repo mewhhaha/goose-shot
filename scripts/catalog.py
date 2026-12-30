@@ -84,6 +84,7 @@ MODULES = {
     "garment_motion": ("garment-motion", "Motion key pose seek"),
     "garment_driver": ("garment-motion", "Driver Attachment attach pin drive intrusion driver_bytes"),
     "garment_contact": ("garment-motion", "Collider"),
+    "garment_layers": ("garment-layers", "Filter ContactSettings Statistics Contacts configure resolve step drive contact_bytes"),
     "garment_detail": ("garment", "Space DetailPin Detail bind_detail restore drape unpose"),
     "body_binding": ("rigid", "bind_body"),
     "rigid": ("rigid", "Shape Body Plane Impact Config Pose State reset solve pose transform"),
