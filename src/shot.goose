@@ -34,6 +34,7 @@ import .retarget;
 import .ik;
 import .body;
 import .body_cone;
+import .quad;
 import .action;
 import .bvh;
 import .weights;
