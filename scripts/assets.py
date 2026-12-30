@@ -1,6 +1,6 @@
 """Incremental, per-asset publication for compiled Goose films."""
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 import fcntl
 import hashlib
@@ -243,6 +243,7 @@ def plan(file):
                         f"expected an output file at {path}")
                 require(path.resolve() not in destinations, f"duplicate destination {path}")
                 destinations.add(path.resolve())
+
     def shader_member(path):
         # The exact node and texture indices depend on the pose. Reserve
         # only this GLB's namespace, including paths used as directories.
@@ -294,9 +295,12 @@ def read_cache(path):
     return {}
 
 
-def run(args, env=None):
+def run(args, env=None, observe=None):
     cmd = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
                          text=True, errors="replace")
+    if observe and (not cmd.returncode or cmd.stdout.strip()):
+        # A reader can report dependencies before a later export fails.
+        observe(cmd.stdout)
     if cmd.returncode:
         raise ValueError((cmd.stderr or cmd.stdout).strip() or f"exit status {cmd.returncode}")
     if cmd.stderr:
@@ -430,7 +434,18 @@ def shader_files(asset, staged=None):
     return files
 
 
-def build_asset(asset, exe, program, inputs, record, clean, reserved):
+def reader_paths(names, reserved):
+    paths = {local(name) for name in names}
+    for path in paths:
+        if reserved(path.resolve()):
+            # The conflict affects the whole manifest, including assets
+            # listed before this one. Stop before publishing any group.
+            raise RuntimeError(f"output shadows reader input {path}")
+    return paths
+
+
+@contextmanager
+def stage_asset(asset, exe, program, inputs, record, clean, reserved):
     files = [p for _, paths, _ in asset.outputs for p in paths]
     commands = [(kind, list(map(str, paths)), flags) for kind, paths, flags in asset.outputs]
     before = snapshot(inputs)
@@ -447,8 +462,17 @@ def build_asset(asset, exe, program, inputs, record, clean, reserved):
                 # A changed source may remove a previous dependency, so a
                 # missing file invalidates the receipt and lets the reader run.
                 if all(local(p).is_file() for p in extra) and snapshot(extra) == extra:
-                    return "skipped"
+                    reader_paths(extra, reserved)
+                    yield None
+                    return
     reader_inputs = set()
+
+    def observe(output):
+        doc = json.loads(output)
+        require(isinstance(doc, dict) and doc.get("version") == 1 and isinstance(doc.get("files"), list),
+                "invalid input reader dependency record")
+        reader_inputs.update(reader_paths(doc["files"], reserved))
+
     with ExitStack() as stack:
         folders = {}
         staged = {}
@@ -468,13 +492,7 @@ def build_asset(asset, exe, program, inputs, record, clean, reserved):
                     if asset.target.get("strict", True):
                         command.append("--budget-strict")
             if asset.custom:
-                doc = json.loads(run([*command, "--input-deps"]))
-                require(isinstance(doc, dict) and doc.get("version") == 1 and isinstance(doc.get("files"), list),
-                        "invalid input reader dependency record")
-                for name in doc["files"]:
-                    path = local(name)
-                    require(not reserved(path.resolve()), f"output shadows reader input {name}")
-                    reader_inputs.add(path)
+                run([*command, "--input-deps"], observe=observe)
             else:
                 run(command)
         require(before == snapshot(inputs), f"inputs changed during {asset.name}")
@@ -483,8 +501,7 @@ def build_asset(asset, exe, program, inputs, record, clean, reserved):
         outputs = {str(path): file_hash(source) for path, source in staged.items()}
         staged[record] = receipt
         receipt.write_bytes(encode({"key": key, "outputs": outputs, "reader_inputs": snapshot(reader_inputs)}))
-        publish(staged)
-    return "built"
+        yield staged
 
 
 def build(file, clean, results):
@@ -507,17 +524,33 @@ def build(file, clean, results):
     programs = {}
     records = CACHE / "assets" / digest(os.fsencode(file))
     CACHE.mkdir(parents=True, exist_ok=True)
-    with (CACHE / "build.lock").open("a") as lock:
+
+    def prepare(asset):
+        if asset.film not in programs:
+            programs[asset.film] = compile_film(asset.film, toolchain, clean)
+        exe, program = programs[asset.film]
+        return stage_asset(asset, exe, program, dependencies[asset.name],
+                           records / (asset.name+".json"), clean, reserved)
+
+    with (CACHE / "build.lock").open("a") as lock, ExitStack() as pending:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        # Discover implicit reader inputs in the same pass that generates
+        # the files. Hold those groups until every dependency is checked.
+        readers = {}
+        for asset in assets:
+            if asset.custom and asset.name not in errors:
+                try:
+                    readers[asset.name] = pending.enter_context(prepare(asset))
+                except (OSError, ValueError) as error:
+                    errors[asset.name] = str(error)
         for asset in assets:
             if asset.name not in errors:
                 try:
-                    if asset.film not in programs:
-                        programs[asset.film] = compile_film(asset.film, toolchain, clean)
-                    exe, program = programs[asset.film]
-                    outcome = build_asset(asset, exe, program, dependencies[asset.name],
-                                          records / (asset.name+".json"), clean, reserved)
-                    results[outcome].append(asset.name)
+                    group = nullcontext(readers[asset.name]) if asset.custom else prepare(asset)
+                    with group as staged:
+                        if staged is not None:
+                            publish(staged)
+                        results["skipped" if staged is None else "built"].append(asset.name)
                 except (OSError, ValueError) as error:
                     errors[asset.name] = str(error)
             if asset.name in errors:

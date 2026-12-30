@@ -62,7 +62,10 @@ manifest fits beside a project's films and art directory.
   EXR or PFM, and `atlas` for a [sprite PNG](sprites.md) and its implicit
   same-stem JSON. For `godot`, `decals` and `vat`, see [effects
   bundles](#effects-bundles). Use unique paths for every output, including sidecars
-  and reports. The builder checks for collisions before compilation.
+  and reports. The builder checks declared paths before compilation.
+  [Custom readers](readers.md) can report extra inputs during export.
+  The builder checks these paths, including those from cached builds,
+  before publishing any group.
 * A `model` or `animation` GLB or glTF output can name a JSON `report` and an optional `level`
   label. To enforce [asset budgets](budgets.md), define a named entry
   under the top-level `targets` object with `budgets` (file), `profile`
