@@ -29,6 +29,13 @@ fn cone_negative(p: double3) -> bool {
     if abs(p.y) >= abs(p.z) { p.y < 0 } else { p.z < 0 }
 }
 
+// Choose the same sign on input and output. A locked half-turn twist
+// on an oblique axis can round just below zero in the final product.
+fn cone_canonical(q: floatq) -> floatq {
+    let flip = q.w < 0 || q.w == 0 && cone_negative(double3 { q.x,q.y,q.z });
+    if flip { -q } else { q }
+}
+
 fn cone_rotation(axis: double3, angle: f64) -> doubleq {
     let v0 = axis*trig::sin(angle*0.5);
     doubleq { v0.x,v0.y,v0.z,trig::cos(angle*0.5) }
@@ -75,18 +82,16 @@ fn constrain(s: rig::Skeleton&, joint: i32, limits: Cone) -> ConeResult {
     }
     let a = limits.axis;
     let u = double3 { a.x,a.y,a.z };
-    let original = s.joints[joint].delta.rotation;
+    let original = cone_canonical(s.joints[joint].delta.rotation);
     let raw = doubleq { original.x,original.y,original.z,original.w };
     if !mesh_finite(a) || length_sq(u) == 0 { return ConeResult { "invalid cone axis" }; }
     let norm = length_sq(raw);
     if !is_finite(norm) || norm <= 0 { return ConeResult { "invalid cone rotation" }; }
     let axis = normalize(u);
-    let flip = raw.w < 0 || raw.w == 0 && cone_negative(double3 { raw.x,raw.y,raw.z });
-    let signed = if flip { -raw } else { raw };
     // If normalization changes the stored float, measure that rotation
     // on the first pass too. Near a half turn one ulp can change twist.
-    let unit = signed/sqrt(norm);
-    let stored = if abs(norm-1) <= 2.5e-7 { signed }
+    let unit = raw/sqrt(norm);
+    let stored = if abs(norm-1) <= 2.5e-7 { raw }
                  else { doubleq { unit.x as f32,unit.y as f32,unit.z as f32,unit.w as f32 } };
     let q = normalize(stored);
 
@@ -129,6 +134,6 @@ fn constrain(s: rig::Skeleton&, joint: i32, limits: Cone) -> ConeResult {
         result = mul(turn,cone_rotation(axis,bounded));
     }
     let rotation = floatq { result.x as f32,result.y as f32,result.z as f32,result.w as f32 };
-    if !cone_apply(s,joint,rotation) { return ConeResult { "invalid skeleton or cone pose out of range" }; }
+    if !cone_apply(s,joint,cone_canonical(rotation)) { return ConeResult { "invalid skeleton or cone pose out of range" }; }
     ConeResult { "",angle as f32,bounded as f32,limited,swing_limited,twist_limited,singular }
 }

@@ -113,6 +113,21 @@ fn half_turns() {
 fn repeatable() {
     var s = rig::Skeleton {};
     let id = rig::joint(s,-1,float3_0);
+    // A locked twist at either sign of pi should preserve the exact
+    // stored quaternion and skin transforms on a second pass.
+    for half in [3.14159265 as f32,-3.14159265] {
+        for i in 200 {
+            let time: f32 = 0.0913*i;
+            let axis = v(trig::sin(time),0.7,trig::cos(2*time));
+            let limits = body::Cone { axis:axis,max_swing:2.7,min_twist:half,max_twist:half };
+            s.joints[id].delta.rotation = floatq { trig::cos(time),0,trig::sin(time),0.42 };
+            let initial = body::constrain(s,id,limits);
+            let before = s.joints[id];
+            let again = body::constrain(s,id,limits);
+            assert(initial.message == "" && initial.twist_limited && again.message == "");
+            assert(!again.limited && before == s.joints[id]);
+        }
+    }
     for angle in [2.8 as f32,3.1415,3.141592,3.14159265] {
         for i in 200 {
             let time: f32 = 0.0913*i;
