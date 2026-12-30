@@ -27,11 +27,15 @@ def measurements(revision):
         assert report["trials"] == 3
         if name.startswith("celadon"):
             assert report["workers"] == 4 and report["bounces"] == 5 and report["samples_per_pixel"] == 4
+            assert report["format"] == "PNG" and report["shutter_degrees"] == 0
+            preview = report["preview_settings"]
+            assert preview["preset"] == "--preview" and preview["shade_block"] > 1
             if name == "celadon":
                 assert report["frame"] == 57
             else:
                 assert report["frames"] == list(range(50, 58))
             for row in report["runs"]:
+                assert row["size"] not in rows
                 times = rows[row["size"]] = {}
                 for mode, who in (("blood", "bloodshot"), ("full", "goose_shot"), ("preview", "preview")):
                     values = row[who]["wall_s"]
@@ -41,6 +45,9 @@ def measurements(revision):
             assert set(rows) == {"640x360", "1920x1080"}
         else:
             assert report["goose_interpolation"] and report["launches"] == 5
+            # Identify the published scenes independently of file names.
+            geometry = {"skyline": (46577, 59774), "pottery": (10522, 21026)}[name]
+            assert (report["mesh"]["vertices"], report["mesh"]["triangles"]) == geometry
             for _, speed, cold in cases(report, "rgb"):
                 warm.append(speed)
                 first.append(cold)
@@ -48,6 +55,8 @@ def measurements(revision):
                 if row["mode"] == "rgb":
                     a, b = row["goose_shot"], row["bloodshot"]
                     assert (a["width"], a["height"], a["bounces"]) == (1920, 1080, 1)
+                    assert (a["vertices"], a["triangles"]) == geometry
+                    assert a["shade_block"] == 1 and not a["balanced_preview"]
                     key = f'{row["cores"]}-{row["spp"]}'
                     rows[key] = {"warm": [a["median_ms"], b["median_ms"]],
                                  "first": [a["first_frame_ms"], b["first_frame_ms"]]}
