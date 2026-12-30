@@ -18,6 +18,8 @@ and shape controls live in the Goose source.
 
 For crossfades, masked gestures and additive motion, see [Mix joint actions](actions.md).
 
+See [Retarget motion and plant feet](retarget.md) for characters with different proportions.
+
 ## Pose a chain
 
 Importing `shot` includes the `rig` namespace. Add each parent before its
