@@ -16,7 +16,7 @@ ENGINE = ROOT / "tests" / "engine"
 sys.path.insert(0, str(ENGINE))
 sys.path.insert(0, str(ROOT / "scripts"))
 from check import VALIDATOR
-from godot_zip import write_project
+from godot_zip import play_command, write_project
 
 GODOT = os.environ.get("GODOT", "godot")
 BASE = ROOT / "build" / "valley"
@@ -211,4 +211,4 @@ if __name__ == "__main__":
     build(options.edit, options.zip)
     if options.render:
         profile(options.frames)
-    print("Play with", GODOT, "--path", GAME)
+    print("Play with", play_command(GAME))

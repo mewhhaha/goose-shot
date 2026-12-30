@@ -3,7 +3,8 @@ import argparse
 from pathlib import Path
 import shutil
 import subprocess as sp
-import zipfile
+
+from godot_zip import play_command, write_project
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path("build/rescue")
@@ -25,14 +26,9 @@ def build(rig, archive):
     for source in SOURCES:
         shutil.copyfile(ROOT / source, ROOT / GAME / source.name)
     if archive:
-        with zipfile.ZipFile(archive, "w") as bundle:
-            for name in [*(source.name for source in SOURCES), *PAYLOAD]:
-                entry = zipfile.ZipInfo(name)
-                entry.create_system = 3
-                entry.external_attr = 0o100644 << 16
-                bundle.writestr(entry, (ROOT / GAME / name).read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
-        print(f"Wrote {archive}")
-    print(f"Run with godot --path {ROOT / GAME}")
+        names = [*(source.name for source in SOURCES), *PAYLOAD]
+        write_project(archive, {name: ROOT / GAME / name for name in names})
+    print("Play with", play_command(ROOT / GAME))
 
 
 if __name__ == "__main__":

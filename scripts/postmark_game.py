@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from godot_zip import write_project
+from godot_zip import play_command, write_project
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "examples/game/postmark"
@@ -25,7 +25,7 @@ def build(archive):
         shutil.copyfile((ROOT if name == "LICENSE" else ASSETS) / name, files[name])
     if archive:
         write_project(archive, files)
-    print("Play with godot --path", TARGET)
+    print("Play with", play_command(TARGET))
 
 
 if __name__ == "__main__":

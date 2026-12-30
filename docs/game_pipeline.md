@@ -25,6 +25,10 @@ python3 scripts/cascade_game.py --push 0.82
 godot --path build/cascade-game
 ```
 
+The Cascade, Postmark, Alder Ford and Breakwater builders print a
+command you can paste into a shell. If Godot is outside your PATH,
+set `GODOT` to the executable's absolute path before running a builder.
+
 [The film](../examples/cascade.goose) records a stronger push in the
 animation. The live game still uses the original impulse. Press **M**
 and **Space** to compare the two. The loader reads the same GLB in both

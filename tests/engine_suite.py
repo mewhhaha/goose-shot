@@ -1,6 +1,7 @@
-"""Exercise suite selection and failure reporting without external engines."""
+"""Exercise launch commands, suite selection and failure reporting without external engines."""
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+import os
 from pathlib import Path
 import shlex
 import subprocess as sp
@@ -8,7 +9,18 @@ import sys
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "engine"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import suite
+from godot_zip import play_command
+
+
+def launch():
+    project = Path("/tmp/Artist's folder/Project $3 (final)")
+    for engine in ("godot", "/opt/Godot Editor/Godot 4.7"):
+        with patch.dict(os.environ, {"GODOT": engine}):
+            assert shlex.split(play_command(project)) == [engine, "--path", str(project)]
+    with patch.dict(os.environ, {}, clear=True):
+        assert play_command(Path("build/game")) == "godot --path build/game"
 
 
 def selection():
@@ -42,6 +54,7 @@ def completion():
                 assert text == expected
 
 
+launch()
 selection()
 completion()
-print("Engine suite selection, continuation, retry and completion checks passed")
+print("Engine launch, suite selection, continuation, retry and completion checks passed")

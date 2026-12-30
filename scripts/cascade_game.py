@@ -3,8 +3,8 @@ import argparse
 from pathlib import Path
 import shutil
 import subprocess
-import zipfile
 
+from godot_zip import play_command, write_project
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "examples/game/cascade"
@@ -24,14 +24,8 @@ def build(push, archive):
         shutil.copyfile(source, TARGET / source.name)
     if archive:
         # Only the sources and the fresh GLB, never editor state or test files.
-        with zipfile.ZipFile(archive, "w") as bundle:
-            for file in [*SOURCE, clip]:
-                entry = zipfile.ZipInfo(file.name)
-                entry.create_system = 3
-                entry.external_attr = 0o100644 << 16
-                bundle.writestr(entry, file.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
-        print(f"Wrote {archive}")
-    print(f"Run with godot --path {TARGET}")
+        write_project(archive, {file.name: TARGET / file.name for file in [*SOURCE, clip]})
+    print("Play with", play_command(TARGET))
 
 
 if __name__ == "__main__":

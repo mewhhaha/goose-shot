@@ -1,7 +1,14 @@
-"""Publish a reproducible Godot source project with project.godot at the ZIP root."""
+"""Print a launch command and package a Godot project for distribution."""
+import os
 from pathlib import Path
+import shlex
 import tempfile
 import zipfile
+
+
+def play_command(folder):
+    """Keep the editor and project paths intact when pasted into a shell."""
+    return shlex.join([os.environ.get("GODOT", "godot"), "--path", str(folder)])
 
 
 def write_project(archive, sources):
