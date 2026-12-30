@@ -43,7 +43,8 @@ fn main() {
 }
 ```
 
-`arm::build` replaces the joint and bone tables. `origin` locates the
+`arm::build` replaces the joint and bone tables on success. A rejected
+shape leaves the previous joints and landmarks intact. `origin` locates the
 shoulder. `upper` and `forearm` are lengths and `width` scales the
 cross sections and lateral spacing. The default arm extends along +X.
 `left:true` mirrors X and reverses the angular signs needed to mirror

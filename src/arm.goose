@@ -22,7 +22,7 @@ struct Rig {
     shape: Shape = Shape {},
 }
 
-fn build(s: rig::Skeleton&, model: bone::Model&, shape: Shape = Shape {}) -> Rig, const u8[:] {
+fn build(out: rig::Skeleton&, destination: bone::Model&, shape: Shape = Shape {}) -> Rig, const u8[:] {
     let u = shape.upper;
     let l = shape.forearm;
     let w = shape.width;
@@ -36,9 +36,11 @@ fn build(s: rig::Skeleton&, model: bone::Model&, shape: Shape = Shape {}) -> Rig
     let spread = v(0,0,0.052*l*w);
     let y = v(0,1,0);
     let pivot = distal-spread-spread;
-    s.joints.clear();
-    model.bones.clear();
-    model.landmarks.clear();
+    if !mesh_positive(length_sq(pivot)) { return Rig {},"invalid forearm turn axis"; }
+    // Validate all four bone profiles and attachment coordinates before
+    // replacing a live arm, including small offsets lost to rounding.
+    var s = rig::Skeleton {};
+    var model = bone::Model {};
     let shoulder = rig::joint(s,-1,shape.origin);
     let upper = rig::joint(s,shoulder,float3_0);
     let elbow = rig::joint(s,upper,p);
@@ -67,6 +69,12 @@ fn build(s: rig::Skeleton&, model: bone::Model&, shape: Shape = Shape {}) -> Rig
     for mark in marks {
         if bone::attach(model,mark) < 0 { return Rig {},"invalid arm landmark"; }
     }
+    out.joints.clear();
+    out.joints.append(s.joints);
+    destination.bones.clear();
+    destination.bones.append(model.bones);
+    destination.landmarks.clear();
+    destination.landmarks.append(model.landmarks);
     return body,"";
 }
 
@@ -74,8 +82,11 @@ fn pose(s: rig::Skeleton&, arm: Rig, flexion: f32, turn: f32) -> bool {
     if !is_finite(flexion) || !is_finite(turn) || arm.elbow < 0 || arm.radial < 0 ||
        arm.elbow >= s.joints.len || arm.radial >= s.joints.len ||
        !mesh_positive(length_sq(arm.turn_axis)) { return false; }
-    s.joints[arm.elbow].delta.rotation = spin(v(0,0,1),arm.side*flexion);
-    s.joints[arm.radial].delta.rotation = spin(arm.turn_axis,arm.side*turn);
+    let bend = spin(v(0,0,1),arm.side*flexion);
+    let twist = spin(arm.turn_axis,arm.side*turn);
+    if !mesh_positive(length_sq(bend)) || !mesh_positive(length_sq(twist)) { return false; }
+    s.joints[arm.elbow].delta.rotation = bend;
+    s.joints[arm.radial].delta.rotation = twist;
     rig::evaluate(s);
     true
 }

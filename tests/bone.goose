@@ -58,6 +58,11 @@ fn check_arm() {
     let rotated = mark(m,s,"wrist.radius");
     assert(distance(rotated,radius) > 0.03);
     near(rotated,origin+rotate(spin(ulna-origin,1.57079633),radius-origin));
+    let bend = s.joints[ids.elbow].delta;
+    let twist = s.joints[ids.radial].delta;
+    assert(!arm::pose(s,ids,0,1e15) && !arm::pose(s,ids,1e15,0));
+    assert(s.joints[ids.elbow].delta == bend && s.joints[ids.radial].delta == twist);
+    near(mark(m,s,"wrist.radius"),rotated);
     s.joints[ids.shoulder].delta = rig::Pose { v(2,0.5,-1),spin(v(1,1,1),0.92) };
     rig::evaluate(s);
     verify(m,s,ids);
@@ -124,8 +129,12 @@ fn check_custom() {
     assert(bone::add(m,s,invalid) == -1 && !bone::surface(custom,invalid));
     let p,ok = bone::point(m,s,bone::find(m,"absent"));
     assert(!ok);
-    let none,err = arm::build(s,m,arm::Shape { forearm:0 });
-    assert(err.len != 0 && m.bones.len == 1);
+    for bad in [arm::Shape { forearm:0 },arm::Shape { upper:1e-22 },
+                arm::Shape { forearm:1e17,width:1e10 }] {
+        let none,err = arm::build(s,m,bad);
+        assert(err.len != 0 && m.bones.len == 1 && s.joints.len == 1);
+        near(mark(m,s,"clip"),v(1,0.03,0));
+    }
 }
 
 fn main() {
