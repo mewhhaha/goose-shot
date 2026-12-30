@@ -104,6 +104,7 @@ are rejected.
   factors round-trip. Keep all color and unit factors in the range [0, 1],
   emission nonnegative and IOR at least 1.
 - The importer supports `KHR_materials_ior`, `KHR_materials_emissive_strength`,
+  [`KHR_materials_anisotropy` and `KHR_materials_sheen`](fibers.md),
   `KHR_materials_unlit`, `KHR_materials_variants`, `KHR_texture_transform` and the factors and [scalar maps](#material-textures) of
   `KHR_materials_transmission` and `KHR_materials_clearcoat`. Other required
   extensions produce an error.
@@ -546,6 +547,9 @@ from buffer views, local files or base64 data URIs. Use `image/png` or
 | `occlusion_texture` | `occlusionTexture` | Linear red attenuates indirect light according to `occlusion_strength` |
 | `clearcoat_texture` | `clearcoatTexture` | Linear red multiplied by `clearcoat` |
 | `coat_roughness_texture` | `clearcoatRoughnessTexture` | Linear green multiplied by `coat_roughness` |
+| `anisotropy_texture` | `anisotropyTexture` | Linear RG direction and B strength |
+| `sheen_color_texture` | `sheenColorTexture` | sRGB fabric tint |
+| `sheen_roughness_texture` | `sheenRoughnessTexture` | Linear alpha scales sheen roughness |
 | `transmission_texture` | `transmissionTexture` | Linear red multiplied by `transmission` |
 
 Color maps are decoded to linear light before filtering. Data maps retain
@@ -604,7 +608,7 @@ on export leave the material's constant factors in place. An unreadable PNG
 or JPEG returns an error. To embed procedural base color,
 [bake it to an image](bake_texture.md) before saving.
 
-The last three slots use `KHR_materials_clearcoat` and
+The two coat slots and transmission use `KHR_materials_clearcoat` and
 `KHR_materials_transmission`. They work with optional and required extensions.
 The coat shares the base shading normal. If an asset uses a separate
 `clearcoatNormalTexture`, scene import skips it for an optional extension

@@ -2,6 +2,8 @@
 
 [Vertex paint](vertex_colors.md) can tint a shared texture or supply an alpha mask.
 
+Set [the grain of brushed metal or the sheen of cloth](fibers.md) with image maps or constant factors.
+
 Use [wear masks](wear.md) to mix paint and exposed metal on each instance.
 
 The [Endgame](../examples/endgame.goose) film uses two marble patterns for

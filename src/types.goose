@@ -54,6 +54,7 @@ enum Texture {
 struct UVSets {
     base_color: u8 = 0, normal: u8 = 0, metallic_roughness: u8 = 0, emission: u8 = 0,
     clearcoat: u8 = 0, coat_roughness: u8 = 0, transmission: u8 = 0, occlusion: u8 = 0,
+    anisotropy: u8 = 0, sheen_color: u8 = 0, sheen_roughness: u8 = 0,
 }
 
 enum ScalarChannel { Red, Green, Blue, Alpha }
@@ -78,7 +79,7 @@ struct Material {
     uv_scale: float2 = float2_1,
     uv_offset: float2 = float2_0,
     uv_rotation: f32 = 0.0, // radians around the UV origin
-    // All slots share a UV transform. Only color and emission
+    // All slots share a UV transform. Only color, sheen color and emission
     // use an sRGB transfer curve. Scalar factors multiply linear channels.
     normal_texture: i32 = -1,
     normal_scale: f32 = 1.0,
@@ -97,10 +98,22 @@ struct Material {
     wear_layer: i32 = -1,
     shader_id: i32 = -1,
     unlit_base: bool = false, // Imported KHR_materials_unlit stores base RGB in emission.
+    anisotropy: f32 = 0, anisotropy_rotation: f32 = 0, // radians from +U toward +V
+    anisotropy_texture: i32 = -1, // linear tangent direction RG, strength B
+    sheen_color: float3 = float3_0, sheen_roughness: f32 = 0,
+    sheen_color_texture: i32 = -1, sheen_roughness_texture: i32 = -1, // sRGB, linear alpha
+}
+
+fn valid_fibers(m: const Material&) -> bool {
+    for s in [m.anisotropy,m.sheen_color.x,m.sheen_color.y,m.sheen_color.z,m.sheen_roughness] {
+        if !(s >= 0 && s <= 1) { return false; }
+    }
+    abs(m.anisotropy_rotation) <= 1e12
 }
 
 inline fn has_layer_maps(m: const Material&) -> bool {
-    m.clearcoat_texture >= 0 || m.coat_roughness_texture >= 0 || m.transmission_texture >= 0
+    m.clearcoat_texture >= 0 || m.coat_roughness_texture >= 0 || m.transmission_texture >= 0 ||
+    m.anisotropy_texture >= 0 || m.sheen_color_texture >= 0 || m.sheen_roughness_texture >= 0
 }
 
 inline fn has_finish_maps(m: const Material&) -> bool {

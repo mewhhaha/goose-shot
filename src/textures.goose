@@ -50,9 +50,11 @@ fn validate_pose_textures(s: const Scene&) -> const u8[:] {
     }
     for &m in s.materials {
         for id in [m.texture, m.normal_texture, m.metallic_roughness_texture, m.emission_texture,
-                   m.clearcoat_texture, m.coat_roughness_texture, m.transmission_texture, m.occlusion_texture] {
+                   m.clearcoat_texture, m.coat_roughness_texture, m.transmission_texture, m.occlusion_texture,
+                   m.anisotropy_texture, m.sheen_color_texture, m.sheen_roughness_texture] {
             if id < -1 || id >= s.textures.len { return "invalid material texture index"; }
         }
+        if !valid_fibers(m) { return "invalid material anisotropy or sheen"; }
         if !is_finite(m.occlusion_strength) || m.occlusion_strength < 0 || m.occlusion_strength > 1 { return "invalid occlusion strength"; }
         if !is_finite(m.alpha) || m.alpha < 0 || m.alpha > 1 || !is_finite(m.alpha_cutoff) ||
            m.alpha_cutoff < 0 { return "invalid material alpha or cutoff"; }
@@ -317,10 +319,13 @@ fn material_color(s: const Scene&, m: const Material&, uv: float2, p: float3) ->
 struct Pigment {
     albedo: float3, emission: float3, roughness: f32, metallic: f32,
     clearcoat: f32, coat_roughness: f32, transmission: f32, alpha: f32 = 1.0, occlusion: f32 = 1.0,
+    anisotropy: f32 = 0, direction: float2 = float2 { 1,0 },
+    sheen_color: float3 = float3_0, sheen_roughness: f32 = 0,
 }
 
 inline fn texture::factors(m: const Material&) -> Pigment {
-    Pigment { m.albedo, m.emission, m.roughness, m.metallic, m.clearcoat, m.coat_roughness, m.transmission, m.alpha }
+    Pigment { m.albedo, m.emission, m.roughness, m.metallic, m.clearcoat, m.coat_roughness, m.transmission, m.alpha,
+              1.0,m.anisotropy,float2 { 1,0 },m.sheen_color,m.sheen_roughness }
 }
 
 fn sample_material(s: const Scene&, m: const Material&, pt: const SamplePoint&,
@@ -389,6 +394,33 @@ fn texture::from_maps(s: const Scene&, m: const Material&, uv: float2, p: float3
     }
     if m.transmission_texture >= 0 {
         sample.transmission *= clamp(texture::sample(s,m.transmission_texture,if m.uv_sets.transmission == 0 { first } else { second },p).x,0.0,1.0);
+    }
+    if m.anisotropy_texture >= 0 {
+        let coords = if m.uv_sets.anisotropy == 0 { first } else { second };
+        // Reflectance and direction maps can be authored with linear HDR
+        // data. Bound their channels before decoding or normalizing.
+        let brush = shader::limit(texture::sample(s,m.anisotropy_texture,coords,p));
+        let direction = float2 { 2*brush.x-1,2*brush.y-1 };
+        if length_sq(direction) > 1e-12 { sample.direction = normalize(direction); }
+        sample.anisotropy *= brush.z;
+    }
+    if m.sheen_color_texture >= 0 {
+        let coords = if m.uv_sets.sheen_color == 0 { first } else { second };
+        sample.sheen_color *= shader::limit(texture::sample(s,m.sheen_color_texture,coords,p));
+    }
+    if m.sheen_roughness_texture >= 0 {
+        let id = m.sheen_roughness_texture;
+        let coords = if m.uv_sets.sheen_roughness == 0 { first } else { second };
+        match s.textures[id] {
+            Image img => {
+                if img.alpha {
+                    let start = img.first+img.width*img.height;
+                    let alpha = texture::bilinear(image_pixels(s,id),start,img.width,img.height,coords,false).x;
+                    sample.sheen_roughness *= clamp(alpha,0.0,1.0);
+                }
+            },
+            Procedural _ => {},
+        }
     }
     sample
 }
