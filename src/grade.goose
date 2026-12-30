@@ -281,7 +281,7 @@ fn filter_display(src: const float3[:], width: i64, height: i64, grade: Grade, o
             swap(result,target);
         }
     }
-    grade_display(result,width,height,grade,out,area,frame_width,frame_height);
+    grade_display(result,width,height,grade,out,area,frame_width,frame_height,jobs);
 }
 
 struct BloomTap { a: i64, b: i64, t: f32 }
@@ -399,8 +399,14 @@ fn bloom_prepare(src: const float3[:], width: i64, height: i64, grade: Grade, gr
     bloom_blur(tmp, grid.light, h, w, w, 1, radius*rows/fh);
 }
 
+// Forked workers need dedicated, retained pages. A caller's output
+// can live on a temporary data stack, so never share it directly.
+extern fn share_display(buf: u8[:], stride: i64) -> i32 = "wt_memory_share";
+var display_pages: u8[>..] = [];
+var display_shared = false;
+
 fn grade_display(src: const float3[:], width: i64, height: i64, grade: Grade, dst: u8[:],
-                 area: Window = Window {}, frame_width: i64 = 0, frame_height: i64 = 0) {
+                 area: Window = Window {}, frame_width: i64 = 0, frame_height: i64 = 0, jobs: i64 = 1) {
     var table: GradeStep[2048] = [GradeStep { 0.0, 0 }; 2048];
     grade_table(grade.curve, table);
     let exposure = max(0.0, grade.exposure);
@@ -409,9 +415,35 @@ fn grade_display(src: const float3[:], width: i64, height: i64, grade: Grade, ds
     if grade.bloom > 0.0 && grade.bloom_radius > 0.0 && exposure > 0.0 {
         bloom_prepare(src,width,height,grade,grid,area,frame_width,frame_height);
     }
+    let n = min(clamp(jobs,1,64),min(height,max(1,src.len/131072)));
+    if n > 1 {
+        let padding = 4*GUARD;
+        let size = 3*src.len;
+        if display_pages.len < size+2*padding {
+            display_pages.resize(size+2*padding,0);
+            display_shared = false;
+        }
+        if !display_shared { display_shared = share_display(display_pages,1) != 0; }
+        if display_shared {
+            let buffer = display_pages[padding..padding+size];
+            workers(n) { lane,total =>
+                grade_rows(src,width,height,exposure,vignette,table,grid,buffer,area,frame_width,frame_height,
+                           height*lane/total,height*(lane+1)/total);
+            };
+            dst[..size].move_from(buffer);
+            return;
+        }
+    }
+    grade_rows(src,width,height,exposure,vignette,table,grid,dst,area,frame_width,frame_height,0,height);
+}
+
+fn grade_rows(src: const float3[:], width: i64, height: i64, exposure: f32, vignette: f32,
+              table: const GradeStep[:], grid: const BloomGrid&, dst: u8[:], area: Window,
+              frame_width: i64, frame_height: i64, start: i64, end: i64) {
     let glow = grid.light.len > 0;
     if !glow && vignette == 0.0 {
-        for &p, i in src {
+        for &p, offset in src[start*width..end*width] {
+            let i = start*width+offset;
             dst[3*i] = grade_byte(p.x*exposure, table);
             dst[3*i+1] = grade_byte(p.y*exposure, table);
             dst[3*i+2] = grade_byte(p.z*exposure, table);
@@ -422,7 +454,7 @@ fn grade_display(src: const float3[:], width: i64, height: i64, grade: Grade, ds
     let cy: f32 = (if frame_width > 0 { frame_height } else { height })-1;
     let inv = 1.0 / max(1.0, cx*cx + cy*cy);
     let loss = vignette*inv*inv;
-    for y in height {
+    for y in start..end {
         let dy = 2*(y+area.y) - cy;
         let row = y*width;
         let input = src[row..row+width];
@@ -466,6 +498,6 @@ fn develop(src: const float3[:], width: i64, height: i64, grade: Grade,
         assert(shade_block == 1 || shade_block == 2 || shade_block == 4);
         filter_display(src,width,height,grade,out,jobs,shade_block,region,frame_width,frame_height);
     } else {
-        grade_display(src,width,height,grade,out,region,frame_width,frame_height);
+        grade_display(src,width,height,grade,out,region,frame_width,frame_height,jobs);
     }
 }

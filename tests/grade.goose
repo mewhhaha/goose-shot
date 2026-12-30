@@ -169,7 +169,31 @@ fn check_multiscale() {
     assert(a == b);
 }
 
+fn check_display_workers() {
+    // Change the shared extent in both directions. Odd dimensions put
+    // worker boundaries inside a page, including for a cropped frame.
+    var src: float3[>..] = [];
+    var serial: u8[>..] = [];
+    var parallel: u8[>..] = [];
+    for width in [527,1031,521] {
+        let height = 509;
+        src.clear();
+        for i in width*height {
+            let gain: f32 = (i%37)*0.041;
+            src.push(float3 { gain, 0.9*gain, 0.2*gain });
+        }
+        let area = Window { 23,47,width,height };
+        for look in [Grade { curve: Curve.SRGB }, Grade { vignette: 0.28 },
+                     Grade { exposure: 1.4, bloom: 0.045, threshold: 1.15, vignette: 0.16 }] {
+            develop(src,width,height,look,serial,1,1,area,width+40,height+60);
+            develop(src,width,height,look,parallel,4,1,area,width+40,height+60);
+            assert(serial == parallel);
+        }
+    }
+}
+
 fn main() {
+    check_display_workers();
     check_curves();
     check_table();
     check_vignette();
