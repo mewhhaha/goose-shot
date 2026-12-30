@@ -26,7 +26,7 @@ struct Seam {
     close_time: f32 = 0.0,
 }
 enum Status { Ok, BadMesh, BadWeld, BadFabric, BadPin, BadMotion, BadDetail, Nonmanifold,
-              Orientation, Boundary, Duplicate, Length, Unstable }
+              Orientation, Boundary, Duplicate, Length, Unstable, BadCollider }
 struct Report {
     status: Status = Status.Ok,
     vertex: i64 = -1,
@@ -36,6 +36,12 @@ struct Report {
     tick: i64 = 0,
     max_gap: f32 = 0,
     max_stretch: f32 = 0,
+    collider: i64 = -1,
+    contacts: i64 = 0,       // distinct garment particles touched
+    crossings: i64 = 0,      // swept contacts that would have passed through
+    penetration: f32 = 0,    // deepest particle inside a clearance shell, metres
+    tracking: f32 = 0,       // hard attachment drift, metres
+    lag: f32 = 0,            // partial-weight attachment drift, metres
 }
 struct Particle {
     rest: float3,
