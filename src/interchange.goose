@@ -104,6 +104,13 @@ fn asset::stage_model(scene: Scene&, s: const Scene&, shared: bool) -> const u8[
     scene.node_text.clear();
     scene.nodes.append(s.nodes);
     scene.node_text.append(s.node_text);
+    scene.rig_text.clear();
+    scene.rig_text.append(s.rig_text);
+    scene.cameras.clear();
+    scene.cameras.append(s.cameras);
+    scene.punctual.clear();
+    scene.punctual.append(s.punctual);
+    scene.require_punctual = s.require_punctual;
     scene.positions.append(s.positions);
     scene.normals.append(s.normals);
     scene.uvs.append(s.uvs);

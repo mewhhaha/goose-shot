@@ -125,7 +125,7 @@ fn pin_subject(c: Camera&, point: float3, width: i64, height: i64, u: f32, v: f3
     let cam = view(c,width,height);
     let delta = point-c.eye;
     let depth = dot(delta,cam.forward);
-    if !(depth >= c.near) || !is_finite(depth) || !is_finite(cam.focal) || cam.focal <= 0.0 { return false; }
+    if (c.far > 0 && depth > c.far) || !(depth >= c.near) || !is_finite(depth) || !is_finite(cam.focal) || cam.focal <= 0.0 { return false; }
     let scale = if cam.orthographic { 1.0/cam.focal } else { depth/cam.focal };
     let x = dot(delta,cam.right) - (u-0.5)*width*scale;
     let y = dot(delta,cam.up) - (0.5-v)*height*scale;
@@ -138,7 +138,7 @@ fn pin_subject(c: Camera&, point: float3, width: i64, height: i64, u: f32, v: f3
     // lost to f32 rounding. Confirm the new composition before applying it.
     let updated = view(next,width,height);
     let p = project(updated,point);
-    if !finite3(p) || p.z < c.near || abs((p.x+0.5)/width-u) > 0.0001 ||
+    if !finite3(p) || p.z < c.near || (c.far > 0 && p.z > c.far) || abs((p.x+0.5)/width-u) > 0.0001 ||
        abs((p.y+0.5)/height-v) > 0.0001 { return false; }
     c = next;
     true

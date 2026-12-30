@@ -80,17 +80,27 @@ fn intersects(cam: const View&, a: float3, b: float3, c: float3) -> bool {
 fn face_in_frame(s: const Scene&, cam: const View&, mesh: MeshRange, xf: Transform) -> bool {
     for f in s.faces[mesh.first_face..mesh.first_face+mesh.face_count] {
         let tri = [f.x, f.y, f.z];
-        var poly: float3[..4] = [];
+        var poly: float3[..7] = [];
         var prev = rotate(xf.rotation, s.positions[f.z] * xf.scale) + xf.translation;
         var depth = dot(cam.forward, prev - cam.eye);
         for id in tri {
             let curr = rotate(xf.rotation, s.positions[id] * xf.scale) + xf.translation;
             let p = project(cam, curr);
+            // An edge can cross both clipping planes. Insert intersections
+            // in travel order to keep the polygon fan consistently wound.
+            if cam.far > 0 && depth > cam.far && p.z <= cam.far {
+                let t = (cam.far-depth)/(p.z-depth);
+                poly.push(project(cam,prev+(curr-prev)*t));
+            }
             if (depth >= cam.near) != (p.z >= cam.near) {
                 let t = (cam.near - depth) / (p.z - depth);
                 poly.push(project(cam, prev + (curr - prev) * t));
             }
-            if p.z >= cam.near { poly.push(p); }
+            if cam.far > 0 && depth <= cam.far && p.z > cam.far {
+                let t = (cam.far-depth)/(p.z-depth);
+                poly.push(project(cam,prev+(curr-prev)*t));
+            }
+            if p.z >= cam.near && (cam.far == 0 || p.z <= cam.far) { poly.push(p); }
             prev = curr;
             depth = p.z;
         }
@@ -124,7 +134,7 @@ fn inspect(state: State&, s: const Scene&, cam: const View&, id: i64, first: boo
         if start { start = false; lo = p; hi = p; }
         lo = v(min(lo.x,p.x),min(lo.y,p.y),min(lo.z,p.z));
         hi = v(max(hi.x,p.x),max(hi.y,p.y),max(hi.z,p.z));
-        if p.z >= cam.near && p.x >= -0.5 && p.x <= right && p.y >= -0.5 && p.y <= bottom {
+        if p.z >= cam.near && (cam.far == 0 || p.z <= cam.far) && p.x >= -0.5 && p.x <= right && p.y >= -0.5 && p.y <= bottom {
             inside = true;
         }
     }
@@ -141,7 +151,7 @@ fn inspect(state: State&, s: const Scene&, cam: const View&, id: i64, first: boo
     let near = lo.z < cam.near;
     if near { report(state, id, Issue.Near { lo.z }); }
     let outside = hi.x < -0.5 || hi.y < -0.5 || lo.x > right || lo.y > bottom;
-    if !inside && (hi.z < cam.near || (!near && outside) || !face_in_frame(s, cam, mesh, xf)) {
+    if !inside && (hi.z < cam.near || (cam.far > 0 && lo.z > cam.far) || (!near && outside) || !face_in_frame(s, cam, mesh, xf)) {
         let reason = if hi.z < cam.near { Reason.Behind } else { Reason.Outside };
         report(state, id, Issue.Offscreen { reason });
         return Observation { near: near };

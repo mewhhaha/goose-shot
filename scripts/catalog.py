@@ -32,6 +32,8 @@ MODULES = {
     "types": ("films", "Mesh MeshRange Transform ActionRange PatternKind Pattern Texture UVSets Material Instance "
               "Camera Light Sun Scene SceneNode ScalarChannel wear::Mask v at paint_vertex add_mesh add_material instance clear_scene"),
     "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_origin camera_ray project"),
+    "cutscene_types": ("cutscene", "Label Lens Kind Lamp Beam"),
+    "cutscene": ("cutscene", "camera light camera_node text orientation activate capture"),
     "cage": ("cage", "Model Face Corner Half Edge Pair RenderMap Section point face quad tube copy seal find triangulate from_obj"),
     "cage_loops": ("cage", "Selection Remap select_loop select_ring cut slide dissolve bridge"),
     "subdivision": ("subdivision", "Boundary Crease Settings Cost Result estimate fits evaluate"),
@@ -133,6 +135,8 @@ MODULES = {
     "solid_bind": ("solid", "Cell Cage Region Settings Status Report Element Particle Edge Binding State grid reset bind"),
     "solid": ("solid", "Target MotionKey Drive Strain strain step solve surface bytes"),
     "water": ("water", "Drop Barrier Pool State frequency solve height surface"),
+    "water_spray": ("splash", "Splash SplashStatus SplashReport Droplet Whitewater clear"),
+    "water_foam": ("splash", "splash coat splash_surface"),
     "corridor": ("corridor", "Kind Knot Station Route Sample build query carve ribbon"),
     "biome": ("biome", "Band Layer Input Paint Atlas Tile Surface build name density sample save material local_uv"),
     "terrain": ("terrain", "Grid Relief Field Ground field_bytes tile_bytes build height_range sample tile"),

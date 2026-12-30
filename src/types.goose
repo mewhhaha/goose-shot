@@ -5,6 +5,7 @@ import vec;
 import quat;
 import .shader_types;
 import .screen_types;
+import .cutscene_types;
 
 root struct Mesh {
     positions: float3[>..] = [],
@@ -153,6 +154,8 @@ struct Camera {
     blade_angle_deg: f32 = 0.0, // first vertex, from camera right toward up
     anamorphic_squeeze: f32 = 1.0, // divide the pupil's horizontal extent by this
     ortho_height: f32 = 0.0, // vertical span in scene units, zero selects perspective
+    aspect: f32 = 0, // optional width/height of the authored camera gate
+    far: f32 = 0,    // zero disables far clipping
 }
 
 struct Sun {
@@ -169,6 +172,7 @@ struct Light {
     v: float3 = float3_0,
     two_sided: bool = false,
     cast_shadow: bool = false,
+    beam: cutscene::Beam = cutscene::Beam {},
 }
 
 // Film-authored texels live in the scene. The CLI can borrow immutable
@@ -200,11 +204,17 @@ struct SceneNode {
     // Preserve the local mesh when rendering needs a baked world shear.
     source_mesh: i32 = -1,
     physics_root: bool = false, // derived from extras when validating an export
+    camera: i64 = -1,
+    light: i64 = -1,
 }
 
 root struct Scene {
     nodes: SceneNode[>..] = [],
     node_text: u8[>..] = [],
+    rig_text: u8[>..] = [],
+    cameras: cutscene::Lens[>..] = [],
+    punctual: cutscene::Lamp[>..] = [],
+    require_punctual: bool = false,
     positions: float3[>..] = [],
     normals: float3[>..] = [],
     uvs: float2[>..] = [],
@@ -348,6 +358,10 @@ fn clear_scene(s: Scene&) {
     s.instances.clear();
     s.nodes.clear();
     s.node_text.clear();
+    s.rig_text.clear();
+    s.cameras.clear();
+    s.punctual.clear();
+    s.require_punctual = false;
     s.lights.clear();
     s.suns.clear();
     s.textures.clear();

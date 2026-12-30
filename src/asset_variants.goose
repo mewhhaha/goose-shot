@@ -86,12 +86,12 @@ fn write_mappings(out: u8[>..]&, s: const Scene&, head: i32) {
 
 fn write_variant_names(out: u8[>..]&, s: const Scene&) {
     if s.variant_names.len == 0 { return; }
-    out.append(",\"extensions\":{\"KHR_materials_variants\":{\"variants\":[");
+    out.append("\"KHR_materials_variants\":{\"variants\":[");
     for entry,i in s.variant_names {
         if i > 0 { out.push(','); }
         out.append("{\"name\":");
         json::format_string(out,looks::text(s,entry));
         out.push('}');
     }
-    out.append("]}}");
+    out.append("]}");
 }

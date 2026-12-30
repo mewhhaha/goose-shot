@@ -109,9 +109,11 @@ are rejected.
   `KHR_materials_transmission` and `KHR_materials_clearcoat`. Other required
   extensions produce an error.
 - [Vertex colors](vertex_colors.md) round-trip as linear `COLOR_0` RGBA.
-- The adapter omits cameras,
-  lighting and render-specific settings. Export uncompressed triangle geometry
-  first for assets with compressed mesh data.
+- Perspective and orthographic [camera nodes and punctual lights](cutscene.md)
+  round-trip with the active hierarchy. Use `--input-camera 0` or
+  `--input-lights` to render with them. Film exposure, environment maps and
+  grading remain local. Export uncompressed meshes before importing assets
+  with compressed geometry.
 
 ### Named nodes and sockets
 
@@ -232,8 +234,10 @@ the sign of a scale axis would collapse it through zero and is rejected.
 
 Use [`--animate-material`](material_keys.md) for emission or base color,
 even with static nodes. Keep all other material properties, textures,
-geometry, bindings and instance order constant. The file omits film cameras, lights and grading. A camera move
-alone has no moving objects to export. The command reports an error for a
+geometry, bindings and instance order constant. Film cameras and lights
+are opt-in. Use [`--export-camera`](cutscene.md) for a camera move alone
+and `--export-lights` for moving punctual sources. Grading stays in the film.
+The command reports an error for a
 stationary selection or changing mesh data and leaves the destination
 untouched. Use `--export` for one deformed pose or a [movie](films.md#choose-an-output)
 for the lit shot. For imported animation, combine `--input` and `--clip`

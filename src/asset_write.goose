@@ -1,5 +1,6 @@
 namespace asset;
 import .asset_variants;
+import .asset_cameras;
 import .asset_image_write;
 import .asset_tangents;
 import .asset_rig_write;
@@ -173,6 +174,7 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
     if velvet { out.append(",\"KHR_materials_sheen\""); }
     if strengths.len > 0 { out.append(",\"KHR_animation_pointer\""); }
     if s.variant_names.len > 0 { out.append(",\"KHR_materials_variants\""); }
+    if s.punctual.len > 0 { out.append(",\"KHR_lights_punctual\""); }
     if transformed { out.append(",\"KHR_texture_transform\""); }
     out.push(']');
     return true;
@@ -224,6 +226,10 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
             out.append("\"name\":");
             json::format_string(out,node_name(s,i));
             out.push(',');
+        }
+        if n.camera >= 0 { format(out,"\"camera\":",n.camera,","); }
+        if n.light >= 0 {
+            format(out,"\"extensions\":{\"KHR_lights_punctual\":{\"light\":",n.light,"}},");
         }
         if n.extras_len > 0 {
             out.append("\"extras\":");
@@ -318,6 +324,8 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
 fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip, costs: ExportCosts&,
                    skin: SkinData = SkinData {}, actions: const ActionRange[:] = [],
                    curves: const CurveTrack[:] = [], shapes: Shapes = Shapes {}, shader_fallback: bool = false) -> const u8[:] {
+    let optics = cutscene::check(s);
+    if optics != "" { return optics; }
     var strengths: f32[>..] = [];
     let invalid = factor_plan(s,clip.times.len,clip.materials,strengths);
     if invalid.len > 0 { return invalid; }
@@ -377,7 +385,7 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
             costs.meshes.push(MeshCost { bytes: bytes });
         }
     }
-    write_variant_names(text,s);
+    write_cameras(text,s);
     write_instances(text,s,tangents,sets,nodes,first_pair,pairs,shapes,first_shape,lightmap,colors,costs);
     if curves.len != 0 {
         if !write_curves(text,bin,views,acc,curves,clip.name,s.meshes.len,first_view,shapes.targets.len) {

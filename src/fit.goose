@@ -24,7 +24,8 @@ fn fit_validated(s: Scene&, width: i64, height: i64) -> const u8[:] {
     // The vertical calculation is independent and shares the retreat.
     // With parallel rays the constraints depend only on transverse
     // position. Express each in units of the required vertical span.
-    let scale = if cam.orthographic { height as f64 } else { cam.focal as f64 };
+    let scale = if cam.orthographic && s.camera.aspect > 0 { (cam.focal as f64)*s.camera.ortho_height }
+                else if cam.orthographic { height as f64 } else { cam.focal as f64 };
     let sx = scale / (0.44*width);
     let sy = scale / (0.44*height);
     var left = 0.0;
@@ -85,6 +86,7 @@ fn fit_validated(s: Scene&, width: i64, height: i64) -> const u8[:] {
     distance += 4.0e-7*magnitude*max(1.0,max(sx,sy));
     if !asset::fits_float(distance) || !asset::fits_float(x) || !asset::fits_float(y) ||
        !asset::fits_float(mid-distance) { return "model is too large to frame"; }
+    if cam.far > 0 && distance+half_depth > cam.far { return "camera fit exceeds the far plane"; }
     var fitted = s.camera;
     if cam.orthographic {
         let padded = max(1.0e-12,span+8.0e-7*magnitude*max(sx,sy));

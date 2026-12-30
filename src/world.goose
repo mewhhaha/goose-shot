@@ -173,6 +173,7 @@ struct View {
     eye: float3, right: float3, up: float3, forward: float3,
     width: i64, height: i64, focal: f32, cx: f32, cy: f32, near: f32,
     orthographic: bool = false,
+    far: f32 = 0,
 }
 
 // Transport each equal-angle sector of the unit disk to one equal-area
@@ -210,19 +211,22 @@ fn view(c: Camera, width: i64, height: i64,
         else { r = unit(cross(f,v(0,1,0))); }
     }
     let u = cross(r, f);
-    let scale: f32 = height;
+    // Fit the full authored gate when the output aspect differs. The
+    // extra sensor area is overscan, leaving geometry undistorted.
+    let scale: f32 = if c.aspect > 0 { min(height as f32,width/c.aspect) } else { height };
+    let cy: f32 = height;
     if c.ortho_height > 0.0 {
         // Parallel projection has no lens defocus. Keep the subpixel
         // offset in the projection center for both rays and edge tables.
         return View { c.eye,r,u,f,width,height,scale/c.ortho_height,
-                      width*0.5-pixel.x,scale*0.5-pixel.y,c.near,true };
+                      width*0.5-pixel.x,cy*0.5-pixel.y,c.near,true,c.far };
     }
     let focal = scale * 0.5 / trig::tan(c.fov * 0.00872664626);
     let delta = pupil_sample(c,lens) * c.aperture;
     let shift = delta * (focal / max(c.focus, c.near));
     let cx: f32 = width;
     return View { c.eye + r * delta.x + u * delta.y, r, u, f, width, height, focal,
-                  cx * 0.5 - pixel.x + shift.x, scale * 0.5 - pixel.y - shift.y, c.near };
+                  cx * 0.5 - pixel.x + shift.x, cy * 0.5 - pixel.y - shift.y, c.near,false,c.far };
 }
 
 // A primary ray starts on the sensor plane in parallel projection.

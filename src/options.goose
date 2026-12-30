@@ -50,6 +50,8 @@ struct Options {
     clip: i64 = -1,
     clip_name: const u8[:] = "",
     fit: bool = false,
+    input_camera: i64 = -1, input_lights: bool = false,
+    export_camera: bool = false, export_lights: bool = false,
     crop: Window = Window {},
     first: i64 = 0, last: i64 = -1,
     trials: i64 = 0,
@@ -146,7 +148,11 @@ fn help(spec: const Film&) {
     print("  --vat-mib N         Maximum total file size in MiB (default 256)");
     print("  --input FILE        Replace geometry from GLB, glTF or OBJ");
     print("  --variant NAME      Preview a named material variant");
-    print("  --fit               Frame the current --input pose in the film camera");
+    print("  --fit               Frame the current --input pose in the active camera");
+    print("  --input-camera N    Use glTF camera N on its first active node, starting at zero");
+    print("  --input-lights      Replace film direct lighting with input punctual sources");
+    print("  --export-camera     Add the film camera to the exported glTF hierarchy");
+    print("  --export-lights     Add the film punctual lights to the exported glTF hierarchy");
     print("  --readers           List project importers, options and features as JSON");
     print("  --reader-option KEY=VALUE  Pass a custom input option");
     print("  --require-input TAG  Require a feature from the selected reader");
@@ -350,6 +356,9 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if key == "--readers" { opt.list_readers = true; continue; }
         if key == "--input-deps" { opt.input_deps = true; continue; }
         if key == "--fit" { opt.fit = true; continue; }
+        if key == "--input-lights" { opt.input_lights = true; continue; }
+        if key == "--export-camera" { opt.export_camera = true; continue; }
+        if key == "--export-lights" { opt.export_lights = true; continue; }
         if key == "--budget-strict" { opt.costs.strict = true; continue; }
         if key == "--lint" { opt.lint = true; continue; }
         if key == "--qa" { opt.audit = true; continue; }
@@ -553,6 +562,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--jobs" { r.jobs = integer(value, 1, 64); }
         else if key == "--seed" { r.seed = integer(value, 0, 4294967295) as u32; }
         else if key == "--depth-range" { r.depth_range = decimal(value, 0.000001, 1.0e15); }
+        else if key == "--input-camera" { opt.input_camera = integer(value,0,2147483647); }
         else if key == "--ortho" { opt.ortho_height = decimal(value,0.0,1.0e12); }
         else if key == "--aperture" { opt.aperture = decimal(value, 0.0, 100000.0); }
         else if key == "--exposure" { spec.grade.exposure = decimal(value, 0.0, 1.0e6); }
@@ -625,6 +635,18 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         fail("--transparent requires PNG output");
     }
     if opt.factors.len > 0 && opt.animation.len == 0 { fail("--animate-material requires --export-animation"); }
+    if (opt.input_lights || opt.input_camera >= 0) && opt.input.len == 0 {
+        fail("--input-camera and --input-lights need --input FILE");
+    }
+    if opt.export_camera || opt.export_lights {
+        if opt.animation.len == 0 && !file_format::has_suffix(opt.model,".glb") &&
+           !file_format::has_suffix(opt.model,".gltf") {
+            fail("--export-camera and --export-lights need a GLB or glTF export");
+        }
+        if (opt.input_camera >= 0 && opt.export_camera) || (opt.input_lights && opt.export_lights) {
+            fail("input camera and light nodes are already preserved on glTF export");
+        }
+    }
     if opt.fit && opt.input.len == 0 { fail("--fit requires --input FILE"); }
     if opt.clip >= 0 && opt.input.len == 0 { fail("--clip requires --input FILE"); }
     if opt.progress && !opt.pipe { fail("--progress requires --pipe"); }
