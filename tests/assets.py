@@ -190,6 +190,33 @@ def check(project):
     helper.write_text(observed)
     invoke("AB","C")
     invoke(skipped="ABC")
+    # Later films can embed art even if no runtime reader opens it.
+    # An earlier asset must not replace that input before compilation.
+    original = sources[1].read_text()
+    embedded = project / "stamp.png"
+    data = png([28, 64, 201])
+    embedded.write_bytes(data)
+    sidecar = project / "notes.json"
+    sidecar.write_text('{"author":"Goose"}')
+    sources[1].write_text(original + '\nlet stamp = embed_file("../stamp.png");\n'
+                                     'let notes = embed_file("../notes.json");\n')
+    path = group[1]["outputs"][1]
+    path["path"] = "stamp.png"
+    good = contents()
+    invoke(problem="output shadows compiler input")
+    assert contents() == good and embedded.read_bytes() == data
+    path["path"] = "out/b.png"
+    invoke("C", "AB")
+    invoke(skipped="ABC")
+    # Repeat from the compiled-film cache and through an implicit sidecar.
+    path["path"] = "stamp.png"
+    invoke(problem="output shadows compiler input")
+    assert embedded.read_bytes() == data
+    path["path"] = "notes.png"
+    invoke(problem="output shadows compiler input")
+    assert sidecar.read_text() == '{"author":"Goose"}' and not (project/"notes.png").exists()
+    path["path"] = "out/b.png"
+    invoke(skipped="ABC")
     rollback(project)
 
 

@@ -369,7 +369,7 @@ def compile_film(film, toolchain, clean):
             if (isinstance(state, dict) and isinstance(state.get("sources"), dict)
                     and str(film) in state["sources"] and source_state(snapshot(state["sources"])) == state
                     and snapshot([exe, wasm]) == old.get("compiled")):
-                return exe, digest(encode(old))
+                return exe, digest(encode(old)), state["sources"]
         except OSError:
             pass
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
@@ -383,7 +383,7 @@ def compile_film(film, toolchain, clean):
         data = {"tools": version, "inputs": source_state(hashes), "compiled": snapshot([exe, wasm])}
         deps.write_bytes(encode(data))
         deps.replace(receipt)
-        return exe, digest(encode(data))
+        return exe, digest(encode(data)), hashes
 
 
 def publish(staged):
@@ -526,14 +526,29 @@ def build(file, clean, results):
     CACHE.mkdir(parents=True, exist_ok=True)
 
     def prepare(asset):
-        if asset.film not in programs:
-            programs[asset.film] = compile_film(asset.film, toolchain, clean)
         exe, program = programs[asset.film]
         return stage_asset(asset, exe, program, dependencies[asset.name],
                            records / (asset.name+".json"), clean, reserved)
 
     with (CACHE / "build.lock").open("a") as lock, ExitStack() as pending:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        # A later film may embed a PNG that an earlier export would
+        # replace. Check compiler dependencies across the entire manifest
+        # before any group can publish, including on a cache hit.
+        failures = {}
+        for film in dict.fromkeys(asset.film for asset in assets):
+            try:
+                exe, key, sources = compile_film(film, toolchain, clean)
+            except (OSError, ValueError) as error:
+                failures[film] = str(error)
+                continue
+            for source in sources:
+                require(not reserved(Path(source).resolve()), f"output shadows compiler input {source}")
+            programs[film] = exe, key
+        for asset in assets:
+            if asset.film in failures:
+                errors.setdefault(asset.name, failures[asset.film])
+
         # Discover implicit reader inputs in the same pass that generates
         # the files. Hold those groups until every dependency is checked.
         readers = {}
