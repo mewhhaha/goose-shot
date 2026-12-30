@@ -4,6 +4,7 @@ import .cage_loops;
 import .subdivision;
 import .mesh_convert;
 import .sdf;
+import .clay_mesh;
 import .cage_shape;
 import .sim;
 import .garment_sleeve;

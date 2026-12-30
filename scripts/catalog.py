@@ -34,6 +34,9 @@ MODULES = {
     "mesh_parts": ("modeling", "append_transformed extract_mesh"),
     "solidify": ("modeling", "solidify"),
     "cage_shape": ("cage_shape", "region Pull Extrusion extrude Falloff Brush influence proportional Mirror mirror"),
+    "clay": ("clay", "Grid Plan Tool Plane Brush Stroke Session Checkpoint plan field sphere sample stroke undo redo checkpoint restore"),
+    "clay_io": ("clay", "save load replace resample"),
+    "clay_mesh": ("clay", "from_mesh remesh"),
     "sdf": ("modeling", "sphere box cylinder torus capsule union intersect subtract shell "
             "smooth_union smooth_intersect smooth_subtract Grid Stats surface"),
     "daylight": ("daylight", "Cycle Haze Sky Rig evaluate radiance setup transmission composite render save"),
