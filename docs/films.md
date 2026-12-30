@@ -478,7 +478,7 @@ film rejects a destination that refers to a file passed with `--input`,
 separate from any external images or buffers referenced inside a model.
 Other existing stills and model exports can be replaced.
 
-`--still FILE` defaults to frame zero. `--stills DIR` defaults to the whole film. `--range 10:19` includes both endpoints. For sparse review frames, use an increasing, comma-separated list such as `--at f0,0.5s,f32`. Multiple images require `--stills DIR`, `--pipe` or a movie command. Sequence names have six digits and preserve original frame numbers. With `--stills`, select `--format png`, `ppm`, `exr` or `pfm`. For one `--still`, the extension selects the format. PNG and PPM carry display RGB by default. Add [`--transparent`](images.md#transparent-sprites) for RGBA PNGs. EXR and PFM hold linear floating-point values before grading. `--exposure` is a multiplier. See [grading](grade.md).
+`--still FILE` defaults to frame zero. `--stills DIR` defaults to the whole film. `--range 10:19` includes both endpoints. For sparse review frames, use an increasing, comma-separated list such as `--at f0,0.5s,f32`. Use `--stills DIR`, [`--atlas FILE`](sprites.md), `--pipe` or a movie command for multiple frames. Sequence names have six digits and preserve original frame numbers. With `--stills`, select `--format png`, `ppm`, `exr` or `pfm`. For one `--still`, the extension selects the format. PNG and PPM carry display RGB by default. Add [`--transparent`](images.md#transparent-sprites) for RGBA PNGs. EXR and PFM hold linear floating-point values before grading. `--exposure` is a multiplier. See [grading](grade.md).
 
 | Pass | Output |
 | --- | --- |
