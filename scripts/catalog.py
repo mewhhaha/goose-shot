@@ -21,6 +21,7 @@ MODULES = {
     "events": ("events", "Marker Range Kind Signal Clip bake seconds active poll encode save"),
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
                   "blend photograph orbit CameraMove move_camera pin_subject"),
+    "variants": ("variants", "material_name name_material variant_name add_variant bind_variant select_variant"),
     "types": ("films", "Mesh MeshRange Transform ActionRange PatternKind Pattern Texture UVSets Material Instance "
               "Camera Light Sun Scene SceneNode v at paint_vertex add_mesh add_material instance clear_scene"),
     "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_origin camera_ray project"),
@@ -32,11 +33,17 @@ MODULES = {
              "torus cylinder box rounded_box LoftOptions loft SweepPoint sweep spline subdivide "
              "recompute_normals twist"),
     "mesh_parts": ("modeling", "append_transformed extract_mesh"),
+    "unwrap_chart": ("unwrap", "Settings Seam Chart Layout"),
+    "unwrap": ("unwrap", "pack"),
     "solidify": ("modeling", "solidify"),
     "cage_shape": ("cage_shape", "region Pull Extrusion extrude Falloff Brush influence proportional Mirror mirror"),
+    "clay": ("clay", "Grid Plan Tool Plane Brush Stroke Session Checkpoint plan field sphere sample stroke undo redo checkpoint restore"),
+    "clay_io": ("clay", "save load replace resample"),
+    "clay_mesh": ("clay", "from_mesh remesh"),
     "sdf": ("modeling", "sphere box cylinder torus capsule union intersect subtract shell "
             "smooth_union smooth_intersect smooth_subtract Grid Stats surface"),
     "daylight": ("daylight", "Cycle Haze Sky Rig evaluate radiance setup transmission composite render save"),
+    "roughness": ("roughness", "ScalarChannel roughness_map"),
     "textures": ("textures", "pattern_texture texture_linear texture_rgb texture_rgba load_texture load_environment "
                  "environment_color material_color Pigment sample_material"),
     "bake_texture": ("bake_texture", "bake_texture"),

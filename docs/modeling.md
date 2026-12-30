@@ -126,6 +126,8 @@ independent shading.
 
 ## Boolean sculpture
 
+See [digital clay](clay.md) to start with a field and edit it locally with replayable brushes.
+
 See [Estuary](../examples/estuary.goose) for a complete film. Its limestone
 form has two through-holes, one threaded with a swept copper loop. The film
 caches the stone mesh because the camera moves around a stationary subject.

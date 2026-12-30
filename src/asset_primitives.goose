@@ -1,6 +1,7 @@
 namespace asset;
 import .asset_images;
 import .asset_morph;
+import .asset_variants;
 
 fn default_gltf_material() -> Material {
     Material { albedo: float3_1, roughness: 1.0, metallic: 1.0, coat_roughness: 0.0 }
@@ -75,6 +76,11 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
         let err = read_maps(m, s, item, pbr, path, views, sources, images, with_maps, object(unlit));
         if err.len != 0 { return err; }
         s.materials.push(m);
+        let name = json::member(item,"name");
+        if name {
+            let label,ok = json::as_string(name);
+            if !ok || name_material(s,s.materials.len-1,label).len > 0 { return "invalid material name"; }
+        }
         item .= item.next;
     }
     return "";
@@ -170,7 +176,7 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
     return "";
 }
 
-struct Primitive { mesh: i32, material: i32, morph: i64 = -1, attributes: json::Node? = null }
+struct Primitive { mesh: i32, material: i32, morph: i64 = -1, attributes: json::Node? = null, mapping: i32 = -1 }
 struct MorphSource { item: json::Node?, key: PrimitiveKey, coord: i64 }
 struct MorphKey { source: i64, weights: MorphWeights }
 
@@ -225,6 +231,8 @@ fn read_primitives(s: Scene&, root: json::Node&, views: const View[:],
                     return missing_uv(material,plan.parts.len,selected);
                 }
             }
+            let head,problem = read_mappings(s,item,default_id,plan.parts.len,uv0,uv1);
+            if problem.len > 0 { return problem; }
             let key = PrimitiveKey {
                 integer(json::member(attrs, "POSITION")),
                 integer(json::member(attrs, "NORMAL")),
@@ -238,7 +246,7 @@ fn read_primitives(s: Scene&, root: json::Node&, views: const View[:],
                 if n < 1 || (count > 0 && n != count) { return "inconsistent glTF morph target count"; }
                 if n > MAX_MORPH_TARGETS { return "glTF mesh exceeds 128 morph targets"; }
                 count = n;
-                plan.parts.push(Primitive { -1, material as i32, plan.sources.len, attrs });
+                plan.parts.push(Primitive { -1, material as i32, plan.sources.len, attrs,head });
                 plan.sources.push(MorphSource { item, key, coord });
             } else {
                 let mesh_id = seen.get_or_insert(key, s.meshes.len as i32);
@@ -246,7 +254,7 @@ fn read_primitives(s: Scene&, root: json::Node&, views: const View[:],
                     let err = read_geometry(s, key, views, accessors);
                     if err.len != 0 { return err; }
                 }
-                plan.parts.push(Primitive { mesh: mesh_id, material: material as i32, attributes: attrs });
+                plan.parts.push(Primitive { mesh: mesh_id, material: material as i32, attributes: attrs,mapping:head });
             }
             item .= item.next;
         }
@@ -308,7 +316,7 @@ fn mesh_parts(s: Scene&, plan: MeshPlan&, current: Primitive[>..]&,
             let err = read_geometry(s, source.key, views, accessors, source.item, source.coord, weights);
             if err.len != 0 { return parts[..0], err; }
         }
-        current.push(Primitive { mesh: mesh_id, material: part.material, attributes: part.attributes });
+        current.push(Primitive { mesh: mesh_id, material: part.material, attributes: part.attributes,mapping:part.mapping });
     }
     return current[..], "";
 }
