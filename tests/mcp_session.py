@@ -98,6 +98,14 @@ def workflow(tmp):
         assert c.call("probe")["ready"]
         assert c.call("examples", query="wayfinder")["examples"][0]["name"] == "game/wayfinder"
         assert c.call("catalog", query="area_light")["declarations"][0]["name"] == "area_light"
+        assert "shot_recipes" in tools
+        wave = c.call("recipes", query="raise hand")["recipes"]
+        assert wave[0]["id"] == "raise-hand" and "--min-rise-px" in wave[0]["commands"][-1]
+        assert c.call("recipes", query="no_such_task")["recipes"] == []
+        assert "shot_library" in tools
+        lantern = c.call("library", query="brass posts")["assets"]
+        assert lantern[0]["id"] == "lantern" and lantern[0]["commands"]["export"]
+        assert c.call("library", query="no_such_prop")["assets"] == []
         c.call("new", path="../no.goose", error=True)
         c.call("new", path=str(tmp / "absolute.goose"), error=True)
         (tmp / "linked").symlink_to(tmp)

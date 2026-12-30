@@ -63,9 +63,13 @@ or follow projected bounds across frames, add `--json` to a pick or scout.
 ./goose-shot orbit --size 97x65 --at f0,0.5s,f32 --pick 48,32 --json
 ```
 
-With Python 3 installed, [search the local API](docs/catalog.md) for signatures, defaults, source lines and examples. The catalog also works before compiler setup.
+Find a task with [runnable recipes](docs/recipes.md) or [search the local
+API](docs/catalog.md) for signatures, defaults and usage sites. Both
+commands only need Python 3. For an agent working from a brief, start
+with the [Goose Shot skill](skills/goose-shot/SKILL.md).
 
 ```sh
+./goose-shot recipes raise hand
 ./goose-shot catalog area light
 ./goose-shot catalog Material.roughness
 ./goose-shot catalog sim::cloth --kind fn --json

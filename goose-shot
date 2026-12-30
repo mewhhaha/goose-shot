@@ -13,6 +13,7 @@ Goose Shot    Code-first 3D films in Goose
   ./goose-shot probe [--json]            Check this host and the available tools
   ./goose-shot list [--json]             List examples and their runtime files
   ./goose-shot assets MANIFEST [--clean] Build changed game assets (Python 3.9+)
+  ./goose-shot recipes [QUERY ...] [--json]  Find a task and its verification steps
   ./goose-shot catalog [QUERY] [--json]  Search the film API (Python 3)
   ./goose-shot library [QUERY] [--json]  Find procedural game props (Python 3)
   ./goose-shot new FILE.goose [EXAMPLE] [--with-assets]  Start a film and optionally copy data
@@ -73,7 +74,7 @@ case "${1:-}" in
         shift
         exec python3 "$root/scripts/assets.py" "$@"
         ;;
-    catalog|library|compare|match|direction|contacts|visibility)
+    recipes|catalog|library|compare|match|direction|contacts|visibility)
         command -v python3 >/dev/null || fail "Install Python 3 to run $1."
         tool=$1
         shift

@@ -219,15 +219,43 @@ def signature(code, decl):
     raise ValueError(f"Unfinished declaration for {decl[2]}")
 
 
-def catalog():
-    # A name can have several overloads. Link one example of the name as a
-    # starting point, without attempting to type-check the example.
-    examples = {}
-    for path in sorted((ROOT / "examples").rglob("*.goose")):
-        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            for name in re.findall(r"\b(?:\w+::)*\w+(?=(?:<[\w:]+>)?\s*[({])", line.partition("//")[0]):
-                examples.setdefault(name, f"{path.relative_to(ROOT)}:{i}")
+# Match calls, generic calls, struct literals and enum selections. A usage
+# illustrates a name, not necessarily this overload. Keep one per source kind.
+USE = re.compile(r"\b(?:\w+::)*\w+(?=(?:<[\w:]+>)?\s*(?:[({]|\.[A-Z]))")
+NON_CODE = re.compile(r'"(?:\\.|[^"\\])*"|//.*')
 
+
+def usages():
+    found = {}
+    for kind, folder in (("example", "examples"), ("study", "studies"),
+                         ("guide", "docs"), ("test", "tests")):
+        files = sorted((ROOT / folder).rglob("*.goose"))
+        if kind == "guide":
+            files += [ROOT / "README.md", *sorted((ROOT / folder).rglob("*.md"))]
+        for path in files:
+            markdown = path.suffix == ".md"
+            active = not markdown
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if markdown and line.startswith("```"):
+                    active = line.strip() == "```goose"
+                    continue
+                if not active:
+                    continue
+                code = NON_CODE.sub("", line)
+                for token in USE.finditer(code):
+                    name = token[0]
+                    if re.search(r"\b(?:fn|enum|struct)\s+$", code[:token.start()]):
+                        continue
+                    refs = found.setdefault(name, {})
+                    if kind in refs or (kind == "test" and refs):
+                        continue
+                    refs[kind] = dict(kind=kind, path=str(path.relative_to(ROOT)), line=number,
+                                      code=line.strip())
+    return found
+
+
+def catalog():
+    references = usages()
     for module, (guide, names) in MODULES.items():
         source = f"src/{module}.goose"
         raw = (ROOT / source).read_text(encoding="utf-8")
@@ -250,9 +278,13 @@ def catalog():
             page = "textures" if name in ("PatternKind", "Pattern", "Texture") else guide
             if name in ("add_mesh", "add_material", "instance"):
                 page = "modeling"
+            refs = references.get(name, {})
+            first = refs.get("example")
+            example = f"{first['path']}:{first['line']}" if first else None
             yield dict(name=name, kind=decl[1], module=module, namespace=prefix,
                        signature=signature(code, decl), source=source,
-                       line=row + 1, guide=f"docs/{page}.md", example=examples.get(name),
+                       line=row + 1, guide=f"docs/{page}.md", example=example,
+                       usages=list(refs.values()),
                        description=HINTS.get(name, notes))
         if wanted - found:
             raise ValueError(f"Missing declarations in {source}: {', '.join(sorted(wanted - found))}")
@@ -324,8 +356,8 @@ def main():
         print(textwrap.indent(item["signature"], "  "))
         if item["description"]:
             print(textwrap.fill(item["description"], width=96, initial_indent="  ", subsequent_indent="  "))
-        if item["example"]:
-            print("  Example in", item["example"])
+        for ref in item["usages"]:
+            print(f"  {ref['kind'].capitalize()} in {ref['path']}:{ref['line']}")
         print()
     if len(results) > limit:
         print(f"Showing {limit} of {len(results)} matches. Use --limit {len(results)} to see all.")

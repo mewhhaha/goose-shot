@@ -1,0 +1,88 @@
+---
+name: goose-shot
+description: Author, render, inspect and deliver Goose Shot films, animations and game assets in Goose. Use for code-first 3D work, named subject checks, reference matching, GLB export and Godot handoff.
+---
+
+# Goose Shot
+
+Translate the brief into observable checks. For a courier waving with a
+letter, identify the letter, the waving palm and the start and peak poses.
+Agree on the target consumer, output size and any required editable parts.
+
+## Start small
+
+Use a trusted checkout and project. A film can read project files and
+start workers. From the checkout root, check the host, find a workflow
+and read the closest working example.
+
+```sh
+./goose-shot probe --json
+./goose-shot recipes raise hand
+./goose-shot list --json
+./goose-shot catalog name_material --json --limit 1
+```
+
+- If the compilers are missing run `./goose-shot setup`, then repeat the
+  probe. Use Linux x86-64-v2 or newer, glibc 2.38+ and Python 3.9+.
+  [Setup and recovery](../../docs/recipes.md) includes a clean project.
+- Run the launcher by absolute path from the project directory when
+  working outside the checkout. `new --with-assets` copies declared
+  runtime files. Imports still reference this checkout. For concurrent
+  jobs use distinct `SHOT_WORKER` names and explicit output paths.
+- [Catalog](../../docs/catalog.md) results include signatures, defaults
+  and `usages` with code and locations. Study the relevant call before
+  editing. Use `main` for controls and `draw` for frame-dependent poses,
+  lighting and camera. Name tracked nodes with `add_node` and materials
+  with `name_material`. Check direct seeks for stateful simulations.
+- Search the [prop library](../../docs/library.md) with `recipes make-prop`
+  for a seeded GLB workflow. For an [MCP client](../../docs/mcp.md), run
+  `./goose-shot mcp --project DIR` on a trusted local project. Add
+  `--allow-source-edits` only when the client should change executable
+  Goose source. Keep client approval enabled. The server is not a sandbox.
+
+## Inspect a change
+
+Run in a clean workspace or choose fresh paths. Check the controls
+before changing them. Keep overrides consistent across passes.
+
+```sh
+./goose-shot new films/courier.goose rig/postmark --with-assets
+./goose-shot films/courier.goose --params --json
+./goose-shot films/courier.goose --at f0,f30,f60 --lint --json
+./goose-shot films/courier.goose --draft --at f0,f30,f60 --atlas build/wave.png --columns 3
+./goose-shot films/courier.goose --draft --at f30 --qa --qa-name Paper --qa-strict
+./goose-shot visibility films/courier.goose --draft --at f0,f60 --object PalmR --min-rise-px 100
+```
+
+Open `build/wave.png`. Look for an intact letter and a readable silhouette
+through the gesture. The palm should rise about 139 px. Append `--set wave=0`
+to the last command as a negative control. Expect zero rise and exit 3.
+Repair [compiler and parameter errors](../../docs/diagnostics.md) from
+stderr before assessing the image.
+
+| Question | Evidence |
+| --- | --- |
+| Which part is it? | `--scout --json` gives paths. `--pick X,Y --lights --json` samples one ray. Copy an exact object path when labels repeat. |
+| Is the framing safe? | [QA](../../docs/qa.md) projects geometry. Read the last JSON line for counts and inspect earlier findings. Strict checks exit 3 on issues. |
+| Is it visible and moving? | [Visibility](../../docs/visibility.md) compares sampled coverage with an isolated render. Check failure previews and blockers. Camera movement and occlusion affect centroid motion. For a planted foot use `recipes check-contact`. |
+| Did the image improve? | [Direction](../../docs/direction.md) measures masked color, brightness and framing. [Compare and match](../../docs/compare.md) show changes or try bounded controls against a reference. Inspect the final beauty at delivery resolution. |
+
+## Hand off
+
+Choose `recipes export-model` for one pose or `recipes export-animation`
+for transform tracks. For changing vertices, choose the [rig, morph or
+VAT pipeline](../../docs/game_pipeline.md). Reimport the result, seek
+representative poses and check scale, materials and animation in the
+[target application](../../docs/engine_checks.md).
+
+For batches start with `recipes build-assets`. Declare runtime reads and
+dependencies in the [manifest](../../docs/assets.md). Check `failed` and
+`blocked` before trusting existing outputs. A failed build can leave an
+older file on disk.
+Use `recipes package-godot` to deliver the complete directory. Verify
+it after relocation. Distinguish files checked by hash from assets
+exercised in Godot.
+
+Report the source revision, exact commands, overrides, selected frames,
+outputs and required sidecars. Include a small preview, observed values,
+failed checks and any consumer or frame ranges left untested.

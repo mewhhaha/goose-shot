@@ -28,6 +28,11 @@ for src in examples/**/*.goose; do
     "$exe" --allow-files . --allow-fork -- "${selection[@]}" --lint
 done
 python3 tests/cli.py
+if (( ${#selection[@]} == 0 )); then
+    python3 tests/recipes.py --all
+else
+    python3 tests/recipes.py
+fi
 python3 tests/settings.py
 python3 tests/diagnostics.py
 python3 tests/export_animation.py
