@@ -143,9 +143,10 @@ fn place(shape: quad::Shape, i: i64, c: Clock, cycle: f64, mix: f64, terrain: fl
     let change = shift(c,i);
     let local = cycle-c.a.phases[i]-mix*change;
     let duty = c.a.duty+mix*((c.b.duty as f64)-c.a.duty);
-    // A caller can only supply float32 seconds. Treat a rounded event
-    // instant as the start of its new interval, including phase zero.
-    let tolerance = min(0.25*min(duty,1-duty),min(2e-6,2.4e-7*(1+cycle)));
+    // The three float32 operations in period*(stride_number+offset+duty)
+    // can each round by up to 2^-24 times the elapsed time.
+    // Keep the snap windows separate even for very short intervals.
+    let tolerance = min(0.25*min(duty,1-duty),1.8e-7*(1+cycle));
     let step = floor(local+tolerance);
     let p = local-step;
     let phase = if abs(p) <= tolerance { 0.0 } else if abs(p-duty) <= tolerance { duty } else { p };

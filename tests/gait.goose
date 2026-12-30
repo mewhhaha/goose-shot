@@ -33,6 +33,18 @@ fn endpoints(shape: quad::Shape, m: gait::Motion) {
         let next = gait::pose(s,ids,shape,start+m.period,m);
         assert(next.message == "" && next.feet[i].planted && next.feet[i].phase == 0);
         assert(distance(s.joints[foot].world.translation,at+v(0,0,m.stride)) < tolerance);
+        // Absolute float32 timestamps have coarser spacing later in a clip.
+        for n in [36,48] {
+            let time = m.period*(n+offset);
+            let end = m.period*(n+offset+m.duty);
+            let before = gait::pose(s,ids,shape,time-0.0001,m);
+            let late = gait::pose(s,ids,shape,time,m);
+            let support = gait::pose(s,ids,shape,end-0.0001,m);
+            let release = gait::pose(s,ids,shape,end,m);
+            assert(before.message == "" && late.message == "" && support.message == "" && release.message == "");
+            assert(!before.feet[i].planted && late.feet[i].planted && late.feet[i].phase == 0);
+            assert(support.feet[i].planted && !release.feet[i].planted && release.feet[i].phase == m.duty);
+        }
     }
 }
 
