@@ -37,6 +37,8 @@ MODULES = {
     "unwrap": ("unwrap", "pack"),
     "solidify": ("modeling", "solidify"),
     "cage_shape": ("cage_shape", "region Pull Extrusion extrude Falloff Brush influence proportional Mirror mirror"),
+    "retopo_guides": ("retopo", "Limits Anchor Pin Guide Band reference snap draw strip"),
+    "retopo": ("retopo", "Report Relax Move measure relax pose"),
     "clay": ("clay", "Grid Plan Tool Plane Brush Stroke Session Checkpoint plan field sphere sample stroke undo redo checkpoint restore"),
     "clay_io": ("clay", "save load replace resample"),
     "clay_mesh": ("clay", "from_mesh remesh"),
