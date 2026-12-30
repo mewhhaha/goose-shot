@@ -11,12 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 # Goose modules also contain renderer internals. Select the author-facing names
 # here and read every overload, field and default from the actual source.
 MODULES = {
-    "shot": ("films", "film render"),
+    "shot": ("films", "film render append_pose"),
     "options": ("films", "Film fail"),
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
                   "blend photograph orbit CameraMove move_camera pin_subject"),
     "types": ("films", "Mesh MeshRange Transform PatternKind Pattern Texture Material Instance "
-              "Camera Light Sun Scene v at add_mesh add_material instance clear_scene"),
+              "Camera Light Sun Scene SceneNode v at add_mesh add_material instance clear_scene"),
     "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_ray project"),
     "mesh": ("modeling", "rectangle panel plane cyclorama lathe_profile lathe ring uv_sphere sphere "
              "torus cylinder box rounded_box LoftOptions loft SweepPoint sweep spline subdivide "
@@ -29,11 +29,13 @@ MODULES = {
                  "environment_color material_color Pigment sample_material"),
     "bake_texture": ("bake_texture", "bake_texture"),
     "fit": ("interchange", "fit_camera"),
-    "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_animation save_mesh"),
     "ik": ("rigging", "Limit Status Result solve"),
+    "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_animation save_mesh evaluate_nodes"),
+    "scene_nodes": ("interchange", "add_node node_name node_extras find_node"),
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
             "sample swing reach Delta Morph capture morph Influence Weights pair skin SurfacePin sample_pin"),
     "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),
+    "body_binding": ("rigid", "bind_body"),
     "rigid": ("rigid", "Shape Body Plane Impact Config Pose State reset solve pose transform"),
     "groom": ("groom", "Brush Stroke Style Dynamics Guide Knot State clear reset guide scatter solve point fibres"),
     "foliage": ("foliage", "Tree grow"),

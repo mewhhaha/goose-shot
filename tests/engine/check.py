@@ -40,10 +40,19 @@ def check():
         for frame in (0, 35, 71):
             subprocess.run(["./goose-shot", "cascade", "--at", f"f{frame}",
                             "--export", tmp / f"pose-{frame}.glb"], check=True)
+        subprocess.run(["scripts/build", "tests/collision_export.goose", "build/engine/collision_export"],
+                       check=True)
+        subprocess.run(["build/engine/collision_export", "--allow-files", ".", "--"], check=True)
+        shutil.copyfile("build/static-sphere.glb", tmp / "static-sphere.glb")
         wrong_scale(clip, wrong)
-        subprocess.run(["node", HERE / "validate.cjs", VALIDATOR, clip, wrong], check=True)
+        subprocess.run(["node", HERE / "validate.cjs", VALIDATOR, clip, wrong,
+                        tmp / "static-sphere.glb"], check=True)
         (tmp / "project.godot").write_text('config_version=5\n[application]\nconfig/name="Cascade"\n')
         shutil.copyfile(HERE / "check.gd", tmp / "check.gd")
+        shutil.copyfile(HERE / "physics.gd", tmp / "physics.gd")
+        shutil.copyfile("engine/godot/goose_bodies.gd", tmp / "goose_bodies.gd")
+        subprocess.run([godot, "--headless", "--path", tmp, "--script", "res://physics.gd"],
+                       check=True, timeout=60)
         command = [godot, "--headless", "--path", tmp, "--script", "res://check.gd", "--"]
         subprocess.run([*command, clip.name], check=True, timeout=60)
         result = subprocess.run([*command, wrong.name], capture_output=True, text=True, timeout=60)

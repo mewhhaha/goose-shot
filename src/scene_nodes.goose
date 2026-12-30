@@ -46,9 +46,15 @@ fn asset::node_table(s: const Scene&, nodes: SceneNode[>..]&) -> const u8[:] {
         if n.start < 0 || n.start > s.node_text.len || n.name_len < 0 ||
            n.name_len > s.node_text.len-n.start || n.extras_len < 0 ||
            n.extras_len > s.node_text.len-n.start-n.name_len { return "invalid node text range"; }
+        var physics = false;
         if n.extras_len != 0 {
             var reader = json::reader(node_extras(s,i));
-            json::skip(reader);
+            if json::peek(reader) == '{' {
+                json::each_member(reader) { key =>
+                    if key == "goose_body" { physics = true; }
+                    json::skip(reader);
+                }
+            } else { json::skip(reader); }
             if !json::finish(reader) { return "invalid node extras JSON"; }
         }
         if !valid_transform(n.local) { return "invalid local transform"; }
@@ -58,7 +64,11 @@ fn asset::node_table(s: const Scene&, nodes: SceneNode[>..]&) -> const u8[:] {
             if bound[n.instance_id] { return "duplicate node instance binding"; }
             bound[n.instance_id] = true;
         }
+        if physics && (n.parent >= 0 || n.local.scale != float3_1 || n.instance_id >= 0) {
+            return "physics body needs an unscaled meshless root";
+        }
         nodes.push(n);
+        nodes[i].physics_root = physics;
     }
     for &item,i in s.instances {
         if !bound[i] { nodes.push(SceneNode { instance_id: i, local: item.transform }); }

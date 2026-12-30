@@ -2,7 +2,7 @@
 import .mesh;
 import .sdf;
 import .sim;
-import .rigid;
+import .body_binding;
 import .rig;
 import .ik;
 import .groom;

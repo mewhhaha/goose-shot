@@ -432,5 +432,8 @@ The check exports the full Cascade animation and static poses at frames
 the duration and world transforms of each domino and its brass inlay
 against those poses. A second valid GLB doubles the first tile's width.
 The test requires that playback of this file fail the scale comparison.
-It exits nonzero on any unexpected result. These tools are independent
+A separate [physics import](rigid.md#collision-shapes-in-game-engines)
+checks a static sphere and the 11 domino colliders, then drives a tile
+and inlay together with a Godot impulse. The check exits nonzero on any
+unexpected result. These tools are independent
 of the film build and the default test suite.
