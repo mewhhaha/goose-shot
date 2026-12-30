@@ -1,0 +1,156 @@
+{
+  "timestamp_utc": "2026-12-30T16:55:50.845209+00:00",
+  "host": {
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "system": "Linux",
+    "kernel": "6.18.64",
+    "architecture": "x86_64",
+    "python": "3.12.14",
+    "available_cpus": [
+      0
+    ],
+    "cpu_max": "400000 100000"
+  },
+  "pairs": 8,
+  "scope": "Launcher through --info, with unchanged native executables and no rendering",
+  "runs": [
+    {
+      "film": "game/wayfinder",
+      "title": "Wayfinder",
+      "pairs_ms": [
+        {
+          "uncached": 571.117606,
+          "cached": 67.153016
+        },
+        {
+          "cached": 69.203383,
+          "uncached": 456.939616
+        },
+        {
+          "uncached": 950.722937,
+          "cached": 69.433424
+        },
+        {
+          "cached": 60.857292,
+          "uncached": 473.995338
+        },
+        {
+          "uncached": 506.774817,
+          "cached": 72.267561
+        },
+        {
+          "cached": 69.736027,
+          "uncached": 784.119967
+        },
+        {
+          "uncached": 502.279881,
+          "cached": 61.754674
+        },
+        {
+          "cached": 63.324205,
+          "uncached": 541.024938
+        }
+      ],
+      "median_ms": {
+        "uncached": 523.8998775,
+        "cached": 68.1781995
+      },
+      "speedup": 7.684272705089549,
+      "info_sha256": "9d1dfc1a6b8fa4058e14a1f9ed38d3d704661011fe6a8d9d97eda60283422f3f",
+      "native_sha256": "b367c67f362a6666ed05f1c26c121f5ec3d6daaee306a00ebbdacc5ddacccd23",
+      "wasm_sha256": "b375e76d2342dce8787c18e0d1ef3a7ad5875f6e53e2070ae5918edbfac8772c"
+    },
+    {
+      "film": "rig/postmark",
+      "title": "Postmark",
+      "pairs_ms": [
+        {
+          "uncached": 650.470703,
+          "cached": 86.264493
+        },
+        {
+          "cached": 82.841321,
+          "uncached": 823.914355
+        },
+        {
+          "uncached": 594.810045,
+          "cached": 73.516564
+        },
+        {
+          "cached": 72.543283,
+          "uncached": 566.075869
+        },
+        {
+          "uncached": 928.530258,
+          "cached": 93.175384
+        },
+        {
+          "cached": 67.957122,
+          "uncached": 571.30313
+        },
+        {
+          "uncached": 707.119303,
+          "cached": 86.069153
+        },
+        {
+          "cached": 74.173107,
+          "uncached": 929.806452
+        }
+      ],
+      "median_ms": {
+        "uncached": 678.795003,
+        "cached": 78.507214
+      },
+      "speedup": 8.646275525711559,
+      "info_sha256": "2cbb59236b024800c258251ff5a054aa8e99a500874bdde9043dce88247e7185",
+      "native_sha256": "e2c1a77e2a0ea7c7301e16751eecdd88e858e1dc72f843e1b48af9bcb94f225d",
+      "wasm_sha256": "785348fee685d2fcbbe63193f79fe40966f141d30b73dc123aaaf9ce2b5a022a"
+    },
+    {
+      "film": "fluid/pour",
+      "title": "Cordial",
+      "pairs_ms": [
+        {
+          "uncached": 896.046464,
+          "cached": 88.489152
+        },
+        {
+          "cached": 64.979883,
+          "uncached": 498.370159
+        },
+        {
+          "uncached": 452.549891,
+          "cached": 65.086411
+        },
+        {
+          "cached": 62.087207,
+          "uncached": 700.690104
+        },
+        {
+          "uncached": 466.86717,
+          "cached": 80.475149
+        },
+        {
+          "cached": 66.209582,
+          "uncached": 526.386376
+        },
+        {
+          "uncached": 492.332506,
+          "cached": 139.507122
+        },
+        {
+          "cached": 114.254033,
+          "uncached": 502.788104
+        }
+      ],
+      "median_ms": {
+        "uncached": 500.5791315,
+        "cached": 73.3423655
+      },
+      "speedup": 6.825238429213195,
+      "info_sha256": "0a0008c479661942c22047625d730ce373f73735fb653fe531e24749482c4170",
+      "native_sha256": "f7650bf50ad920dcffd17980a52415e5fdf3309168d3a68a2bdada77da40fca2",
+      "wasm_sha256": "76b816e2b3b1bdf0878ee329000fddae405a8cf6d3fcc3e5df53fca88c4fd4bf"
+    }
+  ]
+}

@@ -133,9 +133,9 @@ same settings produce different pixels.
 
 Use `--measure 5` in place of `--still build/celadon.png` to [time the
 renderer](films.md#measure-a-pose) before denoising, grading and encoding.
-The [paired CPU measurements](../bench/results/d6961a5.md#direct-lighting)
+The [paired CPU measurements](../bench/results/78ef118.md#direct-lighting)
 use separate studies with one point light and a pinhole camera. Celadon
 uses two area lights, depth of field and indirect reflections.
 
-See [the end-to-end Celadon timings](../bench/results/d6961a5.md#camera-move)
+See [the end-to-end Celadon timings](../bench/results/78ef118.md#camera-move)
 for Bloodshot and both Goose shading modes at four samples and five bounces.

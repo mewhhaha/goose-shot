@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from statistics import mean, median
 import struct
 import subprocess as sp
 import sys
@@ -13,6 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench"))
 from check_denoise import metrics
 from check_move import change_error, verify as verify_move
+from check_speed import cases
 from compare import identify
 from replay import replay
 from time_celadon import png_files
@@ -262,6 +264,61 @@ def check_denoise():
         raise AssertionError("invalid RGB buffer accepted")
 
 
+def check_published(revision):
+    """Verify the published evidence without timing the local machine."""
+    def path(name):
+        return Path("bench/results") / f"{name}-{revision}.json"
+
+    def read(name):
+        return json.loads(path(name).read_bytes())
+
+    # Each interpolation comparison must describe the two timed buffers.
+    for scene in ("pottery", "skyline"):
+        default, exact, span = (read(scene + suffix) for suffix in ("", "-exact", "-span"))
+        assert default["goose_interpolation"] and not exact["goose_interpolation"]
+        assert default["mesh"] == exact["mesh"] and default["executables"] == exact["executables"]
+        assert len(list(cases(default, "depth"))) == 2
+        assert len(list(cases(default, "rgb"))) == len(list(cases(exact, "rgb"))) == 4
+        assert len(span) == 4
+        for report, mode in ((default, "default"), (exact, "exact")):
+            for row in report["runs"]:
+                if row["mode"] == "rgb":
+                    key = f"goose_shot-rgb-{row['spp']}spp-{row['cores']}cpu.f32"
+                    assert span[key][mode + "_sha256"] == row["goose_shot"]["buffer_sha256"], key
+
+    move, still = read("celadon-move"), read("celadon")
+    verify_move(move, still)
+    quality, sequence = read("quality"), read("move-quality")
+    assert quality["timing_report"] == identify(path("celadon"))
+    assert sequence["sequence_sha256"] == identify(path("celadon-move"))["sha256"]
+    assert [row["frame"] for row in sequence["frames"]] == move["frames"]
+    last = next(r for r in still["runs"] if r["size"] == quality["size"])
+    for name in ("reference", "goose_shot", "preview"):
+        image = quality[name]
+        assert identify(Path(image["path"]))["sha256"] == image["sha256"]
+        if name != "reference":
+            assert image["sha256"] == last[name]["png_sha256"][0]
+            frames = [row[name] for row in sequence["frames"]]
+            assert sequence["means"][name]["mae"] == mean(row["mae"] for row in frames)
+            assert sequence["means"][name]["change_mae"] == mean(row["change_mae"] for row in frames[1:])
+
+    cli, launch = read("cli"), read("launcher")
+    assert cli["mesh"]["sha256"] == read("pottery")["mesh"]["sha256"]
+    assert len(cli["speedup"]) == 6 and len(launch["runs"]) == 3
+    for label, ratio in cli["speedup"].items():
+        a, b = cli["bloodshot"][label], cli["goose_shot"][label]
+        for run in (a, b):
+            assert len(run["wall_s"]) == (1 if label == "cold build" else 3)
+            assert median(run["wall_s"]) == run["median_s"]
+        assert a["median_s"] / b["median_s"] == ratio
+    for run in launch["runs"]:
+        assert len(run["pairs_ms"]) == launch["pairs"]
+        t = run["median_ms"]
+        for mode in ("cached", "uncached"):
+            assert median(p[mode] for p in run["pairs_ms"]) == t[mode]
+        assert t["uncached"] / t["cached"] == run["speedup"]
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         check_pixels(Path(directory))
@@ -271,4 +328,5 @@ if __name__ == "__main__":
         check_motion()
         check_inputs()
         check_denoise()
+    check_published("78ef118")
     print("benchmark report tests passed")
