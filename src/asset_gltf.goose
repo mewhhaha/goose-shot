@@ -79,7 +79,7 @@ fn place_parts(s: Scene&, world: float4x4, parts: const Primitive[:]) -> const u
     return "";
 }
 
-struct Visit { id: i64, parent: float4x4, collapsed: bool }
+struct Visit { id: i64, parent: float4x4, collapsed: bool, parent_node: i64 = -1 }
 
 fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
               views: const View[:], accessors: json::Node?[:],
@@ -98,9 +98,12 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
     }
 
     var nodes: json::Node?[>..] = [];
+    var graph = false;
     var node = array_first(node_list);
     while node {
         if !object(node) { return "invalid glTF node"; }
+        if json::member(node,"name") || json::member(node,"extras") ||
+           json::member(node,"children") || !json::member(node,"mesh") { graph = true; }
         nodes.push(node);
         node .= node.next;
     }
@@ -128,6 +131,18 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
             parent[id] = i;
             c .= c.next;
         }
+    }
+    // Every parent chain must end in a root, even outside the selected
+    // scene. Mark each chain by its starting index to avoid recursion.
+    var chain: i64[>..] = [];
+    chain.resize(nodes.len,-1);
+    for i in nodes.len {
+        var j = i;
+        while j >= 0 && chain[j] < 0 {
+            chain[j] = i;
+            j = parent[j];
+        }
+        if j >= 0 && chain[j] == i { return "cyclic glTF node hierarchy"; }
     }
     var queue: Visit[>..] = [];
     if scenes {
@@ -161,6 +176,18 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
         // Traverse hidden children for validation without emitting instances.
         let collapsed = entry.collapsed || trs.scale == float3_0;
         let world = mul(entry.parent, local);
+        var owner = -1;
+        if graph && !collapsed {
+            let name, named = json::as_string(json::member(n,"name"));
+            if !named && json::member(n,"name") { return "invalid glTF node name"; }
+            let extras, _ = json::as_string(json::member(n,"extras"));
+            if json::member(n,"matrix") {
+                let pose, simple = decompose(local);
+                if !simple { return "glTF node matrix cannot be represented as TRS"; }
+                trs = pose;
+            }
+            owner = add_node(s,entry.parent_node,trs,name,-1,extras);
+        }
         let id = integer(json::member(n, "mesh"));
         if id < -1 || id >= plan.meshes.len { return "glTF mesh index out of bounds"; }
         if skins.world.len > 0 { skins.world[entry.id] = world; }
@@ -177,6 +204,7 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
             var current: Primitive[>..] = [];
             let primitives, problem = mesh_parts(s,plan,current,id,field,sampled,views,accessors);
             if problem.len != 0 { return problem; }
+            let first = s.instances.len;
             if skin_id >= 0 {
                 // A joint may appear later in this traversal, even under
                 // another root. Reserve the instance and pose it afterwards.
@@ -194,10 +222,23 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
                 let err = place_parts(s, world, primitives);
                 if err.len != 0 { return err; }
             }
+            // Skin positions are in world space. Only bind them directly
+            // at identity, otherwise keep them as separate untransformed
+            // roots to avoid applying the mesh pose twice.
+            if owner >= 0 && (skin_id < 0 || world == float4x4_identity) {
+                for part,j in primitives {
+                    let child = if primitives.len == 1 { owner }
+                                else { add_node(s,owner,Transform {}) };
+                    s.nodes[child].instance_id = first+j;
+                    if skin_id < 0 && part.mesh != s.instances[first+j].mesh {
+                        s.nodes[child].source_mesh = part.mesh;
+                    }
+                }
+            }
         }
         var c = array_first(json::member(n, "children"));
         while c {
-            queue.push(Visit { integer(c), world, collapsed });
+            queue.push(Visit { integer(c), world, collapsed, owner });
             c .= c.next;
         }
     }

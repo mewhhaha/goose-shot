@@ -104,6 +104,46 @@ are rejected.
   lighting and render-specific settings. Export uncompressed triangle geometry
   first for assets with compressed mesh data.
 
+### Named nodes and sockets
+
+A flat scene still exports one root per instance. Use `add_node` when a
+mesh needs a parent, a local pivot or a named attachment point. Add the
+parent first. Pass -1 for a root or a node with no instance. For example,
+after adding a door mesh as instance zero, attach its center half a metre
+from its hinge and place a spawn marker in the same room.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var scene = Scene {};
+    var panel = Mesh {};
+    box(panel,v(1,2,0.2));
+    instance(scene,add_mesh(scene,panel),Transform {},Material {});
+    let room = add_node(scene,-1,at(v(3,0,2)),"Room");
+    let pivot = add_node(scene,room,at(v(1,0,0)),"Hinge");
+    add_node(scene,pivot,at(v(0.5,0,0)),"Door",0);
+    add_node(scene,room,at(v(0,0,2)),"PlayerSpawn",-1,"{\"team\":1}");
+    scene.nodes[pivot].local.rotation = spin(v(0,1,0),1.57);
+    assert(evaluate_nodes(scene) == "");
+}
+```
+
+`evaluate_nodes` updates flat world transforms from local poses. A film calls
+it automatically after drawing an authored scene. The glTF writer uses
+the local poses directly. An instance may belong to one node. Unbound
+instances export as additional roots. OBJ only sees the evaluated meshes.
+
+After loading, use `find_node(scene,"PlayerSpawn",room)` with a freshly
+looked up parent. Indices may change during import. Omit the parent to
+search the whole tree. A missing or ambiguous name returns -1.
+`node_name` and `node_extras` read the name and opaque JSON of a node.
+The importer visits the active scene breadth first. A multi-primitive
+mesh gets one identity child per primitive. Fully hidden branches are
+omitted. A sampled skin in world space may export separately from its
+original node. Static composed shear keeps its local hierarchy on export,
+but editing a pose that needs shear baking requires reimporting it.
+
 ### Sample a transform animation
 
 Use `--input` with `--clip` to sample an animation. By default, the film
@@ -184,14 +224,15 @@ alone has no moving objects to export. The command reports an error for a
 stationary selection or changing mesh data and leaves the destination
 untouched. Use `--export` for one deformed pose or a [movie](films.md#choose-an-output)
 for the lit shot. For imported animation, combine `--input` and `--clip`
-with `--export-animation` to resample the instance transforms at the
-film's frame rate. This flattens the node hierarchy.
+with `--export-animation` to resample local node transforms at the
+film's frame rate. Parent links, names and extras must stay constant.
 
 The CLI keeps the first scene, the current scene and up to 512 MiB of
 transform samples. To write keys directly in Goose, pass increasing
 `f32` seconds starting at zero and a flat array of transforms. Store
-one transform per instance in scene order for each time. The first row
-must match the scene. The following program moves a sphere one unit
+one local transform per explicit node followed by one transform per
+unbound instance in scene order for each time. Use `append_pose(poses,scene)`
+from a film to collect a row. The first row must match the scene. The following program moves a sphere one unit
 over half a second and checks its position midway.
 
 ```goose
