@@ -14,6 +14,7 @@ MODULES = {
     "shot": ("films", "film save_frame append_pose"),
     "frame_render": ("films", "render render_covered"),
     "impostor": ("impostors", "Ring ViewData RingBake bake_ring save_ring ring_index"),
+    "octahedral": ("impostors", "Octahedral OctBake oct_encode oct_decode oct_plan reconstruct bake_oct save_oct"),
     "sprites": ("sprites", "Settings Layout Sheet plan rect begin push metadata sidecar save"),
     "options": ("films", "Film fail"),
     "events": ("events", "Marker Range Kind Signal Clip bake seconds active poll encode save"),

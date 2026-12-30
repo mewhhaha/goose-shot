@@ -42,6 +42,7 @@ import .image;
 import .resume;
 import .frame_render;
 import .impostor;
+import .octahedral;
 import .texture_io;
 import .bake_texture;
 
