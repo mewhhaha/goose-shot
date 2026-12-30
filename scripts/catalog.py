@@ -41,6 +41,7 @@ MODULES = {
     "body_binding": ("rigid", "bind_body"),
     "rigid": ("rigid", "Shape Body Plane Impact Config Pose State reset solve pose transform"),
     "groom": ("groom", "Brush Stroke Style Dynamics Guide Knot State clear reset guide scatter solve point fibres"),
+    "scatter": ("scatter", "Prototype Plan Report place"),
     "foliage": ("foliage", "Tree grow"),
     "grass": ("grass", "Patch Blade Vertex Clump triangles grow material bloom"),
     "fracture": ("fracture", "Piece Surface Block voronoi mesh"),

@@ -9,6 +9,7 @@ import .rig_export;
 import .ik;
 import .weights;
 import .groom;
+import .scatter;
 import .water;
 import .terrain;
 import .soft;
