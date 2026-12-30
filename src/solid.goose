@@ -1,5 +1,6 @@
 namespace solid;
 import .solid_bind;
+import .sim_clock;
 
 struct Target { pose: rig::Pose = rig::Pose {}, weight: f32 = 1 }
 struct MotionKey { time: f32, target: Target }
@@ -165,8 +166,8 @@ fn interpolate(keys: const MotionKey[:], time: f32) -> Target {
 // Sample a fresh or cached timeline. Rewind and edited keys replay
 // deterministic fixed ticks. Fractional samples never feed the next step.
 fn solve(s: State&, seconds: f32, tracks: const Drive[:] = []) -> Report {
-    if s.tick < 0 || tracks.len != s.anchors || !is_finite(seconds) || seconds < 0 ||
-       seconds*s.settings.hz >= 16777216 {
+    let ticks = sim::tick_at(seconds,s.settings.hz);
+    if s.tick < 0 || tracks.len != s.anchors || !(ticks >= 0 && ticks < 16777216) {
         return Report { status:Status.InvalidMotion,time:seconds };
     }
     var signature: u64 = 1;
@@ -182,12 +183,6 @@ fn solve(s: State&, seconds: f32, tracks: const Drive[:] = []) -> Report {
         signature = hash_combine(signature,::hash(bytes_of(track.keys)));
     }
     signature |= 1;
-    var ticks = seconds*s.settings.hz;
-    // At 100 Hz, 0.15f * 100 is just above 15. A plain ceil would
-    // simulate tick 16 and could report an inversion a whole tick early.
-    // Compare the exact f32 timestamp to avoid snapping nearby samples.
-    let closest = floor(ticks+0.5);
-    if seconds == closest/s.settings.hz { ticks = closest; }
     let goal = ceil(ticks) as i64;
     var targets: Target[>..] = [];
     targets.resize(tracks.len,Target {});
@@ -205,7 +200,7 @@ fn solve(s: State&, seconds: f32, tracks: const Drive[:] = []) -> Report {
         // advance already measured every element and committed the sample.
         if result.status != Status.Ok || ticks == s.tick { return result; }
     }
-    let weight = ticks-(goal-1);
+    let weight = (ticks-(goal-1)) as f32;
     for &p,i in s.work {
         p = if weight == 1 { s.current[i] } else { lerp(s.prior[i],s.current[i],weight) };
     }
