@@ -123,6 +123,16 @@ enum FileImages {
     },
 }
 
+// Endpoints are inclusive indices into the sampled time array.
+struct ActionRange {
+    name: const u8[:],
+    first: i64,
+    last: i64,
+    root: i64,
+    looped: bool = false,
+    extract: bool = false,
+}
+
 struct SceneNode {
     parent: i64 = -1,
     instance_id: i64 = -1,

@@ -10,6 +10,7 @@ import .ik;
 import .action;
 import .weights;
 import .groom;
+import .scatter;
 import .water;
 import .terrain;
 import .soft;
@@ -135,6 +136,15 @@ fn film<Draw>(var spec: Film) {
     let start = clock_ns();
     var model = Scene {};
     let issue = with_input(model,opt.input,opt.clip) { input =>
+        if opt.clip_name.len > 0 {
+            var choices: u8[>..] = [];
+            let id = action_index(input,opt.clip_name,choices);
+            if id < 0 {
+                let reason = if id == -2 { "ambiguous" } else { "missing" };
+                fail(str(reason," animation '",opt.clip_name,"'. Available clips ",choices[..]));
+            }
+            opt.clip = id;
+        }
         shoot(spec,opt,model,input,start,Draw);
     };
     if issue.len > 0 { fail(issue); }

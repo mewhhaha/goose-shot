@@ -20,7 +20,7 @@ fn key_rotation(q: floatq) -> floatq {
 }
 
 fn transform_targets(s: const Scene&, times: const f32[:], poses: const Transform[:],
-                     targets: TransformTarget[>..]&, match_start: bool = true) -> const u8[:] {
+                     targets: TransformTarget[>..]&, match_start: bool = true, allow_still: bool = false) -> const u8[:] {
     if times.len < 2 { return "glTF animation needs at least two samples"; }
     var nodes: SceneNode[>..] = [];
     let problem = node_table(s,nodes);
@@ -75,14 +75,14 @@ fn transform_targets(s: const Scene&, times: const f32[:], poses: const Transfor
         if turned { targets.push(TransformTarget { node, "rotation" }); }
         if scaled { targets.push(TransformTarget { node, "scale" }); }
     }
-    if targets.len == 0 { return "glTF animation is stationary (no instance transforms change)"; }
+    if targets.len == 0 && !allow_still { return "glTF animation is stationary (no instance transforms change)"; }
     return "";
 }
 
 // Insert one shared time accessor and one tightly packed output per channel
 // after the tangent streams. Image views follow, with no accessor or target.
 fn write_tracks(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
-                s: const Scene&, clip: TransformClip, view: i64&) -> bool {
+                s: const Scene&, clip: TransformClip, view: i64&, fixed_root: i64 = -1) -> bool {
     let count = clip.times.len;
     // Each mesh has four accessors and two views. A tangent adds one of each.
     let input = view + 2*s.meshes.len;
@@ -93,7 +93,6 @@ fn write_tracks(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
     bin.append(bytes_of(clip.times));
     view++;
 
-    text.append(",\"animations\":[{");
     if clip.name.len > 0 {
         text.append("\"name\":");
         json::format_string(text,clip.name);
@@ -121,7 +120,9 @@ fn write_tracks(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
                 bin.append(bytes_of([q]));
                 previous = q;
             } else {
-                let v = if translation { p.translation } else { p.scale };
+                let v = if !translation { p.scale }
+                        else if target.node == fixed_root { clip.poses[fixed_root].translation }
+                        else { p.translation };
                 bin.append(bytes_of([v]));
             }
         }
@@ -132,6 +133,62 @@ fn write_tracks(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
         format(text, "{\"sampler\":", i, ",\"target\":{\"node\":", target.node,
                ",\"path\":\"", target.path, "\"}}");
     }
-    text.append("]}]");
+    text.push(']');
     return true;
+}
+
+// Reuse the union of animated channels across all actions. In particular,
+// Idle must reset the walking root even if it is stationary in Idle.
+fn write_actions(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
+                 s: const Scene&, clip: TransformClip, actions: const ActionRange[:],
+                 view: i64&) -> const u8[:] {
+    if clip.times.len < 2 { return "actions require at least two sampled poses"; }
+    let stride = clip.poses.len/clip.times.len;
+    text.append(",\"animations\":[");
+    var times: f32[>..] = [];
+    for &a,i in actions {
+        if !events::valid_text(a.name) { return "invalid UTF-8 action name"; }
+        if a.name.len == 0 { return "action needs a name"; }
+        for earlier in actions[..i] {
+            if earlier.name == a.name { return "duplicate action name"; }
+        }
+        if a.first < 0 || a.last <= a.first || a.last >= clip.times.len { return "invalid action key range"; }
+        if a.root < 0 || a.root >= stride { return "invalid action root node"; }
+        if i != 0 { text.push(','); }
+        text.append("{\"name\":");
+        json::format_string(text,a.name);
+        format(text,",\"extras\":{\"goose_motion\":{\"version\":1,\"root\":",a.root,
+               ",\"loop\":",if a.looped { "true" } else { "false" },
+               ",\"mode\":\"",if a.extract { "extracted" } else { "baked" },"\"");
+        let poses = clip.poses[a.first*stride..(a.last+1)*stride];
+        let start = poses[a.root].translation;
+        times.clear();
+        if a.extract { text.append(",\"samples\":["); }
+        for k in a.first..a.last+1 {
+            let time = clip.times[k]-clip.times[a.first];
+            if times.len != 0 && time <= times[times.len-1] { return "action times collapse at float precision"; }
+            times.push(time);
+            let d = clip.poses[k*stride+a.root].translation-start;
+            if !finite(d) { return "action displacement exceeds float range"; }
+            if a.extract {
+                if k > a.first { text.push(','); }
+                format(text,"[",time,",",d.x,",",d.y,",",d.z,"]");
+            }
+            if k == a.last {
+                if a.extract { text.push(']'); }
+                format(text,",\"displacement\":[",d.x,",",d.y,",",d.z,"]}},");
+            }
+        }
+        // Even a stationary glTF clip needs a channel. Keep it on the
+        // selected root so a rig's armature or a separate prop stays free.
+        let hold = [TransformTarget { a.root,"translation" }];
+        let targets = if clip.targets.len == 0 { hold[..] } else { clip.targets };
+        let local = TransformClip { times[..],poses,targets };
+        if !write_tracks(text,bin,views,acc,s,local,view,if a.extract { a.root } else { -1 }) {
+            return "glTF actions exceed the buffer limit";
+        }
+        text.push('}');
+    }
+    text.push(']');
+    return "";
 }

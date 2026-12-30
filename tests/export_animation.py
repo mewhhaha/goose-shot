@@ -7,6 +7,7 @@ import math
 import os
 from pathlib import Path
 import struct
+import subprocess
 import tempfile
 
 from cli import run
@@ -125,6 +126,24 @@ def check(tmp):
     source["nodes"].append({"children": [6]})
     level.write_text(json.dumps(source))
     run("--input", level, "--at", "f0", "--lint", ok=False)
+
+    # Select real action names, including numeric names, or indices. A
+    # diagnostic for an ambiguous choice must give usable numeric options.
+    actions = tmp / "named.gltf"
+    doc = json.loads(Path("build/actions.gltf").read_text())
+    doc["animations"][2]["name"] = "1"
+    actions.write_text(json.dumps(doc))
+    named = tmp / "named-output.gltf"
+    for flag, value, x in [("--clip", "Walk", 0.4), ("--clip", "1", 0.4), ("--clip-name", "1", 0)]:
+        run("--input", actions, flag, value, "--at", "f12", "--export", named)
+        assert unpack(named)[0]["nodes"][0]["translation"] == [x, 0, 0]
+    doc["animations"][2]["name"] = "Walk"
+    actions.write_text(json.dumps(doc))
+    for value, error in [("Walk", "ambiguous"), ("Missing", "missing")]:
+        result = subprocess.run(["build/tests/orbit", "--allow-files", ".", "--", "--input", actions,
+                                 "--clip", value, "--lint"], capture_output=True, text=True)
+        assert result.returncode == 2 and error in result.stderr, result.stderr
+        assert '0 "Idle", 1 "Walk", 2 "Walk"' in result.stderr
 
     # An embedded image follows the tangent and motion accessors. Recut
     # an animated input to exercise the shared image path on a later pass.
