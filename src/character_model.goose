@@ -30,7 +30,7 @@ struct Part {
     shapes: Span,
     defaults: i64,
 }
-struct Change { vertex: i64, position: float3, normal: float3, uv: float2 }
+struct Change { vertex: i64, position: float3, normal: float3, uv: float2, uv1: float2 = float2_0 }
 enum Property { Translation, Rotation, Weights }
 struct Track {
     node: i64,
@@ -60,6 +60,7 @@ root struct Model {
     positions: float3[>..] = [],
     normals: float3[>..] = [],
     uvs: float2[>..] = [],
+    uvs1: float2[>..] = [],
     faces: int3[>..] = [],
     bindings: Span[>..] = [],
     influences: rig::Influence[>..] = [],

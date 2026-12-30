@@ -46,6 +46,8 @@ fn load(model: Model&, path: const u8[:], skin: i64 = 0, node: i64 = -1) -> Diag
     model.normals.append(next.normals);
     model.uvs.clear();
     model.uvs.append(next.uvs);
+    model.uvs1.clear();
+    model.uvs1.append(next.uvs1);
     model.faces.clear();
     model.faces.append(next.faces);
     model.bindings.clear();

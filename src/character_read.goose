@@ -10,9 +10,10 @@ fn read_shapes(model: Model&, doc: const asset::Document&, source: asset::MorphS
     scratch.positions.resize(vertices,float3_0);
     scratch.normals.resize(vertices,float3_0);
     scratch.uvs.resize(vertices,float2_0);
+    if source.key.uv1 >= 0 { scratch.uvs1.resize(vertices,float2_0); }
     let attrs = json::member(source.item,"attributes");
     var target = asset::array_first(json::member(source.item,"targets"));
-    let range = MeshRange { 0,vertices,0,0 };
+    let range = MeshRange { 0,vertices,0,0,source.key.uv1 >= 0 };
     for i in count {
         guard target else { return "missing morph target"; }
         let err = asset::apply_target(scratch,range,attrs,target,source.coord,1,doc.views,doc.accessors);
@@ -22,12 +23,14 @@ fn read_shapes(model: Model&, doc: const asset::Document&, source: asset::MorphS
             let dp = scratch.positions[j];
             let dn = scratch.normals[j];
             let uv = scratch.uvs[j];
-            if dp == float3_0 && dn == float3_0 && uv == float2_0 { continue; }
+            let uv1 = if range.has_uv1 { scratch.uvs1[j] } else { float2_0 };
+            if dp == float3_0 && dn == float3_0 && uv == float2_0 && uv1 == float2_0 { continue; }
             if model.changes.len >= 4194304 { return "too many editable morph deltas"; }
-            model.changes.push(Change { j,dp,dn,uv });
+            model.changes.push(Change { j,dp,dn,uv,uv1 });
             scratch.positions[j] = float3_0;
             scratch.normals[j] = float3_0;
             scratch.uvs[j] = float2_0;
+            if range.has_uv1 { scratch.uvs1[j] = float2_0; }
         }
         model.shapes.push(Span { start,model.changes.len-start });
         target .= target.next;
@@ -98,10 +101,14 @@ fn read_part(model: Model&, scene: Scene&, doc: const asset::Document&, plan: as
     let problem = read_influences(model,doc,plan,primitive.attributes,count,mesh);
     if problem.message.len > 0 { return problem; }
     let start = input.first_vertex;
-    let range = MeshRange { v0,count,model.faces.len,input.face_count };
+    let range = MeshRange { v0,count,model.faces.len,input.face_count,input.has_uv1 };
     model.positions.append(scene.positions[start..start+count]);
     model.normals.append(scene.normals[start..start+count]);
     model.uvs.append(scene.uvs[start..start+count]);
+    if input.has_uv1 {
+        if model.uvs1.len == 0 { model.uvs1.resize(v0,float2_0); }
+        model.uvs1.append(scene.uvs1[start..start+count]);
+    } else if model.uvs1.len > 0 { model.uvs1.resize(v0+count,float2_0); }
     let change = (v0-start) as i32;
     for f in scene.faces[input.first_face..input.first_face+input.face_count] {
         model.faces.push(int3 { f.x+change,f.y+change,f.z+change });

@@ -1,7 +1,7 @@
 import shot from "../src";
 
 let path = "build/character.gltf";
-fn fixture(scale: const u8[:] = "1,1,1") {
+fn fixture(scale: const u8[:] = "1,1,1", mixed: bool = false, extra_parent: bool = false) {
     var data: u8[>..] = [];
     for p in [v(2.25,1,0),v(3.25,1,0),v(2.25,2,0)] { asset::write3(data,p); }
     for i in 3 { asset::write3(data,v(0,0,1)); }
@@ -17,13 +17,20 @@ fn fixture(scale: const u8[:] = "1,1,1") {
     for i in 3 { asset::write3(data,v(0,0,0.4)); }
     for w in [0,1] { binary::write_f32le(data,w); }
     for p in [v(0.25,0,0),v(0.5,0,0)] { asset::write3(data,p); }
-    assert(data.len == 568 && write_file_atomic("build/character.bin",data));
+    for v0 in [0.0,0.0,1.0,0.0,0.0,1.0,0.125,0.25,0.875,0.25,0.125,0.75] {
+        binary::write_f32le(data,v0 as f32);
+    }
+    for i in 3 {
+        binary::write_f32le(data,0.125);
+        binary::write_f32le(data,0.0625);
+    }
+    assert(data.len == 640 && write_file_atomic("build/character.bin",data));
     var text: u8[>..] = [];
-    text.append("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":568,\"uri\":\"character.bin\"}],");
-    let offset = [0,36,72,84,132,388,396,468,500,536,544,568];
-    let components = [5126,5126,5121,5126,5126,5126,5126,5126,5126,5126,5126];
-    let types = ["VEC3","VEC3","VEC4","VEC4","MAT4","SCALAR","VEC3","VEC4","VEC3","SCALAR","VEC3"];
-    let counts = [3,3,3,3,4,2,6,2,3,2,2];
+    text.append("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":640,\"uri\":\"character.bin\"}],");
+    let offset = [0,36,72,84,132,388,396,468,500,536,544,568,592,616,640];
+    let components = [5126,5126,5121,5126,5126,5126,5126,5126,5126,5126,5126,5126,5126,5126];
+    let types = ["VEC3","VEC3","VEC4","VEC4","MAT4","SCALAR","VEC3","VEC4","VEC3","SCALAR","VEC3","VEC2","VEC2","VEC2"];
+    let counts = [3,3,3,3,4,2,6,2,3,2,2,3,3,3];
     text.append("\"bufferViews\":[");
     for i in offset.len-1 {
         if i > 0 { text.push(','); }
@@ -38,14 +45,23 @@ fn fixture(scale: const u8[:] = "1,1,1") {
         if i == 8 { text.append(",\"min\":[0,0,0.4],\"max\":[0,0,0.4]"); }
         text.push('}');
     }
-    text.append("],\"meshes\":[{\"extras\":{\"targetNames\":[\"lift\"]},\"weights\":[0.25],\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,");
-    text.append("\"JOINTS_0\":2,\"WEIGHTS_0\":3},\"targets\":[{\"POSITION\":8}]}]}],");
+    text.append("],\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.4,0.5,0.6,0.75],\"roughnessFactor\":0.35,\"metallicFactor\":0.42},");
+    text.append("\"alphaMode\":\"MASK\",\"alphaCutoff\":0.6,\"emissiveFactor\":[0.1,0.2,0.3]}],");
+    text.append("\"meshes\":[{\"extras\":{\"targetNames\":[\"lift\"]},\"weights\":[0.25],\"primitives\":[");
+    let single = "{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":11,\"JOINTS_0\":2,\"WEIGHTS_0\":3},\"targets\":[{\"POSITION\":8}]}";
+    if mixed { text.append(single); text.push(','); }
+    text.append("{\"material\":0,\"attributes\":{\"POSITION\":0,\"NORMAL\":1,");
+    text.append("\"TEXCOORD_0\":11,\"TEXCOORD_1\":12,\"JOINTS_0\":2,\"WEIGHTS_0\":3},\"targets\":[{\"POSITION\":8,\"TEXCOORD_1\":13}]}");
+    if mixed { text.push(','); text.append(single); }
+    text.append("]}],");
     text.append("\"skins\":[{\"joints\":[1,2,5,3],\"skeleton\":0,\"inverseBindMatrices\":4},{\"joints\":[1,2,5,3]}],");
     text.append("\"scene\":0,\"scenes\":[{\"nodes\":[0,6,7]}],\"nodes\":[");
     format(text,"{\"name\":\"Rig\",\"children\":[2,3],\"translation\":[1,0,0],\"scale\":[",scale,"]},");
     text.append("{\"name\":\"Wrist\",\"translation\":[1,0,0]},");
     text.append("{\"name\":\"Left\",\"children\":[4],\"translation\":[0,1,0]},");
-    text.append("{\"name\":\"Right\",\"children\":[5],\"translation\":[0,-1,0]},");
+    text.append("{\"name\":\"Right\",\"children\":[5");
+    if extra_parent { text.append(",1"); }
+    text.append("],\"translation\":[0,-1,0]},");
     text.append("{\"name\":\"Spacer\",\"children\":[1],\"translation\":[0.25,0,0]},");
     text.append("{\"name\":\"Wrist\",\"translation\":[1,0,0]},");
     text.append("{\"mesh\":0,\"skin\":0},{\"mesh\":0,\"skin\":1}],\"animations\":[{\"name\":\"Reach\",\"samplers\":[");
@@ -67,10 +83,12 @@ fn near(a: float3,b: float3) { assert(distance(a,b) < 1e-5); }
 
 fn compare(m: const Mesh&, reference: const Scene&, instance: i64) {
     let r = reference.meshes[reference.instances[instance].mesh];
-    assert(r.vertex_count == m.positions.len);
+    assert(r.vertex_count == m.positions.len && r.has_uv1 && m.uvs1.len == r.vertex_count);
     for p,i in m.positions {
         near(p,reference.positions[r.first_vertex+i]);
         near(m.normals[i],reference.normals[r.first_vertex+i]);
+        assert(m.uvs[i] == reference.uvs[r.first_vertex+i]);
+        assert(m.uvs1[i] == reference.uvs1[r.first_vertex+i]);
     }
 }
 
@@ -79,6 +97,11 @@ fn check_edit() {
     var model = character::Model {};
     ok(character::load(model,path));
     assert(model.nodes.len == 6 && model.palette.len == 4 && model.parts.len == 1);
+    let material = model.parts[0].material;
+    near(material.albedo,v(0.4,0.5,0.6));
+    near(material.emission,v(0.1,0.2,0.3));
+    assert(material.roughness == 0.35 && material.metallic == 0.42);
+    assert(material.alpha_mask && material.alpha == 0.75 && material.alpha_cutoff == 0.6);
     let controls = character::target_names(model);
     assert(controls.len == 1 && controls[0] == "lift");
     let left = character::find(model,"/Rig/Left/Spacer/Wrist");
@@ -104,6 +127,8 @@ fn check_edit() {
     ok(character::deform(rest,model,b));
     near(raw.positions[1],v(3.25,1,0));
     near(rest.positions[1],v(3.25,1,0.1));
+    assert(raw.uvs1[0] == float2 { 0.125,0.25 } && raw.uvs1 == model.uvs1);
+    assert(rest.uvs1[0] == float2 { 0.15625,0.265625 });
     a.joints[left].delta.rotation = spin(v(0,0,1),1.57079633);
     rig::evaluate(a);
     let tool = rig::place(a,left,at(v(1,0,0)));
@@ -172,6 +197,21 @@ fn check_selection() {
     assert(character::sample(actor,model,9,0).message.len > 0);
     assert(character::deform(mesh,model,actor,-1).message.len > 0);
     assert(character::load(model,"missing-character.glb").message.len > 0);
+    fixture("1,1,1",false,true);
+    assert(character::load(model,path).message == "invalid child or parent");
+    assert(model.nodes[0].world_scale == 2);
+    fixture("1,1,1",true);
+    ok(character::load(model,path));
+    character::instantiate(actor,model);
+    assert(model.parts.len == 3 && model.uvs1.len == 9);
+    for i in [0,1,2] {
+        ok(character::bind_mesh(mesh,model,i));
+        if i == 1 { assert(mesh.uvs1[0] == float2 { 0.125,0.25 }); }
+        else { assert(mesh.uvs1.len == 0); }
+        ok(character::deform(mesh,model,actor,i));
+        if i == 1 { assert(mesh.uvs1[0] == float2 { 0.15625,0.265625 }); }
+        else { assert(mesh.uvs1.len == 0); }
+    }
     fixture();
 }
 
@@ -179,6 +219,7 @@ fn check_glb() {
     var s = rig::Skeleton {};
     var panel0 = Mesh {};
     panel(panel0);
+    for uv in panel0.uvs { panel0.uvs1.push(uv*0.5); }
     var sets: rig::Weights[>..] = [];
     for k in 4 {
         var record = rig::Weights {};
@@ -203,6 +244,7 @@ fn check_glb() {
     var live = Mesh {};
     ok(character::deform(live,model,actor));
     for p,i in live.positions { near(p,panel0.positions[i]+v(0,0,0.1)); }
+    assert(live.uvs1 == panel0.uvs1);
     var weights: rig::Weights[>..] = [];
     weights.push(rig::pair(0,1,0.5));
     let problem = character::native(weights,model);

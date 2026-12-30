@@ -76,11 +76,12 @@ fn deform(out: Mesh&, model: const Model&, actor: const rig::Skeleton&, part: i6
     geometry.positions.append(model.positions[range.first_vertex..end]);
     geometry.normals.append(model.normals[range.first_vertex..end]);
     geometry.uvs.append(model.uvs[range.first_vertex..end]);
+    if range.has_uv1 { geometry.uvs1.append(model.uvs1[range.first_vertex..end]); }
     let offset = range.first_vertex as i32;
     for f in model.faces[range.first_face..range.first_face+range.face_count] {
         geometry.faces.push(int3 { f.x-offset,f.y-offset,f.z-offset });
     }
-    let local = MeshRange { 0,range.vertex_count,0,range.face_count };
+    let local = MeshRange { 0,range.vertex_count,0,range.face_count,range.has_uv1 };
     geometry.meshes.push(local);
     for i in item.shapes.count {
         let span = model.shapes[item.shapes.first+i];
@@ -93,12 +94,14 @@ fn deform(out: Mesh&, model: const Model&, actor: const rig::Skeleton&, part: i6
             geometry.positions[j] += change.position*w;
             geometry.normals[j] += change.normal*w;
             geometry.uvs[j] += change.uv*w;
+            if range.has_uv1 { geometry.uvs1[j] += change.uv1*w; }
         }
     }
     if item.shapes.count > 0 {
         for &normal,i in geometry.normals {
             let uv = geometry.uvs[i];
-            if !is_finite(length_sq(normal)) || !is_finite(uv.x) || !is_finite(uv.y) {
+            if !is_finite(length_sq(normal)) || !texture::finite2(uv) ||
+               (range.has_uv1 && !texture::finite2(geometry.uvs1[i])) {
                 return Diagnostic { "invalid expression result",item.mesh,-1,i };
             }
             if item.normals { normal = asset::unit_normal(normal); }

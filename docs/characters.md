@@ -75,8 +75,9 @@ The diagnostic joint is a glTF node index.
   positive influences from up to four glTF sets survive import.
 - `model.parts` has one record per selected mesh primitive with its source
   IDs, material factors and ranges. `character::bind_mesh(mesh,model,part)`
-  copies its original vertices before morphs or skinning. The part index
-  defaults to 0. Texture images are outside this geometry and motion API.
+  copies its original vertices before morphs or skinning, including both
+  UV sets when present. The part index defaults to 0. Texture images are
+  outside this geometry and motion API.
 
 ## Play and edit an animation
 
