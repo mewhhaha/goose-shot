@@ -128,6 +128,9 @@ while using their slices. For a shape animation without a skeleton, use
 
 ## Animate weighted surfaces and rigid props
 
+For a measured biped, [generate initial skin weights](body_weights.md)
+from rest positions. One edit updates both sides of a UV seam.
+
 Use `rig::attach` for a sleeve, trouser leg or other continuous surface
 that crosses a moving joint. Build the sleeve once in rest coordinates.
 A band of vertices near the elbow shares two influences. A watch can

@@ -37,6 +37,7 @@ import .body_cone;
 import .action;
 import .bvh;
 import .weights;
+import .body_weights;
 import .normal_bake;
 import .skin;
 import .arm_limb;

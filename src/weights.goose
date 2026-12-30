@@ -171,6 +171,24 @@ fn valid(w: const rig::Weights&, joint_count: i64) -> bool {
     true
 }
 
+fn valid_settings(settings: const Settings&, count: i64) -> bool {
+    settings.max_influences >= 1 && settings.max_influences <= 4 &&
+    settings.max_distance >= 0 && is_finite(settings.max_distance) &&
+    settings.warn_distance >= 0 && is_finite(settings.warn_distance) &&
+    settings.inspect_joint >= -1 && settings.inspect_joint < count
+}
+
+fn add_sample(dst: Binding&, var record: Report, mix: Blend&, settings: const Settings&) {
+    var value = rig::Weights {};
+    if record.status == Status.Projected || record.status == Status.Corrected {
+        value = finish(mix,record,settings);
+    }
+    if value.links.len == 0 { dst.unmapped++; }
+    if record.far { dst.warnings++; }
+    dst.reports.push(record);
+    dst.weights.push(value);
+}
+
 // Both meshes must share rest coordinates. Only source positions/faces
 // and target positions are needed. A validation error leaves dst unchanged.
 fn transfer(dst: Binding&, skeleton: const rig::Skeleton&, src: const Mesh&,
@@ -179,10 +197,7 @@ fn transfer(dst: Binding&, skeleton: const rig::Skeleton&, src: const Mesh&,
             corrections: const Correction[:] = []) -> const u8[:] {
     if source.len != src.positions.len { return "expected one weight record per source vertex"; }
     if src.faces.len > 1<<29 { return "source exceeds the face index budget"; }
-    if settings.max_influences < 1 || settings.max_influences > 4 ||
-       settings.max_distance < 0.0 || !is_finite(settings.max_distance) ||
-       settings.warn_distance < 0.0 || !is_finite(settings.warn_distance) ||
-       settings.inspect_joint < -1 || settings.inspect_joint >= skeleton.joints.len {
+    if !valid_settings(settings,skeleton.joints.len) {
         return "invalid transfer limits or inspection joint";
     }
     let mask = allow_faces;
@@ -256,14 +271,7 @@ fn transfer(dst: Binding&, skeleton: const rig::Skeleton&, src: const Mesh&,
                 }
             }
         }
-        var value = rig::Weights {};
-        if record.status == Status.Projected || record.status == Status.Corrected {
-            value = finish(mix,record,settings);
-        }
-        if value.links.len == 0 { dst.unmapped++; }
-        if record.far { dst.warnings++; }
-        dst.reports.push(record);
-        dst.weights.push(value);
+        add_sample(dst,record,mix,settings);
     }
     ""
 }
