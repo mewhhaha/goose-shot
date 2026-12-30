@@ -1,5 +1,6 @@
 import shot from "../src";
 import locks from "../studies";
+import binary;
 
 fn exact_turn() {
     var s = groom::State {};
@@ -54,6 +55,22 @@ fn exact_turn() {
     assert(groom::seek(s,d,m,0.295).status == groom::Status.Ok && s.knots[3].point == saved);
     m.frames[1].translation.x += 0.032;
     assert(groom::seek(s,d,m,0.295).status == groom::Status.Ok && s.knots[3].point.x > saved.x+0.01);
+    // Two drivers can have matching motion and volume with different
+    // cached gravity. A report at the same tick must follow its owner.
+    other.volume = d.volume;
+    other.dynamics.physics.gravity = v(0,-12,0);
+    let first = groom::seek(s,d,m,0.25);
+    let second = groom::seek(s,other,m,0.25);
+    assert(first.status == groom::Status.Ok && second.status == groom::Status.Ok && first.speed != second.speed);
+    d.dynamics = other.dynamics;
+    assert(groom::seek(s,d,m,0.25) == second);
+    d.volume.carry = 0.5;
+    assert(!groom::fibres(mesh,s,d,style));
+    // Adjacent f32 timestamps around a tick must not commit it early.
+    let exact: f32 = 47.0/120;
+    let earlier = binary::f32_of_bits(binary::bits_of_f32(exact)-1);
+    assert(groom::seek(s,d,m,earlier).status == groom::Status.Ok && s.tick == 46);
+    assert(groom::seek(s,d,m,exact).status == groom::Status.Ok && s.tick == 47);
     assert(groom::solve(s,d.dynamics,0));
     assert(s.knots[3].point == s.knots[3].rest && !s.driven && groom::fibres(mesh,s,style));
     d.dynamics.sway = float3_1;

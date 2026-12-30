@@ -3,6 +3,7 @@
 namespace rigid;
 import .world;
 import .rigid_links;
+import .sim_clock;
 
 enum Shape {
     Sphere { radius: f32 },
@@ -750,20 +751,11 @@ fn strike(p: Part&, hit: Impact) {
     p.now.angular_velocity += tensor(p.now.rotation, p.inv_inertia, cross(r, hit.impulse));
 }
 
-// Exact tick times arrive rounded to f32. Identify them by round trip,
-// keeping adjacent off-grid inputs distinct, for both strikes and seeks.
-fn tick_at(seconds: f32, hz: i64) -> f64 {
-    let ticks = (seconds as f64)*hz;
-    let closest = floor(ticks+0.5);
-    if seconds == (closest/hz) as f32 { return closest; }
-    ticks
-}
-
 fn advance(s: State&) -> bool {
     let c .= s.config;
     for &p in s.parts { p.prior = p.now; }
     for hit in c.impacts {
-        if ceil(tick_at(hit.time,c.hz)) as i64 == s.tick { strike(s.parts[hit.body], hit); }
+        if ceil(sim::tick_at(hit.time,c.hz)) as i64 == s.tick { strike(s.parts[hit.body], hit); }
     }
     // Limit linear and angular sweep to half the smallest half-extent
     // whenever the configured substep budget permits.
@@ -799,7 +791,7 @@ fn advance(s: State&) -> bool {
 // A shutter subsample only changes interpolation between the two poses.
 fn solve(s: State&, bodies: const Body[:], c: Config, time: f32, joints: const Joint[:] = []) -> bool {
     if !is_finite(time) || c.hz <= 0 { return false; }
-    let ticks = tick_at(max(0.0,time),c.hz);
+    let ticks = sim::tick_at(max(0.0,time),c.hz);
     if !(ticks < 9.22e18) { return false; }
     let target = ceil(ticks) as i64;
     if !s.ready || s.tick > target || s.config != c || s.source != bodies || s.joints != joints {

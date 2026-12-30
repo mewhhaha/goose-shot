@@ -217,7 +217,7 @@ fn seek(s: State&, d: Driver&, m: const Motion&, seconds: f32) -> Report {
     d.tightened = 0;
     if !valid_driver(d) { return Report { Status.BadSettings }; }
     let hz = d.dynamics.physics.hz;
-    var ticks = seconds*hz;
+    let ticks = sim::tick_at(seconds,hz);
     if !(ticks >= 0 && ticks < 16777216) || m.roots.len != s.guides.len || !valid_motion(m) {
         return Report { Status.BadMotion };
     }
@@ -228,17 +228,17 @@ fn seek(s: State&, d: Driver&, m: const Motion&, seconds: f32) -> Report {
         at += g.count;
     }
     if at != s.knots.len { return Report { Status.BadMotion }; }
-    let exact = floor(ticks+0.5);
-    if exact/hz == seconds { ticks = exact; }
     let goal = floor(ticks) as i64;
     let version = revision(s,d,m);
     let replay = !s.driven || s.revision != version || d.revision != version || d.tick != s.tick ||
-                 s.tick > goal || s.settings != d.dynamics;
+                 s.tick > goal || s.settings != d.dynamics || d.cached_dynamics != d.dynamics;
     if replay {
         reset(s);
         let start = advance(s,d,m,0,0,true);
         if start.status != Status.Ok { return start; }
         s.settings = d.dynamics;
+        d.cached_dynamics = d.dynamics;
+        d.cached_volume = d.volume;
         s.driven = true;
         s.revision = version;
         d.revision = version;
@@ -250,7 +250,7 @@ fn seek(s: State&, d: Driver&, m: const Motion&, seconds: f32) -> Report {
         if r.status != Status.Ok { return r; }
     }
     var result = d.cached;
-    if ticks > goal { result = advance(s,d,m,seconds,(ticks-goal)*dt,false); }
+    if ticks > goal { result = advance(s,d,m,seconds,((ticks-goal)*dt) as f32,false); }
     else if same && !replay { display(s,d,m,seconds); }
     d.posed = result.status == Status.Ok;
     d.sample_time = seconds;

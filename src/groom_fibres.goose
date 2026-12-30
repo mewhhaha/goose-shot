@@ -21,7 +21,8 @@ fn fibres(m: Mesh&, s: const State&, d: Driver&, style: Style = Style {}) -> boo
     d.tightened = 0;
     if !d.posed || !s.driven || d.revision != s.revision || d.sample_time != s.sample_time ||
        d.tick != s.tick || d.roots.len != s.guides.len ||
-       !valid_style(m,s,style) || d.dynamics != s.settings { return false; }
+       !valid_style(m,s,style) || d.dynamics != s.settings || d.cached_dynamics != d.dynamics ||
+       d.volume != d.cached_volume { return false; }
     var path: float3[>..] = [];
     // Preflight all centre lines before modifying an existing mesh.
     for &g in s.guides {

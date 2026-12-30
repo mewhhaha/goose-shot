@@ -112,7 +112,8 @@ Keep joint order and guide roots fixed throughout the track.
 The driver stores completed ticks. A fractional seek predicts from the
 last whole tick without overwriting the trajectory. Rewind, edits to
 the keyed poses, dynamics or volume settings, switching between drivers
-and static `solve` all invalidate stale poses. Reports describe the
+and static `solve` all invalidate stale poses. Seek again after changing
+driver settings before building fibres. Reports describe the
 requested sample. Iterate at simulation rate to collect peak values.
 `RootInside` gives the offending guide. `BadMotion`, `BadSettings` and
 `InvalidPose` flag invalid inputs or an unusable result.

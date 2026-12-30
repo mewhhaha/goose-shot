@@ -2,6 +2,7 @@
 // Child strands are generated directly in the output mesh at sample time.
 namespace groom;
 import .sim;
+import .sim_clock;
 
 struct Brush {
     count: i64 = 128,
@@ -324,7 +325,7 @@ fn valid(d: const Dynamics&) -> bool {
 
 fn solve(s: State&, d: Dynamics, time: f32) -> bool {
     if !valid(d) || !is_finite(time) { return false; }
-    let ticks = max(time,0.0)*d.physics.hz;
+    let ticks = sim::tick_at(max(time,0.0),d.physics.hz);
     if !(ticks < 9.22e18) { return false; }
     let target = ceil(ticks) as i64;
     if s.driven || target < s.tick || d != s.settings {
@@ -339,7 +340,7 @@ fn solve(s: State&, d: Dynamics, time: f32) -> bool {
 
     // Sub-frame sampling never advances the cached trajectory. Reproject
     // interpolated links to retain the same lengths between ticks.
-    let blend = 1.0-(target-ticks);
+    let blend = (1.0-(target-ticks)) as f32;
     if blend == 1.0 {
         for &k in s.knots { k.point = k.current; }
         return true;

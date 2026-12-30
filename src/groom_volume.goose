@@ -38,6 +38,8 @@ root struct Driver {
     revision: u64 = 0,
     sample_time: f32 = 0,
     cached: Report = Report {},
+    cached_dynamics: Dynamics = Dynamics {},
+    cached_volume: Volume = Volume {},
     posed: bool = false,
     tightened: i64 = 0,
 }
