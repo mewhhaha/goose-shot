@@ -1,6 +1,7 @@
 import .interchange;
 import .render;
 import .pick_lights;
+import binary;
 
 fn nonnegative(x: float3) -> bool { finite3(x) && x.x >= 0.0 && x.y >= 0.0 && x.z >= 0.0 }
 fn normalized(x: f32) -> bool { x >= 0.0 && x <= 1.0 }
@@ -23,6 +24,9 @@ fn validate_pose(s: const Scene&) -> const u8[:] {
         !is_finite(c.fov) || c.fov <= 0.0 || c.fov >= 179.99 || !is_finite(c.near) || c.near <= 0.0 ||
         !is_finite(c.aperture) || c.aperture < 0.0 || !is_finite(c.focus) || c.focus <= 0.0 {
         return "invalid camera or lens";
+    }
+    if !is_finite(c.ortho_height) || c.ortho_height < 0 || (c.ortho_height > 0 && c.ortho_height < 1e-12) {
+        return "orthographic height must be zero or at least 1e-12";
     }
     if c.blades != 0 && (c.blades < 3 || c.blades > 64) || !is_finite(c.blade_angle_deg) ||
        !is_finite(c.anamorphic_squeeze) || c.anamorphic_squeeze < 1.0 || c.anamorphic_squeeze > 4.0 {
@@ -116,8 +120,9 @@ fn pick(s: const Scene&, cam: const View&, x: i64, y: i64) {
 fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
                         number: i64, as_json: bool, lights: bool = false,
                         seed: u32 = 0) -> const u8[:] {
+    let origin = camera_origin(cam,x,y);
     let ray = camera_ray(cam,x,y);
-    if as_json && (!is_finite(cam.focal) || cam.focal <= 0.0 ||
+    if as_json && (!finite3(origin) || !is_finite(cam.focal) || cam.focal <= 0.0 ||
                    !is_finite(length_sq(ray)) || length_sq(ray) < 0.5) {
         return "invalid camera ray in --pick";
     }
@@ -127,7 +132,11 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     var tree = Tree {};
     build_tree(tree,w,s.materials);
     prepare_masks(tree,w,s);
-    let h = trace(tree, cam.eye + ray*cam.near, ray, 1.0e30, -1, false);
+    // The rasterizer includes geometry exactly on the positive near plane.
+    // trace uses a strict lower bound, so pass the previous float and keep
+    // the original ray origin. The usual self-hit epsilon is for bounces.
+    let after = binary::f32_of_bits(binary::bits_of_f32(cam.near)-1);
+    let h = trace(tree, origin, ray, 1.0e30, -1, false, after);
     var line: u8[>..] = [];
     if as_json {
         header(line,"pick",number,cam);
@@ -147,7 +156,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     // coordinates belong to the authored mesh, before that swap.
     var weights = v(1.0-(h.u+h.v),h.u,h.v);
     if scale.x*scale.y*scale.z < 0.0 { swap(weights.y,weights.z); }
-    let pt = surface(w, h.id, cam.eye + ray*(h.t+cam.near), ray, h.u, h.v);
+    let pt = surface(w, h.id, origin + ray*h.t, ray, h.u, h.v);
     let m .= s.materials[f.material];
     let color = sample_material(s,m,pt.uv,pt.p,pt.uv1);
     let normal = mapped_normal(s,m,w,h.id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,-ray);
@@ -162,9 +171,8 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         if problem.len > 0 { return problem; }
     }
     if as_json {
-        // camera_ray has unit axial depth. Off-axis distances are longer
-        // than depth, while a pixel at that depth spans depth/focal.
-        let depth = h.t+cam.near;
+        // Parallel rays measure distance from their own sensor position.
+        let depth = h.t;
         let set = if m.texture < 0 && m.emission_texture >= 0 { m.uv_sets.emission } else { m.uv_sets.base_color };
         let uv = texture::transform_uv(m,if set == 1 { pt.uv1 } else { pt.uv }) + m.uv_offset;
         if !finite3(pt.p) || !finite3(pt.g) || !finite3(normal) || !finite3(reflected) ||
@@ -178,7 +186,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         format(line,",\"object\":",f.object,",\"mesh\":",s.instances[f.object].mesh,
                ",\"material\":",f.material,",\"triangle\":",h.id,",\"face\":",faces[h.id],",\"front\":",pt.front,
                ",\"depth\":",depth,",\"distance\":",(depth as f64)*length(ray),
-               ",\"units_per_pixel\":",(depth as f64)/cam.focal);
+               ",\"units_per_pixel\":",(if cam.orthographic { 1.0 } else { depth as f64 })/cam.focal);
         vector(line,"weights",weights);
         vector(line,"position",pt.p);
         vector(line,"geometric_normal",pt.g);
@@ -199,7 +207,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         return "";
     }
     print("object=", f.object, " material=", f.material, " triangle=", h.id,
-          " depth=", h.t+cam.near, " position=", pt.p, " normal=", normal, " uv=", pt.uv,
+          " depth=", h.t, " position=", pt.p, " normal=", normal, " uv=", pt.uv,
           " albedo=", color.albedo, " roughness=", color.roughness,
           " metallic=", color.metallic, " emission=", color.emission,
           " face=",faces[h.id]," weights=",weights);

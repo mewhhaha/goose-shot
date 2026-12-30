@@ -18,7 +18,7 @@ MODULES = {
                   "blend photograph orbit CameraMove move_camera pin_subject"),
     "types": ("films", "Mesh MeshRange Transform ActionRange PatternKind Pattern Texture UVSets Material Instance "
               "Camera Light Sun Scene SceneNode v at add_mesh add_material instance clear_scene"),
-    "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_ray project"),
+    "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_origin camera_ray project"),
     "mesh": ("modeling", "rectangle panel plane cyclorama lathe_profile lathe ring uv_sphere sphere "
              "torus cylinder box rounded_box LoftOptions loft SweepPoint sweep spline subdivide "
              "recompute_normals twist"),

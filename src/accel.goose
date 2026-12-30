@@ -217,16 +217,17 @@ inline fn reciprocal(d: f32) -> f32 { 1.0 / d }
 struct RayQuery {
     origin: float3, dir: float3, inv: float3,
     limit: f32, ignore: i32, any_hit: bool, anchor: i32,
+    after: f32 = 1.0e-6,
 }
 
 inline fn octant_lo() -> i64 { 0 }
 inline fn octant_hi() -> i64 { 1 }
 
 fn trace(tree: const Tree&, origin: float3, dir: float3, limit: f32,
-         ignore: i32, any_hit: bool) -> Hit {
+         ignore: i32, any_hit: bool, after: f32 = 1.0e-6) -> Hit {
     let inv = float3 { reciprocal(dir.x), reciprocal(dir.y), reciprocal(dir.z) };
     let anchor = source_node(tree, origin, ignore, limit);
-    let ray = RayQuery { origin, dir, inv, limit, ignore, any_hit, anchor };
+    let ray = RayQuery { origin, dir, inv, limit, ignore, any_hit, anchor, after };
     if inv.x < 0.0 { return trace_y(tree, ray, octant_hi); }
     return trace_y(tree, ray, octant_lo);
 }
@@ -275,6 +276,7 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
     let ignore = ray.ignore;
     let any_hit = ray.any_hit;
     let anchor = ray.anchor;
+    let after = ray.after;
     var id: i32 = -1;
     var max_t = ray.limit;
     var hu: f32 = 0.0;
@@ -353,7 +355,7 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
             if ((u < 0.0) as i32 | (u > 1.0) as i32 |
                 (bary_v < 0.0) as i32 | (bary_v + u > 1.0) as i32) != 0 { continue; }
             let t = (tri.e2.x * qx + tri.e2.y * qy + tri.e2.z * qz) * inv;
-            if t > 1.0e-6 && t < max_t {
+            if t > after && t < max_t {
                 if tree.masks.len != 0 {
                     let mask = tree.masks[tri.id];
                     if mask >= 0 && !mask_visible(tree.filters[mask],tree.opacity,u,bary_v) { continue; }

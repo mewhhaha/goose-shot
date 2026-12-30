@@ -30,6 +30,6 @@ fn mask_visible(face: const MaskFace&, pixels: const float3[:], u: f32, v: f32) 
 fn mask_pixel(cam: const View&, mask: MaskProbe, idx: i32, x: i64, y: i64, q: f32) -> bool {
     let face .= mask.faces[idx];
     if face.first < 0 { return face.alpha >= face.cutoff; }
-    let delta = (cam.eye-face.origin) + camera_ray(cam,x,y)*(1.0/q);
+    let delta = (camera_origin(cam,x,y)-face.origin) + camera_ray(cam,x,y)*(1.0/q);
     return mask_visible(face,mask.pixels,dot(face.u,delta),dot(face.v,delta));
 }

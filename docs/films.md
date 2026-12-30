@@ -136,7 +136,7 @@ before rendering. Omit the window to render the full frame.
 ./goose-shot celadon --at f57 --set lift=200 --set key_x=-3.1 --still build/lift.png
 ```
 
-`--info` is JSON. `--lint` builds and checks geometry, material and camera data for every selected frame. `--scout` reports projected instance bounds and whether vertices fall outside the view. Clipping is normal for studio floors and backdrops. `--pick` traces a pinhole ray and prints the object, material, triangle, axial depth, shading normal and UV. Use these commands before committing to a long render.
+`--info` is JSON. `--lint` builds and checks geometry, material and camera data for every selected frame. `--scout` reports projected instance bounds and whether vertices fall outside the view. Clipping is normal for studio floors and backdrops. `--pick` traces the center ray for one pixel and prints the object, material, triangle, axial depth, shading normal and UV. Use these commands before committing to a long render.
 
 For [framing and continuity checks](qa.md), `--qa` examines the selected poses without rendering. The example above follows object 1, the orange sphere, through every frame and checks a 12-pixel inset. It emits one JSON line per pose and a summary. With `--qa-strict`, any finding sets the exit status to 3.
 
@@ -157,7 +157,7 @@ record for the upper-left pixel. A miss looks like this.
 
 Each stdout line is a separate JSON object. Use `--pick`, `--scout` or
 both with `--json`. Supply `--at` or `--range` to select poses. The default
-is frame zero. Queries use the nominal frame time, a pinhole camera and
+is frame zero. Queries use the nominal frame time, the lens center and
 zero-based pixel centers. Run rendering, shutter sampling, exports, lint,
 QA and timing commands separately.
 
@@ -167,8 +167,8 @@ QA and timing commands separately.
 | Scout clipping | `clipped` means at least one referenced vertex is closer than the near plane or outside the image. When all are closer, `behind` is true and both ranges are null. These bounds do not test occlusion. |
 | Pick hit | `hit` is true. The same three indices identify the surface, and `triangle` indexes the posed world triangles. `position` is the world point. `front` reports a front-facing hit. |
 | Surface coordinates | `face` is the zero-based triangle index in the object's own mesh. `weights` contains three barycentric weights in that face's original corner order, even on a mirrored instance. |
-| Scale | `depth` measures along the camera axis. `distance` measures from the eye along the ray. `units_per_pixel` gives the width of one pixel in scene units on a plane parallel to the image at this depth. |
-| Directions | `geometric_normal` is the face normal oriented toward the eye. `normal` includes smooth shading and normal mapping. `view_dir` points from the hit to the eye. `reflect_dir` points from the hit toward a mirror reflection. All are world-space unit vectors. |
+| Scale | `depth` measures along the camera axis. `distance` measures from the pixel’s ray origin. `units_per_pixel` gives the width of one pixel in scene units on a plane parallel to the image at this depth. |
+| Directions | `geometric_normal` is the face normal oriented toward the eye. `normal` includes smooth shading and normal mapping. `view_dir` points back along the primary ray. `reflect_dir` points from the hit toward a mirror reflection. All are world-space unit vectors. |
 | Texture and material | `uv` is the interpolated mesh UV. `texture_uv` includes the material transform before wrapping. `albedo` and `emission` are linear RGB. These colors and `roughness`, `metallic`, `clearcoat`, `coat_roughness` and `transmission` include map samples. The other factors are `ior` and `normal_scale`. |
 
 To follow the same spot as a mesh bends, keep the picked face and weights.
@@ -224,6 +224,41 @@ let position = track(f.time,keys);
 
 List keys in increasing seconds. Each key sets the outgoing easing. The hold, linear, smooth, in and out modes use `Ease.Hold`, `Ease.Linear`, `Ease.Smooth`, `Ease.In` and `Ease.Out`. For custom timing use `bezier(t,x1,y1,x2,y2)`. The helper solves the time coordinate of the cubic before evaluating its value.
 
+## Fixed-scale isometric tiles
+
+![Two isometric tiles with pine trees and a cabin](isometric.png)
+
+Set `Camera.ortho_height` or `--ortho HEIGHT` to a positive vertical span
+in world units. The horizontal span is `HEIGHT × width / height` and every
+world unit spans `height / HEIGHT` pixels on either camera axis. The scale
+is independent of depth. Zero restores the perspective default.
+
+[The example](../examples/game/isometric.goose) aims down a cube diagonal
+with Y up. Frame 0 contains both tiles. Frames 1 and 2 render the same
+geometry one tile at a time, keeping the camera and tile origins fixed.
+
+```sh
+./goose-shot examples/game/isometric.goose --at f0 --still build/crossing.png
+./goose-shot examples/game/isometric.goose --at f1,f2 --stills build/tiles --ortho 3.64
+./goose-shot orbit --at f0 --size 160x96 --ortho 3 --pick 80,48 --json
+```
+
+With a span of 3 at 160×96, each pixel covers 1/32 of a unit. A crop keeps
+this scale. Use `camera_origin(cam,x,y)` and `camera_ray(cam,x,y)` together.
+Parallel rays start at different points on the plane through the eye and
+travel along the camera axis. Both `distance` and `depth` in a pick measure
+the distance from that plane. Geometry closer than `near` is clipped for
+both projections.
+
+Orthographic cameras ignore field of view, aperture, pupil shape and focus
+during rendering. Keep valid lens settings for switching back to perspective.
+Shutter blur and spatial antialiasing still work. With `--input`, `--fit`
+adjusts the span for each pose. Omit it to preserve the scale across tiles.
+For independent layers, use linear depth to choose the nearest covered
+pixel when they overlap. Shadows cast onto another tile require both tiles
+in the lighting scene. The [pixel comparison](../tests/orthographic_export.py)
+uses albedo and depth at one sample to isolate projection from lighting.
+
 ## Frame the shot
 
 The world is right-handed with Y up. `Camera.fov` is vertical in degrees. The camera looks from `eye` to `aim`. `near` clips triangles against the image plane. `focus` is axial distance, and `aperture` is a lens radius. `photograph(eye, aim, focus, sensor_height, focal, stop)` computes the lens from a sensor and f-stop. Use the same length units for sensor height, focal length and scene coordinates. `orbit(aim, radius, yaw, rise, fov)` takes yaw in radians.
@@ -233,7 +268,7 @@ The world is right-handed with Y up. `Camera.fov` is vertical in degrees. The ca
 ./goose-shot orbit --at f12 --shutter 180 --temporal 6 --spp 4 --still build/moving.png
 ```
 
-A positive shutter angle enables motion blur. Each temporal sample rebuilds the scene at the midpoint of a slice of the exposure, starting at the nominal frame time. Specifying just a positive angle selects four time samples. Specifying just a count above one uses a 180° shutter. An explicit `--shutter 0` gives one unshifted pose. With a positive angle and `--temporal 1`, the single pose is at the midpoint of the exposure. Spatial samples and temporal samples multiply. One spatial sample uses the center of the pixel and lens. Depth always uses one pinhole sample per time.
+A positive shutter angle enables motion blur. Each temporal sample rebuilds the scene at the midpoint of a slice of the exposure, starting at the nominal frame time. Specifying just a positive angle selects four time samples. Specifying just a count above one uses a 180° shutter. An explicit `--shutter 0` gives one unshifted pose. With a positive angle and `--temporal 1`, the single pose is at the midpoint of the exposure. Spatial samples and temporal samples multiply. One spatial sample uses the center of the pixel and lens. Depth always uses the pixel center and lens center at each time.
 
 Use the same shutter settings with `--lint` to validate every pose that
 the render will sample. For example, `--at f12 --shutter 180 --temporal 4`

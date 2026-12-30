@@ -2,7 +2,8 @@ import .inspect;
 
 // Move the camera to frame every camera-visible instance. Preserve
 // the view direction, roll, field of view, aperture and near plane. Focus
-// halfway through the subject. Return an empty string on success.
+// halfway through the subject. In parallel projection fit the vertical span
+// instead of changing magnification by moving the camera.
 fn fit_camera(s: Scene&, width: i64, height: i64) -> const u8[:] {
     if width <= 0 || height <= 0 { return "camera fit needs a positive image size"; }
     let issue = validate(s);
@@ -14,15 +15,18 @@ fn fit_validated(s: Scene&, width: i64, height: i64) -> const u8[:] {
     let cam = view(s.camera,width,height);
     if !is_finite(cam.focal) || cam.focal <= 0.0 || !(length_sq(cam.right) > 0.5) ||
        !(length_sq(cam.forward) > 0.5) {
-        return "camera fit needs a finite perspective view";
+        return "camera fit needs a finite camera view";
     }
 
     // Leave 6% clear on each side. In camera axes, both horizontal
     // limits have the form ±(x-center)*sx <= z+retreat. Keep the two
     // tightest constraints, then balance them to find the optical axis.
     // The vertical calculation is independent and shares the retreat.
-    let sx = cam.focal / (0.44*width);
-    let sy = cam.focal / (0.44*height);
+    // With parallel rays the constraints depend only on transverse
+    // position. Express each in units of the required vertical span.
+    let scale = if cam.orthographic { height as f64 } else { cam.focal as f64 };
+    let sx = scale / (0.44*width);
+    let sy = scale / (0.44*height);
     var left = 0.0;
     var right = 0.0;
     var bottom = 0.0;
@@ -49,10 +53,11 @@ fn fit_validated(s: Scene&, width: i64, height: i64) -> const u8[:] {
             let x = sx*dot(cam.right,delta);
             let y = sy*dot(cam.up,delta);
             let z: f64 = dot(cam.forward,delta);
-            left = max(left,-x-z);
-            right = max(right,x-z);
-            bottom = max(bottom,-y-z);
-            top = max(top,y-z);
+            let retreat = if cam.orthographic { 0.0 } else { z };
+            left = max(left,-x-retreat);
+            right = max(right,x-retreat);
+            bottom = max(bottom,-y-retreat);
+            top = max(top,y-retreat);
             front = min(front,z);
             back = max(back,z);
         }
@@ -63,14 +68,15 @@ fn fit_validated(s: Scene&, width: i64, height: i64) -> const u8[:] {
     let y = (top-bottom)*0.5/sy;
     let mid = (front+back)*0.5;
     let half_depth = (back-front)*0.5;
-    let pinhole = mid + max(left+right,bottom+top)*0.5;
+    let span = max(left+right,bottom+top)*0.5;
+    let pinhole = mid+span;
     // At depth offset h a lens sample shifts the projected point by
     // at most aperture*abs(h)/focus in world units. Solve for enough
     // additional distance to cover the disk without a second scan.
     let blur = s.camera.aperture*half_depth*max(sx,sy);
-    var distance = (pinhole + sqrt(pinhole*pinhole+4.0*blur))*0.5;
-    // A pick begins at the near plane and trace ignores the first
-    // 1e-6 scene units. Leave room for very small or flat subjects.
+    var distance = if cam.orthographic { half_depth+max(span,cam.near as f64) }
+                   else { (pinhole + sqrt(pinhole*pinhole+4.0*blur))*0.5 };
+    // Leave room for rounding near the clipping plane on small or flat subjects.
     distance = max(distance,half_depth+cam.near+2.0e-6);
 
     // Allow a few float32 rounding steps when writing the fitted pose.
@@ -80,6 +86,11 @@ fn fit_validated(s: Scene&, width: i64, height: i64) -> const u8[:] {
     if !asset::fits_float(distance) || !asset::fits_float(x) || !asset::fits_float(y) ||
        !asset::fits_float(mid-distance) { return "model is too large to frame"; }
     var fitted = s.camera;
+    if cam.orthographic {
+        let padded = max(1.0e-12,span+8.0e-7*magnitude*max(sx,sy));
+        if !asset::fits_float(padded) { return "model is too large to frame"; }
+        fitted.ortho_height = padded as f32;
+    }
     fitted.eye = origin + (cam.right*(x as f32) + cam.up*(y as f32) + cam.forward*((mid-distance) as f32));
     fitted.focus = distance as f32;
     // Use a longer direction vector for tiny models at large coordinates.
