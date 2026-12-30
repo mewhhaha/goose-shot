@@ -188,7 +188,8 @@ fn extent(x: float2) -> bool { abs(x.x) <= 1e8 && abs(x.y) <= 1e8 }
 fn validate(f: const terrain::Field&, a: const biome::Atlas&, protos: const Prototype[:],
             rules: const Rule[:], zones: const Zone[:], edits: const Edit[:],
             tile: biome::Tile, budget: i64) -> f32,const u8[:] {
-    if !terrain::valid(f) || a.grid != f.grid || !biome::valid(a,tile) || a.inputs.len != f.heights.len {
+    if !terrain::valid(f) || a.grid != f.grid || !biome::valid(a,tile) || a.inputs.len != f.heights.len
+        || a.entries.len > 16 || a.weights.len != a.inputs.len*a.entries.len {
         return 0,"expected matching terrain, biome and tile";
     }
     let g = f.grid;
@@ -382,7 +383,7 @@ fn layer(out: Patch&, previous: Index&, edited: dictionary<i64,bool>&,
                 var reason = Decision.Edited;
                 if !edited.contains(id) {
                     reason = attempt(out,accepted,previous,current,f,a,pool,zones,rule,id,pt,r,
-                                     own,within(target,pt,halo));
+                                     own,halo > 0 && within(target,pt,halo));
                 }
                 if own { record(out.stats[layer_id],reason); }
             }
@@ -439,20 +440,33 @@ fn generate(out: Patch&, f: const terrain::Field&, a: const biome::Atlas&,
 struct Binding { prototype: i64, mesh: i32, material: i32 }
 
 fn instantiate(s: Scene&, patch: const Patch&, bindings: const Binding[:]) -> i64,const u8[:] {
-    var known = dictionary<i64,bool> {};
-    for b in bindings {
+    // Link each prototype's parts in input order once, so each placement
+    // visits only its own bark, foliage or other component meshes.
+    var heads = dictionary<i64,i64> {};
+    var next: i64[>..] = [];
+    next.resize(bindings.len,-1);
+    for reverse in bindings.len {
+        let i = bindings.len-1-reverse;
+        let b = bindings[i];
         if b.mesh < 0 || b.mesh >= s.meshes.len || b.material < 0 || b.material >= s.materials.len {
             return 0,"invalid ecology binding";
         }
-        known.insert(b.prototype,true);
+        let head .= heads.get_or_insert(b.prototype,-1);
+        next[i] = head;
+        head = i;
     }
     for p in patch.placements {
-        if !known.contains(p.prototype) { return 0,"unbound ecology prototype"; }
+        if !heads.contains(p.prototype) { return 0,"unbound ecology prototype"; }
     }
     let first = s.instances.len;
     for p in patch.placements {
-        for b in bindings {
-            if b.prototype == p.prototype { instance(s,b.mesh,p.transform,b.material); }
+        let head = heads.get(p.prototype);
+        if !head { continue; }
+        var i: i64 = head;
+        while i >= 0 {
+            let b = bindings[i];
+            instance(s,b.mesh,p.transform,b.material);
+            i = next[i];
         }
     }
     return s.instances.len-first,"";

@@ -179,6 +179,12 @@ fn main() {
     let two = ecology::Binding { id,add_mesh(s,m),0 };
     let bad,err = ecology::instantiate(s,q,[]);
     assert(err != "" && s.instances.len == 0);
-    let n,ok = ecology::instantiate(s,q,[one,two]);
+    let spare = ecology::Binding { 42,two.mesh,0 };
+    let n,ok = ecology::instantiate(s,q,[one,spare,two]);
     assert(ok == "" && n == 2 && s.instances[0].transform == s.instances[1].transform);
+    assert(s.instances[0].mesh == one.mesh && s.instances[1].mesh == two.mesh);
+    // A partial atlas must fail before replacing the previous placements.
+    a.weights.clear();
+    assert(ecology::generate(q,f,a,pool,[rule]) != "");
+    assert(q.placements.len == 1 && q.placements[0].prototype == id);
 }
