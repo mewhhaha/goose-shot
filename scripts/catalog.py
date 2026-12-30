@@ -22,7 +22,7 @@ MODULES = {
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
                   "blend photograph orbit CameraMove move_camera pin_subject"),
     "types": ("films", "Mesh MeshRange Transform ActionRange PatternKind Pattern Texture UVSets Material Instance "
-              "Camera Light Sun Scene SceneNode v at add_mesh add_material instance clear_scene"),
+              "Camera Light Sun Scene SceneNode v at paint_vertex add_mesh add_material instance clear_scene"),
     "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_origin camera_ray project"),
     "cage": ("cage", "Model Face Corner Half Edge Pair RenderMap Section point face quad tube copy seal find triangulate from_obj"),
     "cage_loops": ("cage", "Selection Remap select_loop select_ring cut slide dissolve bridge"),

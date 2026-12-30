@@ -130,7 +130,15 @@ fn shell::walls(out: Mesh&, source: const float3[:], points: shell::Point[:]) ->
             out.normals.append([u,u,w,w]);
             out.uvs.append([float2 { left,0 },float2 { left,1 },float2 { right,0 },float2 { right,1 }]);
             if out.uvs1.len > 0 { out.uvs1.resize(out.positions.len,float2_0); }
-            if out.colors.len > 0 { out.colors.resize(out.positions.len,float4_1); }
+            if out.colors.len > 0 {
+                // Pick the actual two corners of this edge, including color seams.
+                let corner = points[i].first;
+                let face = out.faces[corner/3];
+                let idx = [face.x,face.y,face.z];
+                let l = out.colors[idx[corner%3]];
+                let r = out.colors[idx[(corner+1)%3]];
+                out.colors.append([l,l,r,r]);
+            }
             out.faces.push(int3 { at,at+1,at+2 });
             out.faces.push(int3 { at+2,at+1,at+3 });
             i = j;
@@ -187,8 +195,8 @@ fn solidify(m: Mesh&, thickness: f32, offset: f32 = 0.0) -> const u8[:] {
     out.uvs.append(m.uvs);
     out.uvs.append(m.uvs);
     out.uvs1.append(m.uvs1);
-    out.colors.append(m.colors);
     out.uvs1.append(m.uvs1);
+    out.colors.append(m.colors);
     out.colors.append(m.colors);
     out.faces.append(m.faces);
     let base = n as i32;

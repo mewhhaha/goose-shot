@@ -180,7 +180,7 @@ fn capture(base: const Mesh&, shape: const Mesh&, out: Delta[>..]&) -> bool {
     out.clear();
     let count = base.positions.len;
     if shape.positions.len != count || base.normals.len != count ||
-       shape.normals.len != count || base.faces != shape.faces { return false; }
+       shape.normals.len != count || base.faces != shape.faces || base.colors != shape.colors { return false; }
     for p, i in shape.positions {
         let dp = p-base.positions[i];
         let dn = shape.normals[i]-base.normals[i];

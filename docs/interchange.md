@@ -106,7 +106,8 @@ are rejected.
   `KHR_materials_unlit`, `KHR_texture_transform` and the factors and [scalar maps](#material-textures) of
   `KHR_materials_transmission` and `KHR_materials_clearcoat`. Other required
   extensions produce an error.
-- The adapter omits vertex colors, cameras,
+- [Vertex colors](vertex_colors.md) round-trip as linear `COLOR_0` RGBA.
+- The adapter omits cameras,
   lighting and render-specific settings. Export uncompressed triangle geometry
   first for assets with compressed mesh data.
 

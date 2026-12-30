@@ -89,7 +89,7 @@ For each metric, compare the corresponding integer in `totals`.
 | `instances` | Mesh placements, excluding empty transform nodes. |
 | `primitives` | Distinct mesh and material pairs emitted by this writer. Actual draw calls depend on engine batching, culling and passes. |
 | `materials` | Material entries written to glTF. |
-| `geometry_bytes` | Raw position, normal, UV, tangent and index streams before padding. |
+| `geometry_bytes` | Raw position, normal, UV, vertex color, tangent and index streams before padding. |
 | `images` | Distinct exported image payloads. A source used for both sRGB and linear roles needs one PNG per transfer curve. Materials within a role share the payload. |
 | `encoded_texture_bytes` | The exact sum of PNG byte lengths before alignment or base64. |
 | `decoded_texture_bytes` | Estimated texture storage at four bytes per texel, including opaque images. Excludes mipmaps, GPU compression, row padding and engine copies. |

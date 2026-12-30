@@ -35,6 +35,7 @@ python3 tests/importers.py
 python3 tests/curve_export.py
 python3 tests/chunk_export.py
 python3 tests/lightmap_export.py
+python3 tests/vertex_color_export.py
 python3 tests/orthographic_export.py
 python3 tests/transparent_export.py
 python3 tests/sprite_export.py

@@ -105,6 +105,7 @@ fn main() {
     var m = Mesh {};
     triangle(m);
     verify_render(m);
+    assert(save_mesh(m,"build/paint-alone.glb") == "");
     shapes(m);
     seams();
     var plain = Mesh {};
@@ -121,6 +122,13 @@ fn main() {
         assert(load_scene(other,path) == "" && other.colors == s.colors && other.meshes == s.meshes);
     }
     assert(cost::save(s,"build/paint-cost.glb","build/paint-cost.json") == "");
+    var shell = Mesh {};
+    triangle(shell);
+    assert(solidify(shell,0.1) == "" && shell.colors.len == 18);
+    for c,i in shell.colors {
+        let j = if i < 6 { i%3 } else { (((i-6)/4)+((i-6)%4)/2)%3 };
+        assert(c == m.colors[j]);
+    }
     m.colors.pop();
     assert(save_mesh(m,"build/malformed.glb") != "");
     print("linear RGBA, alpha masking, textured centroid, seams, morph and skin passed");
