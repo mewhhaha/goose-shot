@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench"))
 from check_denoise import metrics
+from check_move import change_error, verify as verify_move
 from compare import identify
 from replay import replay
 from time_celadon import png_files
@@ -148,6 +149,49 @@ def check_setup():
         invoke("compare_setup", 2, "before", "after", "test.mesh", "--size", value)
 
 
+def check_motion():
+    assert change_error(b"\0\1", b"\1\1", b"\0\2", b"\1\2") == 0
+    assert change_error(b"\0", b"\xff", b"\xff", b"\0") == 510
+    try:
+        change_error(b"\0", b"\0", b"\1", b"")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("incomplete frame accepted")
+
+    # Use distinct hashes in each mode. The check compares a mode with
+    # itself across launches, and frame 57 with its own single render.
+    fields = dict(workers=4, samples_per_pixel=4, bounces=5, goose_seed=191, shutter_degrees=0,
+                  executables={}, sources={}, goose_denoise={}, preview_settings={})
+    batch = dict(fields, frames=list(range(50, 58)), runs=[], trials=2)
+    single = dict(fields, frame=57, runs=[])
+    engines = ["bloodshot", "goose_shot", "preview"]
+    for i, size in enumerate(("640x360", "1920x1080")):
+        row = dict(size=size, order=[engines[j:] + engines[:j] for j in (i, i+1)],
+                   speedup=2, preview_speedup_vs_bloodshot=4, preview_speedup_vs_goose_shot=2)
+        still = dict(size=size)
+        for engine, t in zip(engines, [8, 4, 2]):
+            hashes = [hashlib.sha256(f"{engine}-{size}-{f}".encode()).hexdigest() for f in batch["frames"]]
+            row[engine] = dict(png_sha256=[hashes, hashes.copy()], wall_s=[t-1, t+1],
+                               median_s=t, seconds_per_frame=t/8, identical_repeats=True)
+            still[engine] = dict(png_sha256=[hashes[-1]])
+        batch["runs"].append(row)
+        single["runs"].append(still)
+    verify_move(batch, single)
+    for obj, key, wrong in ((row, "speedup", 3), (row["preview"], "wall_s", [1]),
+                            (still["bloodshot"], "png_sha256", ["wrong"]),
+                            (row["goose_shot"]["png_sha256"][0], 1, "wrong")):
+        saved = obj[key]
+        obj[key] = wrong
+        try:
+            verify_move(batch, single)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"accepted invalid timing or frame data for {key}")
+        obj[key] = saved
+
+
 def check_stills(root):
     folder = root / "sequence"
     folder.mkdir()
@@ -206,6 +250,7 @@ if __name__ == "__main__":
         check_speed(Path(directory))
         check_setup()
         check_stills(Path(directory))
+        check_motion()
         check_inputs()
         check_denoise()
     print("benchmark report tests passed")

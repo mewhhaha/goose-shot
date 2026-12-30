@@ -488,6 +488,36 @@ with `--save-images` include the frame number, for example
 `preview-1920x1080-f57.png`. Compare that file with the same frame
 rendered individually to check repeatability.
 
+[Check the batch](check_move.py) against a frame 57 report from the
+same binaries and settings. This verifies the trial order, raw timing
+medians, speedups, repeatability and the final frame's hash in each
+mode at both sizes. Pass the original single-frame timing report as
+the second argument.
+
+```sh
+python3 bench/check_move.py build/celadon-move.json build/celadon-rate.json
+```
+
+For a quality check, render eight 48-sample reference frames at 640 × 360.
+FFmpeg decodes the images to display RGB. The script compares the full
+and preview PNGs with the corresponding reference frames. It also
+compares changes in each channel between adjacent frames. For images
+`I` and references `R`, `change_mae` is the mean absolute value of
+`(I[t] − I[t−1]) − (R[t] − R[t−1])`. The two means cover eight images
+and seven frame pairs. Display values run from 0 to 255 per channel, so
+absolute differences in changes can reach 510. Smaller
+errors indicate closer agreement with the reference. The second measure
+can respond to edge blur, sampling noise and changes in reflections.
+It does not track objects or isolate visible flicker.
+
+```sh
+./goose-shot celadon --size 640x360 --at f50,f51,f52,f53,f54,f55,f56,f57 --seed 191 \
+    --spp 48 --bounces 5 --jobs 4 --shutter 0 --denoise 0.95 --denoise-range 0.3 \
+    --denoise-passes 3 --stills build/celadon-reference
+python3 bench/check_move.py build/celadon-move.json build/celadon-rate.json \
+    --images build/celadon-move --reference build/celadon-reference
+```
+
 ### Audit the preview on five films
 
 Run the [gallery comparison](check_preview.py) from the repository root
