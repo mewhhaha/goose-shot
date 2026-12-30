@@ -241,24 +241,40 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
     var max_t = ray.limit;
     var hu: f32 = 0.0;
     var hv: f32 = 0.0;
-    var i = 0;
+    // Secondary rays start on geometry. A branch root costs a box
+    // test for nearly every ray and passing it only advances to node 1.
+    // Its children already test their own conservative bounds.
+    var i: i32 = if nodes.len > 1 { 1 } else { 0 };
     while i < nodes.len {
         let node .= nodes[i];
-        let lx = (node.corners[X()].x - ox) * ix;
+        // If any far face is behind the origin, the entire box is
+        // behind on that axis. Compare coordinates before computing
+        // slab distances. X/Y/Z fold to constants for each octant.
+        let fy = node.corners[1-Y()].y;
+        let fz = node.corners[1-Z()].z;
+        let fx = node.corners[1-X()].x;
+        let past_y = if Y() == 0 { oy > fy } else { oy < fy };
+        let past_z = if Z() == 0 { oz > fz } else { oz < fz };
+        let past_x = if X() == 0 { ox > fx } else { ox < fx };
+        if ((past_y as i32) | (past_z as i32) | (past_x as i32)) != 0 {
+            i = node.skip;
+            continue;
+        }
+        // The three slabs now overlap [0,+infinity). Reject if a
+        // pair is disjoint or a slab starts beyond the current hit.
         let ly = (node.corners[Y()].y - oy) * iy;
+        let hy = (fy - oy) * iy;
         let lz = (node.corners[Z()].z - oz) * iz;
-        let hx = (node.corners[1-X()].x - ox) * ix;
-        let hy = (node.corners[1-Y()].y - oy) * iy;
-        let hz = (node.corners[1-Z()].z - oz) * iz;
-        // The three slabs and the active [0, max_t] segment intersect
-        // exactly when no pair of intervals is disjoint.
-        if lx > hy || ly > hx || lz > hx || lx > hz || ly > hz || lz > hy ||
-           hx < 0.0 || hy < 0.0 || hz < 0.0 || lx > max_t || ly > max_t || lz > max_t {
+        let hz = (fz - oz) * iz;
+        let lx = (node.corners[X()].x - ox) * ix;
+        let hx = (fx - ox) * ix;
+        if ly > hz || lz > hy || ly > hx || lx > hy || lz > hx || lx > hz ||
+           ly > max_t || lz > max_t || lx > max_t {
             i = node.skip;
             continue;
         }
         i += 1;
-        if node.first == node.end { continue; }
+        if node.skip != i { continue; } // Only leaves skip exactly one node.
         for j in node.first..node.end {
             let tri .= triangles[j];
             if tri.id == ignore { continue; }
