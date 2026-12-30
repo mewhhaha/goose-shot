@@ -46,6 +46,13 @@ fn triangle() {
         if p != float3_0 { seen++; }
     }
     assert(seen > 750);
+    let tint = float4 { 0.3,1,0,0.2 };
+    b.corners[1].color = convert::color(b,tint,9);
+    assert(convert::build(b,edit,mesh,map) && edit.has_colors);
+    assert(mesh.colors == [float4_1,float4_1,tint]);
+    b.colors[0].value.x = -1;
+    assert(!convert::build(b,edit,mesh,map) && b.error == "wing.xyz record 9 [color] expected linear RGBA in [0,1]");
+    b.colors[0].value = tint;
     // Undo handedness with a second reflection. Uneven scaling needs
     // inverse transpose normals, even if the determinant becomes positive.
     b.space.translation = v(0.3,-1,0.1);

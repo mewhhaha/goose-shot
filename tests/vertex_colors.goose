@@ -97,6 +97,12 @@ fn seams() {
     var round = Mesh {};
     assert(load_mesh(round,"build/paint-seam.glb") == "");
     assert(round.positions == render_mesh.positions && round.colors == render_mesh.colors);
+    var fine = cage::Model {};
+    var info = subdivision::Result {};
+    assert(subdivision::evaluate(fine,info,edit) == "" && fine.has_colors);
+    assert(fine.corners[0].color == float4_1 && fine.corners[12].color == edit.corners[3].color);
+    assert(fine.corners[13].color == (float4_1+edit.corners[3].color)*0.5);
+    assert(abs(fine.corners[14].color.w-0.8) < 1e-6);
     subdivide(round,1);
     assert(round.colors.len == round.positions.len);
 }
