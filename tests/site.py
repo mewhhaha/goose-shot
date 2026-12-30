@@ -176,6 +176,7 @@ if __name__ == "__main__":
     page.feed((DOCS / "index.html").read_text(encoding="utf-8"))
     page.close()
     check_links(page)
+    sp.run([sys.executable, "bench/page_timings.py"], check=True)
     guide_links(page)
     game_assets(page)
     check_films(page, Path(sys.argv[1]) if len(sys.argv) > 1 else None)

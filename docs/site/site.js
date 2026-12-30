@@ -289,35 +289,46 @@ copy.addEventListener("click", async () => {
   }, 2500);
 });
 
-// Medians from bench/results/{skyline,celadon-move}-d6961a5.json.
-// The direct tests are in milliseconds. Delivery includes all eight PNGs.
-const timings = {
-  warm: {
-    goose: 40.333924, blood: 500.254082,
-    note: "Skyline with one point light and one sample per pixel. Median of 15 warm frames, excluding setup and output."
-  },
-  first: {
-    goose: 78.345486, blood: 759.984881,
-    note: "Skyline with one point light and one sample per pixel. Median of five first frames, including scene setup."
-  },
-  full: {
-    goose: 42.070385757, blood: 80.515785526, seconds: true,
-    note: "Eight Celadon frames with five bounces and independent light paths. Median of three runs from launch through PNG output."
-  },
-  preview: {
-    goose: 6.864048419, blood: 80.515785526, seconds: true,
-    note: "Same eight Celadon frames, including PNG output. Goose Shot shares light paths in preview, which can soften detail."
-  }
-};
+// The page carries only the medians needed by this chart. See bench/page_timings.py.
+const timings = JSON.parse(select("#timing-data").textContent);
 const workload = select("#workload");
 function showTimings() {
-  const {goose, blood, seconds, note} = timings[workload.value];
-  const format = time => seconds ? time.toFixed(3) + " s" : time.toFixed(2) + " ms";
+  const mode = workload.value;
+  const direct = mode === "warm" || mode === "first";
+  select("#light-options").hidden = !direct;
+  select("#film-options").hidden = direct;
+  let goose, blood, note, settings;
+  if (direct) {
+    const scene = select("#scene-choice");
+    const cpus = select("#cpu-choice").value;
+    const spp = select("#spp-choice").value;
+    const sample = spp === "1" ? "one sample" : "four samples";
+    const view = scene.selectedOptions[0].textContent;
+    const test = timings[scene.value][cpus + "-" + spp];
+    [goose, blood] = test[mode];
+    settings = "1080p · " + cpus + (cpus === "1" ? " CPU" : " CPUs");
+    note = view + " with one point light and " + sample + " per pixel. " +
+      (mode === "warm" ? "Median of 15 warm frames, excluding setup and output." :
+        "Median of five first frames, including scene setup and excluding output.");
+  } else {
+    const frame = select("#frame-choice").value;
+    const size = select("#size-choice").value;
+    const film = timings[frame][size];
+    goose = film[mode];
+    blood = film.blood;
+    settings = (size === "1920x1080" ? "1080p" : "360p") + " · 4 CPUs";
+    note = (frame === "celadon" ? "Frame 57 of Celadon. " : "Eight Celadon frames. ") +
+      "Median of three runs from launch through PNG output. " +
+      (mode === "preview" ? "Preview shares light paths, which can soften fine detail." :
+        "Full shading uses independent light paths and five bounces.");
+  }
+  const format = time => direct ? time.toFixed(2) + " ms" : time.toFixed(3) + " s";
   select("#factor").textContent = (blood / goose).toFixed(2) + "×";
+  select(".stats span").textContent = settings;
   select(".ours strong").textContent = format(goose);
   select(".theirs strong").textContent = format(blood);
   select(".ours .track div").style.width = (goose / blood * 100) + "%";
   select("#method").textContent = note;
 }
-workload.addEventListener("change", showTimings);
+select(".comparison").addEventListener("change", showTimings);
 showTimings();

@@ -72,15 +72,21 @@ character](characters.md).
 Pinna starts with [editable edge loops](cage.md) and [mirrored
 extrusions](cage_shape.md), or with [clay brushes](clay.md) and
 [guided retopology](retopo.md). Both routes arrive at 120 ordered
-quads. Test the elbow before [subdivision](subdivision.md),
-[multiresolution detail](multires.md), [UV packing](unwrap.md) and
+quads. Apply [subdivision](subdivision.md) and [multiresolution
+detail](multires.md), then flex the elbow. Pinna checks for flipped
+triangles throughout the bend before [packing UVs](unwrap.md) and
 [baking the relief](normal_bake.md).
 
 Atelier combines [bone landmarks](bones.md), [muscles and tendons](muscle.md),
-[solid deformation](solid.md), [fat and contact](fat.md) and
-[sliding skin](skin.md). These are artist controls for motion and shape.
+[fat and contact](fat.md) and [sliding skin](skin.md). The sleeve follows
+the final skin. Use `--set mask=47` in [the gesture film](gesture.md)
+to hide just the sleeve and inspect the same motion underneath.
 Cut [panels](garment.md) on the [fabric grain](weave.md), attach them to a
 [moving body](garment-motion.md) and check [self-contact and layers](garment-layers.md).
+
+For a separate example of local volume preservation, compress the
+[silicone pad](solid.md) and inspect how its tetrahedral cage deforms
+the surface.
 
 ## Finish a prop
 
