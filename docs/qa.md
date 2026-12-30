@@ -1,6 +1,6 @@
 # Check framing and motion
 
-Run `--qa` before rendering a sequence. It builds and validates the selected poses, projects the geometry and writes JSON Lines to standard output. It skips pixel sampling, shading and image output.
+Run `--qa` before rendering a sequence. It builds and validates the selected poses, projects the geometry and writes JSON Lines to standard output. It skips pixel sampling, shading and image output. For occlusion, minimum visible area and intended movement, run a [rendered visibility check](visibility.md).
 
 ```sh
 ./goose-shot orbit --qa

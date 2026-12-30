@@ -68,6 +68,23 @@ For anonymous instances, Goose Shot derives a label from local positions, topolo
 
 `layers::render` accepts an optional final `Window`. Its `Passes` selection takes precedence over `Render.pass`. Read the returned error string before using the frame. All arrays are row-major over the crop. An omitted plane has length zero. The first object rank at pixel `i` is `f.objects[i*f.object_ranks]`, a pair of ID and coverage. The corresponding material array uses `f.material_ranks`. The frame stores at most the available instances or materials and sample count per pixel. The writer zero-fills unused file ranks.
 
+## Isolate a subject
+
+For an object EXR, `--matte-paths` labels named instances by their
+[escaped node paths](qa.md#follow-a-named-subject). Default mattes
+continue to use the nearest name. With only `--layers object` or
+`--layers material`, add `--matte-solo NAME` to rasterize just one
+object or material group. Use a unique object name or path, or an exact
+material name. The complete manifest stays available even if a subject
+has no samples. Camera framing, visibility flags and alpha cutouts stay
+in effect. The [visibility command](visibility.md) compares these two
+exposures and identifies likely blockers.
+
+```sh
+./goose-shot game/wayfinder --draft --layers object --matte-paths --still build/full.exr
+./goose-shot game/wayfinder --draft --layers object --matte-paths --matte-solo Enamel --still build/alone.exr
+```
+
 ## Reproduce the Blender check
 
 Run `python3 tests/engine/layers.py` with Blender 4.3 on PATH, or set `BLENDER` to the executable. It builds the Goose fixture, writes `build/tests/layers.exr` and runs the [compositor graph](../tests/engine/layers_blender.py). The original, tint and fog previews land beside the EXR.

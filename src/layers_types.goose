@@ -19,6 +19,10 @@ root struct Frame {
     object_manifest: u8[>..] = [], material_manifest: u8[>..] = [],
 }
 
+fn single_matte(p: Passes) -> bool {
+    p.object != p.material && !p.beauty && !p.depth && !p.normal && !p.emission
+}
+
 fn channels(p: Passes) -> i64 {
     var count = 0;
     if p.beauty { count += 4; }

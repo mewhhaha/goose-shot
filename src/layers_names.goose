@@ -4,6 +4,7 @@
 namespace layers;
 import .layers_types;
 import .scene_nodes;
+import .subjects;
 import dictionary;
 import binary;
 import json;
@@ -64,7 +65,7 @@ fn register(names: Names&, manifest: u8[>..]&, label: const u8[:]) -> bool {
 
 // Anonymous instances use a local mesh signature and pose. Never include
 // global mesh or vertex indices. Cache shared topology across instances.
-fn object_names(names: Names&, manifest: u8[>..]&, s: const Scene&) -> const u8[:] {
+fn object_names(names: Names&, manifest: u8[>..]&, s: const Scene&, paths: bool = false) -> const u8[:] {
     var nodes: SceneNode[>..] = [];
     let problem = asset::node_table(s,nodes);
     if problem.len != 0 { return problem; }
@@ -86,7 +87,11 @@ fn object_names(names: Names&, manifest: u8[>..]&, s: const Scene&) -> const u8[
         if owners[i] >= 0 {
             let name = node_name(s,owners[i]);
             if !events::valid_text(name) { return "invalid Cryptomatte object name"; }
-            ok = register(names,manifest,name);
+            if paths {
+                var path: u8[>..] = [];
+                subject::path_for(path,s,owners[i]);
+                ok = register(names,manifest,path);
+            } else { ok = register(names,manifest,name); }
         } else {
             let key .= meshes[item.mesh];
             if key == 0 {
