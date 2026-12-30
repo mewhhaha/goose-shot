@@ -47,6 +47,7 @@ MODULES = {
     "textures": ("textures", "pattern_texture texture_linear texture_rgb texture_rgba load_texture load_environment "
                  "environment_color material_color Pigment sample_material"),
     "bake_texture": ("bake_texture", "bake_texture"),
+    "baker": ("channel_bake", "Settings Channels Point Maps bake bake_with save"),
     "vat": ("vat", "Limits Status Report Plan Clip reason estimate plan record sample encode save"),
     "fit": ("interchange", "fit_camera"),
     "bone": ("bones", "Bone Landmark Model Frame Capsule add find attach point local_frame frame capsule closest clearance surface draw inspect"),

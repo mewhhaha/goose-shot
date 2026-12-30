@@ -58,6 +58,7 @@ import .impostor;
 import .octahedral;
 import .texture_io;
 import .bake_texture;
+import .baker;
 import .unwrap;
 import .vat;
 

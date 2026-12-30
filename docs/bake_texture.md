@@ -1,5 +1,7 @@
 # Bake procedural color into a texture
 
+Use the [multi-channel baker](channel_bake.md) for emission, occlusion, roughness and metallic maps.
+
 Call `bake_texture` after positioning an object and before `save_scene`. It
 samples the procedural color on the mesh's UVs and binds a linear RGB image
 to that instance. GLB and glTF export then embed the image as an sRGB PNG.
