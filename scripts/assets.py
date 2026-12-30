@@ -17,6 +17,11 @@ import tempfile
 from urllib.parse import unquote
 import zlib
 
+if __name__ == "__main__":
+    # A cold --plan must also work in a read-only checkout.
+    sys.dont_write_bytecode = True
+from asset_graph import Graph
+
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path("build/.shot-assets")
 BUILD = ROOT / "scripts/build"
@@ -140,11 +145,32 @@ class Asset:
     common: list
     target: dict
     custom: bool
+    depends_on: list
+
+
+class OutputError(ValueError):
+    def __init__(self, name, index, path, flags, error):
+        self.detail = {"asset":name, "output_index":index, "path":path, "arguments":flags,
+                       "message":str(error)}
+        args = " ".join(flags)
+        super().__init__(f"{name} outputs[{index}] {path} {args}: {error}")
+
+
+@contextmanager
+def output_context(name, index, path, flags):
+    try:
+        yield
+    except (ValueError, OSError) as error:
+        raise OutputError(name, index, path, flags, error) from error
 
 
 def parse_asset(item, targets):
-    fields(item, "id film target params options input environment inputs maps outputs reader_options require_input", "asset")
+    fields(item, "id film target params options input environment inputs maps outputs reader_options require_input depends_on", "asset")
     name = label(item.get("id"), "asset id")
+    deps = item.get("depends_on", [])
+    require(isinstance(deps, list), f"{name} depends_on must be an array of asset IDs")
+    deps = [label(dep, f"{name} dependency") for dep in deps]
+    require(len(deps) == len(set(deps)), f"{name} has duplicate dependencies")
     film = item.get("film")
     require(isinstance(film, str) and film.endswith(".goose"), f"{name} needs a .goose film")
     film = Path(os.path.abspath(film))
@@ -187,35 +213,37 @@ def parse_asset(item, targets):
     outputs = item.get("outputs")
     require(isinstance(outputs, list) and outputs, f"{name} needs at least one output")
     jobs = []
-    for output in outputs:
-        fields(output, "kind path options report level", "output")
-        kind = output.get("kind")
-        require(isinstance(kind, str) and kind in KINDS, f"unsupported output kind {kind}")
-        path = local(output.get("path"))
-        files = [path]
-        suffix = path.suffix if kind in ("decals", "godot") else path.suffix.lower()
-        require(suffix in KINDS[kind][1], f"invalid {kind} destination {path}")
-        if kind in SIDECARS:
-            files.append(local(str(path.with_suffix(SIDECARS[kind]))))
-        if kind in ("decals", "godot"):
-            require(not target, f"{kind} bundles do not support budget profiles")
-        if "report" in output:
-            report = local(output["report"])
-            require(kind in ("model", "animation") and path.suffix.lower() != ".obj" and report.suffix == ".json", "reports require a glTF output")
-            files.append(report)
-        elif (kind in ("model", "animation") and target) or "level" in output:
-            raise ValueError(f"{name} needs an asset report to check a profile or LOD")
-        options = item.get("options", {})
-        override = output.get("options", {})
-        require(isinstance(options, dict) and isinstance(override, dict), "expected option objects")
-        flags = arguments({**options, **override})
-        if "level" in output:
-            flags.extend(["--lod", label(output["level"], "level")])
-        jobs.append((kind, files, flags))
-    return Asset(name, film, inputs, jobs, args, target, custom)
+    for i, output in enumerate(outputs):
+        name_hint = output.get("path") if isinstance(output, dict) else None
+        with output_context(name, i, name_hint, []):
+            fields(output, "kind path options report level", "output")
+            kind = output.get("kind")
+            require(isinstance(kind, str) and kind in KINDS, f"unsupported output kind {kind}")
+            path = local(output.get("path"))
+            files = [path]
+            suffix = path.suffix if kind in ("decals", "godot") else path.suffix.lower()
+            require(suffix in KINDS[kind][1], f"invalid {kind} destination {path}")
+            if kind in SIDECARS:
+                files.append(local(str(path.with_suffix(SIDECARS[kind]))))
+            if kind in ("decals", "godot"):
+                require(not target, f"{kind} bundles do not support budget profiles")
+            if "report" in output:
+                report = local(output["report"])
+                require(kind in ("model", "animation") and path.suffix.lower() != ".obj" and report.suffix == ".json", "reports require a glTF output")
+                files.append(report)
+            elif (kind in ("model", "animation") and target) or "level" in output:
+                raise ValueError(f"{name} needs an asset report to check a profile or LOD")
+            options = item.get("options", {})
+            override = output.get("options", {})
+            require(isinstance(options, dict) and isinstance(override, dict), "expected option objects")
+            flags = arguments({**options, **override})
+            if "level" in output:
+                flags.extend(["--lod", label(output["level"], "level")])
+            jobs.append((kind, files, flags))
+    return Asset(name, film, inputs, jobs, args, target, custom, deps)
 
 
-def plan(file):
+def plan(file, only=None):
     doc = json.loads(file.read_bytes(), object_pairs_hook=unique)
     fields(doc, "version targets assets", "manifest")
     require(type(doc.get("version")) is int and doc["version"] == 1, "expected asset manifest version 1")
@@ -228,42 +256,16 @@ def plan(file):
         label(target.get("profile"), "profile")
         require(type(target.get("strict", True)) is bool, "strict must be boolean")
     require(isinstance(doc.get("assets"), list) and doc["assets"], "empty asset list")
-    assets = [parse_asset(item, targets) for item in doc["assets"]]
-    require(len({a.name for a in assets}) == len(assets), "duplicate asset id")
-    destinations = set()
-    bundles = set()
-    protected = {file.resolve()}
-    for asset in assets:
-        protected.add(asset.film.resolve())
-        protected.update(p.resolve() for p in asset.inputs)
-        for kind, files, _ in asset.outputs:
-            if kind == "godot":
-                bundles.add(files[0].resolve())
-            for path in files:
-                require(not path.is_symlink() and (not path.exists() or path.is_file()),
-                        f"expected an output file at {path}")
-                require(path.resolve() not in destinations, f"duplicate destination {path}")
-                destinations.add(path.resolve())
-
-    def shader_member(path):
-        # The exact node and texture indices depend on the pose. Reserve
-        # only this GLB's namespace, including paths used as directories.
-        for part in (path, *path.parents):
-            match = re.fullmatch(r"(.+)\.(node-[0-9]+\.gdshader|tex-[0-9]+\.png)", part.name)
-            if match and part.with_name(match[1]+".glb") in bundles:
-                return True
-        return False
-
-    def reserved(path):
-        return path in destinations or shader_member(path)
-
-    for path in destinations:
-        require(not shader_member(path), f"duplicate destination in shader bundle: {path}")
-        require(not destinations.intersection(path.parents),
-                f"output overlaps another output directory: {path}")
-    for path in protected:
-        require(not reserved(path), f"output overlaps an input: {path}")
-    return assets, reserved
+    assets = []
+    for i, item in enumerate(doc["assets"]):
+        try:
+            assets.append(parse_asset(item, targets))
+        except OutputError:
+            raise
+        except ValueError as error:
+            name = item.get("id") if isinstance(item, dict) else None
+            raise ValueError(f"assets[{i}] {name}: {error}") from error
+    return Graph(file, assets, only)
 
 
 def encode(obj):
@@ -370,26 +372,53 @@ def compiler_sources(film, deps):
     return sources
 
 
-def compile_film(film, toolchain, clean, protect):
-    env, version = toolchain
+def inspect_film(film, version, clean):
+    """Read the compiler receipt without launching tools or touching the cache."""
     folder = CACHE / "films" / digest(os.fsencode(film))
-    folder.mkdir(parents=True, exist_ok=True)
     exe = folder / "film"
     wasm = folder / "film.wasm"
-    receipt = folder / "sources.json"
-    old = read_cache(receipt)
+    old = read_cache(folder / "sources.json")
     state = old.get("inputs", {})
     prior = state.get("sources") if isinstance(state, dict) else None
-    # The compiler lists transitive .goose sources and embedded binaries.
-    # Check contents, including when a file has the old size and timestamp.
-    if not clean and version == old.get("tools") and os.access(exe, os.X_OK) and wasm.is_file():
-        try:
-            if (isinstance(prior, dict) and str(film) in prior and source_state(snapshot(prior)) == state
-                    and snapshot([exe, wasm]) == old.get("compiled")):
-                protect(prior)
-                return exe, digest(encode(old))
-        except OSError:
-            pass
+
+    def stale(reason, path=None):
+        return exe, prior, None, reason, path
+
+    if clean:
+        return stale("clean")
+    if version is None:
+        return stale("toolchain_unavailable")
+    if not isinstance(prior, dict) or str(film) not in prior:
+        return stale("film_not_cached", film)
+    if version != old.get("tools"):
+        return stale("toolchain_changed")
+    if not os.access(exe, os.X_OK) or not wasm.is_file():
+        return stale("compiled_film_missing")
+    try:
+        # Content, including embedded binaries, wins over file timestamps.
+        current = snapshot(prior)
+        for path, value in current.items():
+            if prior[path] != value:
+                return stale("source_changed", path)
+        if source_state(current) != state:
+            return stale("module_listing_changed")
+        if snapshot([exe, wasm]) != old.get("compiled"):
+            return stale("compiled_film_changed")
+    except OSError as error:
+        return stale("compiler_input_unreadable", error.filename)
+    return exe, prior, digest(encode(old)), "cached", None
+
+
+def compile_film(film, toolchain, clean, protect):
+    env, version = toolchain
+    exe, prior, program, _, _ = inspect_film(film, version, clean)
+    if program is not None:
+        protect(prior)
+        return exe, program
+    folder = exe.parent
+    folder.mkdir(parents=True, exist_ok=True)
+    wasm = folder / "film.wasm"
+    receipt = folder / "sources.json"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         deps = Path(tmp)/"inputs.json"
         sources = None
@@ -480,27 +509,62 @@ def reader_paths(names, reserved):
     return paths
 
 
+def asset_key(asset, program, before):
+    commands = [(kind, list(map(str, paths)), flags) for kind, paths, flags in asset.outputs]
+    return digest(encode([file_hash(__file__), asset.name, program, before, asset.common,
+                          asset.target, commands, asset.depends_on]))
+
+
+def cache_reason(asset, files, key, program, before, old, reserved):
+    """Use exactly the same hit criteria for inspection and publication."""
+    if not old:
+        return "no_receipt", None
+    if old.get("key") != key:
+        if old.get("program") != program:
+            return "program_changed", None
+        previous = old.get("inputs", {})
+        for path, value in before.items():
+            if not isinstance(previous, dict) or previous.get(path) != value:
+                return "input_changed", path
+        return "settings_changed", None
+    extra = old.get("reader_inputs")
+    expected = old.get("outputs")
+    if not isinstance(extra, dict) or not isinstance(expected, dict):
+        return "invalid_receipt", None
+    # Check static bindings before trusting them to identify dynamic files.
+    def check(paths):
+        for path in paths:
+            if not path.is_file():
+                return "output_missing", path
+            if file_hash(path) != expected.get(str(path)):
+                return "output_changed", path
+        return None
+
+    reason = check(files)
+    if reason:
+        return reason
+    dynamic = shader_files(asset)
+    reason = check(dynamic)
+    if reason:
+        return reason
+    if set(expected) != {str(p) for p in [*files, *dynamic]}:
+        return "invalid_receipt", None
+    for name in extra:
+        if not local(name).is_file() or file_hash(name) != extra[name]:
+            return "reader_input_changed", name
+    reader_paths(extra, reserved)
+    return "cached", None
+
+
 @contextmanager
 def stage_asset(asset, exe, program, inputs, record, clean, reserved):
     files = [p for _, paths, _ in asset.outputs for p in paths]
-    commands = [(kind, list(map(str, paths)), flags) for kind, paths, flags in asset.outputs]
     before = snapshot(inputs)
-    key = digest(encode([file_hash(__file__), asset.name, program, before, asset.common, asset.target, commands]))
+    key = asset_key(asset, program, before)
     old = read_cache(record)
-    if not clean and old.get("key") == key and all(p.is_file() for p in files):
-        extra = old.get("reader_inputs", {})
-        expected = old.get("outputs", {})
-        # Verify the static files before reading a shader binding table.
-        known = snapshot(files)
-        if isinstance(extra, dict) and isinstance(expected, dict) and known.items() <= expected.items():
-            dynamic = shader_files(asset)
-            if all(p.is_file() for p in dynamic) and {**known, **snapshot(dynamic)} == expected:
-                # A changed source may remove a previous dependency, so a
-                # missing file invalidates the receipt and lets the reader run.
-                if all(local(p).is_file() for p in extra) and snapshot(extra) == extra:
-                    reader_paths(extra, reserved)
-                    yield None, ({**before, **extra} if asset.custom else None)
-                    return
+    if not clean and cache_reason(asset, files, key, program, before, old, reserved)[0] == "cached":
+        yield None, ({**before, **old["reader_inputs"]} if asset.custom else None)
+        return
     reader_inputs = {}
     replay = False
 
@@ -534,116 +598,261 @@ def stage_asset(asset, exe, program, inputs, record, clean, reserved):
                 name = stack.enter_context(tempfile.TemporaryDirectory(prefix=".goose-", dir=dest.parent))
                 folders[dest.parent] = Path(os.path.relpath(name))
             staged[dest] = folders[dest.parent] / dest.name
-        for kind, paths, flags in asset.outputs:
-            command = [exe, "--allow-files", ".", "--allow-fork", "--", "--quiet",
-                       *asset.common, *flags, KINDS[kind][0], staged[paths[0]]]
-            if kind in ("model", "animation") and len(paths) == 2:
-                command.extend(["--asset-report", staged[paths[1]]])
-                if asset.target:
-                    command.extend(["--budgets", asset.target["budgets"], "--profile", asset.target["profile"]])
-                    if asset.target.get("strict", True):
-                        command.append("--budget-strict")
-            if asset.custom:
-                replay = False
-                run([*command, "--input-deps"], observe=observe)
-                if replay:
+        for i, (kind, paths, flags) in enumerate(asset.outputs):
+            with output_context(asset.name, i, str(paths[0]), [*asset.common, *flags]):
+                command = [exe, "--allow-files", ".", "--allow-fork", "--", "--quiet",
+                           *asset.common, *flags, KINDS[kind][0], staged[paths[0]]]
+                if kind in ("model", "animation") and len(paths) == 2:
+                    command.extend(["--asset-report", staged[paths[1]]])
+                    if asset.target:
+                        command.extend(["--budgets", asset.target["budgets"], "--profile", asset.target["profile"]])
+                        if asset.target.get("strict", True):
+                            command.append("--budget-strict")
+                if asset.custom:
                     replay = False
                     run([*command, "--input-deps"], observe=observe)
-                    require(not replay, "reader discovered new inputs during replay")
-            else:
-                run(command)
+                    if replay:
+                        replay = False
+                        run([*command, "--input-deps"], observe=observe)
+                        require(not replay, "reader discovered new inputs during replay")
+                else:
+                    run(command)
         require(before == snapshot(inputs), f"inputs changed during {asset.name}")
         receipt = staged.pop(record)
         staged.update(shader_files(asset, staged))
         outputs = {str(path): file_hash(source) for path, source in staged.items()}
         staged[record] = receipt
-        receipt.write_bytes(encode({"key": key, "outputs": outputs, "reader_inputs": reader_inputs}))
+        receipt.write_bytes(encode({"key": key, "program": program, "inputs": before,
+                                    "outputs": outputs, "reader_inputs": reader_inputs}))
         yield staged, ({**before, **reader_inputs} if asset.custom else None)
 
 
-def build(file, clean, results):
-    os.chdir(file.parent)
-    assets, reserved = plan(file)
-    dependencies = {}
-    errors = results["errors"]
-    for asset in assets:
-        paths = set(asset.inputs)
-        try:
-            for src in asset.inputs:
-                paths.update(external(src))
-        except (OSError, ValueError) as error:
-            errors[asset.name] = str(error)
-        for src in paths:
-            require(not reserved(src.resolve()), f"output shadows input {src}")
-        dependencies[asset.name] = paths
+def failure(results, name, error):
+    results["errors"][name] = str(error)
+    if isinstance(error, OutputError):
+        results.setdefault("diagnostics", []).append(error.detail)
 
-    toolchain = tools()
+
+def dependencies(graph, results):
+    """Check all declared paths, including those outside a requested subset."""
+    paths = {}
+    selected = {a.name for a in graph.selected}
+    for asset in graph.assets:
+        generated = graph.generated[asset.name]
+        current = paths[asset.name] = set(asset.inputs)
+        try:
+            # Generated GLBs and glTFs are self-contained. In particular,
+            # don't parse an old or damaged product before its owner runs.
+            for src in sorted(asset.inputs - generated):
+                current.update(external(src))
+            for src in sorted(current - generated):
+                require(src.is_file(), f"missing input {src}")
+            require(asset.film.is_file(), f"missing film {asset.film}")
+        except (OSError, ValueError) as error:
+            if asset.name in selected:
+                failure(results, asset.name, error)
+        for src in current - generated:
+            require(not graph.reserved(src.resolve()), f"{asset.name}: output shadows input {src}")
+    return paths
+
+
+def protect_sources(graph, sources):
+    if isinstance(sources, dict):
+        for source in sources:
+            if graph.reserved(Path(source).resolve()):
+                raise RuntimeError(f"output shadows compiler input {source}")
+
+
+def protect_unselected(graph, records):
+    # Protect all known sources. Unselected films and readers must not
+    # run just to rediscover their dependencies.
+    selected = {a.name for a in graph.selected}
+    for asset in graph.assets:
+        if asset.name not in selected:
+            folder = CACHE / "films" / digest(os.fsencode(asset.film))
+            inputs = read_cache(folder / "sources.json").get("inputs")
+            if isinstance(inputs, dict):
+                protect_sources(graph, inputs.get("sources"))
+            extra = read_cache(records / (asset.name+".json")).get("reader_inputs")
+            if isinstance(extra, dict):
+                reader_paths(extra, graph.reserved)
+
+
+def blocked(asset, results):
+    failed = [name for name in asset.depends_on if name in results["errors"]]
+    if failed:
+        results.setdefault("blocked", {})[asset.name] = failed
+        failure(results, asset.name, "blocked by " + ", ".join(failed))
+    return bool(failed)
+
+
+def inspect_plan(graph, clean, results, paths, records, version):
+    """Use prior discovery data only. No compiler, reader or exporter runs."""
+    rows = results["plan"] = []
+    actions = {}
+    films = {}
+    for asset in graph.selected:
+        name = asset.name
+        files = [p for _, outputs, _ in asset.outputs for p in outputs]
+        old = read_cache(records / (name+".json"))
+        if asset.film not in films:
+            films[asset.film] = inspect_film(asset.film, version, clean)
+        _, prior, program, reason, detail = films[asset.film]
+        protect_sources(graph, prior)
+        sources = set(prior) if isinstance(prior, dict) else set()
+        sources.add(str(asset.film))
+        extra = old.get("reader_inputs", {})
+        inputs = set(paths[name])
+        if isinstance(extra, dict):
+            inputs.update(reader_paths(extra, graph.reserved))
+        action = "build"
+        if blocked(asset, results):
+            action, reason, detail = "blocked", "prerequisite_failed", None
+        elif name in results["errors"]:
+            action, reason, detail = "failed", "invalid_input", None
+        elif not clean and any(actions[dep] != "skip" for dep in asset.depends_on):
+            # Rebuilding an upstream GLB can reproduce the same bytes.
+            # Only the actual build can tell whether a downstream key changes.
+            action, reason, detail = "check", "prerequisite_pending", None
+        elif program:
+            try:
+                before = snapshot(paths[name])
+                key = asset_key(asset, program, before)
+                reason, detail = cache_reason(asset, files, key, program, before, old, graph.reserved)
+                if reason == "cached":
+                    action = "skip"
+                    files.extend(shader_files(asset))
+            except (OSError, ValueError) as error:
+                failure(results, name, error)
+                action, reason, detail = "failed", "cache_check_failed", None
+        actions[name] = action
+        rows.append({"id":name, "film":os.path.relpath(asset.film),
+                     "sources":sorted(os.path.relpath(p) for p in sources),
+                     "inputs":sorted(map(str, inputs)), "outputs":list(map(str, files)),
+                     "depends_on":asset.depends_on, "generated_inputs":sorted(map(str, graph.generated[name])),
+                     "action":action, "reason":reason,
+                     "path":os.path.relpath(detail) if detail else None})
+        if name in results["errors"]:
+            results["failed"].append(name)
+
+
+def discover_reader(asset, exe, reserved):
+    # A generated map or environment is not yet available. Decode just
+    # the source with its reader options to protect hidden inputs before
+    # its prerequisites publish. The later export checks the bytes again.
+    args = []
+    for key, value in zip(asset.common[::2], asset.common[1::2]):
+        if key in ("--input", "--reader-option", "--require-input"):
+            args.extend((key, value))
+
+    def observe(output):
+        doc = json.loads(output)
+        require(isinstance(doc, dict) and isinstance(doc.get("files"), list),
+                "invalid input reader dependency record")
+        reader_paths(doc["files"], reserved)
+
+    with tempfile.TemporaryDirectory(dir=CACHE) as folder:
+        run([exe, "--allow-files", ".", "--allow-fork", "--", "--quiet", *args,
+             "--input-deps", "--export", Path(folder)/"discovery.glb"], observe=observe)
+
+
+def execute(graph, clean, results, paths, records, toolchain):
     programs = {}
-    records = CACHE / "assets" / digest(os.fsencode(file))
-    CACHE.mkdir(parents=True, exist_ok=True)
+    errors = results["errors"]
 
     def prepare(asset):
         exe, program = programs[asset.film]
-        return stage_asset(asset, exe, program, dependencies[asset.name],
-                           records / (asset.name+".json"), clean, reserved)
+        return stage_asset(asset, exe, program, paths[asset.name],
+                           records / (asset.name+".json"), clean, graph.reserved)
 
     def protect(sources):
-        for source in sources:
-            if reserved(Path(source).resolve()):
-                raise RuntimeError(f"output shadows compiler input {source}")
+        protect_sources(graph, sources)
 
-    with (CACHE / "build.lock").open("a") as lock, ExitStack() as pending:
-        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-        # A later film may embed a PNG that an earlier export would
-        # replace. Check compiler dependencies across the entire manifest
-        # before any group can publish, including on a cache hit.
+    with ExitStack() as pending:
         failures = {}
-        for film in dict.fromkeys(asset.film for asset in assets):
+        for film in dict.fromkeys(asset.film for asset in graph.selected):
             try:
                 programs[film] = compile_film(film, toolchain, clean, protect)
             except (OSError, ValueError) as error:
                 failures[film] = str(error)
-        for asset in assets:
+        for asset in graph.selected:
             if asset.film in failures:
                 errors.setdefault(asset.name, failures[asset.film])
 
-        # Discover implicit reader inputs in the same pass that generates
-        # the files. Hold those groups until every dependency is checked.
         readers = {}
-        for asset in assets:
+        for asset in graph.selected:
             if asset.custom and asset.name not in errors:
                 try:
-                    readers[asset.name] = pending.enter_context(prepare(asset))
+                    if graph.generated[asset.name]:
+                        # A matching cached receipt already protects hidden inputs.
+                        old = read_cache(records / (asset.name+".json"))
+                        exe, program = programs[asset.film]
+                        known = False
+                        if not clean and old and all(p.is_file() for p in paths[asset.name]):
+                            before = snapshot(paths[asset.name])
+                            key = asset_key(asset, program, before)
+                            files = [p for _, outputs, _ in asset.outputs for p in outputs]
+                            known = cache_reason(asset, files, key, program, before, old, graph.reserved)[0] == "cached"
+                        if not known:
+                            discover_reader(asset, exe, graph.reserved)
+                    else:
+                        readers[asset.name] = pending.enter_context(prepare(asset))
                 except (OSError, ValueError) as error:
-                    errors[asset.name] = str(error)
-            # A failed compile or early decode can hide a known dependency.
+                    failure(results, asset.name, error)
             if asset.custom and asset.name in errors:
                 prior = read_cache(records / (asset.name+".json")).get("reader_inputs")
                 if isinstance(prior, dict):
-                    reader_paths(prior, reserved)
-        for asset in assets:
-            if asset.name not in errors:
+                    reader_paths(prior, graph.reserved)
+
+        for asset in graph.selected:
+            if not blocked(asset, results) and asset.name not in errors:
                 try:
-                    group = nullcontext(readers[asset.name]) if asset.custom else prepare(asset)
+                    group = nullcontext(readers[asset.name]) if asset.name in readers else prepare(asset)
                     with group as (staged, inputs):
                         publish(staged, inputs)
                         results["skipped" if staged is None else "built"].append(asset.name)
                 except (OSError, ValueError) as error:
-                    errors[asset.name] = str(error)
+                    failure(results, asset.name, error)
             if asset.name in errors:
                 results["failed"].append(asset.name)
+
+
+def build(file, clean, results, only=None, dry_run=False):
+    os.chdir(file.parent)
+    graph = plan(file, only)
+    records = CACHE / "assets" / digest(os.fsencode(file))
+    lockfile = CACHE / "build.lock"
+    with ExitStack() as stack:
+        if not dry_run:
+            CACHE.mkdir(parents=True, exist_ok=True)
+        if not dry_run or lockfile.is_file():
+            lock = stack.enter_context(lockfile.open("rb" if dry_run else "a"))
+            fcntl.flock(lock.fileno(), fcntl.LOCK_SH if dry_run else fcntl.LOCK_EX)
+        paths = dependencies(graph, results)
+        protect_unselected(graph, records)
+        graph.ownership(CACHE, register=not dry_run)
+        if dry_run:
+            try:
+                version = tools()[1]
+            except ValueError:
+                version = None
+            inspect_plan(graph, clean, results, paths, records, version)
+        else:
+            execute(graph, clean, results, paths, records, tools())
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
-    parser.add_argument("--clean", action="store_true", help="ignore receipts and regenerate all assets")
+    parser.add_argument("--clean", action="store_true", help="ignore receipts and regenerate selected assets")
+    parser.add_argument("--plan", "--dry-run", action="store_true", help="report dependencies and cache decisions without writing")
+    parser.add_argument("--only", nargs="+", action="extend", metavar="ID", help="build selected assets and their prerequisites")
     options = parser.parse_args()
     results = {"version": 1, "built": [], "skipped": [], "failed": [], "errors": {}}
     try:
-        build(options.manifest.resolve(), options.clean, results)
+        build(options.manifest.resolve(), options.clean, results, options.only, options.plan)
     except (OSError, ValueError, OverflowError, RuntimeError) as error:
-        results["errors"]["manifest"] = str(error)
+        failure(results, "manifest", error)
     print(json.dumps(results))
     return 2 if results["errors"] else 0
 
