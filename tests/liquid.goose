@@ -167,6 +167,27 @@ fn surface() {
     }
 }
 
+// A cell spanning the inside of a wall and its top can otherwise
+// connect two valid fluid samples straight through the lip.
+fn check_rim(s: const liquid::State&) {
+    var m = Mesh {};
+    let style = liquid::Surface { step:0.39,support:1.63,level:0.63 };
+    let mesh = liquid::surface(m,s,style);
+    assert(mesh.status == liquid::Status.Ok && mesh.triangles == m.faces.len && mesh.triangles > 0);
+    let c .= s.settings;
+    for p in m.positions {
+        assert(p.y >= c.lo.y && liquid::margin(c.vessel,liquid::local(s.vessel,p),0) >= -1e-6);
+    }
+    for f in m.faces {
+        let a = m.positions[f.x];
+        let b = m.positions[f.y];
+        let d = m.positions[f.z];
+        for p in [(a+b+d)/3,(a+b)/2,(b+d)/2,(a+d)/2] {
+            assert(liquid::margin(c.vessel,liquid::local(s.vessel,p),0) >= -1e-6);
+        }
+    }
+}
+
 fn trial(fine: bool, viscosity: f32) -> liquid::Report {
     var p = liquid::Plan {};
     let c = pour::build(p,fine,viscosity);
@@ -177,10 +198,15 @@ fn trial(fine: bool, viscosity: f32) -> liquid::Report {
         assert(r.status == liquid::Status.Ok && r.tick == tick);
         assert(r.penetration < 1e-6 && r.error < 1e-15 && liquid::bytes(s) <= s.grid.bytes);
         assert(r.initial == 0 && r.inflow == liquid::volume(c,s.particles.len+s.escaped));
+        let gap = if fine { 3 } else { 4 };
+        let size = if fine { 16 } else { 9 };
+        let packets = if tick < 12 { 0 } else { min(192/gap,(tick-12)/gap+1) };
+        assert(r.inflow == liquid::volume(c,packets*size));
         if tick <= 384 { assert(r.spilled == 0 && r.escaped == 0); }
         if tick == 192 { assert(r.airborne > 0 && r.rms > 0.15); }
         if tick >= 204 { assert(abs(r.inflow*1e6-432) < 0.0001); }
         if tick == 384 { assert(r.retained == r.inflow && r.rms < 0.04); }
+        if tick == 560 || tick == 624 { check_rim(s); }
         for &a in s.particles {
             let q = rotate(conjugate(s.vessel.rotation),a.position-s.vessel.translation);
             let d = a.position.y-c.lo.y;

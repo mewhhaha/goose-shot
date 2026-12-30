@@ -158,7 +158,9 @@ fn layout(p: const Plan&, c: const Settings&) -> Layout {
         if f.start < 0 || !mesh_positive(f.duration) || !is_finite(f.start+f.duration) ||
            !mesh_finite(f.center) || !is_finite(length_sq(f.velocity)) || f.count < 1 ||
            f.columns < 1 || f.columns > 256 || f.rows < 1 || f.rows > 256 { return Layout { Status.BadSource }; }
-        if sim::tick_at(f.start+f.duration,c.hz) > limit.steps { return Layout { Status.StepLimit }; }
+        if sim::tick_at(f.start,c.hz)+sim::tick_at(f.duration,c.hz) > limit.steps {
+            return Layout { Status.StepLimit };
+        }
         if f.count > limit.particles-n { return Layout { Status.ParticleLimit }; }
         n += f.count;
     }

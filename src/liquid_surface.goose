@@ -53,9 +53,14 @@ fn distance_field(values: f32[:], grid: Field, s: const State&, style: Surface) 
                 let i = base+x;
                 if values[i] == style.level { continue; }
                 let p = grid.lo+v(x,y,z)*grid.step;
-                var gap = margin(c.vessel,local(s.vessel,p),0);
-                if c.floor { gap = min(gap,p.y-c.lo.y); }
-                values[i] = max(values[i],0.025-gap/c.spacing);
+                let q = local(s.vessel,p);
+                // A surface-net cell can span two faces of a sharp rim.
+                // Leave a cell-scale margin there and taper to the usual
+                // inset on the flat walls so droplets clear the corner.
+                let rim = 0.75*style.step-0.25*abs(q.y-c.vessel.half.y)/c.spacing;
+                var solid = max(0.025,rim)-margin(c.vessel,q,0)/c.spacing;
+                if c.floor { solid = max(solid,0.025-(p.y-c.lo.y)/c.spacing); }
+                values[i] = max(values[i],solid);
             }
         }
     }

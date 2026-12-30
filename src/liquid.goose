@@ -18,19 +18,19 @@ fn emit(s: State&) -> Status {
         let packet = f.columns*f.rows;
         let total = (f.count+packet-1)/packet;
         let hz = s.settings.hz;
-        if s.tick < sim::tick_at(f.start,hz) || s.tick > ceil(sim::tick_at(f.start+f.duration,hz)) { continue; }
-        // Find the first packet on this tick. Packet times always come
-        // from the original schedule, without accumulating a float period.
+        // Convert the two authored intervals independently. Interpolating
+        // seconds in f32 can move an exact packet one tick past its due time.
+        let start = sim::tick_at(f.start,hz);
+        let duration = sim::tick_at(f.duration,hz);
+        if s.tick < start || s.tick > ceil(start+duration) { continue; }
         var lo: i64 = 0;
         var hi = total;
         while lo < hi {
             let mid = (lo+hi)/2;
-            let time = f.start+f.duration*(mid*1.0/total);
-            if ceil(sim::tick_at(time,s.settings.hz)) as i64 < s.tick { lo = mid+1; } else { hi = mid; }
+            if ceil(start+duration*mid/total) < s.tick { lo = mid+1; } else { hi = mid; }
         }
         for k in lo..total {
-            let time = f.start+f.duration*(k*1.0/total);
-            if ceil(sim::tick_at(time,s.settings.hz)) as i64 != s.tick { break; }
+            if ceil(start+duration*k/total) != s.tick { break; }
             for i in min(packet,f.count-k*packet) {
                 let x = i%f.columns;
                 let z = i/f.columns;

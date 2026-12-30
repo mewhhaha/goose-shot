@@ -74,8 +74,10 @@ fn main() {
   fixed amount.
 - Each inlet emits horizontal XZ packets on a lattice one spacing apart.
   For N packets, packet k is due at `start + duration × k / N`, rounded up
-  to a simulation tick. The last packet may be partial. Choose the
-  downward velocity to clear the nozzle by one spacing between packets.
+  to a simulation tick. Start and duration are converted to ticks
+  independently so exact packet intervals stay aligned. The last
+  packet may be partial. Choose the downward velocity to clear the
+  nozzle by one spacing between packets.
   Crowded sources can hit the pair or substep limits.
 - A `Cup` has positive interior half extents, a uniform wall thickness
   and an open local +Y end. Set at least one key for the cavity center.
@@ -112,14 +114,14 @@ remained airborne then.
 
 | Spacing | Viscosity m²/s | RMS at 1.6 s, m/s | Held mL | Spilled mL | Escaped mL | Solver ms | Peak sampled bytes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 10 mm | 0.000001 | 0.0289 | 17.00 | 251.00 | 164.00 | 1,345 | 234,400 |
-| 7.5 mm | 0.000001 | 0.0108 | 15.19 | 218.11 | 198.70 | 4,358 | 587,296 |
-| 10 mm | 0.004 | 0.00157 | 346.00 | 86.00 | 0 | 1,655 | 235,720 |
-| 7.5 mm | 0.004 | 0.00125 | 290.67 | 141.33 | 0 | 4,376 | 585,280 |
+| 10 mm | 0.000001 | 0.0392 | 21.00 | 245.00 | 166.00 | 1,354 | 235,048 |
+| 7.5 mm | 0.000001 | 0.0143 | 13.92 | 221.91 | 196.17 | 4,234 | 585,424 |
+| 10 mm | 0.004 | 0.00115 | 344.00 | 88.00 | 0 | 1,651 | 235,960 |
+| 7.5 mm | 0.004 | 0.00205 | 288.56 | 143.44 | 0 | 4,733 | 584,992 |
 
 These are single native wtime runs on an AMD EPYC 9V74, sampling
 all 697 ticks at 240 Hz, excluding meshing and rendering. At 0.8 s the
-four RMS speeds ranged from 0.435 to 0.537 m/s. Maximum volume residual
+four RMS speeds ranged from 0.436 to 0.541 m/s. Maximum volume residual
 was 5.43 × 10⁻¹⁴ mL or less. Maximum parcel penetration was below
 0.00004 mm across every substep. The tests independently check all
 four walls, the floor and the bottom at each tick, then compare the
@@ -160,6 +162,11 @@ capacity and the caller's input.
 
 `liquid::surface` splats the active particles onto a padded scalar
 lattice, clips against the cup and floor, then runs surface nets.
+The field leaves a small gap at solid walls, increasing to three
+quarters of a grid cell near the rim to keep triangles clear of its
+sharp corners. This is a visual approximation. The test samples the
+mesh at the vertices, edge midpoints and centroids at two points
+during the spill.
 `Surface.step` spans 0.25–0.75 spacings. `support`, `level` and
 `relax` control merging, apparent thickness and smoothness.
 The surface approximates the liquid outline and can lose small
