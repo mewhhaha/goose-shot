@@ -13,6 +13,7 @@ import .viseme;
 import .groom;
 import .scatter;
 import .water;
+import .corridor;
 import .terrain;
 import .erosion;
 import .soft;
