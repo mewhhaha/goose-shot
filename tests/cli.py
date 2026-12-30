@@ -20,7 +20,11 @@ def run(*args, film="orbit", ok=True, allow_fork=True):
     if ok:
         assert result.returncode == 0, (args, result.stderr)
     else:
-        assert result.returncode == 2 and "goose-shot:" in result.stderr, (args, result.stderr)
+        assert result.returncode == 2, (args, result.stderr)
+        if "--json" in args:
+            assert json.loads(result.stderr)["type"] == "error", (args, result.stderr)
+        else:
+            assert "goose-shot:" in result.stderr, (args, result.stderr)
     return result.stdout
 
 

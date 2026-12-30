@@ -114,7 +114,14 @@ if [[ $action == build || $check_imports == 1 || ! -d "$root/src" || ! -x "$exe"
       [[ -n $(find "$root/src" -newer "$exe.src" -print -quit) ]]; then
     # Keep compiler entries with this project's outputs. An explicitly
     # empty SHOT_WASM_CACHE disables them without changing wtime reuse.
-    SHOT_WASM_CACHE="${SHOT_WASM_CACHE-$outdir/.goosew}" "$root/scripts/build" "$src" "$exe"
+    json_errors=0
+    if [[ $action == run ]]; then
+        for arg in "$@"; do
+            if [[ $arg == --json ]]; then json_errors=1; break; fi
+        done
+    fi
+    SHOT_JSON_ERRORS="$json_errors" SHOT_WASM_CACHE="${SHOT_WASM_CACHE-$outdir/.goosew}" \
+        "$root/scripts/build" "$src" "$exe"
 fi
 if [[ $action == build ]]; then
     (( $# == 0 )) || fail "Usage: ./goose-shot build FILM"

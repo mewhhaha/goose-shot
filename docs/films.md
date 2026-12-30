@@ -219,6 +219,9 @@ settings as JSON. `--params` lists the controls with their current values
 and bounds. Put either flag anywhere in the command. The first example
 reports 320 × 180, and the second shows a glaze value of 0.16.
 
+Add `--json` to `--params` or `--lint` for [parameter bounds, effective
+values, checked frames and structured errors](diagnostics.md).
+
 The film validates the full command before printing settings, help or
 the reader list. Invalid options return status 2 with no standard output.
 A query can include output paths without writing files or creating

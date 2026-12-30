@@ -157,11 +157,12 @@ fn film_with_passes<Draw,Shade>(spec: Film, effects: const screen::Effect[:]) {
 }
 
 fn film<Draw,Read,Shade>(var spec: Film, readers: const importer::Reader[:], effects: const screen::Effect[:]) {
+    var opt = Options {};
+    var arguments = args();
+    opt.json_output = diagnostic::begin(arguments);
     let registry_error = screen::check(effects);
     if registry_error.len > 0 { fail(registry_error); }
     if spec.frames < 1 || spec.fps < 1 { fail("film length and frame rate must be positive"); }
-    var opt = Options {};
-    var arguments = args();
     parse_options(spec, opt, arguments);
     let bad = importer::check(readers);
     if bad.len > 0 { fail(bad); }
@@ -193,7 +194,7 @@ fn film<Draw,Read,Shade>(var spec: Film, readers: const importer::Reader[:], eff
         }
         shoot(spec,opt,model,input,start,effects,Draw,Shade);
     };
-    if issue.len > 0 { fail(issue); }
+    if issue.len > 0 { fail(issue,"input_error","--input"); }
 }
 
 // These paths are constant throughout a film invocation. Decode the
@@ -206,11 +207,17 @@ fn packed_override(opt: const Options&, material: i64) -> i32 {
     id
 }
 
+fn fail_map(map: MapOption, message: const u8[:]) {
+    diagnostic::option(map.argument-1);
+    diagnostic::current.value = map.argument;
+    fail(message,"input_error");
+}
+
 fn read_overrides(images: Scene&, opt: const Options&, model: const Scene&) {
     for map,i in opt.maps {
         let srgb = map.slot == MapSlot.Color || map.slot == MapSlot.Emission;
         let index, issue = load_texture(images,map.path,srgb);
-        if issue.len > 0 { fail(issue); }
+        if issue.len > 0 { fail_map(map,issue); }
         assert(index == i);
     }
     // A file-backed ORM is immutable across frames. Pack it once, after
@@ -225,7 +232,7 @@ fn read_overrides(images: Scene&, opt: const Options&, model: const Scene&) {
         } else { -1 };
         let old = if id < 0 { finish::source(model,base) } else { finish::source(images,id) };
         let err = finish::pack(packed,source,old,base != -1 || id >= 0,map.channel,map.smoothness);
-        if err.len > 0 { fail(str(map.path," - ",err)); }
+        if err.len > 0 { fail_map(map,str(map.path," - ",err)); }
         let w = max(source.width,old.width);
         let h = max(source.height,old.height);
         match images.textures[i] {
@@ -240,14 +247,14 @@ fn read_overrides(images: Scene&, opt: const Options&, model: const Scene&) {
     }
     if opt.sky.len > 0 {
         let issue = load_environment(images, opt.sky, opt.sky_rotation, opt.sky_gain);
-        if issue.len > 0 { fail(issue); }
+        if issue.len > 0 { fail(issue,"input_error","--environment"); }
     }
 }
 
 fn apply_overrides(s: Scene&, images: const Scene&, opt: const Options&) {
     let base = asset::append_images(s,images,true);
     for map,i in opt.maps {
-        if map.material >= s.materials.len { fail("unknown material index for --map"); }
+        if map.material >= s.materials.len { fail_map(map,"unknown material index for --map"); }
         let index = base + (i as i32);
         let m .= s.materials[map.material];
         match map.slot {
@@ -274,6 +281,10 @@ fn apply_overrides(s: Scene&, images: const Scene&, opt: const Options&) {
 }
 
 fn fail_pose(issue: const u8[:], number: i64, step: i64, temporal: i64) {
+    if diagnostic::current.enabled {
+        diagnostic::exposure(number,step,temporal);
+        diagnostic::error(issue,"invalid_pose");
+    }
     if temporal > 1 { fail(str("f",number," shutter sample ",step+1,"/",temporal," - ",issue)); }
     fail(str("f",number," - ",issue));
 }
@@ -292,6 +303,7 @@ fn draw_pose<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: con
 
 fn draw_at<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: const Scene&,
                  input: asset::Document, overrides: const Scene&, number: i64, step: i64, seconds: f32) {
+    diagnostic::exposure(number,step,opt.temporal);
     Draw(s, Frame { number, seconds, spec.fps, spec.frames, spec.params,
                     spec.render.width, spec.render.height });
     if opt.input.len > 0 {
@@ -718,7 +730,21 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
         qa::print_summary(audit);
         if opt.strict && audit.total.issues > 0 { flush_stdout(); exit(3); }
     }
-    if opt.lint && !opt.quiet {
+    if opt.lint && opt.json_output {
+        var line: u8[>..] = [];
+        format(line,"{\"version\":1,\"type\":\"lint\",\"ok\":true,\"frames\":",frames,
+               ",\"first\":",opt.first,",\"last\":",opt.last,",\"samples_per_frame\":",opt.temporal);
+        if opt.selection.len > 0 {
+            line.append(",\"selection\":[");
+            for frame,i in opt.selection {
+                if i > 0 { line.push(','); }
+                format(line,frame);
+            }
+            line.push(']');
+        }
+        line.push('}');
+        print(line);
+    } else if opt.lint && !opt.quiet {
         print(spec.title, "  checked ", frames, " frames in ", (clock_ns()-start)/1000000.0, " ms");
     }
 }

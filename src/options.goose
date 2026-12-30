@@ -26,6 +26,7 @@ enum MapSlot { Color, Normal, MetallicRoughness, Roughness, Emission, Clearcoat,
 struct MapOption {
     material: i64, slot: MapSlot, path: const u8[:],
     channel: ScalarChannel = ScalarChannel.Red, smoothness: bool = false,
+    argument: i64 = -1, // distinguish repeated --map options on a late decode failure
 }
 
 enum FilmQuery { None, Info, Params, Help, Readers }
@@ -54,6 +55,7 @@ struct Options {
     variant: const u8[:] = "",
     custom: importer::Settings = importer::Settings {},
     query: FilmQuery = FilmQuery.None, input_deps: bool = false,
+    defaults: f32[..32] = [],
     clip: i64 = -1,
     clip_name: const u8[:] = "",
     fit: bool = false,
@@ -74,7 +76,8 @@ struct Options {
     selection: i64[>..] = [],
 }
 
-fn fail(msg: const u8[:]) {
+fn fail(msg: const u8[:], code: const u8[:] = "", key: const u8[:] = "", bounds: const u8[:] = "") {
+    if diagnostic::current.enabled { diagnostic::error(msg,code,key,bounds); }
     write_stderr("goose-shot: ");
     write_stderr(msg);
     write_stderr("\n");
@@ -192,27 +195,33 @@ fn help(spec: const Film&) {
     print("  --scout             Report projected object bounds without rendering");
     print("  --pick X,Y          Inspect the centre ray of one pixel");
     print("  --lights            Add direct lighting and shadow details to --pick");
-    print("  --json              Write --pick and --scout results as JSON Lines");
+    print("  --json              JSON for --params, --lint, --info, --pick or --scout and errors");
     print("  --info              Print title and effective render settings as JSON");
     print("  --quiet             Omit frame timings");
 }
 
 fn integer(s: u8[:], lo: i64, hi: i64) -> i64 {
     let n, ok = parse_int(s);
-    if !ok || n < lo || n > hi { fail("expected an integer in the supported range"); }
+    if !ok || n < lo || n > hi {
+        fail("expected an integer in the supported range",if ok { "out_of_range" } else { "invalid_integer" },
+             "",str(",\"min\":",lo,",\"max\":",hi));
+    }
     return n;
 }
 
 fn decimal(s: u8[:], lo: f32, hi: f32) -> f32 {
     let x, ok = parse_flt(s);
-    if !ok || !is_finite(x) || x as f32 < lo || x as f32 > hi { fail("expected a finite number in the supported range"); }
+    if !ok || !is_finite(x) || x as f32 < lo || x as f32 > hi {
+        let code = if ok && is_finite(x) { "out_of_range" } else { "invalid_number" };
+        fail("expected a finite number in the supported range",code,"",str(",\"min\":",lo,",\"max\":",hi));
+    }
     return x as f32;
 }
 
-fn pair(s: u8[:], sep: u8) -> i64, i64 {
+fn pair(s: u8[:], sep: u8, low: i64, high: i64) -> i64, i64 {
     let k = position(s, sep);
     if k <= 0 || k + 1 >= s.len { fail("expected two separated integers"); }
-    return integer(s[..k], 0, 100000000), integer(s[k+1..], 0, 100000000);
+    return integer(s[..k],low,high), integer(s[k+1..],low,high);
 }
 
 fn crop_rect(s: u8[:]) -> Window {
@@ -232,7 +241,7 @@ fn crop_rect(s: u8[:]) -> Window {
 
 fn check_crop(crop: Window, width: i64, height: i64) {
     if crop.width > 0 && !valid_window(crop,width,height) {
-        fail(str("--crop lies outside the ",width,"x",height," image"));
+        fail(str("--crop lies outside the ",width,"x",height," image"),"invalid_crop","--crop");
     }
 }
 
@@ -251,7 +260,8 @@ fn frame_at(s: u8[:], spec: const Film&) -> i64 {
     if s.len > 0 && s[s.len-1] == 's' {
         let t, ok = parse_flt(s[..s.len-1]);
         if !ok || !is_finite(t) || t < 0.0 || t * spec.fps >= spec.frames {
-            fail("time is outside the film");
+            fail("time is outside the film","invalid_time","",
+                 str(",\"min\":0,\"max_exclusive\":",spec.frames/(spec.fps as f64)));
         }
         return floor(t * spec.fps + 1.0e-9) as i64;
     }
@@ -276,14 +286,14 @@ fn select_poses(opt: Options&, spec: const Film&, value: u8[:]) {
 
 fn override_param(spec: Film&, value: u8[:]) {
     let eq = position(value, '=');
-    if eq <= 0 || eq+1 == value.len { fail("expected --set name=value"); }
+    if eq <= 0 || eq+1 == value.len { fail("expected --set name=value","malformed_parameter"); }
     for &p in spec.params {
         if p.name == value[..eq] {
             p.value = decimal(value[eq+1..], p.low, p.high);
             return;
         }
     }
-    fail("unknown parameter, use --params to list controls");
+    fail("unknown parameter, use --params to list controls","unknown_parameter");
 }
 
 // Movie tags must describe the same bytes saved by the display passes.
@@ -345,6 +355,22 @@ fn print_query(spec: const Film&, opt: const Options&, readers: const importer::
     if opt.query == FilmQuery.Help { help(spec); return; }
     if opt.query == FilmQuery.Readers { importer::describe(readers); return; }
     if opt.query == FilmQuery.Params {
+        if opt.json_output {
+            var line: u8[>..] = [];
+            line.append("{\"version\":1,\"type\":\"params\",\"title\":");
+            diagnostic::text(line,spec.title);
+            line.append(",\"params\":[");
+            for p,i in spec.params {
+                if i > 0 { line.push(','); }
+                line.append("{\"name\":");
+                json::format_string(line,p.name);
+                format(line,",\"min\":",p.low,",\"max\":",p.high,",\"default\":",opt.defaults[i],
+                       ",\"value\":",p.value,"}");
+            }
+            line.append("]}");
+            print(line);
+            return;
+        }
         for p in spec.params { print(p.name,"=",p.value,"  [",p.low,", ",p.high,"]"); }
         return;
     }
@@ -383,12 +409,26 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     var angle_chosen = false;
     var temporal_chosen = false;
     var vat_option = false;
-    // A JSON pick may specify only one pixel, even if --json comes last.
-    for arg in arguments[1..] { if arg == "--json" { opt.json_output = true; break; } }
+    if opt.json_output {
+        for p,i in spec.params {
+            if !events::valid_text(p.name) || p.name.len == 0 || !is_finite(p.low) ||
+               !is_finite(p.high) || !is_finite(p.value) || p.value < p.low || p.value > p.high {
+                diagnostic::error("expected a named parameter with finite bounds containing its default",
+                                  "invalid_parameter","","",p.name);
+            }
+            for previous in spec.params[..i] {
+                if previous.name == p.name {
+                    diagnostic::error("duplicate film parameter","duplicate_parameter","","",p.name);
+                }
+            }
+            opt.defaults.push(p.value);
+        }
+    }
     var i = 1;
     while i < arguments.len {
         let key = arguments[i];
         i += 1;
+        diagnostic::option(i-1);
         if key == "--json" { continue; }
         if key == "--help" || key == "-h" { request_query(opt,FilmQuery.Help); continue; }
         if key == "--info" { request_query(opt,FilmQuery.Info); continue; }
@@ -440,15 +480,16 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if key == "--movie-info" { opt.pipe = true; movie_info = true; continue; }
         if key == "--progress" { opt.progress = true; continue; }
         if key == "--pick" && (i >= arguments.len || arguments[i].len == 0) { fail("--pick requires X,Y"); }
-        if i >= arguments.len { fail("missing argument, see --help"); }
+        if i >= arguments.len { fail("missing argument, see --help","missing_argument"); }
         let value = arguments[i];
-        if value.len == 0 { fail("empty option value"); }
         // Never mistake a trailing query for an output path. Literal
         // identifiers such as --clip-name may themselves begin with "--".
         if key != "--clip-name" && key != "--variant" && key != "--lod" && key != "--profile" &&
            (value == "-h" || (value.len >= 2 && value[..2] == "--")) {
-            fail(str("missing argument for ",key));
+            fail(str("missing argument for ",key),"missing_argument");
         }
+        diagnostic::current.value = i;
+        if value.len == 0 { fail("empty option value","empty_value"); }
         i += 1;
         if key == "--preview-link" {
             if value == "device" { opt.preview_link = gpu_preview::Link.Device; }
@@ -575,7 +616,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
                     if prev.material == material && prev.slot == slot { fail("choose one roughness input per material"); }
                 }
             }
-            opt.maps.push(MapOption { material,slot,value[at+1..],channel,smooth });
+            opt.maps.push(MapOption { material,slot,value[at+1..],channel,smooth,i-1 });
         }
         else if key == "--environment" { opt.sky = value; }
         else if key == "--env-rotation" { opt.sky_rotation = decimal(value,-36000,36000)*0.017453293; }
@@ -591,7 +632,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--set" { override_param(spec, value); }
         else if key == "--size" {
             size_chosen = true;
-            let w, h = pair(value, 'x');
+            let w, h = pair(value,'x',1,32768);
             r.width = w;
             r.height = h;
         } else if key == "--pick" {
@@ -601,7 +642,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             opt.x = x;
             opt.y = y;
         } else if key == "--range" {
-            let begin, end = pair(value, ':');
+            let begin, end = pair(value,':',0,spec.frames-1);
             if selected { fail("use only one frame selection"); }
             opt.first = begin;
             opt.last = end;
@@ -648,9 +689,10 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--qa-margin" { opt.qa_settings.margin_px = decimal(value,0.0,16384.0); qa_option = true; }
         else if key == "--qa-jump" { opt.qa_settings.jump_px = decimal(value,0.0,1.0e8); qa_option = true; }
         else if key == "--measure" { opt.trials = integer(value,1,1000); }
-        else { fail("unknown option, see --help"); }
+        else { fail("unknown option, see --help","unknown_option"); }
     }
-    if opt.query != FilmQuery.None && (opt.json_output || opt.pipe || opt.input_deps ||
+    diagnostic::option(-1);
+    if opt.query != FilmQuery.None && (opt.pipe || opt.input_deps ||
        opt.scout || opt.picked || opt.audit || opt.lint || opt.trials > 0) {
         fail("use a separate command for film settings and inspection or streaming");
     }
@@ -678,10 +720,14 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     if vat_option && opt.vat_path.len == 0 { fail("vertex animation controls require --export-vat FILE"); }
     if opt.pick_lights && !opt.picked { fail("--lights requires --pick X,Y"); }
     if opt.json_output {
-        if !opt.picked && !opt.scout { fail("--json requires --pick X,Y or --scout"); }
-        if opt.still.len > 0 || opt.directory.len > 0 || opt.model.len > 0 || opt.pipe ||
-           opt.audit || opt.lint || opt.trials > 0 {
-            fail("--json inspections cannot be combined with rendering, export, lint, QA or timings");
+        let inspect = opt.picked || opt.scout;
+        if !inspect && !opt.lint && opt.query != FilmQuery.Params && opt.query != FilmQuery.Info {
+            fail("--json requires --params, --lint, --info, --pick X,Y or --scout");
+        }
+        if opt.lint && inspect { fail("use --lint separately from --pick and --scout in JSON mode"); }
+        if opt.query == FilmQuery.None && (opt.still.len > 0 || opt.directory.len > 0 ||
+           opt.model.len > 0 || opt.pipe || opt.audit || opt.trials > 0) {
+            fail("--json inspections cannot be combined with rendering, export, QA or timings");
         }
     }
     if sheet_option && opt.atlas.len == 0 { fail("sprite layout options require --atlas FILE"); }
@@ -699,7 +745,9 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     if !selected {
         opt.last = if opt.atlas.len > 0 || opt.directory.len > 0 || opt.lint || opt.pipe || opt.audit || opt.animation.len > 0 || opt.vat_path.len > 0 { spec.frames - 1 } else { opt.first };
     }
-    if opt.first < 0 || opt.first > opt.last || opt.last >= spec.frames { fail("invalid frame range"); }
+    if opt.first < 0 || opt.first > opt.last || opt.last >= spec.frames {
+        fail("invalid frame range","invalid_range","--range",str(",\"min\":0,\"max\":",spec.frames-1));
+    }
     if opt.atlas.len > 0 && (spec.fps > 2147483647 || opt.last > 2147483647) {
         fail("atlas frame numbers and rate must fit signed 32-bit integers");
     }
@@ -759,7 +807,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     }
     if format_chosen && opt.directory.len == 0 { fail("--format requires --stills DIR. For a still, use the file extension"); }
     if r.width <= 0 || r.height <= 0 || r.width > 32768 || r.height > 32768 || r.width*r.height > 33554432 {
-        fail("invalid size, maximum 33554432 pixels");
+        fail("invalid size, maximum 33554432 pixels","invalid_size","--size",",\"min\":1,\"max\":32768,\"max_pixels\":33554432");
     }
     check_crop(opt.crop,r.width,r.height);
     if opt.crop.width > 0 && opt.still.len == 0 && opt.directory.len == 0 && !opt.pipe &&
@@ -779,7 +827,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         fail("depth range must be finite and positive");
     }
     if opt.x >= r.width || opt.y >= r.height {
-        fail(str("--pick ",opt.x,",",opt.y," lies outside the ",r.width,"x",r.height," image"));
+        fail(str("--pick ",opt.x,",",opt.y," lies outside the ",r.width,"x",r.height," image"),"invalid_pick","--pick");
     }
     if opt.shutter > 0.0 && !temporal_chosen { opt.temporal = 4; }
     if opt.temporal > 1 && !angle_chosen { opt.shutter = 180.0; }
@@ -807,7 +855,9 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         check_output(opt,opt.animation);
         return;
     }
-    if opt.json_output && opt.shutter > 0.0 { fail("--json inspections use the frame time without shutter sampling"); }
+    if opt.json_output && (opt.picked || opt.scout) && opt.shutter > 0.0 {
+        fail("--json inspections use the frame time without shutter sampling");
+    }
     if qa_option && !opt.audit { fail("inspection settings require --qa"); }
     if opt.audit {
         if opt.still.len > 0 || opt.directory.len > 0 || opt.model.len > 0 || opt.pipe ||
