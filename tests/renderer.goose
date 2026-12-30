@@ -2,6 +2,42 @@ import shot from "../src";
 
 fn front() -> Camera { Camera { eye: v(0,0,3), aim: float3_0, fov: 50 } }
 
+fn test_bake() {
+    var s = Scene {};
+    var panel_mesh = Mesh {};
+    panel(panel_mesh);
+    add_mesh(s,panel_mesh);
+    var m = Mesh {};
+    mesh_vertex(m,v(0.1,0.2,0.3),float3_0,float2_0);
+    mesh_vertex(m,v(1,0,0),v(0,0,2),float2_1);
+    mesh_vertex(m,v(0,1,1),v(1,-2,3),float2_0);
+    mesh_face(m,0,1,2);
+    mesh_face(m,0,0,2);
+    let id = add_mesh(s,m);
+    for xf in [Transform {}, at(v(1.25,-3,2)),
+               Transform { rotation: spin(v(1,1,2),0.7), scale: v(-1.5,2,0.75) }] {
+        instance(s,id,xf,Material {});
+    }
+    var w = World {};
+    bake(w,s);
+    assert(w.vertices.len == 9 && w.facets.len == 3);
+    for instance,i in s.instances {
+        let t = instance.transform;
+        let q = normalize(t.rotation);
+        for p,j in m.positions {
+            let vert = w.vertices[3*i+j];
+            assert(vert.p == rotate(q,p*t.scale) + t.translation);
+            assert(vert.n == unit(rotate(q,m.normals[j]*(float3_1/t.scale))));
+            assert(vert.uv == m.uvs[j]);
+        }
+        let f = w.facets[i];
+        let k = (3*i) as i32;
+        assert(f.idx.x == k && f.idx.y == k+(if i == 2 { 2 } else { 1 }));
+        let a = w.vertices[f.idx.x].p;
+        assert(f.normal == unit(cross(w.vertices[f.idx.y].p-a,w.vertices[f.idx.z].p-a)));
+    }
+}
+
 fn test_reference() {
     // At the centre, radiance from a Lambertian plane lit at normal
     // incidence is albedo * intensity / (pi * distance squared).
@@ -144,6 +180,7 @@ fn test_interpolation() {
 }
 
 fn main() {
+    test_bake();
     test_reference();
     test_bounds();
     test_clipping();

@@ -54,23 +54,49 @@ fn bake(w: World&, s: const Scene&) {
         let mesh = s.meshes[obj.mesh];
         let xf = obj.transform;
         let rot = normalize(xf.rotation);
-        let inv = float3_1 / xf.scale;
         let flipped = xf.scale.x * xf.scale.y * xf.scale.z < 0.0;
         let offset = w.vertices.len - mesh.first_vertex;
-        for i in mesh.first_vertex..mesh.first_vertex + mesh.vertex_count {
-            let p = rotate(rot, s.positions[i] * xf.scale) + xf.translation;
-            let n = unit(rotate(rot, s.normals[i] * inv));
-            w.vertices.push(Vertex { p, n, s.uvs[i] });
+        // Pure translations keep positions and normals in the same basis.
+        // Authored normals can still be unnormalized or zero.
+        if rot.x == 0.0 && rot.y == 0.0 && rot.z == 0.0 && xf.scale == float3_1 {
+            let t = xf.translation;
+            for i in mesh.first_vertex..mesh.first_vertex + mesh.vertex_count {
+                let p = s.positions[i];
+                let n = s.normals[i];
+                let k = 1.0 / sqrt(max(n.x*n.x + n.y*n.y + n.z*n.z,1.0e-32));
+                w.vertices.push(Vertex { v(p.x+t.x,p.y+t.y,p.z+t.z),v(n.x*k,n.y*k,n.z*k),s.uvs[i] });
+            }
+        } else {
+            let inv = float3_1 / xf.scale;
+            for i in mesh.first_vertex..mesh.first_vertex + mesh.vertex_count {
+                let p = rotate(rot, s.positions[i] * xf.scale) + xf.translation;
+                let n = unit(rotate(rot, s.normals[i] * inv));
+                w.vertices.push(Vertex { p, n, s.uvs[i] });
+            }
         }
         for f in s.faces[mesh.first_face..mesh.first_face + mesh.face_count] {
             let a = (f.x + offset) as i32;
             var b = (f.y + offset) as i32;
             var c = (f.z + offset) as i32;
             if flipped { swap(b, c); }
+            // Keep the edge cross product in registers and reuse its
+            // squared magnitude for degeneracy and normalization.
             let p = w.vertices[a].p;
-            let n = cross(w.vertices[b].p - p, w.vertices[c].p - p);
-            if length_sq(n) > 1.0e-30 {
-                w.facets.push(Facet { int3 { a, b, c }, obj.material, id as i32, unit(n) });
+            let q = w.vertices[b].p;
+            let r = w.vertices[c].p;
+            let ux = q.x-p.x;
+            let uy = q.y-p.y;
+            let uz = q.z-p.z;
+            let vx = r.x-p.x;
+            let vy = r.y-p.y;
+            let vz = r.z-p.z;
+            let nx = uy*vz-uz*vy;
+            let ny = uz*vx-ux*vz;
+            let nz = ux*vy-uy*vx;
+            let n2 = nx*nx+ny*ny+nz*nz;
+            if n2 > 1.0e-30 {
+                let k = 1.0/sqrt(n2);
+                w.facets.push(Facet { int3 { a, b, c }, obj.material, id as i32, v(nx*k,ny*k,nz*k) });
             }
         }
     }
