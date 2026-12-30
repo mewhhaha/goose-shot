@@ -54,6 +54,8 @@ func load_atlas(path: String, budget: int = 268435456) -> String:
             return "unsupported normal or depth encoding"
         if not _vector([data.get("depth_min"), data.get("depth_max")], 2) or data.depth_min < 0 or data.depth_max <= data.depth_min:
             return "invalid depth range"
+        if not _vector(data.get("bounds"),3) or data.bounds[0] > 0 or data.bounds[1] < 0 or data.bounds[2] < 0:
+            return "invalid prop bounds"
         layers.append_array(["normal", "depth"])
     else:
         if data.get("lighting") not in ["fixed", "albedo"] or not _vector([data.get("step_degrees")], 1):
@@ -134,6 +136,7 @@ func make_card() -> MeshInstance3D:
     material.set_shader_parameter("span", span)
     material.set_shader_parameter("pivot_uv", offset)
     if meta.kind == "octahedral":
+        material.set_shader_parameter("bounds", _vec(meta.bounds))
         material.set_shader_parameter("normal_map", textures[1])
         material.set_shader_parameter("depth_map", textures[2])
         material.set_shader_parameter("depth_range", Vector2(meta.depth_min, meta.depth_max))

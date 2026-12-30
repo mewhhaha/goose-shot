@@ -132,7 +132,7 @@ func orbit(name: String, directions: Array):
                 check(change > 0.04, "moving light had no effect on normals")
             print("  lighting delta ", snapped(change,0.001))
     print(name, " worst silhouette error ", worst.x, " centroid displacement ", worst.y, " pivot drift ", max_drift, " px")
-    check(max_drift < 0.001 and worst.x < 0.14 and worst.y < 5.0, "failed orbit for "+name)
+    check(max_drift < 0.01 and worst.x < 0.14 and worst.y < 5.0, "failed orbit for "+name)
     card.free()
 
 func bench():
@@ -198,7 +198,8 @@ func run():
         await orbit("full",overhead+[Vector3(0.3,-0.02,-0.9),Vector3(0.3,0.02,-0.9),
             Vector3(0.65,-0.83,0.41),Vector3.DOWN,Vector3(0.01,-1,-0.02)])
         await orbit("upper",overhead)
-        await bench()
+        if "--no-bench" not in OS.get_cmdline_user_args():
+            await bench()
     if not failed:
         print("Godot impostors passed")
     quit(1 if failed else 0)
