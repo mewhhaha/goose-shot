@@ -99,7 +99,7 @@ for separate pick and scout queries.
 `./goose-shot render celadon` encodes the built-in film to
 `build/celadon.mp4` at 640 × 360, four samples and one bounce. For indirect
 light, choose `--bounces 5` or the [shared lighting preset](films.md#preview-indirect-lighting)
-`--preview`. For [full-rate lighting at four samples](../bench/results/README.md#preview-quality),
+`--preview`. For [full-rate lighting at four samples](../bench/results/c2af749.md#preview-quality),
 try `--bounces 5 --denoise 0.95 --denoise-range 0.3 --denoise-passes 3`.
 
 Use `movie` to encode your copy to a new file with FFmpeg. Bloodshot's

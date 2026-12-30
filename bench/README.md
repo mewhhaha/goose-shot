@@ -225,7 +225,7 @@ in Goose, then checks the 1080p buffers with and without interpolation.
 ./scripts/build bench/render.goose
 ./scripts/build bench/scenes/skyline.goose
 build/skyline --allow-files . -- build/skyline.mesh
-python3 bench/replay.py bench/results/skyline-3cd92af.json bench/results/skyline-exact-3cd92af.json
+python3 bench/replay.py bench/results/skyline-d6961a5.json bench/results/skyline-exact-3cd92af.json
 ```
 
 Pass `--renderer PATH` to check a different build. The script runs only
