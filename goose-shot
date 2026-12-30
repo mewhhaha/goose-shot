@@ -16,6 +16,8 @@ Goose Shot    Code-first 3D films in Goose
   ./goose-shot gpu FILM [options]        Preview via optional OpenGL or CPU fallback
   ./goose-shot FILM [options]            Build if necessary and run a film
   ./goose-shot render FILM [options]     Encode the film as build/FILM.mp4
+  ./goose-shot compare REF TEST [options] Check images or sequences against tolerances
+  ./goose-shot match FILM REF [options]   Try bounded parameter settings against a reference
   ./goose-shot movie FILM FILE [options] Encode .mp4 (H.264) or .mov (ProRes)
   ./goose-shot test [--full]             Run tests and check example films
 
@@ -40,10 +42,11 @@ case "${1:-}" in
         shift
         exec python3 "$root/scripts/assets.py" "$@"
         ;;
-    catalog)
-        command -v python3 >/dev/null || fail "Install Python 3 to search the film API."
+    catalog|compare|match)
+        command -v python3 >/dev/null || fail "Install Python 3 to run $1."
+        tool=$1
         shift
-        exec python3 "$root/scripts/catalog.py" "$@"
+        exec python3 "$root/scripts/$tool.py" "$@"
         ;;
     new) shift; exec "$root/scripts/new" "$@" ;;
     test) shift; exec "$root/scripts/test" "$@" ;;
