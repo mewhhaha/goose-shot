@@ -210,6 +210,7 @@ gives the exact frame ranges for each shot.
 - [Textures and environments](docs/textures.md), [texture baking](docs/bake_texture.md), [grading](docs/grade.md), [image formats](docs/images.md)
 - [GLB, glTF and OBJ interchange](docs/interchange.md)
 - [Reproducing the CPU and build benchmarks](bench/README.md)
+- [Previewing and publishing the GitHub Pages site](docs/site/README.md)
 
 ## Checking a change
 
