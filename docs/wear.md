@@ -14,7 +14,9 @@ red channel. The right uses all of the green.
 ```sh
 scripts/build examples/game/enamel.goose
 build/enamel --allow-files . -- --at f0 --spp 128 --still build/enamel.png
-build/enamel --allow-files . -- --at f0 --pass metallic --still build/metal.png
+for pass in albedo roughness metallic; do
+  build/enamel --allow-files . -- --at f0 --spp 4 --pass "$pass" --still "build/enamel-$pass.png"
+done
 build/enamel --allow-files . -- --at f0 --set baked=1 --export build/enamel.glb
 ```
 
@@ -41,13 +43,15 @@ fn main() {
 exposed material by ID. Both source materials and images stay available
 to other instances. Use two ordinary lit materials. One layer per
 placement is supported. Reset a variant preview before assigning wear.
+The live and baked copies retain the paint's display name. Bake a mixed
+surface before using its material ID as a variant on another placement.
 
 | Mask | Evaluation |
 | --- | --- |
 | No texture or vertex selection | Constant 1, so `amount` controls the mixture |
 | Image texture | Repeat and bilinear filter at `uv_set` 0 or 1. Load masks with `load_texture(s,path,false)` |
 | Procedural texture | Use the selected UVs or object-local position before translation, rotation and scaling |
-| `vertex:true` | Read the interpolated [vertex paint](vertex_colors.md). Alpha is useful for masking without a visible RGB tint |
+| `vertex:true` | Requires [vertex paint](vertex_colors.md). Alpha is useful for masking without a visible RGB tint |
 
 Select a `ScalarChannel` of Red, Green, Blue or Alpha. The default is Red.
 A missing alpha channel is 1. Add `offset` to the input coordinates to

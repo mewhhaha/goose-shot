@@ -13,7 +13,7 @@ fn bind(s: Scene&, instance_id: i64, exposed: i32, mask: Mask) -> const u8[:] {
     var m = s.materials[item.material];
     m.wear_layer = s.wear_layers.len as i32;
     s.wear_layers.push(layer);
-    let id = add_material(s,m);
+    let id = atlas::copy_material(s,item.material,m);
     s.instances[instance_id].material = id;
     ""
 }

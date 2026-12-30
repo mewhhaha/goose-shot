@@ -106,7 +106,43 @@ fn masks() {
     }
 }
 
+fn shared_inputs() {
+    var s = Scene {};
+    var panel0 = Mesh {};
+    panel(panel0);
+    let m = add_mesh(s,panel0);
+    let paint = add_material(s,Material {});
+    let map = pattern_texture(s,Pattern { kind:PatternKind.Wood });
+    let metal = add_material(s,Material { albedo:float3_1,texture:map });
+    assert(name_material(s,paint,"Enamel") == "");
+    instance(s,m,Transform {},paint);
+    instance(s,m,at(v(2,0,0)),metal);
+    assert(wear::bind(s,0,metal,wear::Mask { vertex:true }) != "");
+    s.materials[metal].uv_sets.base_color = 2;
+    assert(wear::bind(s,0,metal,wear::Mask {}) == "missing wear source UV set");
+    s.materials[metal].uv_sets.base_color = 0;
+    assert(s.wear_layers.len == 0 && s.materials.len == 2);
+    assert(wear::bind(s,0,metal,wear::Mask {}) == "");
+    let live = s.instances[0].material;
+    assert(material_name(s,live) == "Enamel");
+    assert(add_variant(s,"Worn") == "");
+    assert(bind_variant(s,1,"Worn",live) == "bake wear before assigning a variant");
+    let _,bad = bake_texture(s,0,16,16);
+    assert(bad == "use wear::bake for a mixed surface" && s.texels.len == 0);
+    // The second instance is the only direct user of the exposed metal.
+    // Baking it must still leave the first instance's live source intact.
+    let id,err = bake_texture(s,1,16,16);
+    assert(err == "" && id == 1 && s.instances[1].material != metal);
+    assert(s.materials[metal].texture == map);
+    assert(wear::bake(s,0,16,16) == "");
+    let baked = s.instances[0].material;
+    assert(material_name(s,baked) == "Enamel" && bind_variant(s,1,"Worn",baked) == "");
+    assert(select_variant(s,"Worn") == "" && s.instances[1].material == baked);
+    assert(save_scene(s,"build/wear-shared.glb") == "");
+}
+
 fn main() {
+    shared_inputs();
     finish_test();
     masks();
     print("paint wear endpoints, channels, point and debug passes, local masks and chart export passed");

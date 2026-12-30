@@ -137,14 +137,16 @@ fn wear::check_layer(s: const Scene&, instance_id: i64, layer: const wear::Layer
         return "choose one wear mask source";
     }
     let second = s.meshes[shape].has_uv1;
+    if mask.vertex && !s.meshes[shape].has_color { return "wear needs vertex colors for a vertex mask"; }
     if mask.uv_set > 1 || (mask.uv_set == 1 && !second) { return "missing wear mask UV set"; }
     for material in [layer.base,layer.exposed] {
         if material < 0 || material >= s.materials.len { return "unknown wear source material"; }
         let m .= s.materials[material];
         if m.wear_layer >= 0 || m.unlit_base { return "wear needs two ordinary lit materials"; }
-        if !second && ((m.texture >= 0 && m.uv_sets.base_color == 1) ||
-           (m.metallic_roughness_texture >= 0 && m.uv_sets.metallic_roughness == 1)) {
-            return "missing wear source UV set";
+        for slot in [asset::MapSlot.BaseColor,asset::MapSlot.MetallicRoughness] {
+            if asset::map_texture(m,slot) < 0 { continue; }
+            let set = asset::map_uv(m,slot);
+            if set > 1 || (set == 1 && !second) { return "missing wear source UV set"; }
         }
     }
     ""

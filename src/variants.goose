@@ -52,6 +52,7 @@ fn add_variant(s: Scene&, name: const u8[:]) -> const u8[:] {
 fn bind_variant(s: Scene&, primitive: i64, name: const u8[:], material: i32) -> const u8[:] {
     if primitive < 0 || primitive >= s.instances.len { return "unknown variant primitive"; }
     if material < 0 || material >= s.materials.len { return "unknown variant material"; }
+    if s.materials[material].wear_layer >= 0 { return "bake wear before assigning a variant"; }
     let id = looks::find(s,name);
     if id < 0 { return "unknown variant name"; }
     let head = s.instances[primitive].mapping;
@@ -112,6 +113,7 @@ fn looks::validate(s: const Scene&) -> const u8[:] {
             return "invalid variant list";
         }
         if entry.material < 0 || entry.material >= s.materials.len { return "unknown variant material"; }
+        if s.materials[entry.material].wear_layer >= 0 { return "bake wear before assigning a variant"; }
     }
     var seen: i32[>..] = [];
     var checked: bool[>..] = [];
