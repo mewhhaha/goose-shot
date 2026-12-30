@@ -1,6 +1,7 @@
 """Optional Blender + Khronos check of both glTF lobes across two importers."""
 
 from math import isclose, tau
+import os
 from pathlib import Path
 from subprocess import run
 import sys
@@ -61,7 +62,7 @@ def verify():
         run(args, cwd=ROOT, check=True)
 
     def blender(mode):
-        execute("blender", "-t", "2", "-b", "--factory-startup", "--python-exit-code",
+        execute(os.environ.get("BLENDER", "blender"), "-t", "2", "-b", "--factory-startup", "--python-exit-code",
                 "1", "--python", __file__, "--", mode)
 
     FOLDER.mkdir(parents=True, exist_ok=True)
