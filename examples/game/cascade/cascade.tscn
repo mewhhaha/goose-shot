@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://cascade.gd" id="1_game"]
+
+[node name="Cascade" type="Node3D"]
+script = ExtResource("1_game")
+
+[node name="Camera" type="Camera3D" parent="."]
+current = true
+fov = 27.0
+near = 0.1
+far = 45.0
+
+[node name="Key" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-56, -28, 0)
+light_color = Color(1, 0.947, 0.88, 1)
+light_energy = 0.27
+shadow_enabled = true
+shadow_bias = 0.14
+shadow_normal_bias = 1.4
+shadow_blur = 1.5
+directional_shadow_mode = 0
+directional_shadow_max_distance = 13.0
+
+[node name="Rim" type="OmniLight3D" parent="."]
+position = Vector3(0.8, 2.8, -1.9)
+light_color = Color(1, 0.804, 0.596, 1)
+light_energy = 1.65
+omni_range = 7.0
+
+[node name="Fill" type="OmniLight3D" parent="."]
+position = Vector3(4.2, 1.1, 2.75)
+light_color = Color(0.82, 0.87, 1, 1)
+light_energy = 1.7
+omni_range = 7.0
