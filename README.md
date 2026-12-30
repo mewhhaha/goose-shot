@@ -31,6 +31,14 @@ Ask a film for its parameters and adjust them without recompiling. Frames are ze
 
 Only movie encoding requires FFmpeg. For the full film, `./goose-shot render orbit` writes `build/orbit.mp4`. Use `movie` to choose another output path, with `.mp4` for H.264 and `.mov` for ProRes. The launcher grants a film access to the current directory and permission to start rendering workers. Run trusted films from your project directory.
 
+With Python 3 installed, [search the local API](docs/catalog.md) for signatures, defaults, source lines and examples. The catalog also works before compiler setup.
+
+```sh
+./goose-shot catalog area light
+./goose-shot catalog Material.roughness
+./goose-shot catalog sim::cloth --kind fn --json
+```
+
 ## Performance
 
 On the 1080p pottery study, Goose Shot rendered shaded frames **11.94× to 16.64× faster** than Bloodshot's Linux CPU renderer after warm-up. These medians cover seven renders of 21,026 triangles under one point light on an AMD EPYC 9V74.

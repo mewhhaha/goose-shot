@@ -21,6 +21,48 @@ def run(*args, film="orbit", ok=True, allow_fork=True):
     return result.stdout
 
 
+def check_catalog(tmp):
+    # The catalog runs without a compiled film and resolves its own source tree.
+    cmd = [Path("goose-shot").resolve(), "catalog"]
+
+    def catalog(*args):
+        return sp.check_output([*cmd, *args], cwd=tmp, text=True)
+
+    def lookup(*args):
+        return json.loads(catalog("--json", *args))
+
+    overview = catalog()
+    assert "area_light" in overview and "sim::cloth" in overview and "prepare" not in overview
+    panel = catalog("AREA", "light")
+    assert panel.startswith("area_light ") and "two_sided: bool = false)" in panel
+    assert "src/world.goose:" in panel and "docs/films.md" in panel
+    material = lookup("Material.roughness", "--limit", "1")[0]
+    assert material["name"] == "Material" and "roughness: f32 =" in material["signature"]
+    cloth = lookup("sim::cloth", "--kind", "fn")
+    assert len(cloth) == 2 and len({row["signature"] for row in cloth}) == 2
+    assert all(row["name"] == "sim::cloth" and row["namespace"] == "sim" for row in cloth)
+    assert {row["namespace"] for row in lookup("rig::")} == {"rig"}
+    assert lookup("no_such_declaration") == []
+    assert sp.run([*cmd, "--limit", "0"], cwd=tmp, capture_output=True).returncode == 2
+
+    entries = lookup()
+    signatures = {row["name"]: row["signature"] for row in entries}
+    assert signatures["view"].endswith("lens: float2 = float2_0) -> View")
+    assert signatures["track"].startswith("fn track<T>(")
+    assert "Procedural { pattern: Pattern }" in signatures["Texture"]
+    assert "-> i64, i64, const u8[:]" in signatures["load_rgb"]
+    files = {}
+    for row in entries:
+        source = row["source"]
+        assert source == f"src/{row['module']}.goose" and Path(row["guide"]).is_file()
+        if source not in files:
+            files[source] = Path(source).read_text().splitlines()
+        assert row["name"].split("::")[-1] in files[source][row["line"] - 1]
+        if row["example"]:
+            example, line = row["example"].rsplit(":", 1)
+            assert row["name"] in Path(example).read_text().splitlines()[int(line) - 1]
+
+
 def check_template(tmp):
     # The source can live in a nested directory with spaces. Build it
     # directly into this temporary directory to leave user films alone.
@@ -227,6 +269,7 @@ def check(tmp):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir="build") as directory:
         tmp = Path(directory).resolve().relative_to(Path.cwd())
+        check_catalog(tmp)
         check(tmp)
         check_template(tmp)
         check_build(tmp)

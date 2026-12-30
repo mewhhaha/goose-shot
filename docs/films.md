@@ -4,6 +4,10 @@ Run `./goose-shot list` for examples and `./goose-shot orbit --help` for the com
 
 ## Start a film
 
+Browse [the film API](catalog.md) with `./goose-shot catalog`. Search for
+a name such as `./goose-shot catalog photograph` to see its signature
+and find a film that uses it.
+
 ```sh
 ./goose-shot new films/river.goose tide
 ./goose-shot films/river.goose --at f20 --size 480x270 --spp 2 --still build/river.png

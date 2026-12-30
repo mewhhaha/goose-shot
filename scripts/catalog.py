@@ -1,0 +1,191 @@
+"""Browse film authoring declarations from this checkout, without building Goose."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import textwrap
+
+ROOT = Path(__file__).resolve().parents[1]
+
+# Goose modules also contain renderer internals. Select the author-facing names
+# here and read every overload, field and default from the actual source.
+MODULES = {
+    "shot": ("films", "film render"),
+    "options": ("films", "Film fail"),
+    "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
+                  "blend photograph orbit"),
+    "types": ("films", "Mesh MeshRange Transform PatternKind Pattern Texture Material Instance "
+              "Camera Light Scene v at add_mesh instance clear_scene"),
+    "world": ("films", "unit rgb peak luminance spin point_light area_light View view camera_ray project"),
+    "mesh": ("modeling", "rectangle panel plane cyclorama lathe_profile lathe ring uv_sphere sphere "
+             "torus cylinder box rounded_box LoftOptions loft SweepPoint sweep spline subdivide "
+             "recompute_normals twist"),
+    "sdf": ("modeling", "sphere box cylinder torus capsule union intersect subtract shell "
+            "smooth_union smooth_intersect smooth_subtract Grid Stats surface"),
+    "textures": ("textures", "pattern_texture texture_linear texture_rgb load_texture load_environment "
+                 "environment_color material_color Pigment sample_material"),
+    "bake_texture": ("bake_texture", "bake_texture"),
+    "interchange": ("interchange", "load_scene load_mesh save_scene save_mesh"),
+    "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
+            "sample swing reach Delta Morph capture morph Influence Weights pair skin"),
+    "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),
+    "rigid": ("rigid", "Shape Body Plane Impact Config Pose State reset solve pose transform"),
+    "groom": ("groom", "Brush Stroke Style Dynamics Guide Knot State clear reset guide scatter solve point fibres"),
+    "water": ("water", "Drop Barrier Pool State frequency solve height surface"),
+    "render": ("films", "Pass Render"),
+    "grade": ("grade", "Curve Grade develop"),
+    "image": ("images", "save_rgb save_linear"),
+    "texture_io": ("images", "load_rgb load_hdr"),
+    "inspect": ("films", "validate scout pick"),
+    "qa": ("qa", "Settings Counts Reason Issue Finding State check format_frame format_summary "
+           "print_frame print_summary"),
+    "measure": ("films", "Timings measure median_ms pass_name print_timings"),
+    "trig": ("films", "sin cos tan atan2 exp2 log2 pow"),
+}
+
+# Mention common search terms that don't occur in a function signature.
+HINTS = {
+    "film": "Call film(spec, draw) with a draw(s: Scene&, f: Frame) callback.",
+    "sdf::surface": "Pass a distance function, e.g. sdf::surface(m, lo, hi, 96) { p => sdf::sphere(p, 0.5) }.",
+    "save_scene": "Export a scene to GLB, glTF or OBJ.",
+    "save_mesh": "Export a mesh to GLB, glTF or OBJ.",
+    "load_scene": "Import a scene from GLB, glTF or OBJ.",
+    "load_mesh": "Import GLB, glTF or OBJ geometry as a single mesh in world coordinates.",
+    "load_rgb": "Read PNG, JPG, JPEG or PPM into RGB bytes.",
+    "load_hdr": "Read an HDR, RGBE or PFM file into linear RGB.",
+    "save_rgb": "Write RGB bytes to PNG or PPM.",
+    "save_linear": "Write linear RGB to OpenEXR or PFM.",
+    "groom::fibres": "Build a triangle mesh for hair or fur from styled guides.",
+}
+
+DECL = re.compile(r"^(?:root |inline )?(fn|enum|struct) ([\w:]+)", re.M)
+DELIMITER = re.compile(r"[(){}]")
+
+
+def signature(code, decl):
+    # A default argument may itself contain a struct literal. Only an outer
+    # brace starts the function body. Keep entire structs and enum payloads.
+    depth = 0
+    for token in DELIMITER.finditer(code, decl.end()):
+        if token[0] == "{" and depth == 0 and decl[1] == "fn":
+            return " ".join(code[decl.start():token.start()].split())
+        depth += 1 if token[0] in "({" else -1
+        if depth == 0 and token[0] == "}":
+            lines = code[decl.start():token.end()].splitlines()
+            return "\n".join(line.rstrip() for line in lines if line.strip())
+    raise ValueError(f"Unfinished declaration for {decl[2]}")
+
+
+def catalog():
+    # A name can have several overloads. Link one example of the name as a
+    # starting point, without attempting to type-check the example.
+    examples = {}
+    for path in sorted((ROOT / "examples").glob("*.goose")):
+        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for name in re.findall(r"\b(?:\w+::)*\w+(?=(?:<[\w:]+>)?\s*[({])", line.partition("//")[0]):
+                examples.setdefault(name, f"examples/{path.name}:{i}")
+
+    for module, (guide, names) in MODULES.items():
+        source = f"src/{module}.goose"
+        raw = (ROOT / source).read_text(encoding="utf-8")
+        lines = raw.splitlines()
+        code = re.sub(r"//[^\n]*", "", raw)
+        namespace = re.search(r"^namespace (\w+);", code, re.M)
+        prefix = namespace[1] if namespace else ""
+        wanted = set(names.split())
+        found = set()
+        for decl in DECL.finditer(code):
+            if decl[2] not in wanted:
+                continue
+            found.add(decl[2])
+            name = f"{prefix}::{decl[2]}" if prefix else decl[2]
+            row = code.count("\n", 0, decl.start())
+            start = row
+            while start and lines[start - 1].startswith("//"):
+                start -= 1
+            notes = " ".join(line[2:].strip() for line in lines[start:row])
+            page = "textures" if name in ("PatternKind", "Pattern", "Texture") else guide
+            yield dict(name=name, kind=decl[1], module=module, namespace=prefix,
+                       signature=signature(code, decl), source=source,
+                       line=row + 1, guide=f"docs/{page}.md", example=examples.get(name),
+                       description=HINTS.get(name, notes))
+        if wanted - found:
+            raise ValueError(f"Missing declarations in {source}: {', '.join(sorted(wanted - found))}")
+
+
+def words(text):
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def search(entries, query):
+    if not query:
+        return entries
+    terms = words(query)
+    scope = re.match(r"(\w+)::", query.lower())
+    matches = []
+    for item in entries:
+        if scope and scope[1] != item["namespace"]:
+            continue
+        name = item["name"]
+        text = " ".join((name, item["signature"], item["module"], item["description"])).lower()
+        if all(term in text or term == Path(item["guide"]).stem for term in terms):
+            matches.append(item)
+
+    # Exact spellings distinguish e.g. sim::Cloth (type) and sim::cloth (builder).
+    def rank(item):
+        name = item["name"]
+        short = name.split("::")[-1]
+        return (name != query, short != query, words(name) != terms, words(short) != terms,
+                not all(term in name.lower() for term in terms), words(item["module"]) != terms)
+
+    return sorted(matches, key=rank)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="goose-shot catalog", description=__doc__)
+    parser.add_argument("query", nargs="*", help="words in a name, module, declaration or description")
+    parser.add_argument("--kind", choices=["fn", "struct", "enum"], help="filter by declaration kind")
+    parser.add_argument("--json", action="store_true", help="print all matching declarations as JSON")
+    parser.add_argument("--limit", type=int, help="limit results (default 10 for text searches)")
+    args = parser.parse_args()
+    if args.limit is not None and args.limit < 1:
+        parser.error("--limit must be positive")
+    query = " ".join(args.query).strip()
+    if query and not words(query):
+        parser.error("search for a name or keyword")
+    try:
+        entries = [e for e in catalog() if not args.kind or e["kind"] == args.kind]
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+
+    if not query and not args.json and not args.limit:
+        print("Goose Shot film API    Try ./goose-shot catalog area_light\n")
+        for module in MODULES:
+            names = dict.fromkeys(e["name"] for e in entries if e["module"] == module)
+            if names:
+                print(textwrap.fill("  ".join(names), width=96, initial_indent=f"{module:<15}",
+                                    subsequent_indent=" " * 15))
+        return
+    results = search(entries, query)
+    if args.json:
+        print(json.dumps(results[:args.limit], indent=2))
+        return
+    if not results:
+        print("No matching declarations. Run ./goose-shot catalog to browse the modules.")
+        return
+    limit = args.limit or 10
+    for item in results[:limit]:
+        print(f"{item['name']}    {item['source']}:{item['line']}    {item['guide']}")
+        print(textwrap.indent(item["signature"], "  "))
+        if item["description"]:
+            print(textwrap.fill(item["description"], width=96, initial_indent="  ", subsequent_indent="  "))
+        if item["example"]:
+            print("  Example in", item["example"])
+        print()
+    if len(results) > limit:
+        print(f"Showing {limit} of {len(results)} matches. Use --limit {len(results)} to see all.")
+
+
+if __name__ == "__main__":
+    main()
