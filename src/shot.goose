@@ -7,6 +7,7 @@ import .rig;
 import .ik;
 import .groom;
 import .water;
+import .terrain;
 import .soft;
 import .fracture;
 import .foliage;
