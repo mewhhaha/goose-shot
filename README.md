@@ -89,8 +89,8 @@ launches per case on an AMD EPYC 9V74.
 
 Goose Shot rasterizes primary visibility. On flat, rough, untextured
 surfaces it can interpolate smooth lighting. It resolves shadow edges at
-each sample. [With interpolation disabled](bench/results/2b1e303.md#per-sample-shading-at-1080p),
-seven of eight warm cases reached 10×. The eighth measured 9.93×.
+each sample. [With interpolation disabled](bench/results/3cd92af.md#per-sample-shading-at-1080p),
+seven of eight warm cases reached 10×. One-sample Skyline on four CPUs measured 8.59×.
 The engines use different subpixel
 patterns. At four samples, the 1080p linear images agreed to 56.32 dB
 PSNR on Pottery and 51.00 dB on Skyline.

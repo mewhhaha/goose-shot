@@ -61,6 +61,31 @@ miss in the two 1080p depth passes. Linear RGB agreement at one and
 four samples was 48.78 and 56.32 dB PSNR on Pottery and 40.43 and
 51.00 dB on Skyline. The engines use different subpixel positions.
 
+## Per-sample shading at 1080p
+
+With `--exact`, Goose Shot evaluates the material and lighting at every
+lit sample. It still rasterizes primary visibility. This test used three
+launches per case with two timed frames each. We checked all 48 linear
+RGB hashes against each renderer's [earlier per-sample results](2b1e303.md#per-sample-shading-at-1080p).
+Every buffer matched. **7 of 8** cases reached 10× warm and
+**5 of 8** reached it with setup included. At one sample on four
+CPUs, Skyline measured 8.59× after warm-up. Its median rose from
+47.57 ms in the earlier test to 51.30 ms here, while Bloodshot's
+median fell from 472.37 to 440.50 ms. Both effects reduce the ratio.
+
+| Scene | CPUs | Pass | Bloodshot | Goose Shot | Warm speedup | First frame speedup | Image agreement |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Pottery | 1 | 1 spp | 1,322.93 ms | 96.17 ms | 13.76× | 15.32× | 48.78 dB |
+| Pottery | 1 | 4 spp | 5,208.99 ms | 389.52 ms | 13.37× | 13.42× | 56.32 dB |
+| Pottery | 4 | 1 spp | 411.51 ms | 34.06 ms | 12.08× | 12.15× | 48.78 dB |
+| Pottery | 4 | 4 spp | 1,495.35 ms | 121.70 ms | 12.29× | 11.71× | 56.32 dB |
+| Skyline | 1 | 1 spp | 1,596.16 ms | 128.88 ms | 12.38× | 9.64× | 40.43 dB |
+| Skyline | 1 | 4 spp | 6,184.81 ms | 490.85 ms | 12.60× | 12.52× | 51.00 dB |
+| Skyline | 4 | 1 spp | 440.50 ms | 51.30 ms | 8.59× | 8.36× | 40.43 dB |
+| Skyline | 4 | 4 spp | 1,754.74 ms | 154.29 ms | 11.37× | 9.80× | 51.00 dB |
+
+[Pottery per-sample trials](pottery-exact-3cd92af.json) · [Skyline per-sample trials](skyline-exact-3cd92af.json)
+
 ## First frames across Goose builds
 
 In paired tests on four CPUs, Goose Shot 3cd92af was faster on the first
@@ -178,6 +203,10 @@ python3 bench/check_celadon.py bench/results/celadon \
     --preview-image bench/results/celadon/preview-d67133b.png \
     --report bench/results/celadon-3cd92af.json | cmp - bench/results/quality-3cd92af.json
 ```
+
+For per-sample timings, rerun the comparison loop with `--exact`,
+`--modes rgb`, `--launches 3` and `--trials 2`. Write the new reports
+to separate paths.
 
 To compare first frames with [2b1e303](https://github.com/mewhhaha/goose-shot/tree/2b1e303a59dde20fde17bfbb075d5b4b12907e3b),
 build each renderer against its own source tree.
