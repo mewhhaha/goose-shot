@@ -8,9 +8,9 @@ One-sample Skyline on four CPUs reached 8.54× on the first frame.
 
 [The previous run](4c8902f.md) used one process and seven warm frames per case.
 
-The [input reuse study](inputs.md) compares two Goose Shot builds on 48-frame
-sequences. Decoding the material and environment images once cut the
-textured preview from 2.32 seconds to 0.95 seconds.
+The [input reuse study](inputs.md) compares Goose Shot builds on 48-frame
+sequences. Sharing the decoded images reduced the textured preview
+from 831 to 717 ms. The control without file inputs was 6% slower.
 
 ## Earlier measurements for c2af749
 

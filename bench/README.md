@@ -349,18 +349,21 @@ above, which checks scene-linear images before either display transform.
 Compare two versions of the Orbit executable on all 48 frames. This
 test needs Python 3 and the two Goose compilers. It runs without a
 Bloodshot checkout. Use Bash, choose one available CPU and build each
-revision against its own copy of the library.
+revision against its own copy of the library. These commands reproduce
+the [pixel sharing comparison](results/inputs.md#sharing-decoded-pixels).
+For [the earlier decoding test](results/inputs.md#decoding-once-per-run),
+use `87c6e94` and `42d9cab` in place of the two revisions below.
 
 ```bash
 ./scripts/setup
 export PATH="$PWD/.tools/goose-to-wasm-v2026.6-35/bin:$PWD/.tools/wtime-v0.18.59:$PATH"
-for rev in 87c6e94 42d9cab; do
+for rev in 3968505 cb28c96; do
     mkdir -p "build/inputs/$rev"
     git archive "$rev" src scripts examples | tar -x -C "build/inputs/$rev"
     (cd "build/inputs/$rev" && ./scripts/build examples/orbit.goose)
     cp "build/inputs/$rev/build/orbit" "build/inputs/orbit-$rev"
 done
-taskset -c 0 python3 bench/time_inputs.py build/inputs/orbit-{87c6e94,42d9cab} \
+taskset -c 0 python3 bench/time_inputs.py build/inputs/orbit-{3968505,cb28c96} \
     --launches 6 >build/inputs/textures.json
 ```
 
@@ -386,7 +389,7 @@ done
 for model in BoxAnimated BrainStem Fox MorphStressTest; do
     curl -fsSL "$base/$model/glTF-Binary/$model.glb" -o "build/inputs/models/$model.glb"
 done
-taskset -c 0 python3 bench/time_inputs.py build/inputs/orbit-{87c6e94,42d9cab} \
+taskset -c 0 python3 bench/time_inputs.py build/inputs/orbit-{3968505,cb28c96} \
     --launches 6 --models build/inputs/models >build/inputs/all.json
 ```
 
