@@ -16,12 +16,14 @@ struct Space {
 
 struct Vector { value: float3, record: i64 }
 struct Coord { value: float2, record: i64 }
-struct Corner { point: i64, uv: i64 = -1, normal: i64 = -1, uv1: i64 = -1 }
+struct Tint { value: float4, record: i64 }
+struct Corner { point: i64, uv: i64 = -1, normal: i64 = -1, uv1: i64 = -1, color: i64 = -1 }
 struct Polygon { first: i64, count: i64, slot: i64, record: i64 }
 
 root struct Builder {
     source: u8[>..] = [], space: Space = Space {}, materials: i64 = 1,
     points: Vector[>..] = [], normals: Vector[>..] = [], coords: Coord[>..] = [],
+    colors: Tint[>..] = [],
     corners: Corner[>..] = [], polygons: Polygon[>..] = [],
     error: u8[>..] = [],
 }
@@ -31,6 +33,7 @@ fn begin(b: Builder&, source: const u8[:], space: Space = Space {}, materials: i
     b.points.clear();
     b.normals.clear();
     b.coords.clear();
+    b.colors.clear();
     b.corners.clear();
     b.polygons.clear();
     b.source.clear();
@@ -52,6 +55,11 @@ fn normal(b: Builder&, n: float3, record: i64) -> i64 {
 fn uv(b: Builder&, value: float2, record: i64) -> i64 {
     b.coords.push(Coord { value,record });
     b.coords.len-1
+}
+
+fn color(b: Builder&, value: float4, record: i64) -> i64 {
+    b.colors.push(Tint { value,record });
+    b.colors.len-1
 }
 
 fn polygon(b: Builder&, corners: const Corner[:], record: i64, material: i64 = 0) -> i64 {
@@ -119,6 +127,9 @@ fn assemble(b: Builder&, model: cage::Model&) -> bool {
     for p in b.coords {
         if !texture::finite2(p.value) { return problem(b,p.record,"UV","non-finite coordinate"); }
     }
+    for c in b.colors {
+        if !valid_color(c.value) { return problem(b,c.record,"color","expected linear RGBA in [0,1]"); }
+    }
     var face: cage::Corner[>..] = [];
     for f in b.polygons {
         if f.count < 3 || !asset::check_range(f.first,f.count,b.corners.len) {
@@ -136,7 +147,10 @@ fn assemble(b: Builder&, model: cage::Model&) -> bool {
             if c.normal < -1 || c.normal >= normals.len { return problem(b,f.record,"normal","index out of range"); }
             let n = if c.normal >= 0 { normals[c.normal] } else { float3_0 };
             if c.uv1 >= 0 { model.has_uv1 = true; }
-            face.push(cage::Corner { c.point,coord(b,c.uv),n,coord(b,c.uv1) });
+            if c.color < -1 || c.color >= b.colors.len { return problem(b,f.record,"color","index out of range"); }
+            if c.color >= 0 { model.has_colors = true; }
+            let tint = if c.color >= 0 { b.colors[c.color].value } else { float4_1 };
+            face.push(cage::Corner { c.point,coord(b,c.uv),n,coord(b,c.uv1),tint });
         }
         cage::face(model,face,f.slot);
     }

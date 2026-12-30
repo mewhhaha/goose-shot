@@ -101,10 +101,14 @@ fn read_part(model: Model&, scene: Scene&, doc: const asset::Document&, plan: as
     let problem = read_influences(model,doc,plan,primitive.attributes,count,mesh);
     if problem.message.len > 0 { return problem; }
     let start = input.first_vertex;
-    let range = MeshRange { v0,count,model.faces.len,input.face_count,input.has_uv1 };
+    let range = MeshRange { v0,count,model.faces.len,input.face_count,input.has_uv1,input.has_color };
     model.positions.append(scene.positions[start..start+count]);
     model.normals.append(scene.normals[start..start+count]);
     model.uvs.append(scene.uvs[start..start+count]);
+    if input.has_color {
+        if model.colors.len == 0 { model.colors.resize(v0,float4_1); }
+        model.colors.append(scene.colors[start..start+count]);
+    } else if model.colors.len > 0 { model.colors.resize(v0+count,float4_1); }
     if input.has_uv1 {
         if model.uvs1.len == 0 { model.uvs1.resize(v0,float2_0); }
         model.uvs1.append(scene.uvs1[start..start+count]);

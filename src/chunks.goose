@@ -70,6 +70,7 @@ fn build(m: Mesh&, starts: i32[>..]&, f: const terrain::Field&, t: biome::Tile,
     m.normals.clear();
     m.uvs.clear();
     m.uvs1.clear();
+    m.colors.clear();
     m.faces.clear();
     starts.clear();
     var ids: i32[>..] = [];

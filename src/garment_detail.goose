@@ -11,6 +11,7 @@ root struct Detail {
     normals: float3[>..] = [],
     uvs: float2[>..] = [],
     uvs1: float2[>..] = [],
+    colors: float4[>..] = [],
     faces: int3[>..] = [],
 }
 
@@ -63,7 +64,9 @@ fn bind_detail(out: Detail&, s: const State&, detail: const Mesh&,
     out.uvs.clear();
     out.uvs.append(detail.uvs);
     out.uvs1.clear();
+    out.colors.clear();
     out.uvs1.append(detail.uvs1);
+    out.colors.append(detail.colors);
     out.faces.clear();
     out.faces.append(detail.faces);
     Report {}
@@ -78,7 +81,9 @@ fn restore(out: Mesh&, detail: const Detail&) -> bool {
     out.uvs.clear();
     out.uvs.append(detail.uvs);
     out.uvs1.clear();
+    out.colors.clear();
     out.uvs1.append(detail.uvs1);
+    out.colors.append(detail.colors);
     out.faces.clear();
     out.faces.append(detail.faces);
     true
@@ -117,6 +122,6 @@ fn drape(out: Mesh&, s: const State&, detail: const Detail&) -> Report {
 
 fn unpose(out: Mesh&, s: const State&, detail: const Detail&, edited: const Mesh&) -> Report {
     if edited.faces != detail.faces || edited.positions.len != detail.pins.len ||
-       edited.uvs != detail.uvs || edited.uvs1 != detail.uvs1 { return Report { Status.BadDetail }; }
+       edited.colors != detail.colors || edited.uvs != detail.uvs || edited.uvs1 != detail.uvs1 { return Report { Status.BadDetail }; }
     remap(out,s,detail,edited.positions[..])
 }

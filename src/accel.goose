@@ -403,6 +403,12 @@ fn prepare_masks(tree: Tree&, w: const World&, s: const Scene&) {
         var face = MaskFace { a.p,cross(ac,normal),cross(normal,ab),uv,
                               texture::transform_uv(m,ub-ua),texture::transform_uv(m,uc-ua),
                               m.alpha,m.alpha_cutoff };
+        if w.colors.len > 0 {
+            let start = w.colors[f.idx.x].w;
+            face.alpha = m.alpha*start;
+            face.alpha_u = m.alpha*(w.colors[f.idx.y].w-start);
+            face.alpha_v = m.alpha*(w.colors[f.idx.z].w-start);
+        }
         if m.texture >= 0 {
             match s.textures[m.texture] {
                 Image img => {

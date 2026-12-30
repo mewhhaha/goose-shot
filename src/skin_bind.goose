@@ -31,6 +31,7 @@ root struct Binding {
     normals: float3[>..] = [],
     uvs: float2[>..] = [],
     uvs1: float2[>..] = [],
+    colors: float4[>..] = [],
     faces: int3[>..] = [],
     vertices: i32[>..] = [],
     groups: i32[>..] = [],
@@ -157,7 +158,9 @@ fn bind(out: Binding&, source: const Mesh&, detailed: const Mesh&,
     out.uvs.clear();
     out.uvs.append(detailed.uvs);
     out.uvs1.clear();
+    out.colors.clear();
     out.uvs1.append(detailed.uvs1);
+    out.colors.append(detailed.colors);
     out.faces.clear();
     out.faces.append(detailed.faces);
     out.vertices.clear();
@@ -171,7 +174,7 @@ fn bind(out: Binding&, source: const Mesh&, detailed: const Mesh&,
 
 fn bytes(b: const Binding&) -> i64 {
     bytes_of(b.pins[..]).len + bytes_of(b.source_faces[..]).len + bytes_of(b.positions[..]).len +
-    bytes_of(b.normals[..]).len + bytes_of(b.uvs[..]).len + bytes_of(b.uvs1[..]).len +
+    bytes_of(b.normals[..]).len + bytes_of(b.uvs[..]).len + bytes_of(b.uvs1[..]).len + bytes_of(b.colors[..]).len +
     bytes_of(b.faces[..]).len + bytes_of(b.vertices[..]).len + bytes_of(b.groups[..]).len +
     bytes_of(b.edges[..]).len
 }

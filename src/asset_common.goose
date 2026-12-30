@@ -106,8 +106,12 @@ fn check_mesh<Source>(s: const Source&, r: MeshRange) -> const u8[:] {
     if (r.has_uv1 || s.uvs1.len != 0) && s.uvs1.len != s.positions.len {
         return "TEXCOORD_1 needs one UV per vertex";
     }
+    if (r.has_color || s.colors.len != 0) && s.colors.len != s.positions.len {
+        return "COLOR_0 needs one color per vertex";
+    }
     let end = r.first_vertex + r.vertex_count;
     for i in r.first_vertex..end {
+        if r.has_color && !valid_color(s.colors[i]) { return "COLOR_0 values must be in [0,1]"; }
         if r.has_uv1 && (!finite(s.uvs1[i].x) || !finite(s.uvs1[i].y)) { return "non-finite TEXCOORD_1"; }
         if !finite(s.positions[i]) || !finite(s.normals[i]) ||
            !finite(s.uvs[i].x) || !finite(s.uvs[i].y) {
@@ -155,6 +159,8 @@ fn bake<Source>(dst: Mesh&, s: const Source&, r: MeshRange, m: float4x4, pending
     let normal_matrix = transpose(inverse(linear));
     let base = dst.positions.len;
     let second = dst.uvs1.len;
+    let painted = dst.colors.len;
+    if r.has_color && painted == 0 { dst.colors.resize(base,float4_1); }
     if r.has_uv1 && second == 0 { dst.uvs1.resize(base,float2_0); }
     let offset = base - r.first_vertex;
     if base + r.vertex_count > 2147483647 { return "mesh exceeds the index limit"; }
@@ -166,11 +172,14 @@ fn bake<Source>(dst: Mesh&, s: const Source&, r: MeshRange, m: float4x4, pending
             dst.normals.resize(base);
             dst.uvs.resize(base);
             dst.uvs1.resize(second);
+            dst.colors.resize(painted);
             return "non-finite transformed vertex";
         }
         dst.positions.push(p);
         dst.normals.push(if pending_flat { float3_0 } else { unit_normal(n) });
         dst.uvs.push(s.uvs[i]);
+        if r.has_color { dst.colors.push(s.colors[i]); }
+        else if painted != 0 { dst.colors.push(float4_1); }
         if r.has_uv1 { dst.uvs1.push(s.uvs1[i]); }
         else if second != 0 { dst.uvs1.push(float2_0); }
     }

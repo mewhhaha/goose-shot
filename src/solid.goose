@@ -222,10 +222,12 @@ fn surface(out: Mesh&, s: const State&) -> bool {
     out.normals.clear();
     out.uvs.clear();
     out.uvs1.clear();
+    out.colors.clear();
     out.faces.clear();
     out.uvs.append(s.uvs);
     if s.uvs.len == 0 { out.uvs.resize(s.bindings.len,float2_0); }
     out.uvs1.append(s.uvs1);
+    out.colors.append(s.colors);
     out.faces.append(s.faces);
     for hit,i in s.bindings {
         let element .= s.elements[hit.element];
@@ -251,5 +253,5 @@ fn bytes(s: const State&) -> i64 {
     bytes_of(s.particles[..]).len + bytes_of(s.elements[..]).len + bytes_of(s.edges[..]).len +
     bytes_of(s.current[..]).len + bytes_of(s.prior[..]).len + bytes_of(s.work[..]).len +
     bytes_of(s.sample[..]).len + bytes_of(s.bindings[..]).len + bytes_of(s.normals[..]).len +
-    bytes_of(s.uvs[..]).len + bytes_of(s.uvs1[..]).len + bytes_of(s.faces[..]).len
+    bytes_of(s.uvs[..]).len + bytes_of(s.uvs1[..]).len + bytes_of(s.colors[..]).len + bytes_of(s.faces[..]).len
 }

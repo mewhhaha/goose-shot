@@ -145,6 +145,7 @@ fn build(out: Mesh&, dst: Info&, p: Profile, max_triangles: i64 = 131072) -> con
     out.normals.clear();
     out.uvs.clear();
     out.uvs1.clear();
+    out.colors.clear();
     out.faces.clear();
     for f in m.faces {
         let a = m.positions[f.x];
