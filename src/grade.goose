@@ -70,6 +70,11 @@ fn grade_filter(src: const float3[:], width: i64, height: i64, strength: f32,
                 tolerance: f32, despeckle: bool, dst: float3[:],
                 first_row: i64 = 0, end_row: i64 = -1, stride: i64 = 1) {
     let scale = 0.25 / max(1.0e-12, tolerance*tolerance);
+    // Precompute the row-major neighborhood for interior pixels. Moving
+    // a factor of two across t*t is exact since positive t is in [2^-24,1].
+    let pitch = width*stride;
+    let offsets = [-pitch-stride,-pitch,-pitch+stride,-stride,stride,pitch-stride,pitch,pitch+stride];
+    let gains: f32[8] = [1,2,1,2,2,1,2,1];
     let stop = if end_row < 0 { height } else { end_row };
     for y in first_row..stop {
         // Clip the 3x3 lattice before stepping across the source.
@@ -85,23 +90,42 @@ fn grade_filter(src: const float3[:], width: i64, height: i64, strength: f32,
             var b: f32 = 0.0;
             let first = if x >= stride { 0 } else { 1 };
             let end = if x+stride < width { 3 } else { 2 };
-            for dy in lo..hi {
-                let j = y+(dy-1)*stride;
-                let row = j*width;
-                let wy: f32 = if y == j { 2.0 } else { 1.0 };
-                for dx in first..end {
-                    let u = x+(dx-1)*stride;
-                    let p .= src[row+u];
+            if lo == 0 && hi == 3 && first == 0 && end == 3 && k > 0.0 {
+                // The center contributes no RGB delta. Insert its exact
+                // weight in sequence to preserve floating-point rounding.
+                for n in 8 {
+                    if n == 4 { weight += 4.0; }
+                    let p .= src[i+offsets[n]];
                     let dr = p.x-c.x;
                     let dg = p.y-c.y;
                     let db = p.z-c.z;
                     let t = 1.0 - k*(dr*dr + dg*dg + db*db);
                     if t <= 0.0 { continue; }
-                    let w = wy*t*t*(if x == u { 2.0 } else { 1.0 });
+                    let w = gains[n]*t*t;
                     weight += w;
                     r += dr*w;
                     g += dg*w;
                     b += db*w;
+                }
+            } else {
+                for dy in lo..hi {
+                    let j = y+(dy-1)*stride;
+                    let row = j*width;
+                    let wy: f32 = if y == j { 2.0 } else { 1.0 };
+                    for dx in first..end {
+                        let u = x+(dx-1)*stride;
+                        let p .= src[row+u];
+                        let dr = p.x-c.x;
+                        let dg = p.y-c.y;
+                        let db = p.z-c.z;
+                        let t = 1.0 - k*(dr*dr + dg*dg + db*db);
+                        if t <= 0.0 { continue; }
+                        let w = wy*t*t*(if x == u { 2.0 } else { 1.0 });
+                        weight += w;
+                        r += dr*w;
+                        g += dg*w;
+                        b += db*w;
+                    }
                 }
             }
             // An isolated path can be much brighter than the rest of the
@@ -155,55 +179,88 @@ fn refine_rows(src: const float3[:], dst: float3[:], width: i64, height: i64,
                lo: i64, hi: i64, step: i64, strength: f32, tolerance: f32, despeckle: bool) {
     let scale = 0.25 / max(1.0e-12, tolerance*tolerance);
     for y in lo..hi {
+        let complete = y >= step && y+step < height;
+        let upper = max(0,y-step)*width;
+        let lower = min(height-1,y+step)*width;
+        let top = src[upper..upper+width];
+        let middle = src[y*width..(y+1)*width];
+        let bottom = src[lower..lower+width];
         for x in width {
             let i = y*width+x;
-            let c .= src[i];
-            let base = c.x*c.x + c.y*c.y + c.z*c.z + 0.0024;
+            let c .= middle[x];
+            let cx = c.x;
+            let cy = c.y;
+            let cz = c.z;
+            let base = cx*cx + cy*cy + cz*cz + 0.0024;
             var weight: f32 = 4.0;
             var r: f32 = 0;
             var g: f32 = 0;
             var b: f32 = 0;
-            var sum = float3_0;
+            var sx: f32 = 0;
+            var sy: f32 = 0;
+            var sz: f32 = 0;
             var squares: f32 = 0;
             var nearest: f32 = 1.0e30;
-            let check = despeckle && x >= step && x+step < width && y >= step && y+step < height;
-            for j in 3 {
-                let ty = y + (j-1)*step;
-                if ty < 0 || ty >= height { continue; }
-                let row = ty*width;
-                let wy: f32 = if j == 1 { 2.0 } else { 1.0 };
-                for u in 3 {
-                    let tx = x + (u-1)*step;
-                    if tx < 0 || tx >= width || (j == 1 && u == 1) { continue; }
-                    let p .= src[row+tx];
-                    let dr = p.x-c.x;
-                    let dg = p.y-c.y;
-                    let db = p.z-c.z;
-                    let d2 = dr*dr + dg*dg + db*db;
-                    if check {
-                        sum.x += dr;
-                        sum.y += dg;
-                        sum.z += db;
-                        nearest = min(nearest,d2);
-                        squares += d2;
+            let full = complete && x >= step && x+step < width;
+
+            // Keep each tap scalar. Preserve the order of the horizontal
+            // and vertical weights, including the two multiplies by t.
+            inline fn tap(p: const float3&, wy: f32, wx: f32, gather: bool) {
+                let dr = p.x-cx;
+                let dg = p.y-cy;
+                let db = p.z-cz;
+                let d2 = dr*dr + dg*dg + db*db;
+                if gather {
+                    sx += dr;
+                    sy += dg;
+                    sz += db;
+                    nearest = min(nearest,d2);
+                    squares += d2;
+                }
+                let norm = base + p.x*p.x + p.y*p.y + p.z*p.z;
+                let t = 1.0 - scale*d2/norm;
+                if t <= 0.0 { return; }
+                let w = wy*t*t*wx;
+                weight += w;
+                r += dr*w;
+                g += dg*w;
+                b += db*w;
+            }
+
+            // The complete lattice has eight neighbors in row-major order.
+            // At the borders omit missing taps instead of repeating pixels.
+            if full {
+                tap(top[x-step],1,1,despeckle);
+                tap(top[x],1,2,despeckle);
+                tap(top[x+step],1,1,despeckle);
+                tap(middle[x-step],2,1,despeckle);
+                tap(middle[x+step],2,1,despeckle);
+                tap(bottom[x-step],1,1,despeckle);
+                tap(bottom[x],1,2,despeckle);
+                tap(bottom[x+step],1,1,despeckle);
+            } else {
+                for j in 3 {
+                    let ty = y + (j-1)*step;
+                    if ty < 0 || ty >= height { continue; }
+                    let row = ty*width;
+                    let wy: f32 = if j == 1 { 2.0 } else { 1.0 };
+                    for u in 3 {
+                        let tx = x + (u-1)*step;
+                        if tx < 0 || tx >= width || (j == 1 && u == 1) { continue; }
+                        tap(src[row+tx],wy,if u == 1 { 2.0 } else { 1.0 },false);
                     }
-                    let norm = base + p.x*p.x + p.y*p.y + p.z*p.z;
-                    let t = 1.0 - scale*d2/norm;
-                    if t <= 0.0 { continue; }
-                    let w = wy*t*t*(if u == 1 { 2.0 } else { 1.0 });
-                    weight += w;
-                    r += dr*w;
-                    g += dg*w;
-                    b += db*w;
                 }
             }
+
             // Detect both bright and dark outliers in a smooth 3x3 patch.
             // An adjacent matching sample protects dots and narrow lines.
-            if check {
-                let d = sum*0.125;
-                let shift = dot(d,d);
+            if full && despeckle {
+                let dx = sx*0.125;
+                let dy = sy*0.125;
+                let dz = sz*0.125;
+                let shift = dx*dx + dy*dy + dz*dz;
                 let variance = max(0.0,0.125*squares-shift);
-                let mean = c+d;
+                let mean = float3 { cx+dx,cy+dy,cz+dz };
                 if shift > 5.0*variance && nearest > shift*0.125 &&
                    variance < 0.02*(dot(mean,mean)+0.0012) {
                     dst[i] = lerp(mean,c,(1.0-strength)*(1.0-strength));
@@ -211,7 +268,7 @@ fn refine_rows(src: const float3[:], dst: float3[:], width: i64, height: i64,
                 }
             }
             let a = strength/weight;
-            dst[i] = float3 { c.x+r*a, c.y+g*a, c.z+b*a };
+            dst[i] = float3 { cx+r*a, cy+g*a, cz+b*a };
         }
     }
 }
