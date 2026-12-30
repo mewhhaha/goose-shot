@@ -78,6 +78,26 @@ fn reset_cache() {
     assert(s.sample[1] == s.particles[1].rest);
 }
 
+fn boundary_ticks() {
+    var s = garment::State {};
+    fixture(s);
+    var d = garment::Driver {};
+    var r = rig::Skeleton {};
+    let id = rig::joint(r,-1,float3_0);
+    assert(garment::attach(d,s,0,r,id));
+    var motion = garment::Motion {};
+    assert(garment::key(motion,r,0.03));
+    r.joints[id].delta.translation.y = 1;
+    assert(garment::key(motion,r,0.04));
+    assert(garment::seek(s,d,motion,0.03).tick == 3 && s.sample[0].y == 0);
+    let after = binary::f32_of_bits(binary::bits_of_f32(0.03)+1);
+    let sample = garment::seek(s,d,motion,after);
+    assert(sample.status == garment::Status.Ok && sample.tick == 4);
+    assert(s.sample[0].y > 0 && s.sample[0].y < 0.000001 && s.current[0].y == 1);
+    assert(garment::seek(s,d,motion,0.15).tick == 15 && s.sample == s.current);
+    assert(garment::seek(s,d,motion,after).tick == 4 && s.sample[0].y > 0);
+}
+
 fn friction(mu: f32) -> f32 {
     var s = garment::State {};
     fixture(s);
@@ -195,6 +215,7 @@ fn sleeves() {
 fn main() {
     attachments();
     reset_cache();
+    boundary_ticks();
     assert(abs(friction(0)) < 1e-6 && abs(friction(0.25)-0.02) < 1e-6 && abs(friction(1)-0.04) < 1e-6);
     moving_sphere();
     sleeves();

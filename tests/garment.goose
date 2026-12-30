@@ -65,6 +65,10 @@ fn welds_and_ticks() {
     var s = garment::State {};
     let cfg = garment::Settings { hz:100 };
     assert(garment::bind(s,m,cfg).status == garment::Status.Ok);
+    let next = binary::f32_of_bits(binary::bits_of_f32(0.03)+1);
+    let sample = garment::solve(s,next);
+    assert(sample.status == garment::Status.Ok && sample.tick == 4 && s.sample != s.current);
+    assert(garment::solve(s,0.03).tick == 3 && s.sample == s.current);
     let exact = garment::solve(s,0.15);
     assert(exact.status == garment::Status.Ok && exact.tick == 15 && s.sample == s.current);
     assert(garment::solve(s,0.15001).tick == 16 && s.sample != s.current);

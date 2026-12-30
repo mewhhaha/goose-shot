@@ -92,6 +92,15 @@ fn counted(s: Scene&, file: const importer::File&, log: importer::Result&) -> co
         assert result.returncode == 2 and "shadows reader input" in report["errors"]["manifest"], report
         assert not report["built"] and not (project/"guard colors.glb").exists()
         assert color.read_text() == tint and (project/"out/sample.glb").read_bytes() == original
+    # A broken film or PLY can fail before the reader reports the tint.
+    for broken in (project/"preview.goose", path):
+        valid = broken.read_bytes()
+        broken.write_bytes(b"fn broken(")
+        result = subprocess.run([SHOT,"assets",manifest], cwd=project, capture_output=True, text=True)
+        report = json.loads(result.stdout)
+        assert result.returncode == 2 and "shadows reader input" in report["errors"]["manifest"], report
+        assert not report["built"] and color.read_text() == tint and not (project/"guard colors.glb").exists()
+        broken.write_bytes(valid)
     color.write_text("0.9 0.2 0.1")
     build("built")
     latest = (project/"out/sample.glb").read_bytes()
