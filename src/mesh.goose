@@ -2,6 +2,7 @@
 // A shared point has a single normal and UV. Hard edges and UV seams use separate
 // vertices, with coincident positions computed from the same inputs.
 import .mesh_parts;
+import .solidify;
 import .trig;
 import std;
 import vec;

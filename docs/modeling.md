@@ -209,3 +209,48 @@ triangle order. Mirroring swaps the last two corners of each face. Normals
 use the inverse transpose and normal maps derive their tangents from the
 result. The combined mesh has one material per instance. Keep separate
 instances to retain distinct finishes.
+
+## Give a sheet thickness
+
+`solidify(m, thickness, offset)` replaces a mesh with two skins and walls
+around each open boundary. Use it after shaping a tube or sampling
+[`sim::cloth`](simulation.md). The default offset of 0 centers the skins.
+Set it to −1 to keep the original front, or +1 to keep the original back.
+This bent tube keeps its outside diameter as the wall grows inward.
+
+```goose
+import shot from "../src";
+
+fn draw(s: Scene&, f: Frame) {
+    var tube = Mesh {};
+    let path = spline([v(-0.8,0.31,0.62), v(-0.8,0.31,-0.21), v(-0.53,0.5,-0.82),
+                       v(0.15,0.83,-0.95), v(0.78,1.1,-0.28), v(0.7,1.2,0.53)], 12, false);
+    sweep(tube, path, 0.31, 48, false);
+    let issue = solidify(tube, 0.085, -1.0);
+    if issue.len > 0 { fail(issue); }
+    var low = tube.positions[0].y;
+    for p in tube.positions { low = min(low,p.y); }
+    instance(s, add_mesh(s, tube), at(v(0,-low,0)), Material {
+        albedo: v(0.81,0.28,0.07), metallic: 0.62, roughness: 0.27
+    });
+    var stage = Mesh {};
+    cyclorama(stage, 24, 6, -6, 2, 8);
+    instance(s, add_mesh(s, stage), Transform {}, Material { albedo: v(0.03,0.05,0.08) });
+    let aim = v(0,0.63,0);
+    area_light(s, v(-2,3,4), aim, v(0,1,0), 2, 3, v(150,132,110));
+    area_light(s, v(2,3,-2), aim, v(0,1,0), 3, 1, v(85,115,175));
+    s.camera = orbit(aim, 4.2, 0.25*f.time-0.25, 1.15, 30);
+}
+
+fn main() {
+    film(Film { title: "Double bend", grade: Grade { denoise: 0.9, denoise_passes: 2 } }, draw);
+}
+```
+
+Equal positions share an angle-weighted displacement, even at split normals
+and UV seams. The skins retain their UVs. Each rim gets a strip with U along
+the perimeter and V across the thickness. Supply a positive thickness, an
+offset in [−1, 1] and consistent winding. An empty string signals success.
+Degenerate faces and non-manifold vertices or edges return an error without
+changing the mesh. Keep thickness small around folds and narrow gaps.
+Distant parts of the surface can still intersect.
