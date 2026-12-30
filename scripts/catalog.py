@@ -51,6 +51,7 @@ MODULES = {
     "ik": ("rigging", "Limit Status Result solve"),
     "action": ("actions", "Channel Track Clip Pose add sample crossfade overlay additive apply"),
     "bvh": ("bvh", "Channel Joint Space Take Diagnostic parse load"),
+    "importers": ("readers", "Reader Settings File Result check option dependency load_scene load_mesh"),
     "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_animation save_mesh evaluate_nodes save_actions action_index load_action save_tracks capture_morph save_morphs"),
     "asset_morph_write": ("interchange", "MorphTarget MorphOverride"),
     "asset_curves": ("interchange", "Interpolation CurveTrack"),

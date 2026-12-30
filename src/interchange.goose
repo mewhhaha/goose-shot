@@ -109,6 +109,10 @@ fn load_mesh(mesh: Mesh&, path: const u8[:]) -> const u8[:] {
     var s = Scene {};
     let err = read_model_file(s, path, false);
     if err.len != 0 { return err; }
+    return flatten_model(mesh,s);
+}
+
+fn flatten_model(mesh: Mesh&, s: const Scene&) -> const u8[:] {
     var world = Mesh {};
     for item in s.instances {
         let failed = asset::bake(world, s, s.meshes[item.mesh], asset::matrix(item.transform));
