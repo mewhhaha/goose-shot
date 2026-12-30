@@ -231,9 +231,7 @@ fn accept(s: State&, d: Driver&, initial: bool) -> Report {
     report
 }
 
-// Initial samples place hard attachments without advancing time. Ordinary
-// samples evaluate one solver tick and preserve the preceding velocities.
-fn drive(s: State&, d: Driver&, r: const rig::Skeleton&, support: const Mesh&, initial: bool = false) -> Report {
+fn driven_prediction(s: State&, d: Driver&, r: const rig::Skeleton&, support: const Mesh&, initial: bool) -> Report {
     let checked = prepare(s,d,r,support,initial);
     if checked.status != Status.Ok { return checked; }
     for pass in s.settings.iterations {
@@ -241,6 +239,14 @@ fn drive(s: State&, d: Driver&, r: const rig::Skeleton&, support: const Mesh&, i
         bodies(s,d,initial);
     }
     clear_overlap(s,d);
+    Report {}
+}
+
+// Initial samples place hard attachments without advancing time. Ordinary
+// samples evaluate one solver tick and preserve the preceding velocities.
+fn drive(s: State&, d: Driver&, r: const rig::Skeleton&, support: const Mesh&, initial: bool = false) -> Report {
+    let checked = driven_prediction(s,d,r,support,initial);
+    if checked.status != Status.Ok { return checked; }
     accept(s,d,initial)
 }
 

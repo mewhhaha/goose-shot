@@ -46,7 +46,9 @@ MODULES = {
     "roughness": ("roughness", "ScalarChannel roughness_map"),
     "textures": ("textures", "pattern_texture texture_linear texture_rgb texture_rgba load_texture load_environment "
                  "environment_color material_color Pigment sample_material"),
+    "normal_bake": ("normal_bake", "Settings Stats Result project bake"),
     "bake_texture": ("bake_texture", "bake_texture"),
+    "baker": ("channel_bake", "Settings Channels Point Maps bake bake_with save"),
     "vat": ("vat", "Limits Status Report Plan Clip reason estimate plan record sample encode save"),
     "fit": ("interchange", "fit_camera"),
     "bone": ("bones", "Bone Landmark Model Frame Capsule add find attach point local_frame frame capsule closest clearance surface draw inspect"),
@@ -86,6 +88,7 @@ MODULES = {
     "garment_motion": ("garment-motion", "Motion key pose seek"),
     "garment_driver": ("garment-motion", "Driver Attachment attach pin drive intrusion driver_bytes"),
     "garment_contact": ("garment-motion", "Collider"),
+    "garment_layers": ("garment-layers", "Filter ContactSettings Statistics Contacts configure resolve step drive contact_bytes"),
     "garment_detail": ("garment", "Space DetailPin Detail bind_detail restore drape unpose"),
     "body_binding": ("rigid", "bind_body"),
     "rigid": ("rigid", "Shape Body Plane Impact Config Pose State reset solve pose transform"),
