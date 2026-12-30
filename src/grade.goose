@@ -1,6 +1,7 @@
 // Display transform for scene-linear RGB. Keep the original plate available
 // for compositing, EXR output and trying different grades on a still.
 import .trig;
+import .jobs;
 import vec;
 import binary;
 
@@ -16,6 +17,7 @@ struct Grade {
     denoise: f32 = 0.0,
     denoise_range: f32 = 0.20,
     despeckle: bool = true,
+    denoise_passes: i64 = 1,
 }
 
 struct GradeStep { edge: f32, code: u8 }
@@ -64,9 +66,11 @@ inline fn grade_byte(x: f32, table: const GradeStep[:]) -> u8 {
 // squared range weight attenuate noisy neighbors. Test RGB distance so
 // equally bright surfaces of different colors remain separate.
 fn grade_filter(src: const float3[:], width: i64, height: i64, strength: f32,
-                tolerance: f32, despeckle: bool, dst: float3[:]) {
+                tolerance: f32, despeckle: bool, dst: float3[:],
+                first_row: i64 = 0, end_row: i64 = -1) {
     let scale = 0.25 / max(1.0e-12, tolerance*tolerance);
-    for y in height {
+    let stop = if end_row < 0 { height } else { end_row };
+    for y in first_row..stop {
         let lo = max(0, y-1);
         let hi = min(height, y+2);
         for x in width {
@@ -136,6 +140,114 @@ fn grade_filter(src: const float3[:], width: i64, height: i64, strength: f32,
             dst[i] = float3 { c.x+r*a, c.y+g*a, c.z+b*a };
         }
     }
+}
+
+// Estimate the remaining variation on a wider lattice after the first
+// bilateral pass. Both pixels contribute to the range scale, so a noisy
+// dark center can draw support from slightly brighter neighbors too.
+fn refine_rows(src: const float3[:], dst: float3[:], width: i64, height: i64,
+               lo: i64, hi: i64, step: i64, strength: f32, tolerance: f32, despeckle: bool) {
+    let scale = 0.25 / max(1.0e-12, tolerance*tolerance);
+    for y in lo..hi {
+        for x in width {
+            let i = y*width+x;
+            let c .= src[i];
+            let base = c.x*c.x + c.y*c.y + c.z*c.z + 0.0024;
+            var weight: f32 = 4.0;
+            var r: f32 = 0;
+            var g: f32 = 0;
+            var b: f32 = 0;
+            var sum = float3_0;
+            var squares: f32 = 0;
+            var nearest: f32 = 1.0e30;
+            let check = despeckle && step == 1 && x > 0 && x+1 < width && y > 0 && y+1 < height;
+            for j in 3 {
+                let ty = y + (j-1)*step;
+                if ty < 0 || ty >= height { continue; }
+                let row = ty*width;
+                let wy: f32 = if j == 1 { 2.0 } else { 1.0 };
+                for u in 3 {
+                    let tx = x + (u-1)*step;
+                    if tx < 0 || tx >= width || (j == 1 && u == 1) { continue; }
+                    let p .= src[row+tx];
+                    let dr = p.x-c.x;
+                    let dg = p.y-c.y;
+                    let db = p.z-c.z;
+                    let d2 = dr*dr + dg*dg + db*db;
+                    if check {
+                        sum.x += dr;
+                        sum.y += dg;
+                        sum.z += db;
+                        nearest = min(nearest,d2);
+                        squares += d2;
+                    }
+                    let norm = base + p.x*p.x + p.y*p.y + p.z*p.z;
+                    let t = 1.0 - scale*d2/norm;
+                    if t <= 0.0 { continue; }
+                    let w = wy*t*t*(if u == 1 { 2.0 } else { 1.0 });
+                    weight += w;
+                    r += dr*w;
+                    g += dg*w;
+                    b += db*w;
+                }
+            }
+            // Detect both bright and dark outliers in a smooth 3x3 patch.
+            // An adjacent matching sample protects dots and narrow lines.
+            if check {
+                let d = sum*0.125;
+                let shift = dot(d,d);
+                let variance = max(0.0,0.125*squares-shift);
+                let mean = c+d;
+                if shift > 5.0*variance && nearest > shift*0.125 &&
+                   variance < 0.02*(dot(mean,mean)+0.0012) {
+                    dst[i] = lerp(mean,c,(1.0-strength)*(1.0-strength));
+                    continue;
+                }
+            }
+            let a = strength/weight;
+            dst[i] = float3 { c.x+r*a, c.y+g*a, c.z+b*a };
+        }
+    }
+}
+
+// Keep shared pages on their own data stack. A pass joins its workers
+// before the next one reads across the strip boundaries.
+var filter_pages: float3[>..] = [];
+var filter_shared = false;
+
+fn filter_display(src: const float3[:], width: i64, height: i64, grade: Grade, out: u8[:], jobs: i64) {
+    let passes = clamp(grade.denoise_passes,1,5);
+    let size = src.len;
+    let needed = (if passes == 1 { size } else { 2*size }) + 2*GUARD;
+    var n = min(clamp(jobs,1,64),min(height,max(1,size/65536)));
+    if filter_pages.len < needed {
+        filter_pages.resize(needed,float3_0);
+        filter_shared = false;
+    }
+    if n > 1 && !filter_shared {
+        filter_shared = share_rgb(filter_pages,12) != 0;
+        if !filter_shared { n = 1; }
+    }
+    let strength = min(grade.denoise,1.0);
+    var tolerance = grade.denoise_range;
+    let first = filter_pages[GUARD..GUARD+size];
+    workers(n) { lane, total =>
+        grade_filter(src,width,height,strength,tolerance,grade.despeckle,first,
+                     height*lane/total,height*(lane+1)/total);
+    };
+    var result = first;
+    if passes > 1 {
+        var target = filter_pages[GUARD+size..GUARD+2*size];
+        for i in passes-1 {
+            tolerance *= 0.66666667;
+            workers(n) { lane, total =>
+                refine_rows(result,target,width,height,height*lane/total,height*(lane+1)/total,
+                            1<<i,strength,tolerance,grade.despeckle);
+            };
+            swap(result,target);
+        }
+    }
+    grade_display(result,width,height,grade,out);
 }
 
 struct BloomTap { a: i64, b: i64, t: f32 }
@@ -285,14 +397,11 @@ fn grade_display(src: const float3[:], width: i64, height: i64, grade: Grade, ds
     }
 }
 
-fn develop(src: const float3[:], width: i64, height: i64, grade: Grade, out: u8[>..]&) {
+fn develop(src: const float3[:], width: i64, height: i64, grade: Grade, out: u8[>..]&, jobs: i64 = 1) {
     assert(width > 0 && height > 0 && src.len/width == height && src.len%width == 0);
     out.resize(3*src.len, 0);
     if grade.denoise > 0.0 && grade.denoise_range > 0.0 {
-        var filtered: float3[>..] = [];
-        filtered.resize(src.len, float3_0);
-        grade_filter(src, width, height, min(grade.denoise, 1.0), grade.denoise_range, grade.despeckle, filtered);
-        grade_display(filtered, width, height, grade, out);
+        filter_display(src,width,height,grade,out,jobs);
     } else {
         grade_display(src, width, height, grade, out);
     }

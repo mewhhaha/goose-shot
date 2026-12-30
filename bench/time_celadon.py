@@ -29,7 +29,7 @@ def run(engine, root, size, jobs, trial, save):
         if goose:
             cmd.extend(["--allow-files", ".", "--allow-fork", "--", "--jobs", str(jobs),
                         "--spp", "4", "--bounces", "5", "--seed", "191", "--denoise", "0.95",
-                        "--shutter", "0"])
+                        "--denoise-range", "0.3", "--denoise-passes", "3", "--shutter", "0"])
         else:
             env.update(BLOODSHOT_TRACE="cpu", BLOODSHOT_SPP="4", BLOODSHOT_BOUNCES="5")
             cmd.extend(["--scale", "1", "--shutter-deg", "0"])
@@ -64,6 +64,7 @@ def main():
         "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "host": host(), "frame": 57, "samples_per_pixel": 4, "bounces": 5, "workers": jobs,
         "trials": args.trials, "format": "PNG", "shutter_degrees": 0,
+        "goose_denoise": {"strength": 0.95, "passes": 3, "range": 0.3},
         "scope": "Process start through finished still, including each film's own grade and filtering",
         "executables": {}, "sources": {}, "runs": [],
     }

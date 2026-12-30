@@ -133,6 +133,16 @@ def check(tmp):
     assert default_blur == exposure("--temporal", "4")
     assert default_blur == exposure("--temporal", "4", "--shutter", "180")
     assert exposure("--shutter", "180", "--temporal", "1") not in (default_blur, expected)
+    denoise = ("--denoise", "0.95", "--denoise-range", "0.3", "--denoise-passes", "3")
+    assert exposure(*denoise, "--denoise-range", "0") == expected
+    assert exposure(*denoise, "--denoise", "0") == expected
+    assert exposure(*denoise) != exposure(*denoise, "--denoise-passes", "1")
+    # Use enough pixels to split the filter into several bands.
+    settings = (*denoise, "--size", "512x384", "--spp", "1")
+    reference = exposure(*settings, "--jobs", "1")
+    assert exposure(*settings, "--jobs", "4") == reference
+    run(*args, "--at", "f12", "--still", blurred, *settings, "--jobs", "4", allow_fork=False)
+    assert blurred.read_bytes() == reference
     assert expected[37:41] == b"sRGB"
     assert exposure("--pass", "albedo")[37:41] == b"sRGB"
     assert exposure("--curve", "linear")[37:41] == b"IDAT"
@@ -183,7 +193,8 @@ def check(tmp):
                 ("--qa-all",), ("--qa-jump", "1"), ("--qa", "--qa-margin", "180"),
                 ("--qa", "--qa-object", "-1"), ("--qa", "--qa-all", "--qa-object", "1"),
                 ("--measure", "0"), ("--measure", "1", "--pipe"), ("--measure", "1", "--shutter", "60"),
-                ("--exposure", "NaN"), ("--still",), ("--unknown", "1")]:
+                ("--denoise-passes", "0"), ("--denoise-passes", "6"), ("--denoise-range", "-1"),
+                ("--denoise-range", "inf"), ("--exposure", "NaN"), ("--still",), ("--unknown", "1")]:
         run(*bad, ok=False)
     run("--set", "glaze=0.01", "--lint", film="celadon", ok=False)
 

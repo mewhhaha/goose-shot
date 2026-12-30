@@ -38,6 +38,7 @@ keeps diagnostic passes independent of the beauty grade.
 | `threshold` | 1 | Only light above this exposed peak-channel value contributes to the halo |
 | `denoise` | 0 | Blend from the original (0) to a full edge-aware filter pass (1) |
 | `denoise_range` | 0.20 | Relative RGB tolerance. Higher values smooth more color variation. Zero disables filtering |
+| `denoise_passes` | 1 | Number of filtering passes from 1 to 5. More passes can help noisy previews |
 | `despeckle` | true | When denoising, soften an isolated bright pixel that has weak support and exceeds every neighbor. Set false to preserve single-pixel highlights. |
 
 The filter also checks individual color channels in smooth areas, where a
@@ -45,17 +46,32 @@ single red or blue outlier may be visible even when the total brightness
 looks plausible. Isolated peaks fade with the square of the remaining
 unfiltered fraction. Adjacent matching highlights protect each other.
 
-For low-sample previews, try `Grade { denoise: 0.65, denoise_range: 0.25 }`.
-The 3×3 bilateral filter averages close colors more strongly near the center,
-and rejects neighbors beyond twice the local tolerance. A small floor lets it
-work in shadows. It uses only one frame and RGB, so fine texture can soften
-and clusters of bright samples can survive. Increase samples for final output if
-speckling remains.
+For a low-sample preview with indirect lighting, try the following settings.
+
+```sh
+./goose-shot celadon --at f57 --spp 4 --bounces 5 --denoise 0.95 \
+    --denoise-range 0.3 --denoise-passes 3 --still build/preview.png
+```
+
+The first 3×3 bilateral pass averages similar colors more strongly near
+the center and rejects neighbors beyond twice the local tolerance. A small
+floor lets it work in shadows. The optional second pass uses variation
+around each pixel to identify unsupported bright and dark outliers. It
+samples adjacent pixels. Each later pass doubles the spacing to 2, 4 and
+8 pixels. The tolerance drops by a third per pass to protect edges.
+These passes use only RGB from the current frame. Fine texture and isolated
+points of light can soften. For a detailed final image, increase the sample
+count and try a single pass.
+
+The film uses `--jobs` to divide large frames across workers. Filtering
+reads the previous pass across strip boundaries, so changing worker count
+does not introduce seams. Extra passes use one additional RGB float buffer.
 
 ## Using a saved or rendered plate
 
 `develop` accepts a tightly packed row-major slice of `width * height` linear
-`float3` values, starting at the top left. It resizes the output to exactly
+`float3` values, starting at the top left. An optional final argument sets
+the worker limit and defaults to one. The function resizes the output to exactly
 three bytes per pixel in RGB order. The input stays intact, so you can
 develop it repeatedly without rendering the scene again.
 

@@ -28,7 +28,7 @@ fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], p
         }
     }
     var bytes: u8[>..] = [];
-    develop(pixels, cfg.width, cfg.height, display, bytes);
+    develop(pixels, cfg.width, cfg.height, display, bytes, cfg.jobs);
     if pipe {
         var header: u8[>..] = [];
         format(header, "P6\n", cfg.width, " ", cfg.height, "\n255\n");

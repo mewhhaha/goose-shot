@@ -328,7 +328,8 @@ four samples per pixel and five bounces at 640 × 360 and 1920 × 1080.
 Each process receives the same CPU set. Both films use the lens, two panels
 and environment from the original study. Bloodshot uses the authored
 filtering and cinema grade, a 1× backing scale and CPU tracing.
-Goose uses its own bloom and vignette with a denoising strength of 0.95.
+Goose uses bloom, vignette and three denoising passes at strength 0.95
+and range 0.3. Bloodshot writes an RGBA PNG and Goose Shot writes RGB.
 Both commands explicitly set the shutter angle to zero. A bare Bloodshot
 `--still` preserves camera motion during exposure. Sampling, materials,
 filters and display transforms differ. The script records the PNG hashes

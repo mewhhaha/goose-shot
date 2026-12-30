@@ -119,11 +119,62 @@ fn check_denoise() {
     assert(out[0] == 0 && out[1] == 128 && out[2] == 255);
 }
 
+fn check_multiscale() {
+    // Both sides of the split have equal energy and different chroma.
+    // Set the split near the middle of a worker's strip.
+    let w = 517;
+    let h = 515;
+    var src: float3[>..] = [];
+    for i in w*h {
+        let value: f32 = if i%2 == 0 { 0.43 } else { 0.57 };
+        let p = if i%w < 281 { float3 { value,0,0 } } else { float3 { 0,value,0 } };
+        src.push(p);
+    }
+    let single = Grade { curve: Curve.Linear, denoise: 0.95, denoise_range: 0.3 };
+    var look = single;
+    var a: u8[>..] = [];
+    var b: u8[>..] = [];
+    develop(src,w,h,single,a);
+    develop(src,w,h,single,b,4);
+    assert(a == b);
+    let initial = abs((a[0] as i64)-128);
+    look.denoise_passes = 3;
+    develop(src,w,h,look,a);
+    develop(src,w,h,look,b,4);
+    assert(a == b && abs((a[0] as i64)-128) < initial);
+    for i in w*h {
+        let other = if i%w < 281 { 1 } else { 0 };
+        assert(a[3*i+other] == 0 && a[3*i+2] == 0);
+    }
+    // A taller lattice than the image and a dark impulse on a smooth
+    // background. Preserve a matching pair and respect the opt-out.
+    look.denoise_passes = 5;
+    develop([float3_1],1,1,look,a,4);
+    assert(a == [255 as u8,255,255]);
+    var spot = [float3_1; 25];
+    spot[12] = float3_0;
+    develop(spot,5,5,look,a);
+    assert(a[36] >= 253 && spot[12] == float3_0);
+    look.despeckle = false;
+    develop(spot,5,5,look,a);
+    assert(a[36] == 0);
+    look.despeckle = true;
+    spot[13] = float3_0;
+    develop(spot,5,5,look,a);
+    assert(a[36] == 0 && a[39] == 0);
+    // Reuse a shared allocation after changing dimensions.
+    look.denoise_passes = 2;
+    develop(src,w,h,look,a,4);
+    develop(src,w,h,look,b);
+    assert(a == b);
+}
+
 fn main() {
     check_curves();
     check_table();
     check_vignette();
     check_bloom();
     check_denoise();
+    check_multiscale();
     print("grade tests passed");
 }

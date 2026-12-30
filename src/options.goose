@@ -70,6 +70,8 @@ fn help(spec: const Film&) {
     print("  --temporal N        Time samples across the shutter");
     print("  --exposure N        Linear display gain");
     print("  --denoise N         Edge-aware filter strength, 0 to 1");
+    print("  --denoise-passes N  Filter passes at increasing spacing, 1 to 5");
+    print("  --denoise-range R   Relative color tolerance, 0 to 1");
     print("  --curve NAME        aces, srgb or linear");
     print("  --params            Show adjustable parameters");
     print("  --set NAME=VALUE    Override a parameter without rebuilding");
@@ -265,6 +267,8 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--aperture" { opt.aperture = decimal(value, 0.0, 100000.0); }
         else if key == "--exposure" { spec.grade.exposure = decimal(value, 0.0, 1.0e6); }
         else if key == "--denoise" { spec.grade.denoise = decimal(value, 0.0, 1.0); }
+        else if key == "--denoise-passes" { spec.grade.denoise_passes = integer(value, 1, 5); }
+        else if key == "--denoise-range" { spec.grade.denoise_range = decimal(value, 0.0, 1.0); }
         else if key == "--shutter" { opt.shutter = decimal(value, 0.0, 360.0); angle_chosen = true; }
         else if key == "--temporal" { opt.temporal = integer(value, 1, 256); temporal_chosen = true; }
         else if key == "--qa-object" { opt.qa_settings.object = integer(value,0,2147483647); qa_option = true; }
@@ -295,6 +299,9 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     }
     if r.spp < 1 || r.spp > 65536 || r.bounces < 1 || r.bounces > 64 || r.jobs < 1 || r.jobs > 64 {
         fail("invalid film defaults for samples, bounces or workers");
+    }
+    if spec.grade.denoise_passes < 1 || spec.grade.denoise_passes > 5 {
+        fail("denoise passes must be between 1 and 5");
     }
     if !is_finite(r.depth_range) || r.depth_range <= 0.0 {
         fail("depth range must be finite and positive");
