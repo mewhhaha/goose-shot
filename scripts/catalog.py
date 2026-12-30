@@ -26,6 +26,7 @@ MODULES = {
     "solidify": ("modeling", "solidify"),
     "sdf": ("modeling", "sphere box cylinder torus capsule union intersect subtract shell "
             "smooth_union smooth_intersect smooth_subtract Grid Stats surface"),
+    "daylight": ("daylight", "Cycle Haze Sky Rig evaluate radiance setup transmission composite render save"),
     "textures": ("textures", "pattern_texture texture_linear texture_rgb texture_rgba load_texture load_environment "
                  "environment_color material_color Pigment sample_material"),
     "bake_texture": ("bake_texture", "bake_texture"),
