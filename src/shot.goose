@@ -624,7 +624,7 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
             }
             if write && opt.layered {
                 if plan.stages.len > 0 { fail("multilayer EXR requires a scene without screen effects"); }
-                let problem = layers::render(plate,s,cfg,opt.layers,target);
+                let problem = layers::render(plate,s,cfg,opt.layers,target,opt.matte_paths,opt.matte_solo);
                 if problem.len > 0 { fail_pose(problem,number,step,opt.temporal); }
                 continue;
             }

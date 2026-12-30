@@ -44,6 +44,7 @@ struct Options {
     preview_link: gpu_preview::Link = gpu_preview::Link.Off,
     extension: const u8[:] = "png",
     layered: bool = false, layers: layers::Passes = layers::Passes {},
+    matte_paths: bool = false, matte_solo: const u8[:] = "",
     model: const u8[:] = "", godot_bundle: bool = false, decal_bundle: bool = false,
     report: const u8[:] = "", costs: cost::Check = cost::Check {},
     animation: const u8[:] = "",
@@ -114,6 +115,8 @@ fn help(spec: const Film&) {
     print("  --layers LIST       Multilayer EXR, all or a comma-separated selection of");
     print("                      beauty,depth,normal,emission,object,material");
     print("  --matte-pairs N     Cryptomatte pairs per ID type (1–8, default 3)");
+    print("  --matte-paths       Use full node paths in object matte labels");
+    print("  --matte-solo NAME   Isolate a subject in an object-only or material-only EXR");
     print("  --resume            Reuse verified frames from --stills DIR (PPM with --pipe or movie)");
     print("  --pipe              Stream binary PPM frames to stdout");
     print("  --progress          Report streamed frame numbers on stderr");
@@ -394,6 +397,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if key == "--info" { request_query(opt,FilmQuery.Info); continue; }
         if key == "--params" { request_query(opt,FilmQuery.Params); continue; }
         if key == "--readers" { request_query(opt,FilmQuery.Readers); continue; }
+        if key == "--matte-paths" { opt.matte_paths = true; continue; }
         if key == "--transparent" { r.transparent = true; continue; }
         if key == "--input-deps" { opt.input_deps = true; continue; }
         if key == "--fit" { opt.fit = true; continue; }
@@ -588,6 +592,10 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             opt.layered = true;
         }
         else if key == "--matte-pairs" { opt.layers.pairs = integer(value,1,8); pairs_chosen = true; }
+        else if key == "--matte-solo" {
+            if opt.matte_solo.len > 0 { fail("choose one --matte-solo subject"); }
+            opt.matte_solo = value;
+        }
         else if key == "--set" { override_param(spec, value); }
         else if key == "--size" {
             size_chosen = true;
@@ -714,6 +722,10 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     if opt.resuming && opt.pipe {
         if format_chosen && opt.extension != "ppm" { fail("streaming with --resume requires PPM"); }
         opt.extension = "ppm";
+    }
+    if opt.matte_paths && (!opt.layered || !opt.layers.object) { fail("--matte-paths needs object in --layers"); }
+    if opt.matte_solo.len > 0 && (!opt.layered || !layers::single_matte(opt.layers)) {
+        fail("--matte-solo needs --layers object or --layers material alone");
     }
     if pairs_chosen && (!opt.layered || (!opt.layers.object && !opt.layers.material)) {
         fail("--matte-pairs needs object or material in --layers");

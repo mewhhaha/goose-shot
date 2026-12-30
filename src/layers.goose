@@ -2,6 +2,7 @@ namespace layers;
 import .layers_names;
 import .frame_render;
 import .inspect;
+import .subjects;
 
 // The forked row workers only write into guarded, permanently owned
 // storage. Copy completed planes to the caller after joining them.
@@ -162,9 +163,38 @@ fn finish(result: Frame&, header: const Frame&, l: Layout, cfg: Render) -> const
     ""
 }
 
+// Keep the camera, sample pattern, transforms, UVs and cutout tests identical.
+// Compact only the posed triangles, preserving their instance and material IDs.
+fn isolate(w: World&, s: const Scene&, objects: bool, selector: const u8[:]) -> const u8[:] {
+    var selected = -1;
+    var active: bool[>..] = [];
+    if objects {
+        var table = subject::Index {};
+        let issue = subject::index_scene(table,s);
+        if issue.len != 0 { return issue; }
+        selected = subject::resolve(table,s,selector);
+        if selected == -2 { return "ambiguous object for --matte-solo, use a unique path from --scout --json"; }
+    } else {
+        for &m,i in s.materials { active.push(material_name(s,i) == selector); }
+    }
+    bake(w,s);
+    var n = 0;
+    for face in w.facets {
+        let keep = if objects { face.object == selected } else { active[face.material] };
+        if keep {
+            w.facets[n] = face;
+            n++;
+        }
+    }
+    while w.facets.len > n { w.facets.pop(); }
+    ""
+}
+
 fn render(result: Frame&, s: const Scene&, var cfg: Render, passes: Passes = Passes {},
-          crop: Window = Window {}) -> const u8[:] {
+          crop: Window = Window {}, paths: bool = false, solo: const u8[:] = "") -> const u8[:] {
     let area = if crop == (Window {}) { Window { 0,0,cfg.width,cfg.height } } else { crop };
+    if paths && !passes.object { return "matte paths require an object layer"; }
+    if solo.len > 0 && !single_matte(passes) { return "isolating a subject requires a single matte layer"; }
     let invalid = check(cfg.width,cfg.height,area,passes);
     if invalid.len > 0 { return invalid; }
     if cfg.jobs < 1 || cfg.jobs > 64 || cfg.spp < 1 || cfg.spp > 65536 ||
@@ -176,7 +206,7 @@ fn render(result: Frame&, s: const Scene&, var cfg: Render, passes: Passes = Pas
     var materials = Names {};
     let slots = min(passes.pairs*2,cfg.spp);
     if passes.object {
-        let err = object_names(objects,out.object_manifest,s);
+        let err = object_names(objects,out.object_manifest,s,paths);
         if err.len > 0 { return err; }
         out.object_ranks = min(slots,objects.ids.len);
     }
@@ -192,7 +222,12 @@ fn render(result: Frame&, s: const Scene&, var cfg: Render, passes: Passes = Pas
     var grid = ShadowGrid {};
     var shaders = Shading {};
     cfg.pass = if passes.beauty { Pass.Beauty } else { Pass.Normal };
-    prepare(s,cfg,world,tree,grid,film_energy,shaders);
+    if solo.len > 0 {
+        let err = isolate(world,s,passes.object,solo);
+        if err.len > 0 { return err; }
+        plan_camera(s,cfg,world,shaders);
+        prepare_masks(tree,world,s);
+    } else { prepare(s,cfg,world,tree,grid,film_energy,shaders); }
     expose_samples(s,world,tree,grid,film_energy,shaders,cfg,area,passes.beauty,true) { cam,band,hits =>
         capture(s,world,shaders,cam,band,hits,l,objects.ids,materials.ids);
     };

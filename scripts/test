@@ -67,6 +67,7 @@ python3 tests/oct_export.py
 python3 tests/benchmarks.py
 python3 tests/visual_compare.py
 python3 tests/art_direction.py
+python3 tests/visibility.py
 python3 tests/engine_suite.py
 if (( ${#selection[@]} == 0 )); then
     python3 tests/guides.py
