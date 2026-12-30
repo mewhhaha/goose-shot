@@ -42,9 +42,7 @@ root struct Shading {
     finishes: Finish[>..] = [],
 }
 
-fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGrid&,
-           lut: Energy&, shaders: Shading&) {
-    bake(w, s);
+fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, shaders: Shading&) {
     shaders.offsets.clear();
     if s.camera.aperture == 0.0 || cfg.spp == 1 || cfg.pass == Pass.Depth {
         let cam = view(s.camera, cfg.width, cfg.height);
@@ -80,7 +78,7 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
         prepare_energy(lut, f.rough);
         if m.metallic_roughness_texture >= 0 {
             // A packed map may attenuate the roughness to any value
-            // below its factor. Finish the lookup before workers fork.
+            // below its factor. Finish the lookup before shading starts.
             let last = min(27, (f.rough*27.0) as! i64 + 1);
             for row in last+1 { integrate_row(lut,row); }
         }
@@ -88,6 +86,13 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
             make_terms(shaders.terms, f, lut);
         }
     }
+}
+
+fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGrid&,
+           lut: Energy&, shaders: Shading&) {
+    bake(w, s);
+    var done = false;
+    let point = cfg.pass == Pass.Beauty && s.lights.len == 1 && s.lights[0].u == float3_0;
     grid.size = 0;
     if point {
         // A sparse preview may shade fewer samples than it has
@@ -98,8 +103,15 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
         let preview = cfg.bounces == 1 && samples < w.facets.len*12;
         let scale: f32 = if preview { 1.0 } else { 6.0 };
         let size = clamp((ceil(sqrt(scale*count)/64.0) as i64)*64,128,512);
-        shadow_grid(grid, w, s.lights[0].center, size, !preview);
+        prepare_grid(grid, w, s.lights[0].center, size, !preview, cfg.jobs) {
+            camera_setup(s,cfg,w,lut,shaders);
+            // Allocate the shared output while the child processes work.
+            reserve_color(cfg);
+            done = true;
+        };
     }
+    if !done { camera_setup(s,cfg,w,lut,shaders); }
+    if cfg.pass != Pass.Beauty { return; }
     if (grid.size == 0 && s.lights.len > 0) || cfg.bounces > 1 {
         build_tree(tree, w);
     }
@@ -494,8 +506,7 @@ root struct ColorBuffer {
 // private tile scratch when the compiler reuses the same stack.
 var color_pages = ColorBuffer {};
 
-fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
-          lut: const Energy&, shaders: const Shading&, cfg: Render) {
+fn reserve_color(cfg: Render) -> i64 {
     let dst .= color_pages;
     let count = cfg.width * cfg.height;
     let tiles = (cfg.height+TILE_H-1) / TILE_H;
@@ -505,6 +516,15 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
         if n > 1 && share_rgb(dst.storage,12) == 0 { n = 1; }
         dst.jobs = n;
     }
+    n
+}
+
+fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
+          lut: const Energy&, shaders: const Shading&, cfg: Render) {
+    let n = reserve_color(cfg);
+    let dst .= color_pages;
+    let count = cfg.width * cfg.height;
+    let tiles = (cfg.height+TILE_H-1) / TILE_H;
     let pixels = dst.storage[GUARD..GUARD+count];
     let fixed = shaders.offsets.len != 0;
     let dynamic = fixed && n > 1 && reset_worklist();

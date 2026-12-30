@@ -180,11 +180,39 @@ fn check_shadows(run: i64) {
     assert(compact > 0 && shadowed > 0 && clear > 0);
 }
 
+// Even a very thin triangle along a cell diagonal touches almost
+// three cells per row. It should fit in the index without a retry.
+fn check_sliver() {
+    var w = World {};
+    triangle(w,v(0,1,0),v(1,1,1),v(0.5,1,0.500004));
+    triangle(w,v(0,2,0),v(0,2,1),v(1,2,0));
+    var grid = ShadowGrid {};
+    shadow_grid(grid,w,float3_0,128);
+    assert(grid.planar && grid.size == 128 && grid.blockers.len == 1);
+    assert(grid.list.len >= 380);
+}
+
+// Each band fits by itself. Together the projected triangles exceed
+// the raw work limit, even after nearer faces prune most candidates.
+fn check_dense() {
+    var w = World {};
+    triangle(w,v(0,1,0),v(1,1,0),v(0,1,1));
+    for i in 4096 { triangle(w,v(0,2,0),v(2,2,0),v(0,2,2)); }
+    triangle(w,v(0,3,0),v(3,3,0),v(0,3,3));
+    var grid = ShadowGrid {};
+    for jobs in [1,4] {
+        shadow_grid(grid,w,float3_0,90,true,jobs);
+        assert(grid.size == 0 && grid.blockers.len == 4097);
+    }
+}
+
 fn main() {
     check_limits();
+    check_sliver();
     check_rays();
     var arguments = args();
     if arguments.len == 2 && arguments[1] == "--stress" {
+        check_dense();
         for run in 2000 { check_shadows(run); }
         print("3,968,000 shadow queries matched the independent reference");
     } else {

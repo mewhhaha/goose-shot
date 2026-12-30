@@ -1,12 +1,32 @@
 import shot from "../src";
 
+// A worker can reserve its band anywhere in the shared list. Every
+// individual cell and every face must have a stable candidate order.
+fn compare_grids(a: const ShadowGrid&, b: const ShadowGrid&) {
+    assert(a.planar && b.planar && a.size > 0 && a.size == b.size);
+    assert(a.blockers.len >= 4096 && a.blockers.len == b.blockers.len);
+    assert(a.local.len > 0 && a.local.len == b.local.len);
+    for &face,i in a.local {
+        assert(a.unoccluded[i] == b.unoccluded[i]);
+        let other .= b.local[i].indices;
+        assert(face.indices.len == other.len);
+        for id,j in face.indices { assert(id == other[j]); }
+    }
+    assert(a.list.len == b.list.len && a.bins.len == b.bins.len);
+    for &cell,i in a.bins {
+        let other .= b.bins[i];
+        assert(cell.far == other.far && cell.end-cell.first == other.end-other.first);
+        for id,j in a.list[cell.first..cell.end] { assert(id == b.list[other.first+j]); }
+    }
+}
+
 fn compare_occlusion() {
     var s = Scene {};
     var wall = Mesh {};
     plane(wall,12,12);
     instance(s,add_mesh(s,wall),Transform {},Material {});
     var bead = Mesh {};
-    uv_sphere(bead,0.7,44,21);
+    uv_sphere(bead,0.7,52,23);
     let id = add_mesh(s,bead);
     instance(s,id,at(v(0,0.9,0)),Material {});
     instance(s,id,at(v(-2.2,0.81,-0.65)),Material {});
@@ -15,8 +35,16 @@ fn compare_occlusion() {
     var tree = Tree {};
     build_tree(tree,w);
     var grid = ShadowGrid {};
+    var serial = ShadowGrid {};
     for pos in [v(2.7,3.8,1.3),v(3,0.91,2),v(0,-2.1,3)] {
-        shadow_grid(grid,w,pos,96);
+        // Change resolution and light direction between builds. Include
+        // a partial last band and a two-hemisphere fallback.
+        let size: i64 = if pos.y > 3.0 { 253 } else { 96 };
+        shadow_grid(grid,w,pos,size,true,4);
+        if grid.planar {
+            shadow_grid(serial,w,pos,size);
+            compare_grids(grid,serial);
+        }
         var lit = 0;
         var reduced = 0;
         for &f,i in w.facets {

@@ -174,6 +174,8 @@ a pose measurement omit shutter sampling, exports and other output modes.
 
 The CPU renderer transforms indexed vertices once per pose. It clips and bins projected triangles in strips of 16 rows and computes perspective-correct surface points. A fixed pinhole camera can reuse projected edges across all spatial samples. For a finite aperture it reprojects from each lens position. A binned bounding-volume hierarchy handles secondary rays. A single fixed point light can use an angular index with conservative coverage bounds and exact candidate tests.
 
+On large scenes entirely above or below one point light, workers build independent horizontal bands of the shadow grid. The parent sets up the camera, materials and output buffer while the other workers start on the grid. A triangle can skip a shadow test only when every band it covers rules out all blockers. If the grid exceeds its work or storage limit, the renderer uses the scene hierarchy instead.
+
 For one direct point source, sufficiently long spans of a flat, rough, untextured surface can interpolate smooth lighting quadratically across 17 pixels. The endpoints and midpoint anchor the response. Coverage and occlusion remain per sample. Use `--exact` or `Render { interpolate: false }` to disable this approximation.
 
 `--jobs 1` runs serially. With `--jobs 4`, up to four wtime processes render disjoint strips into shared output pages. The parent joins all workers. The image is deterministic for a given scene, parameter set, sample count and `--seed`, regardless of scheduling. The default CLI requests four workers. A binary started without `--allow-fork` finishes the work in its parent process.
