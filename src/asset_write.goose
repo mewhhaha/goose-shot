@@ -71,6 +71,7 @@ fn geometry(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&) -> b
 
 fn fraction(x: f32) -> bool { finite(x) && x >= 0.0 && x <= 1.0 }
 fn valid_material(m: Material) -> bool {
+    valid_fibers(m) &&
     fraction(m.occlusion_strength) && fraction(m.alpha) && finite(m.alpha_cutoff) && m.alpha_cutoff >= 0.0 &&
     fraction(m.albedo.x) && fraction(m.albedo.y) && fraction(m.albedo.z) &&
     fraction(m.metallic) && fraction(m.roughness) && fraction(m.clearcoat) &&
@@ -83,6 +84,8 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
     var transformed = false;
     var unlit = false;
     var lit = false;
+    var brushed = false;
+    var velvet = false;
     out.append(",\"materials\":[");
     for m, i in s.materials {
         if !valid_material(m) { return false; }
@@ -133,7 +136,24 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
                ",\"clearcoatRoughnessFactor\":", m.coat_roughness);
         if !write_map(out, m, MapSlot.Clearcoat, indices, transformed) ||
            !write_map(out, m, MapSlot.CoatRoughness, indices, transformed) { return false; }
-        format(out, "},\"KHR_materials_emissive_strength\":{\"emissiveStrength\":", strength, "}}}");
+        format(out, "},\"KHR_materials_emissive_strength\":{\"emissiveStrength\":", strength, "}");
+        if m.anisotropy > 0 || m.anisotropy_rotation != 0 || m.anisotropy_texture >= 0 {
+            brushed = true;
+            format(out,",\"KHR_materials_anisotropy\":{\"anisotropyStrength\":",m.anisotropy,
+                   ",\"anisotropyRotation\":",m.anisotropy_rotation);
+            if !write_map(out,m,MapSlot.Anisotropy,indices,transformed) { return false; }
+            out.push('}');
+        }
+        if m.sheen_color != float3_0 || m.sheen_roughness > 0 || m.sheen_color_texture >= 0 || m.sheen_roughness_texture >= 0 {
+            velvet = true;
+            let f = m.sheen_color;
+            format(out,",\"KHR_materials_sheen\":{\"sheenColorFactor\":[",f.x,",",f.y,",",f.z,
+                   "],\"sheenRoughnessFactor\":",m.sheen_roughness);
+            if !write_map(out,m,MapSlot.SheenColor,indices,transformed) ||
+               !write_map(out,m,MapSlot.SheenRoughness,indices,transformed) { return false; }
+            out.push('}');
+        }
+        out.append("}}");
     }
     out.append("],\"extensionsUsed\":[");
     if lit {
@@ -144,6 +164,8 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
         if lit { out.push(','); }
         out.append("\"KHR_materials_unlit\"");
     }
+    if brushed { out.append(",\"KHR_materials_anisotropy\""); }
+    if velvet { out.append(",\"KHR_materials_sheen\""); }
     if strengths.len > 0 { out.append(",\"KHR_animation_pointer\""); }
     if s.variant_names.len > 0 { out.append(",\"KHR_materials_variants\""); }
     if s.punctual.len > 0 { out.append(",\"KHR_lights_punctual\""); }

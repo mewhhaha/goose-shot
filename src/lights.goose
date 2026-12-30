@@ -70,10 +70,10 @@ fn direct_suns(disks: const SolarDisk[:], tree: const Tree&, f: const Finish&, v
         let nh = cosine(dot(pt.n,h));
         var weight: f32 = 1.0;
         if paired && l.pdf > 0.0 && dot(pt.g,wi) > 0.0 {
-            let pdf = masked_density(weights,f,view.base_gv,view.coat_gv,nl,nh);
+            let pdf = masked_density(weights,f,view.base_gv,view.coat_gv,nl,nh,h);
             weight = power_heuristic(l.pdf,pdf);
         }
-        sum += evaluate_view(f,view,nl,dot(view.wo,h),nh)*l.power*weight;
+        sum += evaluate_view(f,view,nl,dot(view.wo,h),nh,h)*l.power*weight;
     }
     sum
 }

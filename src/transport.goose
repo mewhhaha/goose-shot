@@ -36,7 +36,11 @@ fn unit_disk(state: u32&) -> float2 {
 // Heitz's visible-normal distribution. The view and result are local
 // to the same shading frame. Zero roughness is clamped by finish().
 fn visible_normal(wo: float3, alpha: f32, p: float2) -> float3 {
-    let v0 = unit_xyz(alpha*wo.x, alpha*wo.y, max(0.00001,wo.z));
+    visible_normal(wo,alpha,alpha,p)
+}
+
+fn visible_normal(wo: float3, ax: f32, ay: f32, p: float2) -> float3 {
+    let v0 = unit_xyz(ax*wo.x, ay*wo.y, max(0.00001,wo.z));
     let t = if v0.z < 0.999999 { unit_xyz(-v0.y,v0.x,0) } else { v(1,0,0) };
     let s = 0.5 * (1.0+v0.z);
     let y = lerp(sqrt(max(0.0,1.0-p.x*p.x)), p.y, s);
@@ -45,7 +49,7 @@ fn visible_normal(wo: float3, alpha: f32, p: float2) -> float3 {
     let mx = t.x*p.x + bitangent.x*y + v0.x*z;
     let my = t.y*p.x + bitangent.y*y + v0.y*z;
     let mz = t.z*p.x + bitangent.z*y + v0.z*z;
-    unit_xyz(mx*alpha, my*alpha, max(0.0,mz))
+    unit_xyz(mx*ax, my*ay, max(0.0,mz))
 }
 
 struct Lobes {
@@ -63,7 +67,7 @@ fn sampled_lobes(f: const Finish&, nv: f32, metal: f32, transmission: f32) -> Lo
     // an index-matched substrate needs a chance of reflecting at the coat.
     let reflection = f.coat*(0.04+0.96*edge);
     let g = (1.0 - metal)*transmission*(1.0 - f.dielectric)*(1.0-f.tail*edge)*(1.0-reflection);
-    let d = peak(f.kd);
+    let d = peak(f.kd)+peak(f.sheen);
     let r = peak(f.f0);
     // Give each active glossy lobe a nonzero sampling weight. A floor
     // only on the sum would leave an unreported diffuse probability on
@@ -89,9 +93,14 @@ fn density(w: const Lobes&, f: const Finish&, nv: f32, nl: f32, nh: f32) -> f32 
 }
 
 fn masked_density(w: const Lobes&, f: const Finish&, base_gv: f32, coat_gv: f32,
-                  nl: f32, nh: f32) -> f32 {
+                  nl: f32, nh: f32, h: float3 = float3_0) -> f32 {
     var pdf = w.diffuse * nl * INV_PI;
-    if w.base > 0.0 { pdf += w.base*masked_pdf(base_gv,nh,f.a2); }
+    if w.base > 0.0 {
+        let term = if f.anisotropy > 0 && f.tangent != float3_0 && h != float3_0 {
+            0.5*brushed_d(f,h,nh)/base_gv
+        } else { masked_pdf(base_gv,nh,f.a2) };
+        pdf += w.base*term;
+    }
     if w.coat > 0.0 { pdf += w.coat*masked_pdf(coat_gv,nh,f.coat_a2); }
     pdf
 }
@@ -128,8 +137,14 @@ fn scatter_view(m: const Material&, f: const Finish&, view: const ViewTerms&, we
     let p = unit_disk(state);
     var wi = float3_0;
     if choice < weights.glass + weights.base + weights.coat {
-        let a2 = if choice < weights.glass + weights.base { f.a2 } else { f.coat_a2 };
-        let h = world_axes(b, visible_normal(local_axes(b,wo), sqrt(a2), p));
+        let base = choice < weights.glass + weights.base;
+        let h = if base && f.anisotropy > 0 && f.tangent != float3_0 {
+            let frame = Basis { f.tangent,f.bitangent,n };
+            world_axes(frame,visible_normal(local_axes(frame,wo),brushed_width(f),sq(f.rough),p))
+        } else {
+            let a2 = if base { f.a2 } else { f.coat_a2 };
+            world_axes(b,visible_normal(local_axes(b,wo),sqrt(a2),p))
+        };
         let scale = 2.0*dot(h,wo);
         wi = v(h.x*scale-wo.x, h.y*scale-wo.y, h.z*scale-wo.z);
     } else {
@@ -139,9 +154,9 @@ fn scatter_view(m: const Material&, f: const Finish&, view: const ViewTerms&, we
     if nl <= 0.0 { return Scatter {}; }
     let h = unit_xyz(wo.x + wi.x, wo.y + wi.y, wo.z + wi.z);
     let nh = cosine(dot(n,h));
-    let pdf = masked_density(weights,f,view.base_gv,view.coat_gv,nl,nh);
+    let pdf = masked_density(weights,f,view.base_gv,view.coat_gv,nl,nh,h);
     if pdf <= 0.0 { return Scatter {}; }
-    let fcos = evaluate_view(f, view, nl, dot(h,wo), nh);
+    let fcos = evaluate_view(f, view, nl, dot(h,wo), nh,h);
     Scatter { wi, v(fcos.x/pdf,fcos.y/pdf,fcos.z/pdf), pdf }
 }
 

@@ -29,6 +29,14 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
         let pbr = json::member(item, "pbrMetallicRoughness");
         let extensions = json::member(item, "extensions");
         let coat = json::member(extensions, "KHR_materials_clearcoat");
+        let brush = json::member(extensions,"KHR_materials_anisotropy");
+        let sheen = json::member(extensions,"KHR_materials_sheen");
+        var fuzz: f32[3] = [0;3];
+        let angle,valid_angle = signed_factor(json::member(brush,"anisotropyRotation"),0.0);
+        if (brush && !object(brush)) || (sheen && !object(sheen)) || !valid_angle ||
+           !numbers(json::member(sheen,"sheenColorFactor"),fuzz) {
+            return "invalid glTF anisotropy or sheen";
+        }
         let transmission = json::member(extensions, "KHR_materials_transmission");
         let ior = json::member(extensions, "KHR_materials_ior");
         let emission = json::member(extensions, "KHR_materials_emissive_strength");
@@ -63,6 +71,9 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             transmission: scalar(json::member(transmission, "transmissionFactor"), 0.0),
             alpha: rgba[3], alpha_mask: alpha == "MASK",
             alpha_cutoff: scalar(json::member(item,"alphaCutoff"),0.5),
+            anisotropy: scalar(json::member(brush,"anisotropyStrength"),0.0), anisotropy_rotation:angle,
+            sheen_color:v(fuzz[0],fuzz[1],fuzz[2]),
+            sheen_roughness:scalar(json::member(sheen,"sheenRoughnessFactor"),0.0),
         };
         if !valid_material(m) { return "invalid glTF material factors"; }
         // Validate the base color as a unit factor before using it as

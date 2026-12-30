@@ -135,6 +135,8 @@ MODULES = {
     "solid_bind": ("solid", "Cell Cage Region Settings Status Report Element Particle Edge Binding State grid reset bind"),
     "solid": ("solid", "Target MotionKey Drive Strain strain step solve surface bytes"),
     "water": ("water", "Drop Barrier Pool State frequency solve height surface"),
+    "water_spray": ("splash", "Splash SplashStatus SplashReport Droplet Whitewater clear"),
+    "water_foam": ("splash", "splash coat splash_surface"),
     "corridor": ("corridor", "Kind Knot Station Route Sample build query carve ribbon"),
     "biome": ("biome", "Band Layer Input Paint Atlas Tile Surface build name density sample save material local_uv"),
     "terrain": ("terrain", "Grid Relief Field Ground field_bytes tile_bytes build height_range sample tile"),

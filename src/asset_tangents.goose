@@ -113,8 +113,10 @@ fn write_tangents(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&
 // still needs one. If both UV sets are used, let the consumer derive
 // the correct frame from the active material instead of writing a lie.
 fn normal_set(s: const Scene&, mat: i32) -> i32 {
-    if !needs_tangents(s,mat) { return 0; }
-    if s.materials[mat].uv_sets.normal == 1 { 2 } else { 1 }
+    let m .= s.materials[mat];
+    if needs_tangents(s,mat) { return if m.uv_sets.normal == 1 { 2 } else { 1 }; }
+    if m.anisotropy <= 0.0 && m.anisotropy_texture < 0 { return 0; }
+    if m.anisotropy_texture >= 0 && m.uv_sets.anisotropy == 1 { 2 } else { 1 }
 }
 
 fn tangent_key(s: const Scene&, item: Instance, sets: const i32[:]) -> i64 {

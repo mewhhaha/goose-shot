@@ -107,6 +107,8 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
             Normal, Emission, Occlusion => item,
             Clearcoat, CoatRoughness => json::member(extensions, "KHR_materials_clearcoat"),
             Transmission => json::member(extensions, "KHR_materials_transmission"),
+            Anisotropy => json::member(extensions,"KHR_materials_anisotropy"),
+            SheenColor, SheenRoughness => json::member(extensions,"KHR_materials_sheen"),
         };
         let info = json::member(container, map_key(slot));
         if !info { continue; }
@@ -165,6 +167,9 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
             Clearcoat => { m.uv_sets.clearcoat = set; m.clearcoat_texture = texture; },
             CoatRoughness => { m.uv_sets.coat_roughness = set; m.coat_roughness_texture = texture; },
             Transmission => { m.uv_sets.transmission = set; m.transmission_texture = texture; },
+            Anisotropy => { m.uv_sets.anisotropy = set; m.anisotropy_texture = texture; },
+            SheenColor => { m.uv_sets.sheen_color = set; m.sheen_color_texture = texture; },
+            SheenRoughness => { m.uv_sets.sheen_roughness = set; m.sheen_roughness_texture = texture; },
             Occlusion => {
                 m.uv_sets.occlusion = set;
                 m.occlusion_texture = texture;
@@ -220,6 +225,9 @@ fn replace_model_maps(scene: Scene&, model: const Scene&, shared: bool = false) 
         if m.coat_roughness_texture >= 0 { m.coat_roughness_texture += base; }
         if m.transmission_texture >= 0 { m.transmission_texture += base; }
         if m.occlusion_texture >= 0 { m.occlusion_texture += base; }
+        if m.anisotropy_texture >= 0 { m.anisotropy_texture += base; }
+        if m.sheen_color_texture >= 0 { m.sheen_color_texture += base; }
+        if m.sheen_roughness_texture >= 0 { m.sheen_roughness_texture += base; }
     }
     return "";
 }

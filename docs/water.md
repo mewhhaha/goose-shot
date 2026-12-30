@@ -15,7 +15,8 @@ build/tide --allow-files . -- --at f0 --still build/calm.png --spp 16 --set ripp
 The solver tracks a single surface height at each point of a rectangular XZ
 grid. Use it for small waves, reflections and the motion of floating props.
 It assumes constant resting depth and small displacements. It cannot model
-breaking waves, spray, horizontal flow or submerged objects displacing water.
+breaking waves, horizontal flow or submerged objects displacing water.
+Use the [whitewater effect](splash.md) to add impact spray and foam.
 
 ```goose
 import shot from "../src";

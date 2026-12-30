@@ -12,11 +12,13 @@ fn fits_float(x: f64) -> bool {
 }
 
 // glTF texture roles drive both the transfer curve and the JSON key.
-enum MapSlot { BaseColor, Normal, MetallicRoughness, Emission, Clearcoat, CoatRoughness, Transmission, Occlusion }
+enum MapSlot { BaseColor, Normal, MetallicRoughness, Emission, Clearcoat, CoatRoughness, Transmission, Occlusion,
+               Anisotropy, SheenColor, SheenRoughness }
 let MAP_SLOTS = [MapSlot.BaseColor, MapSlot.Normal, MapSlot.MetallicRoughness, MapSlot.Emission,
-                 MapSlot.Clearcoat, MapSlot.CoatRoughness, MapSlot.Transmission, MapSlot.Occlusion];
+                 MapSlot.Clearcoat, MapSlot.CoatRoughness, MapSlot.Transmission, MapSlot.Occlusion,
+                 MapSlot.Anisotropy, MapSlot.SheenColor, MapSlot.SheenRoughness];
 
-fn color_map(slot: MapSlot) -> bool { slot == MapSlot.BaseColor || slot == MapSlot.Emission }
+fn color_map(slot: MapSlot) -> bool { slot == MapSlot.BaseColor || slot == MapSlot.Emission || slot == MapSlot.SheenColor }
 
 fn map_key(slot: MapSlot) -> const u8[:] {
     match slot {
@@ -28,6 +30,9 @@ fn map_key(slot: MapSlot) -> const u8[:] {
         CoatRoughness => "clearcoatRoughnessTexture",
         Transmission => "transmissionTexture",
         Occlusion => "occlusionTexture",
+        Anisotropy => "anisotropyTexture",
+        SheenColor => "sheenColorTexture",
+        SheenRoughness => "sheenRoughnessTexture",
     }
 }
 
@@ -41,6 +46,9 @@ fn map_texture(m: const Material&, slot: MapSlot) -> i32 {
         CoatRoughness => m.coat_roughness_texture,
         Transmission => m.transmission_texture,
         Occlusion => m.occlusion_texture,
+        Anisotropy => m.anisotropy_texture,
+        SheenColor => m.sheen_color_texture,
+        SheenRoughness => m.sheen_roughness_texture,
     }
 }
 
@@ -50,6 +58,8 @@ fn map_uv(m: const Material&, slot: MapSlot) -> u8 {
         MetallicRoughness => m.uv_sets.metallic_roughness, Emission => m.uv_sets.emission,
         Clearcoat => m.uv_sets.clearcoat, CoatRoughness => m.uv_sets.coat_roughness,
         Transmission => m.uv_sets.transmission, Occlusion => m.uv_sets.occlusion,
+        Anisotropy => m.uv_sets.anisotropy, SheenColor => m.uv_sets.sheen_color,
+        SheenRoughness => m.uv_sets.sheen_roughness,
     }
 }
 
