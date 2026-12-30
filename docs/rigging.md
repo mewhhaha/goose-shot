@@ -16,6 +16,8 @@ can jump to any frame, render frames out of order or sample motion blur.
 Export captures the geometry in the selected pose. The animated skeleton
 and shape controls live in the Goose source.
 
+For crossfades, masked gestures and additive motion, see [Mix joint actions](actions.md).
+
 ## Pose a chain
 
 Importing `shot` includes the `rig` namespace. Add each parent before its
