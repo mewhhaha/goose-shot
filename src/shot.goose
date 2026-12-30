@@ -155,12 +155,45 @@ fn film<Draw,Read>(var spec: Film, readers: const importer::Reader[:]) {
 
 // These paths are constant throughout a film invocation. Decode the
 // images once and bind their material slots after each call to draw.
-fn read_overrides(images: Scene&, opt: const Options&) {
+fn packed_override(opt: const Options&, material: i64) -> i32 {
+    var id: i32 = -1;
+    for &map,i in opt.maps {
+        if map.slot == MapSlot.MetallicRoughness && map.material == material { id = i as i32; }
+    }
+    id
+}
+
+fn read_overrides(images: Scene&, opt: const Options&, model: const Scene&) {
     for map,i in opt.maps {
         let srgb = map.slot == MapSlot.Color || map.slot == MapSlot.Emission;
         let index, issue = load_texture(images,map.path,srgb);
         if issue.len > 0 { fail(issue); }
         assert(index == i);
+    }
+    // A file-backed ORM is immutable across frames. Pack it once, after
+    // all maps are decoded, regardless of command-line order.
+    var packed: float3[>..] = [];
+    for &map,i in opt.maps {
+        if map.slot != MapSlot.Roughness { continue; }
+        let source = finish::source(images,i as i32);
+        let id = packed_override(opt,map.material);
+        let base = if id < 0 && map.material < model.materials.len {
+            model.materials[map.material].metallic_roughness_texture
+        } else { -1 };
+        let old = if id < 0 { finish::source(model,base) } else { finish::source(images,id) };
+        let err = finish::pack(packed,source,old,base != -1 || id >= 0,map.channel,map.smoothness);
+        if err.len > 0 { fail(str(map.path," - ",err)); }
+        let w = max(source.width,old.width);
+        let h = max(source.height,old.height);
+        match images.textures[i] {
+            Image img => {
+                let first = if packed.len == source.pixels.len { img.first } else { images.texels.len };
+                if first == images.texels.len { images.texels.append(packed); }
+                else { for c,j in packed { images.texels[first+j] = c; } }
+                images.textures[i] = Texture.Image { first,w,h };
+            },
+            Procedural _ => { fail("expected a roughness image"); },
+        }
     }
     if opt.sky.len > 0 {
         let issue = load_environment(images, opt.sky, opt.sky_rotation, opt.sky_gain);
@@ -178,6 +211,7 @@ fn apply_overrides(s: Scene&, images: const Scene&, opt: const Options&) {
             Color => { m.texture = index; },
             Normal => { m.normal_texture = index; },
             MetallicRoughness => { m.metallic_roughness_texture = index; },
+            Roughness => {},
             Emission => { m.emission_texture = index; },
             Clearcoat => { m.clearcoat_texture = index; },
             CoatRoughness => { m.coat_roughness_texture = index; },
@@ -238,6 +272,18 @@ fn draw_at<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: const
         s.file_images = FileImages.Shared {
             split-model.textures.len, split, s.textures.len, model.texels, overrides.texels
         };
+    }
+    for &map,i in opt.maps {
+        if map.slot != MapSlot.Roughness { continue; }
+        let source = (split+i) as i32;
+        if opt.input.len > 0 || packed_override(opt,map.material) >= 0 ||
+           s.materials[map.material].metallic_roughness_texture == -1 {
+            s.materials[map.material].metallic_roughness_texture = source;
+        } else {
+            // A film may author different metalness every frame.
+            let issue = roughness_map(s,map.material,source,ScalarChannel.Green);
+            if issue.len != 0 { fail_pose(issue,number,step,opt.temporal); }
+        }
     }
     if opt.ortho_height >= 0.0 { s.camera.ortho_height = opt.ortho_height; }
     if opt.aperture >= 0.0 { s.camera.aperture = opt.aperture; }
@@ -365,7 +411,7 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                input: const asset::Document&, start: i64) {
     let write = opt.atlas.len > 0 || opt.still.len > 0 || opt.directory.len > 0 || opt.pipe;
     var overrides = Scene {};
-    read_overrides(overrides,opt);
+    read_overrides(overrides,opt,model);
     // These arrays remain immutable for the entire frame sequence.
     let model_error = texture::check_pixels(model.texels);
     if model_error.len > 0 { fail(model_error); }
