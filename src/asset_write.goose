@@ -250,7 +250,9 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
     if shapes.targets.len > 0 {
         let checked, _ = check_shapes(s,nodes,shapes);
         if checked.len > 0 { return checked; }
-        if !write_shapes(bin,views,acc,first_view,s.meshes[shapes.mesh].vertex_count,shapes.targets) {
+        let r = s.meshes[shapes.mesh];
+        let normals = s.normals[r.first_vertex..r.first_vertex+r.vertex_count];
+        if !write_shapes(bin,views,acc,first_view,normals,shapes.targets) {
             return "glTF morphs exceed the buffer limit";
         }
     }

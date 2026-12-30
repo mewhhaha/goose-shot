@@ -269,6 +269,12 @@ fn capture_morph(base: const Mesh&, sample: const Mesh&, base_ids: const i64[:],
     }
     var scratch: rig::Delta[>..] = [];
     if why.len == 0 && !rig::capture(base,sample,scratch) { why = "changed vertex correspondence"; }
+    for &d in scratch {
+        if !asset::finite(d.position) || !asset::finite(d.normal) {
+            why = "nonfinite morph delta";
+            break;
+        }
+    }
     if why.len != 0 {
         format(error,"mesh ",mesh," frame ",frame," ",why);
         return false;

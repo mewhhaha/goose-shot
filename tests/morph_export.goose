@@ -68,5 +68,20 @@ fn main() {
     sample.faces[0] = int3 { 0,2,1 };
     assert(!capture_morph(m,sample,[0,1,2],4,11,result,error));
     assert(error[..] == "mesh 4 frame 11 changed topology, UVs or vertex count");
+    // Two finite positions can have a delta outside float32 range.
+    sample.faces[0] = m.faces[0];
+    m.positions[0].x = -2.0e38;
+    sample.positions[0].x = 2.0e38;
+    assert(!capture_morph(m,sample,[0,1,2],4,12,result,error));
+    assert(result.len == 1 && error[..] == "mesh 4 frame 12 nonfinite morph delta");
+
+    // The writer normalizes the base normal. The delta must follow the
+    // same scale to preserve the direction of their weighted sum.
+    s.normals[0] = v(0,0,2);
+    let scaled = "build/scaled-morph.glb";
+    let problem, index = save_morphs(s,scaled,id,targets);
+    assert(problem == "" && index == -1 && load_scene(t,scaled) == "");
+    let first = t.meshes[t.instances[0].mesh].first_vertex;
+    assert(length(t.normals[first]-normalize(v(0,0.25,2))) < 1e-5);
     print("morph export tests passed");
 }

@@ -281,7 +281,9 @@ of vertices and targets.
 `save_morphs` writes named targets on one shared mesh in a scene. Each
 `MorphTarget` carries a name, sparse `rig::Delta` entries indexed from
 zero within that mesh and a default weight. Positions and normals are
-additive deltas in unskinned local coordinates. Vertices not listed get
+additive deltas in unskinned local coordinates. The writer normalizes the
+base normal and scales its deltas by the same factor. A nonzero normal
+delta needs a nonzero, normalizable base normal. Vertices not listed get
 zero deltas. Mesh weights apply unless replaced by a complete
 `MorphOverride` on a node. A `weights` curve replaces both during
 playback. Weights can be negative.

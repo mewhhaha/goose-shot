@@ -42,6 +42,12 @@ fn asset::check_shapes(s: const Scene&, nodes: const SceneNode[:], shapes: Shape
             let v = change.vertex;
             if v < 0 || v >= vertices || marks[v] == i { return "invalid or repeated morph vertex",i; }
             if !finite(change.position) || !finite(change.normal) { return "nonfinite morph delta",i; }
+            if change.normal != float3_0 {
+                let size = length(s.normals[s.meshes[shapes.mesh].first_vertex+v]);
+                if size <= 0 || !finite(size) || !finite(change.normal/size) {
+                    return "invalid base normal for morph delta",i;
+                }
+            }
             marks[v] = i;
         }
     }
@@ -62,13 +68,20 @@ fn asset::check_shapes(s: const Scene&, nodes: const SceneNode[:], shapes: Shape
 // Expand one sparse attribute at a time. Both views and accessors advance
 // together, just as for tangent, skin and animation data.
 fn asset::write_shapes(bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&, view: i64&,
-                       count: i64, targets: const MorphTarget[:]) -> bool {
+                       normals: const float3[:], targets: const MorphTarget[:]) -> bool {
+    let count = normals.len;
     if bin.len + 24*count*targets.len > 1500000000 { return false; }
     var data: float3[>..] = [];
     data.resize(count,float3_0);
     for &target in targets {
         for stream in 2 {
-            for &d in target.changes { data[d.vertex] = if stream == 0 { d.position } else { d.normal }; }
+            for &d in target.changes {
+                // Geometry writes unit normals. Apply the same divisor to
+                // each contributing delta before glTF blends the shapes.
+                data[d.vertex] = if stream == 0 { d.position }
+                                 else if d.normal == float3_0 { float3_0 }
+                                 else { d.normal/length(normals[d.vertex]) };
+            }
             format(views,",{\"buffer\":0,\"byteOffset\":",bin.len,",\"byteLength\":",12*count,",\"target\":34962}");
             format(acc,",{\"bufferView\":",view,",\"componentType\":5126,\"count\":",count,",\"type\":\"VEC3\"");
             if stream == 0 {
