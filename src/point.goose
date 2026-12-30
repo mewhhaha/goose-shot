@@ -94,18 +94,20 @@ fn point_strip(s: const Scene&, grid: const ShadowGrid&, facets: const Facet[:],
                finishes: const Finish[:], terms: const Term[:], cam: const View&, band: Band,
                hits: const Visible[:], out: float3[:], weight: f32, interpolate: bool) {
     let data = PointData { s.lights[0], weight, facets, patches, finishes, terms };
-    point_rows(s, grid, data, cam, band, hits, out, interpolate);
+    let probe = shadow_probe(grid);
+    point_rows(s, probe, data, cam, band, hits, out, interpolate);
 }
 
 // Use scalar expressions inside the loop. The standalone Wasm ABI would
 // otherwise materialize each intermediate vector in linear memory.
-fn point_rows(s: const Scene&, grid: const ShadowGrid&, data: const PointData&, cam: const View&, band: Band,
+fn point_rows(s: const Scene&, grid: const ShadowProbe&, data: const PointData&, cam: const View&, band: Band,
               hits: const Visible[:], out: float3[:], interpolate: bool) {
     let weight = data.weight;
     let facets = data.facets;
     let patches = data.patches;
+    let spans = interpolate && cam.focal >= 1024.0;
     let black = s.environment == float3_0;
-    let safe = grid.unoccluded[..];
+    let safe = grid.unoccluded;
     let lamp .= data.lamp;
     let materials = s.materials[..];
     let lx = lamp.center.x;
@@ -146,9 +148,9 @@ fn point_rows(s: const Scene&, grid: const ShadowGrid&, data: const PointData&, 
             // flat, rough, untextured triangles. Keep coverage and shadow
             // tests at the actual sample location. Endpoints and the
             // midpoint define a quadratic advanced by forward differences.
-            if interpolate && f.flat && x+16 < cam.width && hits[i+16].q > 0.0 && hits[i+16].id == id &&
+            if spans && f.flat && x+16 < cam.width && hits[i+16].id == id && hits[i+16].q > 0.0 &&
                m.roughness >= 0.35 && m.clearcoat == 0.0 &&
-               cam.focal >= 1024.0 && abs(hits[i+16].q - hits[i].q) < 0.02*hits[i].q {
+               abs(hits[i+16].q - hits[i].q) < 0.02*hits[i].q {
                 var full = true;
                 for &pk in hits[i+1..i+16] { if pk.id != id || pk.q == 0.0 { full = false; break; } }
                 if full {
@@ -207,7 +209,7 @@ fn point_rows(s: const Scene&, grid: const ShadowGrid&, data: const PointData&, 
                                 let px = ex + t*(ax + (sx+j)*rx);
                                 let py = ey + t*(ay + (sx+j)*ry);
                                 let pz = ez + t*(az + (sx+j)*rz);
-                                if !blocked_xyz(grid,px,py,pz,id) {
+                                if !blocked_delta(grid, px-lx, py-ly, pz-lz, id) {
                                     target.x += r;
                                     target.y += g;
                                     target.z += b;
@@ -276,7 +278,7 @@ fn point_rows(s: const Scene&, grid: const ShadowGrid&, data: const PointData&, 
             var nv = -(nx*dx + ny*dy + nz*dz);
             var nl = nx*to_x + ny*to_y + nz*to_z;
             if nv < 0.0 { nl = -nl; nv = -nv; }
-            if nl <= 0.0 || (!safe[id] && blocked_xyz(grid, px, py, pz, id)) { continue; }
+            if nl <= 0.0 || (!safe[id] && blocked_delta(grid, px-lx, py-ly, pz-lz, id)) { continue; }
             let direct = point_color(data,f.material,dx,dy,dz,to_x,to_y,to_z,nv,nl);
             dst.x += direct.x;
             dst.y += direct.y;

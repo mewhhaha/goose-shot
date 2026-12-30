@@ -168,18 +168,42 @@ fn blocked(grid: const ShadowGrid&, p: float3, id: i32) -> bool {
     blocked_xyz(grid, p.x, p.y, p.z, id)
 }
 
+// Borrow the immutable grid for a whole strip. Each query can index these
+// slices directly without repeatedly resolving growable arrays in wtime.
+struct ShadowProbe {
+    local: const Occluders[:], blockers: const Blocker[:], bins: const GridCell[:],
+    list: const i32[:], wide: const i32[:], unoccluded: const bool[:],
+    size: i64, sx: f32, sz: f32, tx: f32, tz: f32,
+    planar: bool,
+}
+
+fn shadow_probe(grid: const ShadowGrid&) -> ShadowProbe {
+    ShadowProbe { grid.local[..], grid.blockers[..], grid.bins[..], grid.list[..], grid.wide[..], grid.unoccluded[..],
+                  grid.size, grid.sx, grid.sz, grid.tx, grid.tz, grid.planar }
+}
+
 inline fn blocked_xyz(grid: const ShadowGrid&, px: f32, py: f32, pz: f32, id: i32) -> bool {
     let dx = px - grid.origin.x;
     let dy = py - grid.origin.y;
     let dz = pz - grid.origin.z;
+    blocked_delta(grid,dx,dy,dz,id)
+}
+
+// The point pass already has the grid origin (the light) in registers.
+// Use the same ordered subtractions and tests for both representations.
+inline fn blocked_delta<G>(grid: const G&, dx: f32, dy: f32, dz: f32, id: i32) -> bool {
     let n = grid.size;
     let blockers = grid.blockers[..];
     if blockers.len == 0 { return false; }
-    if id >= 0 && id < grid.local.len && grid.local[id].indices.len > 0 {
-        for k in grid.local[id].indices {
-            if covers(blockers[k],dx,dy,dz,id) { return true; }
+    let local = grid.local[..];
+    if id >= 0 && id < local.len {
+        let indices = local[id].indices[..];
+        if indices.len > 0 {
+            for k in indices {
+                if covers(blockers[k],dx,dy,dz,id) { return true; }
+            }
+            return false;
         }
-        return false;
     }
     var cell = 0;
     if grid.planar {
@@ -194,9 +218,13 @@ inline fn blocked_xyz(grid: const ShadowGrid&, px: f32, py: f32, pz: f32, id: i3
     }
     let bin .= grid.bins[cell];
     if grid.planar && abs(dy) > bin.far { return true; }
-    for k in grid.list[bin.first..bin.end] {
-        if covers(blockers[k], dx, dy, dz, id) { return true; }
+    if bin.first < bin.end {
+        for k in grid.list[bin.first..bin.end] {
+            if covers(blockers[k], dx, dy, dz, id) { return true; }
+        }
     }
+    // Only the two-hemisphere layout puts blockers in the overflow list.
+    if grid.planar { return false; }
     for i in grid.wide {
         if covers(blockers[i], dx, dy, dz, id) { return true; }
     }
