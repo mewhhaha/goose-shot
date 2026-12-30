@@ -12,6 +12,7 @@ root struct Index {
 }
 
 fn index_scene(table: Index&, s: const Scene&) -> const u8[:] {
+    table.owners.clear();
     if s.nodes.len == 0 { return ""; }
     var nodes: SceneNode[>..] = [];
     let problem = asset::node_table(s,nodes);

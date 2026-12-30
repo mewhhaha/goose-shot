@@ -42,6 +42,7 @@ root struct State {
     width: i64 = 0, height: i64 = 0, near_plane: f32 = 0.0,
     settings: Settings = Settings {},
     jump_px: f32 = 0.0,
+    selector: u8[>..] = [],
     history: Observation[>..] = [],
     findings: Finding[>..] = [],
 }
@@ -167,17 +168,21 @@ fn inspect(state: State&, s: const Scene&, cam: const View&, id: i64, first: boo
 // Pass a validated scene and its center-sample pinhole view. Changing the
 // selection or resolution, or seeking back, resets history but keeps totals.
 fn check(state: State&, s: const Scene&, cam: const View&, number: i64, settings: Settings = Settings {}) {
-    check_slot(state,s,cam,number,settings,settings.object,false);
+    check_slot(state,s,cam,number,settings,settings.object,"");
 }
 
 // The CLI resolves a name at every pose. Keep its one history entry
 // even when a different instance now precedes the requested subject.
 fn check_slot(state: State&, s: const Scene&, cam: const View&, number: i64,
-              settings: Settings, slot: i64, named: bool) {
+              settings: Settings, slot: i64, selector: const u8[:]) {
     let compare = state.frame >= 0 && number > state.frame && cam.width == state.width &&
                   cam.height == state.height && settings.object == state.settings.object &&
-                  settings.include_large == state.settings.include_large;
-    if !compare { state.history.clear(); }
+                  settings.include_large == state.settings.include_large && selector == state.selector[..];
+    if !compare {
+        state.history.clear();
+        state.selector.clear();
+        state.selector.append(selector);
+    }
     state.previous_frame = if compare { state.frame } else { -1 };
     state.frame = number;
     state.width = cam.width;
@@ -189,7 +194,7 @@ fn check_slot(state: State&, s: const Scene&, cam: const View&, number: i64,
     state.current = Counts { frames: 1 };
 
     // An explicit ID occupies one slot even when absent from the pose.
-    let selected = named || settings.object >= 0;
+    let selected = selector.len > 0 || settings.object >= 0;
     let count = if selected { 1 } else { s.instances.len };
     let before = state.history.len;
     state.history.resize(max(before,count), Observation {});
@@ -314,7 +319,7 @@ fn report_pose(state: State&, s: const Scene&, cam: const View&, number: i64,
     if problem.len > 0 { return problem; }
     let named = selector.len > 0;
     let slot = if named { subject::resolve(subjects,s,selector) } else { settings.object };
-    check_slot(state,s,cam,number,settings,slot,named);
+    check_slot(state,s,cam,number,settings,slot,selector);
     var line: u8[>..] = [];
     format_scene_frame(line,state,s,subjects,slot,selector);
     print(line);

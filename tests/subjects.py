@@ -41,6 +41,10 @@ assert a["findings"][0]["reason"] == "ambiguous" and a["selection"]["object"] is
 for more in (("--qa-all",), ("--qa-object", "1"), ("--qa-name", "Other")):
     lines(fixture, "--qa", "--qa-name", "Pin", *more, expected=2)
 lines(fixture, "--qa-name", "Pin", expected=2)
+lines(fixture, "--qa", "--qa-name", "--qa-all", expected=2)
+a, summary = lines(fixture, "--qa", "--qa-name", "/Other/--Flag", "--at", "f0", "--qa-strict", expected=3)
+assert a["findings"][0]["reason"] == "hidden" and a["selection"]["object_path"] == "/Other/--Flag"
+assert summary["issues"] == 1
 flat = lines("orbit", "--scout", "--json", "--at", "f12")
 assert all(row["object_name"] is None and row["object_path"] is None for row in flat)
 print("Named inspection, path escaping, ambiguity and slot-independent QA passed")

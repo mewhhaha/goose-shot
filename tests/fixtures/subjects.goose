@@ -18,6 +18,8 @@ fn draw(s: Scene&, f: Frame) {
     let root_b = add_node(s,-1,Transform {},"Other");
     instance(s,mesh,Transform {},mat);
     add_node(s,root_b,at(v(0,0.5,0)),"Pin",s.instances.len-1);
+    instance(s,mesh,Transform {},Material { camera_visible: false });
+    add_node(s,root_b,Transform {},"--Flag",s.instances.len-1);
     s.camera = Camera { eye: v(0,0,4), aim: float3_0, fov: 40 };
 }
 
