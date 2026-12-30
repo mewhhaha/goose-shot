@@ -209,6 +209,25 @@ fn test_interpolation() {
     cfg.interpolate = false;
     render(s,cfg,b);
     for p,i in a { assert(distance(p,b[i]) < 0.00001); }
+    // Alternate between the specialized point loops on a wide flat
+    // surface. Light below the horizon must leave emission intact.
+    let glow = v(0.125,0.25,0.5);
+    for spans in [true,false] {
+        cfg.interpolate = spans;
+        s.materials[0].emission = float3_0;
+        render(s,cfg,a);
+        s.materials[0].emission = glow;
+        render(s,cfg,b);
+        for p,i in a { assert(distance(p+glow,b[i]) < 0.00001); }
+        let above = s.lights[0].center;
+        s.lights[0].center = v(0,0,-2);
+        render(s,cfg,b);
+        for p in b { assert(p == glow); }
+        s.materials[0].emission = float3_0;
+        render(s,cfg,b);
+        for p in b { assert(p == float3_0); }
+        s.lights[0].center = above;
+    }
 }
 
 fn test_emission() {

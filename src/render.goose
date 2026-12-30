@@ -38,6 +38,7 @@ inline fn balanced_samples(cfg: Render) -> bool {
 
 root struct Shading {
     emission_only: bool = false,
+    has_emission: bool = false,
     plan: EdgeSetup[>..] = [],
     offsets: i32[>..] = [],
     order: i32[>..] = [],
@@ -114,7 +115,9 @@ fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, sha
     shaders.finishes.clear();
     prepare_energy(lut);
     let point = s.suns.len == 0 && s.lights.len == 1 && s.lights[0].u == float3_0;
+    shaders.has_emission = false;
     for &m in s.materials {
+        if m.emission != float3_0 { shaders.has_emission = true; }
         let f = finish(m);
         shaders.finishes.push(f);
         if point && cfg.bounces == 1 && s.textures.len == 0 && shading_rate(cfg) == 1 {
@@ -579,7 +582,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
     }
     if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 {
         point_strip(s, grid, w.facets, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out,
-                    weight, cfg.interpolate,area);
+                    weight, cfg.interpolate,area,shaders.has_emission);
         return;
     }
     let point = pass == Pass.Beauty && cfg.bounces == 1 && grid.size > 0;

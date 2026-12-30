@@ -31,14 +31,14 @@ struct PointData {
     facets: const Facet[:], patches: const Patch[:], finishes: const Finish[:], terms: const Term[:],
 }
 
+// Both the span samples and individual pixels have already turned
+// the normal toward the eye and rejected light below its horizon.
 fn point_color(data: const PointData&, material: i32, dx: f32, dy: f32, dz: f32,
                to_x: f32, to_y: f32, to_z: f32, var nv: f32, var nl: f32) -> float3 {
     let mat .= data.finishes[material];
     let terms = data.terms;
     let lamp .= data.lamp;
     let weight = data.weight;
-    if nv < 0.0 { nl = -nl; nv = -nv; }
-    if nl <= 0.0 { return float3_0; }
     let inv2 = 1.0 / max(1.0e-8, to_x*to_x + to_y*to_y + to_z*to_z);
     let il = sqrt(inv2);
     nl *= il;
@@ -92,16 +92,26 @@ fn point_color(data: const PointData&, material: i32, dx: f32, dy: f32, dz: f32,
 
 fn point_strip(s: const Scene&, grid: const ShadowGrid&, facets: const Facet[:], patches: const Patch[:],
                finishes: const Finish[:], terms: const Term[:], cam: const View&, band: Band,
-               hits: const Visible[:], out: float3[:], weight: f32, interpolate: bool, area: Window) {
+               hits: const Visible[:], out: float3[:], weight: f32, interpolate: bool, area: Window,
+               emitting: bool = true) {
     let data = PointData { s.lights[0], weight, facets, patches, finishes, terms };
     let probe = shadow_probe(grid);
-    point_rows(s, probe, data, cam, band, hits, out, interpolate,area);
+    // Most point-lit films have no emissive surfaces. Specialize once
+    // per strip so unlit and shadowed samples need no RGB writes.
+    if emitting {
+        point_rows(s, probe, data, cam, band, hits, out, interpolate, area, with_emission);
+    } else {
+        point_rows(s, probe, data, cam, band, hits, out, interpolate, area, without_emission);
+    }
 }
+
+inline fn with_emission() -> bool { true }
+inline fn without_emission() -> bool { false }
 
 // Use scalar expressions inside the loop. The standalone Wasm ABI would
 // otherwise materialize each intermediate vector in linear memory.
-fn point_rows(s: const Scene&, grid: const ShadowProbe&, data: const PointData&, cam: const View&, band: Band,
-              hits: const Visible[:], out: float3[:], interpolate: bool, area: Window) {
+fn point_rows<Emits>(s: const Scene&, grid: const ShadowProbe&, data: const PointData&, cam: const View&, band: Band,
+                     hits: const Visible[:], out: float3[:], interpolate: bool, area: Window) {
     let weight = data.weight;
     let facets = data.facets;
     let patches = data.patches;
@@ -110,6 +120,7 @@ fn point_rows(s: const Scene&, grid: const ShadowProbe&, data: const PointData&,
     let safe = grid.unoccluded;
     let lamp .= data.lamp;
     let materials = s.materials[..];
+    let finishes = data.finishes;
     let lx = lamp.center.x;
     let ly = lamp.center.y;
     let lz = lamp.center.z;
@@ -148,14 +159,13 @@ fn point_rows(s: const Scene&, grid: const ShadowProbe&, data: const PointData&,
             }
             let id = hits[i].id;
             let f .= patches[id];
-            let m .= materials[f.material];
 
             // Interpolate only the slowly varying, unshadowed response on
             // flat, rough, untextured triangles. Keep coverage and shadow
             // tests at the actual sample location. Endpoints and the
             // midpoint define a quadratic advanced by forward differences.
             if spans && f.flat && x+16 < cam.width && hits[i+16].id == id && hits[i+16].q > 0.0 &&
-               m.roughness >= 0.35 && m.clearcoat == 0.0 &&
+               finishes[f.material].rough >= 0.35 && finishes[f.material].coat == 0.0 &&
                abs(hits[i+16].q - hits[i].q) < 0.02*hits[i].q {
                 var full = true;
                 for &pk in hits[i+1..i+16] { if pk.id != id || pk.q == 0.0 { full = false; break; } }
@@ -175,8 +185,8 @@ fn point_rows(s: const Scene&, grid: const ShadowProbe&, data: const PointData&,
                         let tx = lx - (ex + t*dx);
                         let ty = ly - (ey + t*dy);
                         let tz = lz - (ez + t*dz);
-                        let nv = -(nx*dx + ny*dy + nz*dz);
-                        let nl = nx*tx + ny*ty + nz*tz;
+                        var nv = -(nx*dx + ny*dy + nz*dz);
+                        var nl = nx*tx + ny*ty + nz*tz;
                         if j == 0 { first = v(tx,ty,tz); }
                         if j == 2 {
                             let last = v(tx,ty,tz);
@@ -197,6 +207,8 @@ fn point_rows(s: const Scene&, grid: const ShadowProbe&, data: const PointData&,
                             if proj_z > -0.01 { outside &= 11; }
                             if proj_z < grid.size+0.01 { outside &= 7; }
                         }
+                        if nv < 0.0 { nl = -nl; nv = -nv; }
+                        if nl <= 0.0 { continue; }
                         light[j] = point_color(data,f.material,dx,dy,dz,tx,ty,tz,nv,nl);
                     }
                     if full {
@@ -220,14 +232,20 @@ fn point_rows(s: const Scene&, grid: const ShadowProbe&, data: const PointData&,
                                     target.y += g;
                                     target.z += b;
                                 }
-                                target.x += m.emission.x*weight;
-                                target.y += m.emission.y*weight;
-                                target.z += m.emission.z*weight;
+                                if Emits() {
+                                    let e = materials[f.material].emission;
+                                    target.x += e.x*weight;
+                                    target.y += e.y*weight;
+                                    target.z += e.z*weight;
+                                }
                                 r += dr; g += dg; b += db;
                                 dr += rr; dg += gg; db += bb;
                             }
                         } else {
-                            r += m.emission.x*weight; g += m.emission.y*weight; b += m.emission.z*weight;
+                            if Emits() {
+                                let e = materials[f.material].emission;
+                                r += e.x*weight; g += e.y*weight; b += e.z*weight;
+                            }
                             for &target in output[x..x+17] {
                                 target.x += r;
                                 target.y += g;
@@ -241,9 +259,12 @@ fn point_rows(s: const Scene&, grid: const ShadowProbe&, data: const PointData&,
                     }
                 }
             }
-            dst.x += m.emission.x * weight;
-            dst.y += m.emission.y * weight;
-            dst.z += m.emission.z * weight;
+            if Emits() {
+                let e = materials[f.material].emission;
+                dst.x += e.x * weight;
+                dst.y += e.y * weight;
+                dst.z += e.z * weight;
+            }
             let sx = x - cam.cx;
             let dx = ax + sx * rx;
             let dy = ay + sx * ry;
