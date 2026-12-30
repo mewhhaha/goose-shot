@@ -7,6 +7,7 @@ import .sampling;
 import .point;
 import .textures;
 import .lights;
+import .gloss_mips;
 
 enum Pass { Beauty, Albedo, Normal, Depth, Object, UV, Roughness, Metallic, Emission, Geometric, Position, VertexAlpha }
 
@@ -22,6 +23,7 @@ struct Render {
     interpolate: bool = true,
     shade_block: i64 = 1,
     balanced_preview: bool = false,
+    filter_gloss: bool = false,
     transparent: bool = false, // camera misses contribute zero to RGBA
 }
 
@@ -56,9 +58,18 @@ root struct Shading {
     patches: Patch[>..] = [],
     terms: Term[>..] = [],
     finishes: Finish[>..] = [],
+    mip_ready: bool = false, mip_stamp: u64 = 0,
+    mip_screen: gloss::Screen = gloss::Screen {},
+    mip_report: gloss::Report = gloss::Report {},
+    mip_links: gloss::Link[>..] = [], mip_levels: gloss::Level[>..] = [],
+    mip_pixels: float3[>..] = [],
 }
 
 fn plan_camera(s: const Scene&, cfg: Render, w: const World&, shaders: Shading&) {
+    if cfg.filter_gloss {
+        let lens = view(s.camera,cfg.width,cfg.height);
+        shaders.mip_screen = gloss::camera(lens);
+    }
     shaders.offsets.clear();
     if s.camera.ortho_height > 0.0 || s.camera.aperture == 0.0 || cfg.spp == 1 || cfg.pass == Pass.Depth {
         let cam = view(s.camera, cfg.width, cfg.height);
@@ -168,6 +179,7 @@ fn only_emission(s: const Scene&, cfg: Render) -> bool {
 fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGrid&,
            lut: Energy&, shaders: Shading&) {
     bake(w, s);
+    if cfg.filter_gloss { gloss::prepare(shaders,s); }
     var done = false;
     shaders.emission_only = only_emission(s,cfg);
     let point = cfg.pass == Pass.Beauty && !shaders.emission_only && !masked_scene(s) &&
