@@ -93,15 +93,15 @@ fn point_color(data: const PointData&, material: i32, dx: f32, dy: f32, dz: f32,
 fn point_strip(s: const Scene&, grid: const ShadowGrid&, facets: const Facet[:], patches: const Patch[:],
                finishes: const Finish[:], terms: const Term[:], cam: const View&, band: Band,
                hits: const Visible[:], out: float3[:], weight: f32, interpolate: bool, area: Window,
-               emitting: bool = true) {
+               emitting: bool = true, transparent: bool = false) {
     let data = PointData { s.lights[0], weight, facets, patches, finishes, terms };
     let probe = shadow_probe(grid);
     // Most point-lit films have no emissive surfaces. Specialize once
     // per strip so unlit and shadowed samples need no RGB writes.
     if emitting {
-        point_rows(s, probe, data, cam, band, hits, out, interpolate, area, with_emission);
+        point_rows(s, probe, data, cam, band, hits, out, interpolate, area, transparent, with_emission);
     } else {
-        point_rows(s, probe, data, cam, band, hits, out, interpolate, area, without_emission);
+        point_rows(s, probe, data, cam, band, hits, out, interpolate, area, transparent, without_emission);
     }
 }
 
@@ -113,12 +113,12 @@ let POINT_SPAN_MASK: i32 = 0x1ffff; // one bit per sample in a 17-pixel span
 // Use scalar expressions inside the loop. The standalone Wasm ABI would
 // otherwise materialize each intermediate vector in linear memory.
 fn point_rows<Emits>(s: const Scene&, grid: const ShadowProbe&, data: const PointData&, cam: const View&, band: Band,
-                     hits: const Visible[:], out: float3[:], interpolate: bool, area: Window) {
+                     hits: const Visible[:], out: float3[:], interpolate: bool, area: Window, transparent: bool) {
     let weight = data.weight;
     let facets = data.facets;
     let patches = data.patches;
     let spans = interpolate && cam.focal >= 1024.0;
-    let black = s.environment == float3_0;
+    let black = transparent || s.environment == float3_0;
     let safe = grid.unoccluded;
     let lamp .= data.lamp;
     let materials = s.materials[..];
