@@ -7,6 +7,7 @@ import .sdf;
 import .cage_shape;
 import .sim;
 import .garment_sleeve;
+import .garment_layers;
 import .garment_detail;
 import .garment_motion;
 import .events;
