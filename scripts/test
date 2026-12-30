@@ -22,3 +22,4 @@ for src in examples/*.goose; do
 done
 python3 tests/cli.py
 python3 tests/benchmarks.py
+if (( ${#selection[@]} == 0 )); then python3 tests/guides.py; fi

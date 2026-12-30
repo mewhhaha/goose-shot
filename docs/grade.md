@@ -78,8 +78,7 @@ three bytes per pixel in RGB order. The input stays intact, so you can
 develop it repeatedly without rendering the scene again.
 
 ```goose
-import grade from "../src";
-import image from "../src";
+import shot from "../src";
 
 fn preview(plate: const float3[:], width: i64, height: i64) -> const u8[:] {
     var pixels: u8[>..] = [];
