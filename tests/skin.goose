@@ -116,6 +116,47 @@ fn painted() {
     for p,i in out.positions { assert(distance(p,rotate(turn,reference[i])+shift) < 0.00001); }
 }
 
+fn half_turn() {
+    var s = rig::Skeleton {};
+    let j = rig::joint(s,-1,float3_0);
+    let axis = v(0,0,1);
+    let forward = [skin::Driver { j,axis,0,3.14159265 }];
+    let reverse = [skin::Driver { j,axis,0,-3.14159265 }];
+    for rotation in [floatq { 0,0,1,0 },spin(axis,3.14159265),spin(axis,-3.14159265)] {
+        for q in [rotation,-rotation] {
+            s.joints[j].delta.rotation = q;
+            let a,ok = skin::response(s,forward);
+            let b,valid = skin::response(s,reverse);
+            assert(ok && valid && a == 1 && b == 0);
+        }
+    }
+    s.joints[j].delta.rotation = spin(axis,-3.14159);
+    let weight,ok = skin::response(s,reverse);
+    assert(ok && weight > 0.99999);
+}
+
+fn contact() {
+    var s = rig::Skeleton {};
+    var support = Mesh {};
+    plane(support,0.4,0.2);
+    rectangle(support,v(0,0.02,0),v(0.4,0,0),v(0,0,-0.2));
+    var detail = Mesh {};
+    rectangle(detail,v(0,0.002,0),v(0.2,0,0),v(0,0,-0.1));
+    var b = skin::Binding {};
+    assert(skin::bind(b,support,detail).status == skin::Status.Ok);
+    var out = Mesh {};
+    assert(skin::deform(out,b,support,s).status == skin::Status.Ok);
+    // The gap at each pin remains positive, but the second support sheet
+    // has moved through that gap. Only the spatial test can see the fold.
+    for &p in support.positions[4..] { p.y = 0.001; }
+    let contact = skin::deform(out,b,support,s);
+    assert(contact.status == skin::Status.Crossing && contact.vertex >= 0 && contact.face >= 2);
+    assert(out.positions == detail.positions);
+    b.settings.crossings = false;
+    let relaxed = skin::deform(out,b,support,s);
+    assert(relaxed.status == skin::Status.Ok && relaxed.min_clearance > 0.0019);
+}
+
 fn rejected() {
     var s = rig::Skeleton {};
     let j = rig::joint(s,-1,float3_0);
@@ -158,6 +199,8 @@ fn rejected() {
 fn main() {
     arm_motion();
     painted();
+    half_turn();
+    contact();
     rejected();
     print("skin tests passed");
 }

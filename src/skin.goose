@@ -23,7 +23,11 @@ fn response(s: const rig::Skeleton&, drivers: const Driver[:]) -> f32, bool {
         if q.w < 0 { q = -q; }
         let axial = dot(v(q.x,q.y,q.z),normalize(d.axis));
         if q.w*q.w+axial*axial < 1e-12 { return 0,false; }
-        let angle = 2*trig::atan2(axial,q.w);
+        // A half turn has two equivalent signs. Take the positive endpoint
+        // of (-pi,pi] even when cos(f32(pi)/2) rounded just below zero.
+        // Opposite signed drivers must not both fire on the same rotation.
+        let angle = if q.w <= abs(axial)*0.00000006 { 3.14159265 as f32 }
+                    else { 2*trig::atan2(axial,q.w) };
         weight *= ease(ramp(angle,d.start,d.full),Ease.Smooth);
     }
     return weight,true;

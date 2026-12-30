@@ -85,7 +85,9 @@ while keeping separate normals at authored hard edges.
    `deform`. Each `skin::Driver` reads signed twist about an axis of one
    joint's local pose delta. Use the hinge axis for a bend. Between
    `start` and `full` in radians a smooth ramp raises the weight from zero
-   to one. Reverse the range for a negative turn.
+   to one. Reverse the range for a negative turn. Twist uses the shortest
+   rotation in (−π, π]. At an exact half turn both directions represent
+   the same pose, so only the positive endpoint is used.
 4. For a combination, include both drivers in one target. Their weights
    multiply together with the target strength. The solver rejects repeated
    target names, duplicate nonempty change lists and duplicate vertex IDs
