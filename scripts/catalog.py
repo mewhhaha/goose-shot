@@ -150,6 +150,8 @@ MODULES = {
     "biome": ("biome", "Band Layer Input Paint Atlas Tile Surface build name density sample save material local_uv"),
     "terrain": ("terrain", "Grid Relief Field Ground field_bytes tile_bytes build height_range sample tile"),
     "erosion": ("erosion", "Boundary Model Sample Report bytes solve"),
+    "granular_setup": ("granular", "Material sand snow Limits Settings Pour Pad Key Plan Status Layout Report Cell State yield_grade layout pose packing"),
+    "granular": ("granular", "reset solve field surface save"),
     "render": ("films", "Pass Render Shading"),
     "gloss_mips": ("gloss", "Report prepare"),
     "window": ("films", "Window valid_window"),

@@ -520,7 +520,7 @@ and bind matrices at three keys and two midpoints. The test also translates
 the mesh parent to check for doubled transforms and poses the elbow with
 the player stopped.
 
-[Subsurface scattering](subsurface.md#game-handoff) uses optional material extras.
+[Subsurface scattering](subsurface.md#game-handoff) and [rough refraction](frost.md) use optional material extras.
 
 ### Unlit materials
 

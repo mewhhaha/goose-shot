@@ -3,6 +3,8 @@
 Generate a field once and take rectangular pieces from it. The field stores
 one signed float32 world elevation per sample. A tile is an ordinary indexed
 `Mesh`. It can share a material with neighboring tiles or travel in its own GLB.
+For a surface that deforms underfoot, [press a boot into sand or snow](granular.md)
+and use the resulting field with the same sampler and tile builder.
 
 Save this program as `build/hills.goose` in a checkout after setup. Run
 `scripts/build build/hills.goose` followed by `build/hills --allow-files . --`.

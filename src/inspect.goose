@@ -220,6 +220,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
             vector(line,"triplanar_weights",frame.weights);
             vector(line,"triplanar_position",frame.p);
         }
+        if m.rough_transmission { line.append(",\"rough_transmission\":true"); }
         if diffusion_enabled(m) {
             format(line,",\"subsurface\":",m.subsurface);
             vector(line,"subsurface_radius",m.subsurface_radius);
