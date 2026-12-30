@@ -36,6 +36,8 @@ MODULES = {
     "fit": ("interchange", "fit_camera"),
     "bone": ("bones", "Bone Landmark Model Frame Capsule add find attach point local_frame frame capsule closest clearance surface draw inspect"),
     "arm": ("bones", "Shape Rig build pose"),
+    "muscle_path": ("muscle", "Profile Wrap Command Status Report Binding Section Sample activation inspect_clearance"),
+    "muscle": ("muscle", "bind upper sample animate surface draw inspect"),
     "character_model": ("characters", "Diagnostic Text Node Span Part Change Property Track Sample Clip Model label names target_names find instantiate"),
     "character": ("characters", "load"),
     "character_tracks": ("characters", "sample"),
