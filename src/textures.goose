@@ -439,7 +439,10 @@ fn mapped_normal(s: const Scene&, m: const Material&, w: const World&, id: i32, 
         let face .= w.facets[id];
         let back = dot(n,face.normal) < 0;
         let mapped = triplanar::normal(s,m,face.object,p,if back { -n } else { n });
-        let oriented = if back { -mapped } else { mapped };
+        // The UV normal path preserves the chart's tangent and bitangent
+        // on the reverse side. Reflect only the normal component so the
+        // live projection agrees with a bake viewed from either side.
+        let oriented = if back { mapped-n*(2*dot(mapped,n)) } else { mapped };
         return if dot(oriented,wo) > 0 { oriented } else { n };
     }
     let q = texture::transform_uv(m,uv) + m.uv_offset;

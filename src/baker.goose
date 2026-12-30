@@ -159,6 +159,11 @@ fn triangle<Paint>(dst: Target&, s: const Scene&, source: const Material&, cfg: 
             return "bake UV outside [0,1]";
         }
         if !finite3(h.point) { return "invalid bake position"; }
+        let projection .= source.projection;
+        if projection.space != triplanar::Space.UV {
+            let p = if projection.space == triplanar::Space.Object { h.local } else { h.point };
+            if !finite3(p*projection.tiles+projection.offset) { return "non-finite triplanar bake position"; }
+        }
     }
     let g = unit(cross(b.point-a.point,c.point-a.point))*(if mirror { -1.0 } else { 1.0 });
     var target = Axes {};

@@ -142,6 +142,19 @@ fn material_names(names: Names&, manifest: u8[>..]&, s: const Scene&) -> const u
                 key = hash_combine(key,hash(bytes_of([m.subsurface,m.subsurface_radius.x,
                     m.subsurface_radius.y,m.subsurface_radius.z])));
             }
+            let a .= m.projection;
+            if a.space != triplanar::Space.UV {
+                key = hash_combine(key,hash(bytes_of([a.space])));
+                key = hash_combine(key,hash(bytes_of([a.tiles,a.sharpness,a.offset.x,a.offset.y,a.offset.z])));
+                // Axis images are local texture indices. Hash their
+                // contents so adding an unrelated image keeps IDs stable.
+                for map in [a.x_color,a.y_color,a.z_color] {
+                    if map < 0 { key = hash_combine(key,0); continue; }
+                    if map >= keys.len { return "invalid Cryptomatte projection image"; }
+                    if keys[map] == 0 { keys[map] = texture_key(s,map); }
+                    key = hash_combine(key,keys[map]);
+                }
+            }
             for slot in asset::MAP_SLOTS {
                 let map = asset::map_texture(m,slot);
                 if map < 0 { key = hash_combine(key,0); continue; }

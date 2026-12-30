@@ -49,8 +49,7 @@ sets `normal_scale` to 1 and pads the image like other channels.
 For [triplanar mapping](triplanar.md), use `triplanar::bake` to choose
 the matching channels automatically.
 
-Selecting
-occlusion binds the same packed image for AO and metallic-roughness when
+Selecting occlusion binds the same packed image for AO and metallic-roughness when
 both are requested. Otherwise the red channel is white and any existing
 AO binding stays in place. If only roughness or metallic is selected,
 the baker samples the original map for the other component. Images

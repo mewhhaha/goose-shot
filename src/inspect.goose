@@ -209,6 +209,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         vector(line,"emission",color.emission);
         if m.projection.space != triplanar::Space.UV {
             let frame = triplanar::frame(s,m.projection,pt.object,pt.p,pt.n);
+            if !finite3(frame.p) || !finite3(frame.weights) { return "non-finite triplanar projection in --pick"; }
             vector(line,"triplanar_weights",frame.weights);
             vector(line,"triplanar_position",frame.p);
         }
