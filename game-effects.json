@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "id": "guard",
+      "film": "examples/game/aegis.goose",
+      "options": {"at": "f12"},
+      "outputs": [
+        {"kind": "godot", "path": "build/game/guard.glb"}
+      ]
+    },
+    {
+      "id": "crest",
+      "film": "examples/game/crest.goose",
+      "outputs": [
+        {"kind": "decals", "path": "build/game/crest.glb"},
+        {"kind": "still", "path": "build/game/crest.png", "options": {"size": "192x192", "spp": 2, "filter-gloss": true}}
+      ]
+    },
+    {
+      "id": "bonbon",
+      "film": "examples/bonbon.goose",
+      "outputs": [
+        {"kind": "vat", "path": "build/game/bonbon.gsvat", "options": {"vat-instance": 0, "vat-substeps": 2, "vat-mib": 24}},
+        {"kind": "still", "path": "build/game/impact.exr", "options": {"at": "f19", "size": "160x90", "spp": 2, "layers": "beauty,depth,object", "matte-pairs": 2}}
+      ]
+    },
+    {
+      "id": "signal",
+      "film": "examples/game/signal.goose",
+      "outputs": [
+        {"kind": "animation", "path": "build/game/signal.glb", "options": {"animate-material": ["0.emission", "0.base-color"], "export-camera": true}}
+      ]
+    }
+  ]
+}

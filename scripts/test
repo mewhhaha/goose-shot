@@ -34,6 +34,7 @@ python3 tests/vat_export.py
 python3 tests/costs.py
 python3 tests/lod_export.py
 python3 tests/assets.py
+python3 tests/asset_bundles.py
 python3 tests/importers.py
 python3 tests/curve_export.py
 python3 tests/cutscene_export.py

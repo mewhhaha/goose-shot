@@ -19,12 +19,23 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path("build/.shot-assets")
 BUILD = ROOT / "scripts/build"
-KINDS = {"model": "--export", "animation": "--export-animation", "still": "--still", "atlas": "--atlas"}
-FLAGS = {"fit", "transparent", "exact", "draft", "preview"}
+KINDS = {
+    "model": ("--export", (".gltf", ".glb", ".obj")),
+    "animation": ("--export-animation", (".glb", ".gltf")),
+    "still": ("--still", (".png", ".ppm", ".pfm", ".exr")),
+    "atlas": ("--atlas", (".png",)),
+    "vat": ("--export-vat", (".gsvat",)),
+    "decals": ("--export-decals", (".glb",)),
+    "godot": ("--export-godot", (".glb",)),
+}
+SIDECARS = {"atlas": ".json", "decals": ".decals.json", "godot": ".shaders.json"}
+FLAGS = {"fit", "transparent", "exact", "draft", "preview", "filter-gloss",
+         "input-lights", "export-camera", "export-lights"}
 OPTIONS = FLAGS | set("""
     at range size crop spp bounces jobs seed pass depth-range ortho aperture shutter temporal
     exposure denoise denoise-range denoise-passes curve clip clip-name columns padding extrude
-    pivot atlas-limit env-rotation env-strength shade-block
+    pivot atlas-limit env-rotation env-strength shade-block layers matte-pairs variant input-camera
+    vat-instance vat-substeps vat-limit vat-mib animate-material
 """.split())
 
 
@@ -73,6 +84,12 @@ def arguments(options):
             require(type(value) is bool, f"{key} must be a boolean")
             if value:
                 args.append("--"+key)
+        elif key == "animate-material":
+            tracks = value if isinstance(value, list) else [value]
+            require(tracks and all(isinstance(track, str) and re.fullmatch(
+                r"[0-9]+\.(emission|base-color)", track) for track in tracks), "invalid material tracks")
+            for track in tracks:
+                args.extend(["--animate-material", track])
         else:
             require(type(value) in (str, int, float) and str(value) and not str(value).startswith("--"),
                     f"invalid value for option {key}")
@@ -175,11 +192,12 @@ def parse_asset(item, targets):
         require(isinstance(kind, str) and kind in KINDS, f"unsupported output kind {kind}")
         path = local(output.get("path"))
         files = [path]
-        valid = {"model": (".gltf", ".glb", ".obj"), "animation": (".glb", ".gltf"),
-                 "atlas": (".png",), "still": (".png", ".ppm", ".pfm", ".exr")}
-        require(path.suffix.lower() in valid[kind], f"invalid {kind} destination {path}")
-        if kind == "atlas":
-            files.append(path.with_suffix(".json"))
+        suffix = path.suffix if kind in ("decals", "godot") else path.suffix.lower()
+        require(suffix in KINDS[kind][1], f"invalid {kind} destination {path}")
+        if kind in SIDECARS:
+            files.append(local(str(path.with_suffix(SIDECARS[kind]))))
+        if kind in ("decals", "godot"):
+            require(not target, f"{kind} bundles do not support budget profiles")
         if "report" in output:
             report = local(output["report"])
             require(kind in ("model", "animation") and path.suffix.lower() != ".obj" and report.suffix == ".json", "reports require a glTF output")
@@ -212,20 +230,38 @@ def plan(file):
     assets = [parse_asset(item, targets) for item in doc["assets"]]
     require(len({a.name for a in assets}) == len(assets), "duplicate asset id")
     destinations = set()
+    bundles = set()
     protected = {file.resolve()}
     for asset in assets:
         protected.add(asset.film.resolve())
         protected.update(p.resolve() for p in asset.inputs)
-        for _, files, _ in asset.outputs:
+        for kind, files, _ in asset.outputs:
+            if kind == "godot":
+                bundles.add(files[0].resolve())
             for path in files:
                 require(not path.is_symlink() and (not path.exists() or path.is_file()),
                         f"expected an output file at {path}")
                 require(path.resolve() not in destinations, f"duplicate destination {path}")
                 destinations.add(path.resolve())
+    def shader_member(path):
+        # The exact node and texture indices depend on the pose. Reserve
+        # only this GLB's namespace, including paths used as directories.
+        for part in (path, *path.parents):
+            match = re.fullmatch(r"(.+)\.(node-[0-9]+\.gdshader|tex-[0-9]+\.png)", part.name)
+            if match and part.with_name(match[1]+".glb") in bundles:
+                return True
+        return False
+
+    def reserved(path):
+        return path in destinations or shader_member(path)
+
     for path in destinations:
-        require(path not in protected and not destinations.intersection(path.parents),
-                f"output overlaps an input or another output directory: {path}")
-    return assets, destinations
+        require(not shader_member(path), f"duplicate destination in shader bundle: {path}")
+        require(not destinations.intersection(path.parents),
+                f"output overlaps another output directory: {path}")
+    for path in protected:
+        require(not reserved(path), f"output overlaps an input: {path}")
+    return assets, reserved
 
 
 def encode(obj):
@@ -366,7 +402,35 @@ def publish(staged):
         raise
 
 
-def build_asset(asset, exe, program, inputs, record, clean, destinations):
+def shader_files(asset, staged=None):
+    """Discover the extra files of each bundle from its actual bindings."""
+    files = {}
+    for kind, paths, _ in asset.outputs:
+        if kind != "godot":
+            continue
+        model, metadata = paths
+        table = metadata if staged is None else staged[metadata]
+        doc = json.loads(table.read_bytes())
+        require(isinstance(doc, dict) and doc.get("version") == 1 and
+                isinstance(doc.get("bindings"), list) and doc["bindings"], "invalid shader bindings")
+        for entry in doc["bindings"]:
+            require(isinstance(entry, dict) and isinstance(entry.get("textures"), list),
+                    "invalid shader binding")
+            suffixes = [entry.get("source")]
+            for texture in entry["textures"]:
+                require(isinstance(texture, dict), "invalid shader texture")
+                suffixes.append(texture.get("file"))
+            for suffix in suffixes:
+                require(isinstance(suffix, str) and re.fullmatch(
+                    r"\.(node-[0-9]+\.gdshader|tex-[0-9]+\.png)", suffix), "invalid shader file")
+                path = model.with_suffix(suffix)
+                require(not path.is_symlink() and (not path.exists() or path.is_file()),
+                        f"expected a shader file at {path}")
+                files[path] = table.parent / path.name
+    return files
+
+
+def build_asset(asset, exe, program, inputs, record, clean, reserved):
     files = [p for _, paths, _ in asset.outputs for p in paths]
     commands = [(kind, list(map(str, paths)), flags) for kind, paths, flags in asset.outputs]
     before = snapshot(inputs)
@@ -374,11 +438,16 @@ def build_asset(asset, exe, program, inputs, record, clean, destinations):
     old = read_cache(record)
     if not clean and old.get("key") == key and all(p.is_file() for p in files):
         extra = old.get("reader_inputs", {})
-        if isinstance(extra, dict) and snapshot(files) == old.get("outputs"):
-            # A changed source may remove a previous dependency, so a
-            # missing file invalidates the receipt and lets the reader run.
-            if all(local(p).is_file() for p in extra) and snapshot(extra) == extra:
-                return "skipped"
+        expected = old.get("outputs", {})
+        # Verify the static files before reading a shader binding table.
+        known = snapshot(files)
+        if isinstance(extra, dict) and isinstance(expected, dict) and known.items() <= expected.items():
+            dynamic = shader_files(asset)
+            if all(p.is_file() for p in dynamic) and {**known, **snapshot(dynamic)} == expected:
+                # A changed source may remove a previous dependency, so a
+                # missing file invalidates the receipt and lets the reader run.
+                if all(local(p).is_file() for p in extra) and snapshot(extra) == extra:
+                    return "skipped"
     reader_inputs = set()
     with ExitStack() as stack:
         folders = {}
@@ -391,7 +460,7 @@ def build_asset(asset, exe, program, inputs, record, clean, destinations):
             staged[dest] = folders[dest.parent] / dest.name
         for kind, paths, flags in asset.outputs:
             command = [exe, "--allow-files", ".", "--allow-fork", "--", "--quiet",
-                       *asset.common, *flags, KINDS[kind], staged[paths[0]]]
+                       *asset.common, *flags, KINDS[kind][0], staged[paths[0]]]
             if kind in ("model", "animation") and len(paths) == 2:
                 command.extend(["--asset-report", staged[paths[1]]])
                 if asset.target:
@@ -404,20 +473,23 @@ def build_asset(asset, exe, program, inputs, record, clean, destinations):
                         "invalid input reader dependency record")
                 for name in doc["files"]:
                     path = local(name)
-                    require(path.resolve() not in destinations, f"output shadows reader input {name}")
+                    require(not reserved(path.resolve()), f"output shadows reader input {name}")
                     reader_inputs.add(path)
             else:
                 run(command)
         require(before == snapshot(inputs), f"inputs changed during {asset.name}")
-        outputs = {str(path): file_hash(staged[path]) for path in files}
-        staged[record].write_bytes(encode({"key": key, "outputs": outputs, "reader_inputs": snapshot(reader_inputs)}))
+        receipt = staged.pop(record)
+        staged.update(shader_files(asset, staged))
+        outputs = {str(path): file_hash(source) for path, source in staged.items()}
+        staged[record] = receipt
+        receipt.write_bytes(encode({"key": key, "outputs": outputs, "reader_inputs": snapshot(reader_inputs)}))
         publish(staged)
     return "built"
 
 
 def build(file, clean, results):
     os.chdir(file.parent)
-    assets, destinations = plan(file)
+    assets, reserved = plan(file)
     dependencies = {}
     errors = results["errors"]
     for asset in assets:
@@ -428,7 +500,7 @@ def build(file, clean, results):
         except (OSError, ValueError) as error:
             errors[asset.name] = str(error)
         for src in paths:
-            require(src.resolve() not in destinations, f"output shadows input {src}")
+            require(not reserved(src.resolve()), f"output shadows input {src}")
         dependencies[asset.name] = paths
 
     toolchain = tools()
@@ -444,7 +516,7 @@ def build(file, clean, results):
                         programs[asset.film] = compile_film(asset.film, toolchain, clean)
                     exe, program = programs[asset.film]
                     outcome = build_asset(asset, exe, program, dependencies[asset.name],
-                                          records / (asset.name+".json"), clean, destinations)
+                                          records / (asset.name+".json"), clean, reserved)
                     results[outcome].append(asset.name)
                 except (OSError, ValueError) as error:
                     errors[asset.name] = str(error)
