@@ -113,10 +113,18 @@ fn separation(c: bone::Capsule, a: Section, b: Section, t: f32) -> f32 {
 fn clearance(c: bone::Capsule, a: Section, b: Section) -> f32 {
     var lo: f32 = 0;
     var hi: f32 = 1;
-    for i in 15 {
-        let u = (2*lo+hi)/3.0;
-        let v0 = (lo+2*hi)/3.0;
-        if separation(c,a,b,u) < separation(c,a,b,v0) { hi = v0; } else { lo = u; }
+    let delta = b.center-a.center;
+    let dr = b.radius-a.radius;
+    // Bisect the derivative down to float precision. The residual is
+    // perpendicular to motion of the closest point on the axis, so
+    // only the changing center and radius contribute to the slope.
+    for i in 24 {
+        let t = (lo+hi)*0.5;
+        let center = lerp(a.center,b.center,t);
+        let offset = center-bone::closest(c,center);
+        let size = length(offset);
+        if dot(offset,delta) < dr*size || (size == 0 && dr > 0) { lo = t; }
+        else { hi = t; }
     }
     min(min(separation(c,a,b,0),separation(c,a,b,1)),separation(c,a,b,(lo+hi)*0.5))
 }

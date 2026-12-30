@@ -125,6 +125,18 @@ fn activation() {
 }
 
 fn routing() {
+    // A submillimeter shaft crosses the interior of a long tapered
+    // segment. Coarse interval searches can skip this contact entirely.
+    var crossing = muscle::Sample {};
+    crossing.sections.push(muscle::Section { float3_0,0.0001,0 });
+    crossing.sections.push(muscle::Section { v(1,0,0),0.0002,1 });
+    for i in 101 {
+        let x: f32 = i*0.01;
+        let c = bone::Capsule { v(x,0,-0.01),v(x,0,0.01),0.0001 };
+        let hit = muscle::inspect_clearance(crossing,c,0);
+        assert(hit.status == muscle::Status.Penetrating);
+        assert(abs(hit.clearance+0.0002+0.0001*x) < 0.000001);
+    }
     var s = rig::Skeleton {};
     var m = bone::Model {};
     let j = rig::joint(s,-1,float3_0);
