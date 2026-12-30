@@ -75,9 +75,9 @@ resolution. The [audit](../studies/inspect_arm.goose) compares elbow and
 wrist landmarks, tendon endpoints and the muscles' integrated profile
 volumes. It sums signed triangular prisms between the support and
 padding. It tests skin edges against padded triangles and the reverse.
-It measures skin-to-cloth distance across triangles, including edge
-pairs. The reported padding and skin clearances use their own solver
-probes. These measurements cover the sampled poses. They do not bound
+It measures distances between the triangles of adjacent layers, including
+edge pairs. Between solver probes, the triangle gaps can be smaller.
+These measurements cover the sampled poses. They do not bound
 intersections between ticks or sleeve self-contact.
 
 | Extreme over the movement | Full | Reduced |
@@ -85,8 +85,10 @@ intersections between ticks or sleeve self-contact.
 | Support / skin / cloth vertices | 777 / 2,993 / 504 | 360 / 360 / 270 |
 | Padding at rest, minimum to maximum (ml) | 387.66, 384.50 to 410.48 | 379.23, 376.19 to 399.90 |
 | Padding lag / skin slide (mm) | 2.24 / 1.13 | 2.14 / 1.76 |
-| Minimum padding / skin gap (mm) | 2.00 / 1.94 | 2.00 / 1.94 |
-| Minimum cloth gap (mm) | 2.03 | 2.85 |
+| Minimum padding / skin solver probe gaps (mm) | 2.00 / 1.94 | 2.00 / 1.94 |
+| Minimum support to padding triangle gap (mm) | 1.92 | 1.83 |
+| Minimum padding to skin triangle gap (mm) | 1.75 | 1.34 |
+| Minimum skin to cloth triangle gap (mm) | 2.03 | 2.85 |
 | Weighted shoulder pin drift (mm) | 1.70 | 1.35 |
 | Peak edge extension | 27.58% | 24.56% |
 | Cloth speed after stop (m/s) | 2.10 | 1.54 |
@@ -97,7 +99,8 @@ Tendon, cuff and seam drift were zero. Peak relative muscle volume error
 was 3.58 × 10⁻⁷. The padding can change volume. No crossing was found
 between skin and padding. Rewinding directly to frame 18 reproduced the
 sequential joints, both muscle section arrays, padding positions and
-skin and cloth positions and normals byte for byte.
+skin and cloth positions and normals byte for byte. Switching resolution
+at frame 18 and then switching back also reproduced that pose.
 
 One release run through goose-to-wasm and wtime averaged these costs over
 120 advancing ticks. Timing excludes audits, rendering and initialization.
