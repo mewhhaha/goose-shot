@@ -160,6 +160,8 @@ def check_example_imports(tmp):
         assert launch(name, check=True).stdout.strip() == b"Filmtwo"
     values.unlink()
     assert launch("game/scene").returncode != 0
+    (project / "src/shot.goose").unlink()
+    assert launch("simple").returncode != 0
 
 
 def check_build(tmp):

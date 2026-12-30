@@ -68,8 +68,11 @@ This copies the Wayfinder film and rewrites its imports relative to
 `films/`. It still uses this checkout's `src/` and `studies/` packages,
 so edits to shared modules reach the copy too. Only the film source is
 copied. Runtime asset paths stay relative to your working directory.
-Run `rig/dialogue` and `rig/mocap` and their copies from the checkout
-root to read the cue and motion files under `examples/rig/`.
+Run `rig/dialogue`, `rig/mocap`, `rig/postmark` and their copies from
+the checkout root to read the cue and motion files under `examples/rig/`.
+For `game/breakwater`, the camera and lights come from
+`examples/game/breakwater.glb`. When running from another directory,
+keep the required inputs at these same relative paths.
 
 ## Review motion quickly
 

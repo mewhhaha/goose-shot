@@ -76,10 +76,11 @@ if [[ $src == -* ]]; then src="./$src"; fi
 [[ -f $src ]] || fail "No such film: $src"
 stem=$(basename -- "$src" .goose)
 exe="build/$stem"
-if [[ $action == build || $check_imports == 1 || ! -x "$exe" || $src -nt $exe.src ||
+# Directory timestamps also change when an imported source disappears.
+if [[ $action == build || $check_imports == 1 || ! -d "$root/src" || ! -x "$exe" || $src -nt $exe.src ||
       ! -f "$exe.src" || $(< "$exe.src") != "${SHOT_DEBUG:-0} ${SHOT_CPU:-native} $(realpath -- "$src")" ||
       "$root/scripts/build" -nt $exe.src || "$root/scripts/setup" -nt $exe.src ]] ||
-      [[ -n $(find "$root/src" -type f -newer "$exe.src" -print -quit) ]]; then
+      [[ -n $(find "$root/src" -newer "$exe.src" -print -quit) ]]; then
     "$root/scripts/build" "$src" "$exe"
 fi
 if [[ $action == build ]]; then
