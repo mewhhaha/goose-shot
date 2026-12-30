@@ -62,7 +62,9 @@ appending geometry if the selection is empty or the index is invalid.
 Exterior UVs remain aligned across cuts on the same wall. Jade uses
 `use_uv: true` to keep the stone pattern attached during flight.
 
-Jade sets the time of separation and initial velocities explicitly. The
+The default Jade film sets the time of separation and initial velocities
+explicitly. Run `./goose-shot jade --set impact=1 --lint` for the same
+stone with [breakable bonds and impact events](bonds.md). The
 inscribed sphere is a convenient collision proxy for the rigid solver.
 Corners can pass through one another or a floor before spheres touch.
 The visible ring and stage in this example have no collision bodies.

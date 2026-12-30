@@ -2,7 +2,7 @@
 // substeps, contact history and interpolation, independent of render order.
 namespace rigid;
 import .world;
-import .rigid_links;
+import .rigid_balance;
 import .sim_clock;
 
 enum Shape {
@@ -105,6 +105,15 @@ struct Warm {
 
 root struct State {
     joints: Joint[>..] = [],
+    bonds: Bond[>..] = [],
+    loads: Load[>..] = [],
+    history: Break[>..] = [],
+    visible: i64 = 0,
+    emitted: i64 = 0,
+    saved: Unconstrained[>..] = [],
+    stations: Station[>..] = [],
+    interfaces: Interface[>..] = [],
+    fallback: bool = false,
     rows: Row[>..] = [],
     excluded: Exclusion[>..] = [],
     config: Config = Config {},
@@ -122,7 +131,8 @@ root struct State {
 fn positive(x: f32) -> bool { is_finite(x) && x > 0.0 }
 fn valid_surface(f: f32, r: f32) -> bool { is_finite(f) && f >= 0.0 && r >= 0.0 && r <= 1.0 }
 
-fn reset(s: State&, bodies: const Body[:], c: const Config&, joints: const Joint[:] = []) -> bool {
+fn reset(s: State&, bodies: const Body[:], c: const Config&, joints: const Joint[:] = [],
+         bonds: const Bond[:] = []) -> bool {
     s.ready = false;
     if c.hz < 1 || c.iterations < 1 || c.position_iterations < 1 || c.max_substeps < 1
         || !finite3(c.gravity) || !is_finite(c.damping) || c.damping < 0.0
@@ -189,6 +199,29 @@ fn reset(s: State&, bodies: const Body[:], c: const Config&, joints: const Joint
         if !valid_joint(j,bodies.len) || (bodies[j.a].mass == 0 && bodies[j.b].mass == 0) { return false; }
         if !j.collide { exclude(s,j.a,j.b); exclude(s,j.b,j.a); }
         s.joints.push(j);
+    }
+    s.bonds.clear();
+    s.loads.clear();
+    s.history.clear();
+    s.saved.clear();
+    s.stations.clear();
+    s.interfaces.clear();
+    s.fallback = false;
+    s.visible = 0;
+    s.emitted = 0;
+    for &b,i in bonds {
+        let j = weld(b);
+        if !valid_joint(j,bodies.len) || b.first < 0 || min(b.a,b.b) < b.first ||
+           !positive(b.area) || !positive(b.strength) || !positive(b.area*b.strength) ||
+           (bodies[b.a].mass == 0 && bodies[b.b].mass == 0) || excluded(s,b.a,b.b) { return false; }
+        for &permanent in joints {
+            if (permanent.a == b.a && permanent.b == b.b) ||
+               (permanent.a == b.b && permanent.b == b.a) { return false; }
+        }
+        s.bonds.push(b);
+        s.loads.push(Load {});
+        exclude(s,b.a,b.b,i);
+        exclude(s,b.b,b.a,i);
     }
     s.config = c;
     s.source.clear();
@@ -597,10 +630,10 @@ struct Row {
     impulse: f32 = 0,
     correction: f32 = 0,
 }
-struct Exclusion { other: i64, next: i64 }
+struct Exclusion { other: i64, next: i64, bond: i64 = -1 }
 
-fn exclude(s: State&, a: i64, b: i64) {
-    s.excluded.push(Exclusion { b,s.parts[a].blocked });
+fn exclude(s: State&, a: i64, b: i64, bond: i64 = -1) {
+    s.excluded.push(Exclusion { b,s.parts[a].blocked,bond });
     s.parts[a].blocked = s.excluded.len-1;
 }
 
@@ -608,7 +641,7 @@ fn excluded(s: const State&, a: i64, b: i64) -> bool {
     var cursor = s.parts[a].blocked;
     while cursor >= 0 {
         let pair = s.excluded[cursor];
-        if pair.other == b { return true; }
+        if pair.other == b && (pair.bond < 0 || s.loads[pair.bond].release < 0) { return true; }
         cursor = pair.next;
     }
     false
@@ -616,12 +649,25 @@ fn excluded(s: const State&, a: i64, b: i64) -> bool {
 
 fn assemble(s: State&, dt: f32) -> bool {
     s.rows.clear();
-    for &j in s.joints {
+    for index in s.joints.len+s.bonds.len {
+        let permanent = index < s.joints.len;
+        let id = index-s.joints.len;
+        if !permanent {
+            if s.loads[id].release >= 0 { continue; }
+            s.loads[id].row = s.rows.len;
+        }
+        let j = if permanent { s.joints[index] } else { weld(s.bonds[id]) };
         let a .= s.parts[j.a];
         let b .= s.parts[j.b];
-        let ra = rotate(a.now.rotation,j.local_a.offset);
-        let rb = rotate(b.now.rotation,j.local_b.offset);
+        var ra = rotate(a.now.rotation,j.local_a.offset);
+        var rb = rotate(b.now.rotation,j.local_b.offset);
         let gap = b.now.position+rb-(a.now.position+ra);
+        if !permanent {
+            // Equal and opposite impulses must act through the same point
+            // even while the split solve is closing a small positional gap.
+            ra += gap*0.5;
+            rb -= gap*0.5;
+        }
         let qa = mul(a.now.rotation,j.local_a.frame);
         let qb = mul(b.now.rotation,j.local_b.frame);
         let axes = mat3_cast(qa);
@@ -696,7 +742,7 @@ inline fn align(a: Part&, b: Part&, row: Row&) {
     b.turn -= r.b*amount;
 }
 
-fn resolve(s: State&) {
+fn velocities(s: State&) {
     let p = s.parts[..];
     for &c in s.contacts {
         if c.push == 0.0 { continue; }
@@ -717,6 +763,10 @@ fn resolve(s: State&) {
             constrain(p[row.a],p[row.b],row);
         }
     }
+}
+
+fn positions(s: State&) {
+    let p = s.parts[..];
     for &c in s.contacts {
         if c.push > 0.0 { p[c.a].extra = float3_0; p[c.b].extra = float3_0; }
     }
@@ -743,6 +793,75 @@ fn resolve(s: State&) {
         s.cache.push(Warm { other: c.b, next: next, ra: c.ra, rb: c.rb,
                             normal: c.n.d, push: c.push, slide: c.u.d*c.slide.x + c.t.d*c.slide.y });
     }
+}
+
+// Inspect accumulated velocity impulses only. Penetration repair is a
+// separate numerical correction and cannot break a face. Convert the
+// angular impulse to an equivalent force impulse at a disk of equal area.
+fn failures(s: State&, time: f32) -> bool {
+    s.interfaces.clear();
+    for &bond,i in s.bonds {
+        let load .= s.loads[i];
+        if load.release >= 0 { continue; }
+        var linear = float3_0;
+        var couple = float3_0;
+        for &row in s.rows[load.row..load.row+6] {
+            let dv = row.direction.d*row.impulse;
+            if row.angular { couple += dv; } else { linear += dv; }
+        }
+        let row .= s.rows[load.row];
+        let area = bond.area as f64;
+        s.interfaces.push(Interface { bond.a,bond.b,wide(row.ra),wide(row.rb),area,area*area/3.14159265359,
+                                     Wrench { wide(linear),wide(couple) } });
+    }
+    s.stations.resize(s.source.len,Station {});
+    if !balance(s.stations[..],s.interfaces[..]) { s.fallback = true; }
+    var k: i64 = 0;
+    for &bond,i in s.bonds {
+        let load .= s.loads[i];
+        if load.release >= 0 { continue; }
+        let face .= s.interfaces[k];
+        k++;
+        let w .= face.reaction;
+        let linear = narrow(w.linear);
+        let couple = narrow(w.angular);
+        let demand = sqrt(length_sq(w.linear)+length_sq(w.angular)*face.area/face.polar) as f32;
+        let limit = bond.area*bond.strength;
+        if !is_finite(demand) { return false; }
+        load.peak = max(load.peak,demand);
+        if demand <= limit { continue; }
+        let point = s.parts[bond.a].now.position+s.rows[load.row].ra;
+        load.release = s.history.len;
+        s.history.push(Break { time,i,bond.a-bond.first,bond.b-bond.first,point,linear,couple,demand,limit });
+    }
+    true
+}
+
+// Solve a brittle interface as a trial. If faces fail, discard all trial
+// velocity changes and run the same substep with their contacts enabled.
+// Every retry removes at least one bond and each bond releases only once.
+fn resolve(s: State&, dt: f32, time: f32) -> bool {
+    let active = s.history.len < s.bonds.len;
+    if active {
+        s.saved.clear();
+        for &p in s.parts { s.saved.push(Unconstrained { p.now.velocity,p.now.angular_velocity }); }
+    }
+    while true {
+        if (s.joints.len > 0 || s.bonds.len > 0) && !assemble(s,dt) { return false; }
+        detect(s);
+        velocities(s);
+        if s.history.len == s.bonds.len { break; }
+        let before = s.history.len;
+        if !failures(s,time) { return false; }
+        if s.history.len == before { break; }
+        for &p,i in s.parts {
+            p.now.velocity = s.saved[i].velocity;
+            p.now.angular_velocity = s.saved[i].angular;
+        }
+        for &entry in s.cache { entry.used = false; }
+    }
+    positions(s);
+    true
 }
 
 fn strike(p: Part&, hit: Impact) {
@@ -775,9 +894,8 @@ fn advance(s: State&) -> bool {
     let angular_keep = trig::exp2(-c.angular_damping * dt * 1.44269504);
     for step in count {
         for &p in s.parts { integrate(p, c.gravity, dt, keep, angular_keep); }
-        if s.joints.len > 0 && !assemble(s,dt) { return false; }
-        detect(s);
-        resolve(s);
+        let time = ((s.tick+((step+1) as f64)/count)/c.hz) as f32;
+        if !resolve(s,dt,time) { return false; }
         for &p in s.parts {
             if !finite3(p.now.position) || !finite3(p.now.velocity) || !finite3(p.now.angular_velocity)
                 || !positive(length_sq(p.now.rotation)) { return false; }
@@ -789,19 +907,41 @@ fn advance(s: State&) -> bool {
 
 // A fresh seek and an ordered run visit exactly the same simulation ticks.
 // A shutter subsample only changes interpolation between the two poses.
-fn solve(s: State&, bodies: const Body[:], c: Config, time: f32, joints: const Joint[:] = []) -> bool {
+fn solve(s: State&, bodies: const Body[:], c: Config, time: f32, joints: const Joint[:] = [],
+         bonds: const Bond[:] = []) -> bool {
     if !is_finite(time) || c.hz <= 0 { return false; }
     let ticks = sim::tick_at(max(0.0,time),c.hz);
     if !(ticks < 9.22e18) { return false; }
     let target = ceil(ticks) as i64;
-    if !s.ready || s.tick > target || s.config != c || s.source != bodies || s.joints != joints {
-        if !reset(s, bodies, c, joints) { return false; }
+    let changed = !s.ready || s.config != c || s.source != bodies || s.joints != joints || s.bonds != bonds;
+    if changed || s.tick > target {
+        let consumed = s.emitted;
+        if !reset(s, bodies, c, joints, bonds) { return false; }
+        if !changed { s.emitted = consumed; }
     }
     while s.tick < target {
         if !advance(s) { s.ready = false; return false; }
     }
     s.blend = (1.0 - (target - ticks)) as f32;
+    // The last tick may have simulated past the shutter sample.
+    s.visible = s.history.len;
+    while s.visible > 0 && s.history[s.visible-1].time > time { s.visible--; }
+    s.emitted = min(s.emitted,s.visible);
     return true;
+}
+
+fn broken(s: const State&, bond: i64) -> bool {
+    s.ready && bond >= 0 && bond < s.loads.len &&
+    s.loads[bond].release >= 0 && s.loads[bond].release < s.visible
+}
+
+// Drain only the newly visible events. A fresh seek includes every break
+// up to the sample. Replay across the same break emits it again.
+fn drain(out: Break[>..]&, s: State&) {
+    out.clear();
+    if !s.ready { return; }
+    out.append(s.history[s.emitted..s.visible]);
+    s.emitted = s.visible;
 }
 
 fn pose(s: const State&, i: i64) -> Pose {
