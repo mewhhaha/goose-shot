@@ -34,7 +34,7 @@ fn main() {
 }
 ```
 
-`reference` builds an indexed reference and acceleration tree in mesh coordinates. Use the same pair throughout the operation. Rebuild them and refresh the guides when the original sculpt changes. The high-resolution mesh stays intact.
+`reference` builds an indexed reference and acceleration tree in mesh coordinates. Use the same pair throughout the operation. Rebuild them and refresh the guides when the original sculpt changes. A failed rebuild clears the index. The high-resolution mesh stays intact.
 
 An anchor stores a position near the desired landmark and an expected outward normal. `retopo::snap(world,tree,anchor,limits)` casts along that axis in both directions. The nearest hit must satisfy both geometric and shading normal limits. This rejects a back wall even when another compatible surface is behind it. The returned pin has a position, interpolated normal, source triangle ID and barycentric coordinates.
 
@@ -61,6 +61,6 @@ Set `Limits.inward` and `outward` in mesh units. Keep both short near the lips, 
 | RMS sampled distance | 0.001045 mesh units |
 | Projected normal texels | 80,774 hits, 0 misses |
 
-`retopo::pose` applies sparse point offsets to a separate cage. It checks polygon and triangle orientation while retaining the same connectivity. It does not check all possible self-intersections. The [test](../tests/retopo.goose) measures each opposing pair along the eyelid and lip boundaries. The blink retains 11% of the original vertical clearance. The mouth grows to 184%. No pair shares an ID or closes its gap.
+`retopo::pose` applies sparse point offsets to a separate cage. It checks polygon orientation and keeps each original game triangle facing forward, even when a posed quad would otherwise choose a different diagonal. It does not check all possible self-intersections. The [test](../tests/retopo.goose) measures each opposing pair along the eyelid and lip boundaries. The blink retains 11% of the original vertical clearance. The mouth grows to 184%. No pair shares an ID or closes its gap.
 
 The puppet cuts six [UV charts](unwrap.md) along the original cube-to-ellipsoid seams and [bakes normals](normal_bake.md) into the second set. To propagate a pose to a split vertex `i`, look up `layout.source[i]` in the [cage render map](cage.md). The resulting logical point drives every copy of that corner. The export keeps game triangles fixed across both morph targets.

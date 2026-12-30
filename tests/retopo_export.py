@@ -4,6 +4,7 @@ from pathlib import Path
 import struct
 
 from export_animation import unpack
+from normal_bake_export import cross, sub
 
 
 def check():
@@ -26,6 +27,20 @@ def check():
     points = read(primitive["attributes"]["POSITION"])
     blink, mouth = [read(t["POSITION"]) for t in primitive["targets"]]
     assert len(indices) == 5032*3 and len(blink) == len(mouth) == len(points)
+    # Apply each target separately and at the combined key, retaining the
+    # rest index buffer exactly as a game runtime would.
+    def area(p, a, b, c):
+        return cross(sub(p[b], p[a]), sub(p[c], p[a]))
+
+    for eyes, jaw in ((1, 0), (0, 1), (1, 1)):
+        posed = [tuple(x+eyes*a+jaw*b for x, a, b in zip(p, u, v))
+                 for p, u, v in zip(points, blink, mouth)]
+        for i in range(0, len(indices), 3):
+            ids = indices[i:i+3]
+            normal = area(points, *ids)
+            moved = area(posed, *ids)
+            assert sum(a*b for a, b in zip(normal, moved)) > 0, (eyes, jaw, ids)
+
     # All render copies of a logical corner must move together at seams.
     copies = {}
     mapped = []

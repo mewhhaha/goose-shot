@@ -27,8 +27,13 @@ root struct Band {
 
 fn reference(w: World&, tree: Tree&, source: const Mesh&) -> const u8[:] {
     let issue = projection::build(w,tree,source,Transform {});
-    if issue != "" { return issue; }
-    if w.facets.len != source.faces.len { return "retopology needs a nondegenerate source"; }
+    if issue != "" || w.facets.len != source.faces.len {
+        // A failed rebuild can leave the old BVH pointing into new facets.
+        w.facets.clear();
+        build_tree(tree,w);
+        if issue != "" { return issue; }
+        return "retopology needs a nondegenerate source";
+    }
     return "";
 }
 
@@ -41,6 +46,9 @@ fn valid(cfg: Limits) -> bool {
 // an error even if a more distant, better-facing surface lies behind it.
 fn snap(w: const World&, tree: const Tree&, anchor: Anchor, cfg: Limits = Limits {}) -> Pin,const u8[:] {
     let empty = Pin { float3_0,float3_0,-1,double3_0 };
+    if tree.nodes.len == 0 || tree.triangles.len != w.facets.len {
+        return empty,"missing retopology reference";
+    }
     if !valid(cfg) || !mesh_finite(anchor.p) || !mesh_positive(length_sq(anchor.normal)) {
         return empty,"invalid surface anchor or projection limits";
     }
@@ -92,6 +100,9 @@ fn draw(dst: Guide&, w: const World&, tree: const Tree&, path: const Anchor[:], 
         let t = ((d-arc[j-1])/(arc[j]-arc[j-1])) as f32;
         let p,err = between(w,tree,control[j-1],control[j],t,cfg);
         if err != "" { return err; }
+        if (i > 0 && p.p == samples[i-1].p) || (closed && i+1 == count && p.p == samples[0].p) {
+            return "guide samples coincide after projection, reduce count or move closer to the origin";
+        }
         samples.push(p);
     }
     dst.samples.clear();
@@ -111,8 +122,11 @@ fn check_rail(m: const cage::Model&, w: const World&, g: const Guide&, ids: cons
         let a = projection::wide(w.vertices[f.idx.x].p);
         let b = projection::wide(w.vertices[f.idx.y].p);
         let c = projection::wide(w.vertices[f.idx.z].p);
-        let scale = max(length(a),max(length(b),length(c)));
-        if length(projection::wide(pin.p)-(a*q.x+b*q.y+c*q.z)) > 1e-6*scale { return false; }
+        // Compare at the precision of the stored pin. A translation must
+        // not increase how far a stale guide may drift from its triangle.
+        let scale = max(length(b-a),max(length(c-a),length(c-b)));
+        let position = projection::narrow(a*q.x+b*q.y+c*q.z);
+        if length(projection::wide(pin.p)-projection::wide(position)) > 1e-6*scale { return false; }
     }
     if ids.len == 0 { return true; }
     if ids.len != g.samples.len { return false; }

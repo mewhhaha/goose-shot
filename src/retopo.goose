@@ -102,6 +102,13 @@ fn measure(r: Report&, m: const cage::Model&, w: const World&, tree: const Tree&
     return "";
 }
 
+fn triangle_area(m: const cage::Model&, t: int3) -> double3 {
+    let a = projection::wide(m.points[m.corners[t.x].vertex]);
+    let b = projection::wide(m.points[m.corners[t.y].vertex]);
+    let c = projection::wide(m.points[m.corners[t.z].vertex]);
+    cross(b-a,c-a)
+}
+
 fn validate(next: cage::Model&, original: const cage::Model&) -> const u8[:] {
     let issue = cage::seal(next);
     if issue != "" { return issue; }
@@ -109,10 +116,7 @@ fn validate(next: cage::Model&, original: const cage::Model&) -> const u8[:] {
         if dot(f,original.areas[i]) <= 0 { return "retopology edit flips a face"; }
     }
     for t in next.triangles {
-        let a = projection::wide(next.points[next.corners[t.x].vertex]);
-        let b = projection::wide(next.points[next.corners[t.y].vertex]);
-        let c = projection::wide(next.points[next.corners[t.z].vertex]);
-        if dot(cross(b-a,c-a),original.areas[next.half[t.x].face]) <= 0 {
+        if dot(triangle_area(next,t),original.areas[next.half[t.x].face]) <= 0 {
             return "retopology edit flips a triangle";
         }
     }
@@ -134,6 +138,15 @@ fn pose(dst: cage::Model&, src: const cage::Model&, moves: const Move[:]) -> con
     }
     let issue = validate(next,src);
     if issue != "" { return issue; }
+    // A concave pose can choose a different diagonal during seal(). Game
+    // morphs keep the rest indices, so check the original triangles too.
+    for t in src.triangles {
+        if dot(triangle_area(next,t),triangle_area(src,t)) <= 0 {
+            return "retopology pose flips a rest triangle";
+        }
+    }
+    next.triangles.clear();
+    next.triangles.append(src.triangles);
     cage::copy(dst,next);
     return "";
 }

@@ -24,6 +24,36 @@ fn walls() {
     assert(tilt != "");
     m.faces.push(int3 { 0,1,1 });
     assert(retopo::reference(w,tree,m) != "");
+    let _,failed = retopo::snap(w,tree,near);
+    assert(failed == "missing retopology reference");
+}
+
+fn precision() {
+    var w = World {};
+    var tree = Tree {};
+    var mesh = Mesh {};
+    let origin = v(1000000,0,0);
+    rectangle(mesh,origin,v(1,0,0),v(0,1,0));
+    assert(retopo::reference(w,tree,mesh) == "");
+    var guide = retopo::Guide {};
+    let n = v(0,0,1);
+    let path = [retopo::Anchor { origin+v(-0.4,0,0),n },retopo::Anchor { origin+v(0.4,0,0),n }];
+    assert(retopo::draw(guide,w,tree,path,4) == "");
+    assert(retopo::draw(guide,w,tree,path,40) != "" && guide.samples.len == 4);
+    var m = cage::Model {};
+    assert(retopo::check_rail(m,w,guide,[]));
+    guide.samples[0].p.z += 0.3;
+    assert(!retopo::check_rail(m,w,guide,[]));
+
+    // Moving corner 1 beyond the rest diagonal makes this quad concave.
+    // Retessellation could hide the inversion of the fixed game triangle.
+    for p in [v(0,0,0),v(1,0,0),v(1,1,0),v(0,1,0)] { cage::point(m,p); }
+    cage::quad(m,0,1,2,3);
+    assert(cage::seal(m) == "");
+    var pose = cage::Model {};
+    let flipped = retopo::Move { 1,v(-0.75,0.75,0) };
+    assert(retopo::pose(pose,m,[flipped]) == "retopology pose flips a rest triangle");
+    assert(pose.points.len == 0);
 }
 
 fn main() {
@@ -70,6 +100,7 @@ fn main() {
     cage::quad(cage0,0,1,9,8);
     assert(retopo::measure(r,cage0,w,tree) != "" && r.nonmanifold_edges == 2);
     walls();
+    precision();
     puppet_test();
 }
 
@@ -115,6 +146,7 @@ fn puppet_test() {
     var pose = cage::Model {};
     let status = retopo::pose(pose,m,moves);
     assert(status == "" && pose.corners == m.corners && pose.faces == m.faces && pose.edges == m.edges);
+    assert(pose.triangles == m.triangles);
     gap(m,pose,left,0.11);
     gap(m,pose,right,0.11);
     gap(m,pose,mouth,1.84);
