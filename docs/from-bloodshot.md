@@ -4,7 +4,7 @@ The [Bloodshot study](https://github.com/anomalyco/bloodshot/blob/c5612c0df46951
 and its [Goose port](../examples/celadon.goose) follow the rim of the same
 ceramic vessel for two seconds. Use them side by side to translate a film.
 The source languages and runtime APIs differ. Goose Shot accepts Goose files
-and [static mesh assets](interchange.md).
+and [mesh assets with optional transform animation](interchange.md).
 
 ## Start with Celadon
 

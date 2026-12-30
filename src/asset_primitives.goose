@@ -128,10 +128,7 @@ fn uv_accessor(attributes: json::Node?, coord: i64) -> i64 {
 }
 
 fn read_primitives(s: Scene&, root: json::Node&, views: const View[:], uv_sets: const i64[:],
-                   parts: Primitive[>..]&, meshes: Span[>..]&) -> const u8[:] {
-    var accessors: json::Node?[>..] = [];
-    var a = array_first(json::member(root, "accessors"));
-    while a { accessors.push(a); a .= a.next; }
+                   accessors: json::Node?[:], parts: Primitive[>..]&, meshes: Span[>..]&) -> const u8[:] {
     var seen = dictionary<PrimitiveKey, i32> {};
     let default_id = s.materials.len;
     var mesh = array_first(json::member(root, "meshes"));

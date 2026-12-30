@@ -24,11 +24,12 @@ fn save_mesh(mesh: const Mesh&, path: const u8[:]) -> const u8[:] {
     return save_scene(scene, path);
 }
 
-fn read_model_file(s: Scene&, path: const u8[:], with_maps: bool = true) -> const u8[:] {
+fn read_model_file(s: Scene&, path: const u8[:], with_maps: bool = true,
+                   sample: asset::AnimationSample = asset::AnimationSample {}) -> const u8[:] {
     var data: u8[>..] = [];
     if !read_file(path, data) { return "unable to read model file"; }
-    if file_format::has_suffix(path, ".glb") { return asset::read_glb(s, path, data, with_maps); }
-    if file_format::has_suffix(path, ".gltf") { return asset::read_gltf(s, path, data, "", with_maps); }
+    if file_format::has_suffix(path, ".glb") { return asset::read_glb(s, path, data, with_maps, sample); }
+    if file_format::has_suffix(path, ".gltf") { return asset::read_gltf(s, path, data, "", with_maps, sample); }
     if file_format::has_suffix(path, ".obj") { return asset::read_obj(s, data); }
     return "expected a .glb, .gltf or .obj file";
 }
@@ -36,8 +37,22 @@ fn read_model_file(s: Scene&, path: const u8[:], with_maps: bool = true) -> cons
 // Import geometry and materials, leaving the current camera and lighting in
 // place. Parse into scratch storage so a failed load preserves the caller.
 fn load_scene(scene: Scene&, path: const u8[:]) -> const u8[:] {
+    return import_scene(scene, path, asset::AnimationSample {});
+}
+
+// Sample a zero-based glTF animation at a time in seconds. Each channel
+// holds its first and last values outside its own interval.
+fn load_scene_at(scene: Scene&, path: const u8[:], clip: i64, time: f32) -> const u8[:] {
+    if clip < 0 || !asset::finite(time) { return "invalid glTF animation index or time"; }
+    if !file_format::has_suffix(path, ".glb") && !file_format::has_suffix(path, ".gltf") {
+        return "animation needs a .glb or .gltf file";
+    }
+    return import_scene(scene, path, asset::AnimationSample { clip, time });
+}
+
+fn import_scene(scene: Scene&, path: const u8[:], sample: asset::AnimationSample) -> const u8[:] {
     var s = Scene {};
-    let err = read_model_file(s, path);
+    let err = read_model_file(s, path, true, sample);
     if err.len != 0 { return err; }
     let maps = asset::replace_model_maps(scene, s);
     if maps.len != 0 { return maps; }

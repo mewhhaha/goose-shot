@@ -1,10 +1,11 @@
 namespace asset;
 import .asset_primitives;
 import .asset_json;
+import .asset_animation;
 
 fn column(a: f32[:], i: i64) -> float4 { float4 { a[i], a[i + 1], a[i + 2], a[i + 3] } }
 
-fn node_matrix(node: json::Node?, trs: Transform&) -> float4x4, bool {
+fn node_matrix(node: json::Node?, trs: Transform&, poses: const NodePose[:], id: i64) -> float4x4, bool {
     let m = json::member(node, "matrix");
     let translate_key = json::member(node, "translation");
     let rotate_key = json::member(node, "rotation");
@@ -29,6 +30,18 @@ fn node_matrix(node: json::Node?, trs: Transform&) -> float4x4, bool {
     let q2 = length_sq(rotation);
     if !finite(q2) || abs(q2 - 1.0) > 0.001 { return float4x4_identity, false; }
     trs = Transform { v(t[0], t[1], t[2]), normalize(rotation), v(k[0], k[1], k[2]) };
+    // Animation replaces just the addressed local properties. Compose
+    // with the parent after sampling so descendants follow animated nodes.
+    if poses.len > 0 {
+        let pose .= poses[id];
+        if pose.translation { trs.translation = pose.value.translation; }
+        if pose.rotation { trs.rotation = pose.value.rotation; }
+        if pose.scale {
+            trs.scale = pose.value.scale;
+            // A sampled all-zero scale hides this subtree for one pose.
+            if trs.scale == float3_0 { return matrix(trs), true; }
+        }
+    }
     return matrix(trs), valid_transform(trs);
 }
 
@@ -62,13 +75,14 @@ fn place_parts(s: Scene&, world: float4x4, parts: const Primitive[:]) -> const u
     return "";
 }
 
-struct Visit { id: i64, parent: float4x4 }
+struct Visit { id: i64, parent: float4x4, collapsed: bool }
 
 fn read_nodes(s: Scene&, root: json::Node&, meshes: const Span[:],
-              parts: const Primitive[:]) -> const u8[:] {
+              parts: const Primitive[:], views: const View[:], accessors: json::Node?[:],
+              sample: AnimationSample) -> const u8[:] {
     let node_list = json::member(root, "nodes");
     let scenes = json::member(root, "scenes");
-    if !node_list && !scenes { return place_parts(s, float4x4_identity, parts); }
+    if sample.clip < 0 && !node_list && !scenes { return place_parts(s, float4x4_identity, parts); }
 
     var nodes: json::Node?[>..] = [];
     var node = array_first(node_list);
@@ -76,6 +90,11 @@ fn read_nodes(s: Scene&, root: json::Node&, meshes: const Span[:],
         if !object(node) { return "invalid glTF node"; }
         nodes.push(node);
         node .= node.next;
+    }
+    var poses: NodePose[>..] = [];
+    if sample.clip >= 0 {
+        let problem = sample_clip(root, sample, nodes, views, accessors, poses);
+        if problem.len > 0 { return problem; }
     }
     var child: bool[>..] = [];
     child.resize(nodes.len, false);
@@ -100,11 +119,11 @@ fn read_nodes(s: Scene&, root: json::Node&, meshes: const Span[:],
         while entry {
             let index = integer(entry);
             if index < 0 || index >= nodes.len || child[index] { return "invalid glTF root node"; }
-            queue.push(Visit { index, float4x4_identity });
+            queue.push(Visit { index, float4x4_identity, false });
             entry .= entry.next;
         }
     } else {
-        for i in nodes.len { if !child[i] { queue.push(Visit { i, float4x4_identity }); } }
+        for i in nodes.len { if !child[i] { queue.push(Visit { i, float4x4_identity, false }); } }
     }
 
     var seen: bool[>..] = [];
@@ -116,13 +135,16 @@ fn read_nodes(s: Scene&, root: json::Node&, meshes: const Span[:],
         if seen[entry.id] { return "cycle or repeated root in glTF scene"; }
         seen[entry.id] = true;
         let n = nodes[entry.id];
+        if poses.len > 0 && json::member(n, "skin") { return "animated glTF skins are unsupported"; }
         var trs = Transform {};
-        let local, ok = node_matrix(n, trs);
+        let local, ok = node_matrix(n, trs, poses, entry.id);
         if !ok { return "invalid glTF node transform"; }
+        // Traverse hidden children for validation without emitting instances.
+        let collapsed = entry.collapsed || trs.scale == float3_0;
         let world = mul(entry.parent, local);
         let id = integer(json::member(n, "mesh"));
-        if id != -1 {
-            if id < 0 || id >= meshes.len { return "glTF mesh index out of bounds"; }
+        if id < -1 || id >= meshes.len { return "glTF mesh index out of bounds"; }
+        if id != -1 && !collapsed {
             let span = meshes[id];
             let primitives = parts[span.start..span.end];
             if entry.parent == float4x4_identity && !json::member(n, "matrix") {
@@ -136,7 +158,7 @@ fn read_nodes(s: Scene&, root: json::Node&, meshes: const Span[:],
         }
         var c = array_first(json::member(n, "children"));
         while c {
-            queue.push(Visit { integer(c), world });
+            queue.push(Visit { integer(c), world, collapsed });
             c .= c.next;
         }
     }
@@ -146,7 +168,7 @@ fn read_nodes(s: Scene&, root: json::Node&, meshes: const Span[:],
 }
 
 fn read_gltf(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:],
-             with_maps: bool = true) -> const u8[:] {
+             with_maps: bool = true, sample: AnimationSample = AnimationSample {}) -> const u8[:] {
     var doc: json::Node[>..] = [];
     var decoded: u8[>..] = [];
     let root .= gltf_json(text, doc, decoded);
@@ -175,14 +197,17 @@ fn read_gltf(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:],
     var uv_sets: i64[>..] = [];
     let mat_err = read_materials(s, root, path, views, with_maps, uv_sets);
     if mat_err.len != 0 { return mat_err; }
-    let mesh_err = read_primitives(s, root, views, uv_sets, parts, meshes);
+    var accessors: json::Node?[>..] = [];
+    var a = array_first(json::member(root, "accessors"));
+    while a { accessors.push(a); a .= a.next; }
+    let mesh_err = read_primitives(s, root, views, uv_sets, accessors, parts, meshes);
     if mesh_err.len != 0 { return mesh_err; }
-    return read_nodes(s, root, meshes, parts);
+    return read_nodes(s, root, meshes, parts, views, accessors, sample);
 }
 
 fn read_glb(s: Scene&, path: const u8[:], data: const u8[:],
-            with_maps: bool = true) -> const u8[:] {
+            with_maps: bool = true, sample: AnimationSample = AnimationSample {}) -> const u8[:] {
     let text, bin, ok = glb_chunks(data);
     if !ok { return "invalid GLB 2.0 header or chunk range"; }
-    return read_gltf(s, path, text, bin, with_maps);
+    return read_gltf(s, path, text, bin, with_maps, sample);
 }

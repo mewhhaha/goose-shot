@@ -1,6 +1,6 @@
 # Model interchange
 
-Choose a file format by its extension. All four functions return an empty byte
+Choose a file format by its extension. Each function returns an empty byte
 slice on success or an error message on failure. Loads replace the destination
 only after successful parsing. Saves use atomic file replacement.
 
@@ -22,6 +22,7 @@ fn main() {
 | Function | What it does |
 | --- | --- |
 | `load_scene(scene, path)` | Replace geometry, materials, model textures and object placements. Keep the existing camera, lighting, environment map and exposure. |
+| `load_scene_at(scene, path, clip, time)` | Load a glTF or GLB scene with a transform animation sampled at a given time in seconds. |
 | `save_scene(scene, path)` | Write the current modeled objects and their placements. |
 | `load_mesh(mesh, path)` | Flatten the selected scene into one indexed mesh in world coordinates. |
 | `save_mesh(mesh, path)` | Write a mesh at the origin with a default material. |
@@ -45,7 +46,7 @@ are rejected.
   normalized unsigned bytes or shorts. Index widths of 8, 16 and 32 bits work.
 - The default scene supplies the hierarchy. Mesh primitives become individual
   instances. Repeated geometry shares storage across material variants.
-  Composed transforms with shear are baked. Singular transforms are rejected.
+  Composed transforms with shear are baked. Instances need invertible transforms.
 - Export writes interleaved attributes and chooses 16- or 32-bit indices.
   Base color, metallic, roughness, emission, IOR, transmission and clearcoat
   factors round-trip. Keep all color and unit factors in the range [0, 1],
@@ -53,16 +54,54 @@ are rejected.
 - Supported extensions are `KHR_materials_ior`, `KHR_materials_transmission`,
   `KHR_materials_clearcoat`, `KHR_materials_emissive_strength` and
   `KHR_texture_transform`. Other required extensions produce an error.
-- The adapter omits vertex colors, alpha, morphs, skinning, animation, cameras,
+- The adapter omits vertex colors, alpha, morphs, skinning, cameras,
   lighting and render-specific settings. Export uncompressed triangle geometry
   first for assets with compressed mesh data.
 
+### Sample a transform animation
+
+Use `--input` with `--clip` to sample an object animation while keeping
+the film's camera and lights. Clip zero is the first animation. If the
+flag is omitted the film uses the default pose. Both rendering and
+inspection use the current film time. Motion blur samples the animation
+at each shutter time. The import runs once per evaluated pose.
+
+```sh
+./goose-shot orbit --input model.glb --clip 0 --at f24 --still build/pose.png
+./goose-shot orbit --input model.glb --clip 0 --at f36 --export build/pose.obj
+```
+
+Orbit runs at 24 fps, so these commands sample one second and 1.5 seconds.
+Use a film with enough frames to cover the part of the animation you want.
+
+In a film's `draw(s: Scene&, f: Frame)`, call
+`load_scene_at(s, "machine.glb", 0, f.time)` before adding any other geometry.
+Check the returned error as you would for `load_scene`. The clip index starts
+at zero in the file's `animations` array. Use a finite time in seconds. Each
+channel holds its first and last values outside its own time range. To play
+at half speed, pass `f.time * 0.5`.
+
+The importer samples local translation, rotation and scale before composing
+parent and child transforms. Unkeyed properties keep their authored values.
+It supports `STEP`, `LINEAR` (shortest-arc quaternion interpolation for rotations)
+and `CUBICSPLINE` (Hermite interpolation with tangents per second). Use tightly
+packed animation data with float32 timestamps and values. Rotation keys can
+also use normalized signed or unsigned bytes and shorts.
+
+A sampled scale of `[0, 0, 0]` hides the node and its descendants. At least one
+mesh instance must remain. Sampling rejects other singular transforms, clips
+targeting matrix nodes or morph weights, and scenes containing skinned nodes.
+
+Each call rereads the file and produces a static pose, so you can seek in any
+order. `save_scene` writes that pose without the animation tracks. `load_scene`
+and `load_mesh` always use the authored node transforms and ignore animation.
+
 ### Material textures
 
-`load_scene` reads [PNG and JPEG images](images.md#load-a-texture) from buffer
-views, local files or base64 data URIs. Use `image/png` or `image/jpeg` as
-the MIME type. Local filenames ending in `.png`, `.jpg` or `.jpeg` can omit
-the MIME type. Each material can carry four maps.
+`load_scene` and `load_scene_at` read [PNG and JPEG images](images.md#load-a-texture)
+from buffer views, local files or base64 data URIs. Use `image/png` or
+`image/jpeg` as the MIME type. Local filenames ending in `.png`, `.jpg` or
+`.jpeg` can omit the MIME type. Each material can carry four maps.
 
 | Goose material field | glTF slot | Pixel values |
 | --- | --- | --- |
@@ -115,6 +154,8 @@ Run the tests from the repository root. They generate their fixtures under
 ```sh
 ./scripts/build tests/interchange.goose
 build/interchange --allow-files . --
+./scripts/build tests/asset_animation.goose
+build/asset_animation --allow-files . --
 ./scripts/build tests/asset_tangents.goose
 build/asset_tangents --allow-files . --
 ./scripts/build tests/texture_jpeg.goose
@@ -123,8 +164,10 @@ build/texture_jpeg --allow-files . --
 
 The tests cover geometry sharing, PBR factors, mirrors, nested transforms,
 sparse and interleaved accessors, normalized UVs, shared PNG and JPEG maps, UV
-transforms, local buffers, OBJ seams and malformed inputs. The companion
-`tests/asset_tangents.goose` checks the exported tangent data and PNG color
-metadata. The generated `build/slots.glb`, `build/slots.gltf`,
+transforms, local buffers, OBJ seams and malformed inputs.
+`tests/asset_animation.goose` checks nested animation, all three interpolation
+modes, packed quaternions and out-of-order seeking with `build/pose.glb` and
+`build/pose.gltf`. The companion `tests/asset_tangents.goose` checks the
+exported tangent data and PNG color metadata. The generated `build/slots.glb`, `build/slots.gltf`,
 `build/tangent-test.glb`, `build/jpeg-view.glb` and `build/jpeg-round.glb`
 can also be checked with the [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator).

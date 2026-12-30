@@ -90,7 +90,8 @@ fn film<Draw>(var spec: Film) {
             let seconds = (number + offset) / spec.fps;
             Draw(s, Frame { number, seconds, spec.fps, spec.frames, spec.params });
             if opt.input.len > 0 {
-                let err = load_scene(s, opt.input);
+                let err = if opt.clip >= 0 { load_scene_at(s, opt.input, opt.clip, seconds) }
+                          else { load_scene(s, opt.input) };
                 if err.len > 0 { fail(err); }
             }
             for map in opt.maps {

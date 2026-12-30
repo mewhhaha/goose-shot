@@ -159,6 +159,6 @@ Run `./goose-shot test` with Python 3 installed. The test runner builds and exec
 
 ## Scope
 
-This is a CPU implementation of the 3D film workflow. It supports point and area lights, GGX reflection, clearcoat, ideal refraction, indirect light, motion blur and depth of field. The initial release targets Linux x86-64. Model exchange covers static poses with PNG or JPEG base color, emission, normal and metallic-roughness maps on one UV set. The hardware GPU backends, full OpenPBR material set, animated glTF import, 2D editor and audio tools in Bloodshot are outside this release.
+This is a CPU implementation of the 3D film workflow. It supports point and area lights, GGX reflection, clearcoat, ideal refraction, indirect light, motion blur and depth of field. The initial release targets Linux x86-64. Model exchange supports static poses, [glTF transform animation import](docs/interchange.md#sample-a-transform-animation) and PNG or JPEG base color, emission, normal and metallic-roughness maps on one UV set. The hardware GPU backends, full OpenPBR material set, glTF skin and morph animation, 2D editor and audio tools in Bloodshot are outside this release.
 
 [MIT license](LICENSE) · [Attribution](NOTICE)

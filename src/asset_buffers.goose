@@ -177,7 +177,9 @@ struct Stream {
 }
 
 fn component_width(component: i64) -> i64 {
-    if component == 5121 { 1 } else if component == 5123 { 2 } else { 4 }
+    if component == 5120 || component == 5121 { 1 }
+    else if component == 5122 || component == 5123 { 2 }
+    else { 4 }
 }
 
 // Sparse overrides must be tightly packed and strictly increasing. Keep the
@@ -221,10 +223,10 @@ fn sparse_stream(views: const View[:], sparse: json::Node&, base: Stream,
     return Stream { data[..], base.count, width, base.component };
 }
 
-// The component count identifies the three vertex streams in use here.
-// 1 is an unsigned index, 2 is UV and 3 is position or normal.
+// Mesh streams use unsigned scalar indices, VEC2 UVs and VEC3 positions
+// or normals. Animation streams have distinct scalar and quaternion rules.
 fn stream(views: const View[:], accessors: json::Node?[:], id: i64, components: i64,
-          scratch: u8[>..]&) -> Stream {
+          scratch: u8[>..]&, animation: bool = false) -> Stream {
     if id < 0 || id >= accessors.len { return Stream {}; }
     let a = accessors[id];
     let view = integer(json::member(a, "bufferView"));
@@ -239,7 +241,14 @@ fn stream(views: const View[:], accessors: json::Node?[:], id: i64, components: 
        (normalized_field && !is_bool) || (view == -1 && (!sparse || offset != 0)) { return Stream {}; }
     let source = if view >= 0 { views[view] } else { View { "", 0, 0 } };
     let narrow = component == 5121 || component == 5123;
-    if components == 1 {
+    if animation {
+        let packed = component >= 5120 && component <= 5123;
+        if source.stride != 0 || normalized != packed { return Stream {}; }
+        if components == 4 {
+            if kind != "VEC4" || (!packed && component != 5126) { return Stream {}; }
+        } else if component != 5126 || !((components == 1 && kind == "SCALAR") ||
+                                        (components == 3 && kind == "VEC3")) { return Stream {}; }
+    } else if components == 1 {
         if kind != "SCALAR" || (!narrow && component != 5125) || normalized || source.stride != 0 {
             return Stream {};
         }

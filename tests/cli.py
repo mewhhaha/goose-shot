@@ -50,6 +50,7 @@ def check_catalog(tmp):
     assert signatures["view"].endswith("lens: float2 = float2_0) -> View")
     assert signatures["track"].startswith("fn track<T>(")
     assert "Procedural { pattern: Pattern }" in signatures["Texture"]
+    assert "clip: i64, time: f32" in signatures["load_scene_at"]
     assert "-> i64, i64, const u8[:]" in signatures["load_rgb"]
     files = {}
     for row in entries:
@@ -232,6 +233,26 @@ def check(tmp):
         model = tmp / ("model." + suffix)
         run("--at", "f12", "--export", model)
         run("--input", model, "--lint", "--at", "f12")
+        run("--input", model, "--clip", "0", "--lint", "--at", "f12", ok=False)
+
+    # The asset animation suite writes the same two-node animation in
+    # both containers. Clip 0 moves the parent between seconds 1 and 3.
+    run("--clip", "0", "--lint", ok=False)
+    for ext in ("gltf", "glb"):
+        source = f"build/pose.{ext}"
+        for index in ("-1", "99"):
+            run("--input", source, "--clip", index, "--lint", "--at", "f0", ok=False)
+
+        def pose(frame, *args):
+            dst = tmp / f"posed-{ext}.obj"
+            run(*args, "--input", source, "--at", frame, "--export", dst)
+            vertices = [line.split()[1:] for line in dst.read_text().splitlines() if line.startswith("v ")]
+            return tuple(map(float, vertices[3]))
+
+        assert pose("f12") == (10, 0, 0)
+        assert pose("f0", "--clip", "0") == (3, 0, 0)
+        xyz = pose("f36", "--clip", "0")
+        assert abs(xyz[0] - 3.8660254) < 1e-5 and abs(xyz[1] - 0.5) < 1e-5
 
     for ext, header in [("exr", b"v/1\x01"), ("pfm", b"PF\n97 83\n"), ("ppm", b"P6\n97 83\n")]:
         directory = tmp / ext

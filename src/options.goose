@@ -28,6 +28,7 @@ struct Options {
     extension: const u8[:] = "png",
     model: const u8[:] = "",
     input: const u8[:] = "",
+    clip: i64 = -1,
     first: i64 = 0, last: i64 = -1,
     trials: i64 = 0,
     audit: bool = false, strict: bool = false,
@@ -79,6 +80,7 @@ fn help(spec: const Film&) {
     print("  --set NAME=VALUE    Override a parameter without rebuilding");
     print("  --export FILE       Export this pose to GLB, glTF or OBJ");
     print("  --input FILE        Replace geometry from GLB, glTF or OBJ");
+    print("  --clip N            Sample a glTF or GLB animation at film time (zero-based)");
     print("  --map N=FILE        Modulate material N with a color texture");
     print("  --map N.SLOT=FILE   Set its normal, metallic-roughness or emission map");
     print("  --environment FILE  Lat-long PNG, JPEG, PPM, HDR or PFM environment");
@@ -236,6 +238,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--stills" { opt.directory = value; }
         else if key == "--export" { opt.model = value; }
         else if key == "--input" { opt.input = value; }
+        else if key == "--clip" { opt.clip = integer(value,0,2147483647); }
         else if key == "--map" {
             let at = position(value,'=');
             if at < 1 || at+1 == value.len { fail("expected --map INDEX=FILE"); }
@@ -314,6 +317,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         fail("a still or model export requires one frame");
     }
     if opt.still.len > 0 && opt.directory.len > 0 { fail("choose --still or --stills"); }
+    if opt.clip >= 0 && opt.input.len == 0 { fail("--clip requires --input FILE"); }
     if opt.progress && !opt.pipe { fail("--progress requires --pipe"); }
     if opt.pipe && (opt.still.len > 0 || opt.directory.len > 0 || opt.model.len > 0 ||
                     format_chosen || opt.scout || opt.picked || opt.lint) {

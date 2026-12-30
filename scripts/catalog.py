@@ -26,7 +26,7 @@ MODULES = {
     "textures": ("textures", "pattern_texture texture_linear texture_rgb load_texture load_environment "
                  "environment_color material_color Pigment sample_material"),
     "bake_texture": ("bake_texture", "bake_texture"),
-    "interchange": ("interchange", "load_scene load_mesh save_scene save_mesh"),
+    "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_mesh"),
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
             "sample swing reach Delta Morph capture morph Influence Weights pair skin"),
     "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),
@@ -54,6 +54,7 @@ HINTS = {
     "save_scene": "Export a scene to GLB, glTF or OBJ.",
     "save_mesh": "Export a mesh to GLB, glTF or OBJ.",
     "load_scene": "Import a scene from GLB, glTF or OBJ.",
+    "load_scene_at": "Sample a glTF or GLB transform animation by clip and time in seconds.",
     "load_mesh": "Import GLB, glTF or OBJ geometry as a single mesh in world coordinates.",
     "load_rgb": "Read PNG, JPG, JPEG or PPM into RGB bytes.",
     "load_hdr": "Read an HDR, RGBE or PFM file into linear RGB.",
