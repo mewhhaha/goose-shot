@@ -37,9 +37,11 @@ static func vector(values) -> Vector3:
     return Vector3.INF
 
 static func install(old: Node3D, data: Dictionary) -> bool:
-    if data.get("version") != 1 or old is MeshInstance3D or old.get_child_count() == 0:
+    if data.get("version") != 1 or old is MeshInstance3D or \
+            old.find_children("*", "MeshInstance3D", true, false).is_empty():
         return false
-    if not old.transform.is_finite() or not old.scale.is_equal_approx(Vector3.ONE):
+    if not old.transform.is_finite() or not old.scale.is_equal_approx(Vector3.ONE) or \
+            not old.basis.is_conformal():
         return false
     for key in ["mass", "friction", "restitution"]:
         if not number(data.get(key)) or data[key] < 0:

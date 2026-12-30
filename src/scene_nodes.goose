@@ -41,6 +41,7 @@ fn find_node(s: const Scene&, name: const u8[:], parent: i64 = -2) -> i64 {
 fn asset::node_table(s: const Scene&, nodes: SceneNode[>..]&) -> const u8[:] {
     var bound: bool[>..] = [];
     bound.resize(s.instances.len,false);
+    var has_bodies = false;
     for &n,i in s.nodes {
         if n.parent < -1 || n.parent >= i { return "invalid node parent or cycle"; }
         if n.start < 0 || n.start > s.node_text.len || n.name_len < 0 ||
@@ -69,6 +70,19 @@ fn asset::node_table(s: const Scene&, nodes: SceneNode[>..]&) -> const u8[:] {
         }
         nodes.push(n);
         nodes[i].physics_root = physics;
+        has_bodies = has_bodies || physics;
+    }
+    // A user may detach a visual after binding. Propagate visibility
+    // upward so imports with a multi-primitive mesh also count as bound.
+    if has_bodies {
+        var visual: bool[>..] = [];
+        visual.resize(nodes.len,false);
+        for j in nodes.len {
+            let i = nodes.len-1-j;
+            let node .= nodes[i];
+            if node.physics_root && !visual[i] { return "physics body needs a bound visual"; }
+            if node.parent >= 0 && (visual[i] || node.instance_id >= 0) { visual[node.parent] = true; }
+        }
     }
     for &item,i in s.instances {
         if !bound[i] { nodes.push(SceneNode { instance_id: i, local: item.transform }); }

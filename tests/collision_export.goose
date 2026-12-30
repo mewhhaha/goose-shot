@@ -30,6 +30,12 @@ fn main() {
     s.nodes[0].local.scale.y = -1;
     assert(save_scene(s,path) == "physics body needs an unscaled meshless root");
     s.nodes[0].local.scale.y = 1;
+    // Detaching a visual after binding must leave the prior export intact.
+    s.nodes[1].parent = -1;
+    assert(save_scene(s,path) == "physics body needs a bound visual");
+    s.nodes[1].parent = 0;
+    s.nodes[1].instance_id = -1;
+    assert(save_scene(s,path) == "physics body needs a bound visual");
     s.nodes[1].instance_id = 4;
     assert(save_scene(s,path) == "invalid node mesh binding");
     assert(load_scene(s,path) == "");
