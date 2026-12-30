@@ -77,6 +77,9 @@ and stiffness in 0–1 to scale wind displacement by
 `height² × (1 − stiffness)`. Both corners of every root stay fixed.
 `c.lo` and `c.hi` bound the static blades. Include extra flower geometry and
 the maximum wind excursion when computing runtime culling bounds.
+`grass::bloom` appends a complete flower or returns false without changing
+the mesh. If a small petal collapses at large coordinates, build the clump
+near the origin and use the instance transform for placement.
 
 UVs run from left to right with V equal to 1 at the root and 0 at the tip.
 Each vertex includes a linear RGB tint. `grass::material` creates a matching

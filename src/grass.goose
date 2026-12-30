@@ -106,6 +106,18 @@ fn ribbon(m: Mesh&, c: Clump&, p: const Patch&, segments: i64, up: float3,
     }
 }
 
+fn valid_faces(m: const Mesh&, start: i64) -> bool {
+    for f in m.faces[start..] {
+        let a = m.positions[f.x];
+        let n = cross(m.positions[f.y]-a,m.positions[f.z]-a);
+        if !mesh_positive(length_sq(n)) || !mesh_positive(dot(n,m.normals[f.x])) ||
+           !mesh_positive(dot(n,m.normals[f.y])) || !mesh_positive(dot(n,m.normals[f.z])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // Replace both outputs on success. A coarse ribbon uses the same quadratic
 // centreline, removing intermediate rows without moving the endpoints.
 fn grow(out: Mesh&, dst: Clump&, p: Patch, segments: i64 = 7,
@@ -120,11 +132,7 @@ fn grow(out: Mesh&, dst: Clump&, p: Patch, segments: i64 = 7,
     var m = Mesh {};
     var c = Clump {};
     for i in p.count { ribbon(m,c,p,segments,up,x,z,seed); }
-    for f in m.faces {
-        let a = m.positions[f.x];
-        let n = cross(m.positions[f.y]-a,m.positions[f.z]-a);
-        if !mesh_positive(length_sq(n)) { return "grass detail exceeds mesh precision"; }
-    }
+    if !valid_faces(m,0) { return "grass detail exceeds mesh precision"; }
     dst.lo = m.positions[0];
     dst.hi = m.positions[0];
     for pt in m.positions {
@@ -167,6 +175,9 @@ fn bloom(heads: Mesh&, blade: Blade, radius: f32, petals: i64 = 6) -> bool {
     let up = normalize(blade.tangent);
     let x = transverse(up);
     let ring = mesh_circle(petals);
+    let start = heads.faces.len;
+    let base = heads.positions.len;
+    if base != heads.normals.len || base != heads.uvs.len { return false; }
     for i in petals {
         let dir = x*ring[i].x+cross(up,x)*ring[i].y;
         let side = cross(up,dir)*(radius*1.35/petals);
@@ -180,6 +191,13 @@ fn bloom(heads: Mesh&, blade: Blade, radius: f32, petals: i64 = 6) -> bool {
         mesh_vertex(heads,tip,n,float2 { 0.5,1 });
         mesh_face(heads,first,first+1,first+2);
         mesh_face(heads,first+2,first+1,first+3);
+    }
+    if !valid_faces(heads,start) {
+        heads.positions.resize(base);
+        heads.normals.resize(base);
+        heads.uvs.resize(base);
+        heads.faces.resize(start);
+        return false;
     }
     return true;
 }

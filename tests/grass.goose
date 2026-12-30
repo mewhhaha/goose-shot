@@ -120,6 +120,15 @@ fn main() {
     assert(grass::bloom(heads,c.blades[0],0.1));
     assert(heads.faces.len == 12 && heads.positions[0] == c.blades[0].tip);
     check_faces(heads);
+    // At large coordinates a tiny petal can round to a line. Reject a
+    // partial whorl and preserve the flowers already in the mesh.
+    var distant = c.blades[0];
+    distant.tip = v(2000,100,2000);
+    distant.tangent = v(0,1,0);
+    assert(!grass::bloom(heads,distant,0.001,32));
+    assert(heads.faces.len == 12 && heads.positions.len == 24);
+    assert(heads.uvs.len == 24 && heads.normals.len == 24);
+    check_faces(heads);
     var s = Scene {};
     let mat,err = grass::material(s,p);
     assert(err == "");
