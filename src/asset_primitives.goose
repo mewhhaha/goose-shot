@@ -80,6 +80,11 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
         var tree: json::Node[>..] = [];
         var bytes: u8[>..] = [];
         let metadata .= gltf_json(extras,tree,bytes);
+        let frost = json::member(metadata,"gooseShotRoughTransmission");
+        if frost {
+            if integer(frost,-1) != 1 { return "invalid Goose Shot rough transmission version"; }
+            m.rough_transmission = true;
+        }
         let scatter = json::member(metadata,"gooseShotSubsurface");
         if scatter {
             var radius: f32[3] = [0;3];
