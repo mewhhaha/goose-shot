@@ -38,6 +38,8 @@ MODULES = {
     "arm": ("bones", "Shape Rig build pose"),
     "muscle_path": ("muscle", "Profile Wrap Command Status Report Binding Section Sample activation inspect_clearance"),
     "muscle": ("muscle", "bind upper sample animate surface draw inspect"),
+    "fat": ("fat", "Region Paint Settings Status Report Motion State bind strap reset step seek surface inspect bytes"),
+    "arm_envelope": ("fat", "envelope"),
     "character_model": ("characters", "Diagnostic Text Node Span Part Change Property Track Sample Clip Model label names target_names find instantiate"),
     "character": ("characters", "load"),
     "character_tracks": ("characters", "sample"),

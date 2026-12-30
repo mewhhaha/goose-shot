@@ -110,3 +110,6 @@ the body and an activated 90° palm turn. The polygonal mesh encloses
 slightly less than the circular profile used by the solver. This is an
 artist-directed deformation for animation. It makes no prediction of
 muscle force or joint motion.
+
+See [regional fat maps](fat.md) to fit a common arm surface over the
+muscle paths and vary thickness independently of effort.
