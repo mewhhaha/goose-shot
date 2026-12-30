@@ -39,8 +39,17 @@ fn main() {
 | `occlusion` | Linear red | `occlusion_strength` |
 | `roughness` | Linear green | `roughness` |
 | `metallic` | Linear blue | `metallic` |
+| `normal` | Linear tangent-space RGB | Scale folded into the baked directions |
 
-The default selection includes everything except occlusion. Selecting
+The default selection includes color, emission, roughness and metallic.
+Enable `normal` to reorient a map into a different chart. A custom
+`bake_with` callback then receives and returns the normal in world space.
+The baker projects it into the target triangle’s signed tangent frame,
+sets `normal_scale` to 1 and pads the image like other channels.
+For [triplanar mapping](triplanar.md), use `triplanar::bake` to choose
+the matching channels automatically.
+
+Selecting
 occlusion binds the same packed image for AO and metallic-roughness when
 both are requested. Otherwise the red channel is white and any existing
 AO binding stays in place. If only roughness or metallic is selected,

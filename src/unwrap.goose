@@ -264,7 +264,21 @@ fn pack(m: Mesh&, out: Layout&, cfg: Settings = Settings {}, seams: const Seam[:
              && cfg.distortion >= 1 && is_finite(cfg.distortion)) || cfg.target > 1 {
         return "invalid UV packing settings";
     }
-    if !cfg.replace && (cfg.target == 0 || m.uvs1.len > 0) {
+    if m.uvs.len == 0 && m.positions.len > 0 {
+        // A projected mesh can enter without any UVs. Supply the primary
+        // stream while splitting seams, and roll it back if packing fails.
+        m.uvs.resize(m.positions.len,float2_0);
+        var chosen = cfg;
+        if chosen.target == 0 { chosen.replace = true; }
+        let issue = pack_charted(m,out,chosen,seams);
+        if issue.len > 0 { m.uvs.clear(); }
+        return issue;
+    }
+    return pack_charted(m,out,cfg,seams);
+}
+
+fn pack_charted(m: Mesh&, out: Layout&, cfg: Settings, seams: const Seam[:]) -> const u8[:] {
+    if !cfg.replace && ((cfg.target == 0 && m.uvs.len > 0) || (cfg.target == 1 && m.uvs1.len > 0)) {
         return "UV set already exists, opt into replacement";
     }
     var g = Graph {};

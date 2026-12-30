@@ -6,7 +6,7 @@ import .interchange;
 
 struct Channels {
     color: bool = true, emission: bool = true,
-    roughness: bool = true, metallic: bool = true, occlusion: bool = false,
+    roughness: bool = true, metallic: bool = true, occlusion: bool = false, normal: bool = false,
 }
 struct Settings {
     width: i64 = 512, height: i64 = 512, padding: i64 = 4,
@@ -18,19 +18,20 @@ struct Point {
 struct Maps {
     color: float3 = float3_1, emission: float3 = float3_1,
     roughness: f32 = 1, metallic: f32 = 1, occlusion: f32 = 1, alpha: f32 = 1,
+    normal: float3 = float3_0, // world-space shading normal, before tangent encoding
 }
 
 root struct Target {
     mask: u8[>..] = [], covered: i64 = 0,
     color: float3[>..] = [], alpha: float3[>..] = [],
-    emission: float3[>..] = [], orm: float3[>..] = [],
+    emission: float3[>..] = [], orm: float3[>..] = [], normal: float3[>..] = [],
 }
 
 fn dimensions(cfg: Settings) -> const u8[:] {
     let c = cfg.channels;
     if cfg.uv_set > 1 { return "bake needs UV set 0 or 1"; }
     if !file_format::texture_size(cfg.width,cfg.height) || cfg.padding < 0 { return "invalid bake size or padding"; }
-    let streams = (if c.color { 2 } else { 0 })+(if c.emission { 1 } else { 0 })+
+    let streams = (if c.normal { 1 } else { 0 })+(if c.color { 2 } else { 0 })+(if c.emission { 1 } else { 0 })+
                   (if c.roughness || c.metallic || c.occlusion { 1 } else { 0 });
     if streams == 0 { return "choose at least one bake channel"; }
     if cfg.width*cfg.height*(12*streams+6) > 1073741824 { return "texture bake exceeds 1 GiB working budget"; }
@@ -57,7 +58,9 @@ fn inputs(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> Maps {
     factors.metallic = 1;
     factors.occlusion_strength = 1;
     factors.alpha = 1;
-    let q = texture::from_maps(s,factors,pt.uv,pt.p,pt.uv1);
+    let q = if factors.projection.space == triplanar::Space.UV {
+        texture::from_maps(s,factors,pt.uv,pt.p,pt.uv1)
+    } else { triplanar::pigment(s,factors,pt) };
     let color = if m.unlit_base { q.emission } else { q.albedo };
     Maps { color,q.emission,q.roughness,q.metallic,q.occlusion,q.alpha }
 }
@@ -81,6 +84,7 @@ fn store(dst: Target&, cfg: Settings, i: i64, original: Maps, value: Maps) -> co
         if !bounded(value.emission) { return "emission map outside [0,1], put intensity in the emission factor"; }
         dst.emission[i] = value.emission;
     }
+    if c.normal { dst.normal[i] = value.normal; }
     if dst.orm.len > 0 {
         let r = if c.occlusion { value.occlusion } else { 1.0 };
         let g = if c.roughness { value.roughness } else if c.metallic { original.roughness } else { 1.0 };
@@ -111,6 +115,40 @@ fn corner(s: const Scene&, mesh: MeshRange, transform: Transform, id: i32, cfg: 
     Corner { (dest.x as f64)*cfg.width-0.5,(dest.y as f64)*cfg.height-0.5,pos,p,n,uv,uv1,tint }
 }
 
+// A flat texture in one chart can have a different direction in the
+// destination chart. Build each frame in world space before converting.
+struct Axes { du: float3 = float3_0, sign: f32 = 0 }
+
+fn axes(a: Corner, b: Corner, c: Corner, second: bool, mirror: bool) -> Axes {
+    let u = if second { b.uv1-a.uv1 } else { b.uv-a.uv };
+    let v0 = if second { c.uv1-a.uv1 } else { c.uv-a.uv };
+    let det = u.x*v0.y-u.y*v0.x;
+    if abs(det) < 1e-20 || !is_finite(det) { return Axes {}; }
+    let side: f32 = if det < 0 { -1 } else { 1 };
+    let du = ((b.point-a.point)*v0.y-(c.point-a.point)*u.y)*side;
+    Axes { du,if mirror { -side } else { side } }
+}
+
+fn tangent_frame(ax: Axes, pt: const SamplePoint&) -> Basis {
+    let n = pt.n;
+    let t = unit(ax.du-n*dot(n,ax.du));
+    let sign = if dot(n,pt.g) < 0 { -ax.sign } else { ax.sign };
+    Basis { t,cross(n,t)*sign,n }
+}
+
+fn read_normal(s: const Scene&, m: const Material&, pt: const SamplePoint&, ax: Axes) -> float3 {
+    if m.normal_texture < 0 || m.normal_scale == 0 { return pt.n; }
+    if m.projection.space != triplanar::Space.UV { return triplanar::normal(s,m,pt.object,pt.p,pt.n); }
+    let uv = if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv };
+    let q = texture::transform_uv(m,uv)+m.uv_offset;
+    if !texture::finite2(q) || ax.sign == 0 { return pt.n; }
+    let p = texture::sample(s,m.normal_texture,q,pt.p)*2-float3_1;
+    let frame = tangent_frame(ax,pt);
+    let n = unit(world_axes(frame,v(p.x*m.normal_scale,p.y*m.normal_scale,p.z)));
+    if !finite3(n) || dot(n,pt.n) <= 0 { return pt.n; }
+    n
+}
+
 // Shared edges use an identical top-to-bottom evaluation on both faces.
 // Half-open spans assign the top and left edges, never bottom or right.
 fn triangle<Paint>(dst: Target&, s: const Scene&, source: const Material&, cfg: Settings,
@@ -123,6 +161,13 @@ fn triangle<Paint>(dst: Target&, s: const Scene&, source: const Material&, cfg: 
         if !finite3(h.point) { return "invalid bake position"; }
     }
     let g = unit(cross(b.point-a.point,c.point-a.point))*(if mirror { -1.0 } else { 1.0 });
+    var target = Axes {};
+    var input = Axes {};
+    if cfg.channels.normal {
+        target = axes(a,b,c,cfg.uv_set == 1,mirror);
+        input = axes(a,b,c,source.uv_sets.normal == 1,mirror);
+        if target.sign == 0 { return "degenerate normal bake UV triangle"; }
+    }
     if a.y > b.y { swap(a,b); }
     if b.y > c.y { swap(b,c); }
     if a.y > b.y { swap(a,b); }
@@ -152,11 +197,20 @@ fn triangle<Paint>(dst: Target&, s: const Scene&, source: const Material&, cfg: 
             let normal = unit(a.normal*w+b.normal*u+c.normal*v0);
             let surface = SamplePoint {
                 a.point*w+b.point*u+c.point*v0,if normal == float3_0 { g } else { normal },
-                a.uv*w+b.uv*u+c.uv*v0,g,true,a.uv1*w+b.uv1*u+c.uv1*v0,a.tint*w+b.tint*u+c.tint*v0,
+                a.uv*w+b.uv*u+c.uv*v0,g,true,a.uv1*w+b.uv1*u+c.uv1*v0,a.tint*w+b.tint*u+c.tint*v0,false,object as i32,
             };
             let point = Point { object,face,a.local*w+b.local*u+c.local*v0,surface };
-            let raw = inputs(s,source,surface);
-            let result = Paint(s,point,raw);
+            var raw = inputs(s,source,surface);
+            if cfg.channels.normal { raw.normal = read_normal(s,source,surface,input); }
+            var result = Paint(s,point,raw);
+            if cfg.channels.normal {
+                let frame = tangent_frame(target,surface);
+                let local = local_axes(frame,unit(result.normal));
+                if !finite3(local) || length_sq(frame.x) < 0.5 || local.z <= 0 {
+                    return "invalid bake normal or tangent frame";
+                }
+                result.normal = shader::limit(local*0.5+rgb(0.5));
+            }
             let err = store(dst,cfg,i,raw,result);
             if err.len > 0 { return err; }
         }
@@ -180,6 +234,7 @@ fn publish(s: Scene&, cfg: Settings, pixels: const float3[:], alpha: const float
 }
 
 fn bake_with<Paint>(s: Scene&, instance_id: i64, var cfg: Settings, var output: Material) -> const u8[:] {
+    if output.projection.space != triplanar::Space.UV { return "use triplanar::bake for a projected surface"; }
     if output.shader_id >= 0 { return "use shader::bake for a live graph"; }
     if output.wear_layer >= 0 { return "use wear::bake for a mixed surface"; }
     // KHR_materials_unlit stores one RGBA base map. Its RGB drives
@@ -209,7 +264,7 @@ fn bake_with<Paint>(s: Scene&, instance_id: i64, var cfg: Settings, var output: 
     let retained = (!c.color && output.texture >= 0) ||
         (!c.emission && !output.unlit_base && output.emission_texture >= 0) ||
         (!c.occlusion && output.occlusion_texture >= 0) || (!packed && output.metallic_roughness_texture >= 0) ||
-        output.normal_texture >= 0 || has_layer_maps(output);
+        (!c.normal && output.normal_texture >= 0) || has_layer_maps(output);
     if retained && (output.uv_scale != float2_1 || output.uv_offset != float2_0 || output.uv_rotation != 0) {
         return "unbaked maps need an identity UV transform";
     }
@@ -224,6 +279,7 @@ fn bake_with<Paint>(s: Scene&, instance_id: i64, var cfg: Settings, var output: 
     let count = cfg.width*cfg.height;
     dst.mask.resize(count,0);
     if c.color { dst.color.resize(count,float3_0); }
+    if c.normal { dst.normal.resize(count,v(0.5,0.5,1)); }
     if c.emission { dst.emission.resize(count,float3_0); }
     if packed || c.occlusion { dst.orm.resize(count,float3_1); }
     let xf = obj.transform;
@@ -240,6 +296,7 @@ fn bake_with<Paint>(s: Scene&, instance_id: i64, var cfg: Settings, var output: 
         gutter(dst.color,dst.mask,cfg);
         gutter(dst.alpha,dst.mask,cfg);
         gutter(dst.emission,dst.mask,cfg);
+        gutter(dst.normal,dst.mask,cfg);
         gutter(dst.orm,dst.mask,cfg);
     }
     // No publication until the complete chart and all channels pass.
@@ -253,6 +310,11 @@ fn bake_with<Paint>(s: Scene&, instance_id: i64, var cfg: Settings, var output: 
             output.emission_texture = output.texture;
             output.uv_sets.emission = cfg.uv_set;
         }
+    }
+    if c.normal {
+        output.normal_texture = publish(s,cfg,dst.normal,[]);
+        output.normal_scale = 1;
+        output.uv_sets.normal = cfg.uv_set;
     }
     if c.emission {
         output.emission_texture = publish(s,cfg,dst.emission,[]);

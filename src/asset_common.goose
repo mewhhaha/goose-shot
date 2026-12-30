@@ -153,7 +153,7 @@ fn wear::check_layer(s: const Scene&, instance_id: i64, layer: const wear::Layer
     for material in [layer.base,layer.exposed] {
         if material < 0 || material >= s.materials.len { return "unknown wear source material"; }
         let m .= s.materials[material];
-        if m.wear_layer >= 0 || m.shader_id >= 0 || m.unlit_base { return "wear needs two ordinary lit materials"; }
+        if m.projection.space != triplanar::Space.UV || m.wear_layer >= 0 || m.shader_id >= 0 || m.unlit_base { return "wear needs two ordinary lit materials"; }
         for slot in [asset::MapSlot.BaseColor,asset::MapSlot.MetallicRoughness] {
             if asset::map_texture(m,slot) < 0 { continue; }
             let set = asset::map_uv(m,slot);

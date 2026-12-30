@@ -70,6 +70,7 @@ import .octahedral;
 import .texture_io;
 import .bake_texture;
 import .baker;
+import .triplanar;
 import .unwrap;
 import .wear;
 import .shader_bake;

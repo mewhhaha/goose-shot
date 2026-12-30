@@ -207,6 +207,11 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         format(line,",\"uv1\":[",pt.uv1.x,",",pt.uv1.y,"],\"occlusion\":",color.occlusion);
         format(line,",\"alpha\":",color.alpha);
         vector(line,"emission",color.emission);
+        if m.projection.space != triplanar::Space.UV {
+            let frame = triplanar::frame(s,m.projection,pt.object,pt.p,pt.n);
+            vector(line,"triplanar_weights",frame.weights);
+            vector(line,"triplanar_position",frame.p);
+        }
         if diffusion_enabled(m) {
             format(line,",\"subsurface\":",m.subsurface);
             vector(line,"subsurface_radius",m.subsurface_radius);
