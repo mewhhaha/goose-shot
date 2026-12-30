@@ -171,7 +171,7 @@ fn project_local(s: const Scene&, p: const Projector&, q: Local) -> Hit {
     Hit { uv,strength,d,x }
 }
 
-fn project(s: const Scene&, p: const Projector&, pt: const SamplePoint&) -> Hit {
+fn project(s: const Scene&, p: const Projector&, pt: SamplePoint) -> Hit {
     if !pt.front || pt.object != p.receiver || pt.object < 0 || pt.object >= s.instances.len { return Hit {}; }
     project_local(s,p,local(s.instances[pt.object].transform,pt))
 }
