@@ -47,6 +47,14 @@ fn check_projection(s: rig::Skeleton&) {
     assert(data.reports[3].status == weights::Status.TooFar && data.weights[3].links.len == 0);
     assert(data.reports[4].barycentric == double3 { 0,0.5,0.5 });
     assert(share(data.weights[5],0) == 1.0);
+    // At the centroid, the influence budget must break a three-way tie
+    // by joint ID regardless of the ordering of triangle corners.
+    let reversed = [single(2),single(1),single(0),single(3),single(3),single(3)];
+    var limited = weights::Binding {};
+    let one = weights::Settings { max_influences: 1 };
+    assert(weights::transfer(limited,s,src,reversed,target,one,allowed).len == 0);
+    assert(share(limited.weights[0],0) == 1.0);
+    assert(abs(limited.reports[0].dropped - 2.0/3.0) < 1e-6);
     rig::orient(s,1,spin(v(0,0,1),1.57079633));
     var bent = Mesh {};
     rig::skin(bent,target,s,data.weights[..]);

@@ -55,12 +55,14 @@ fn project(best: Nearest&, src: const Mesh&, face: i64, p: double3) {
     let n = cross(ab,ac);
     let area = length_sq(n);
     let r = p-a;
-    let y = dot(cross(r,ac),n)/area;
-    let z = dot(cross(ab,r),n)/area;
-    let x = 1.0-(y+z);
+    // Keep a common denominator until all three numerators are known.
+    // Subtracting two rounded thirds from one can bias pruning toward A.
+    let y = dot(cross(r,ac),n);
+    let z = dot(cross(ab,r),n);
+    let x = area-(y+z);
     if x >= 0.0 && y >= 0.0 && z >= 0.0 {
         let d = dot(r,n);
-        consider(best,face,d*d/area,double3 { x,y,z });
+        consider(best,face,d*d/area,double3 { x,y,z }/area);
         return;
     }
     let points = [a,b,c];
