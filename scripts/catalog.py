@@ -16,7 +16,7 @@ MODULES = {
     "events": ("events", "Marker Range Kind Signal Clip bake seconds active poll encode save"),
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
                   "blend photograph orbit CameraMove move_camera pin_subject"),
-    "types": ("films", "Mesh MeshRange Transform PatternKind Pattern Texture Material Instance "
+    "types": ("films", "Mesh MeshRange Transform ActionRange PatternKind Pattern Texture Material Instance "
               "Camera Light Sun Scene SceneNode v at add_mesh add_material instance clear_scene"),
     "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_ray project"),
     "mesh": ("modeling", "rectangle panel plane cyclorama lathe_profile lathe ring uv_sphere sphere "
@@ -31,7 +31,7 @@ MODULES = {
     "bake_texture": ("bake_texture", "bake_texture"),
     "fit": ("interchange", "fit_camera"),
     "ik": ("rigging", "Limit Status Result solve"),
-    "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_animation save_mesh evaluate_nodes"),
+    "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_animation save_mesh evaluate_nodes save_actions action_index load_action"),
     "scene_nodes": ("interchange", "add_node node_name node_extras find_node"),
     "weights": ("rigging", "Correction Settings Status Report Binding transfer"),
     "rig_export": ("interchange", "save_rig save_rig_sets"),

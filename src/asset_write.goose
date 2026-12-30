@@ -204,7 +204,7 @@ fn write_animation(out: u8[>..]&, s: const Scene&, glb: bool,
 }
 
 fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip,
-                  skin: SkinData = SkinData {}) -> const u8[:] {
+                  skin: SkinData = SkinData {}, actions: const ActionRange[:] = []) -> const u8[:] {
     var nodes: SceneNode[>..] = [];
     let issue = node_table(s,nodes);
     if issue.len != 0 { return issue; }
@@ -229,8 +229,15 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
         pairs = skin.sets.len/skin.count;
     }
     write_instances(text,s,tangents,nodes,first_pair,pairs);
-    if clip.targets.len != 0 && !write_tracks(text, bin, views, acc, s, clip, first_view) {
-        return "glTF animation exceeds the buffer limit";
+    if actions.len != 0 {
+        let problem = write_actions(text,bin,views,acc,s,clip,actions,first_view);
+        if problem.len != 0 { return problem; }
+    } else if clip.targets.len != 0 {
+        text.append(",\"animations\":[{");
+        if !write_tracks(text, bin, views, acc, s, clip, first_view) {
+            return "glTF animation exceeds the buffer limit";
+        }
+        text.append("}]");
     }
     var indices: ImageIndices[>..] = [];
     indices.resize(s.textures.len, ImageIndices {});
