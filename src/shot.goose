@@ -7,6 +7,8 @@ import .body_binding;
 import .rig;
 import .arm;
 import .muscle;
+import .fat;
+import .arm_envelope;
 import .rig_export;
 import .character;
 import .retarget;
