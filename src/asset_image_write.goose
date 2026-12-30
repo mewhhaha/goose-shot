@@ -29,7 +29,7 @@ fn write_image(bin: u8[>..]&, s: const Scene&, use: ImageUse,
                 if img.alpha {
                     let a = pixels[img.first+count+i].x;
                     if !finite(a) || a < 0 || a > 1 { return "invalid glTF alpha texel"; }
-                    dst[channels*i+3] = (a*255+0.5) as u8;
+                    dst[channels*i+3] = floor(a*255+0.5) as u8;
                 }
                 dst[channels*i] = grade_byte(c.x, table);
                 dst[channels*i+1] = grade_byte(c.y, table);

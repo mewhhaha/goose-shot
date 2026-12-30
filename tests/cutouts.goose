@@ -35,6 +35,34 @@ fn check(s: Scene&) {
             assert(abs(depth[i].x - (if solid { 2.0 } else { 3.0 })) < 0.0001);
         }
     }
+    // At the center of the checker the filtered opacity is 0.5. It
+    // must combine with the factor before both visibility tests.
+    for cutoff in [0.374,0.375,0.376] {
+        s.materials[0].alpha_cutoff = cutoff as f32;
+        let visible = cutoff <= 0.375;
+        render(s,cfg,color);
+        assert((color[16*33+16].x == 1) == visible);
+        prepare_masks(tree,w,s);
+        let h = trace(tree,cam.eye,camera_ray(cam,16,16),100.0,-1,false);
+        assert(h.id >= 0 && (w.facets[h.id].object == 0) == visible);
+    }
+    // A card hidden from the camera must still cast a patterned shadow.
+    s.materials[0] = mask;
+    s.materials[0].camera_visible = false;
+    render(s,cfg,color);
+    assert(color[12*33+12].y == 1);
+    build_tree(tree,w,s.materials);
+    prepare_masks(tree,w,s);
+    let behind = trace(tree,cam.eye,camera_ray(cam,12,12),100.0,-1,false);
+    assert(behind.id >= 0 && w.facets[behind.id].object == 1);
+    build_tree(tree,w);
+    prepare_masks(tree,w,s);
+    for x in [12,20] {
+        let p = cam.eye + camera_ray(cam,x,12)*2.0;
+        let shadow = trace(tree,p-v(0,0,0.5),v(0,0,1),1.0,-1,true);
+        assert((shadow.id >= 0) == (x == 12));
+    }
+    s.materials[0] = mask;
     // Both sides of the cutoff and equality. A factor-only mask and
     // OPAQUE must not depend on the presence of the RGBA map.
     s.materials[0].texture = -1;

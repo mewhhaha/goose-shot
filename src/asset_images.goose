@@ -144,8 +144,15 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
         m.uv_rotation = angle;
         match slot {
             BaseColor => {
-                if unlit { m.emission_texture = texture; if m.alpha_mask { m.texture = texture; } }
-                else { m.texture = texture; }
+                if unlit {
+                    m.emission_texture = texture;
+                    // The RGB channels emit light. Keep the base map for
+                    // alpha inspection and export even in OPAQUE mode.
+                    match s.textures[texture] {
+                        Image img => { if img.alpha || m.alpha_mask { m.texture = texture; } },
+                        Procedural _ => {},
+                    }
+                } else { m.texture = texture; }
             },
             Normal => {
                 let strength, valid = signed_factor(json::member(info, "scale"), 1.0);

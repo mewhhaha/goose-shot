@@ -74,11 +74,33 @@ fn check_png() {
     assert(iw == 2 && ih == 2 && msg == "");
     let expected: u8[12] = [1,2,3,5,6,7,9,10,11,13,14,15];
     assert(pixels == expected);
+    var rgba: u8[>..] = [];
+    let rw,rh,issue = png::decode(image,rgba,true);
+    assert(rw == 2 && rh == 2 && issue == "" && rgba.len == 16);
+    for channel,i in rgba { assert(channel == i+1); }
     image.resize(8);
     png::chunk(image, table, "IHDR", [0,1,0,0,0,1,0,0,8,2,0,0,0]);
     assert(write_file(path, image));
     let ow,oh,oversized = load_rgb(path, pixels);
     assert(ow == 0 && oh == 0 && oversized != "" && pixels.len == 12);
+}
+
+// A two-pixel row. Check transparency separately from RGB conversion.
+fn check_alpha(depth: u8, color: u8, raw: const u8[:], key: const u8[:], a: u8, b: u8) {
+    var image: u8[>..] = [137,80,78,71,13,10,26,10];
+    var z: u8[>..] = [120,1];
+    png::stored(z,raw);
+    binary::write_u32be(z,png::adler(raw));
+    let table = png::crc_table();
+    png::chunk(image,table,"IHDR",[0,0,0,2,0,0,0,1,depth,color,0,0,0]);
+    if color == 3 { png::chunk(image,table,"PLTE",[120,130,140,150,160,170]); }
+    if key.len > 0 { png::chunk(image,table,"tRNS",key); }
+    png::chunk(image,table,"IDAT",z);
+    png::chunk(image,table,"IEND","");
+    var rgba: u8[>..] = [];
+    let w,h,issue = png::decode(image,rgba,true);
+    assert(issue == "" && w == 2 && h == 1 && rgba.len == 8);
+    assert(rgba[3] == a && rgba[7] == b);
 }
 
 fn check_pnm() {
@@ -153,6 +175,11 @@ fn main() {
     check_inflate();
     check_fixed_block();
     check_png();
+    check_alpha(1,3,[0,64],[91],91,255); // omitted palette alpha defaults to opaque
+    check_alpha(2,0,[0,96],[0,2],255,0); // compare before expanding grayscale
+    check_alpha(16,4,[0,5,8,7,9,1,0,230,4],[],7,230);
+    // Both colors share their high bytes. A tRNS match needs all 16 bits.
+    check_alpha(16,2,[0,1,2,3,4,5,6,1,2,3,4,5,7],[1,2,3,4,5,6],0,255);
     check_pnm();
     check_rgbe();
     print("texture input tests passed");

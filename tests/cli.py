@@ -243,6 +243,23 @@ def check_cutout(tmp):
     run(*args, "--export", out, ok=False)
     assert out.read_bytes() == before
 
+    # Unlit puts RGB in emission, but alpha still belongs to the base map.
+    # OPAQUE ignores it for coverage while retaining it through export.
+    doc.setdefault("extensionsUsed", []).append("KHR_materials_unlit")
+    fence["extensions"] = {"KHR_materials_unlit": {}}
+    fence["alphaMode"] = "OPAQUE"
+    source.write_text(json.dumps(doc))
+    run(*args, "--export", out)
+    for path in (source, out):
+        picked = json.loads(run("--at", "f0", "--input", path, "--size", "33x33",
+                                "--pick", "20,20", "--json"))
+        assert picked["object"] == 0 and 0 < picked["alpha"] < 0.175
+    fence["alphaMode"] = "MASK"
+    fence["alphaCutoff"] = 0.175
+    source.write_text(json.dumps(doc))
+    assert json.loads(run(*args, "--pick", "20,20", "--json"))["object"] == 1
+    assert json.loads(run(*args, "--pick", "12,20", "--json"))["object"] == 0
+
 
 def check_unlit(tmp):
     # A black environment keeps the background identical to the data

@@ -505,11 +505,13 @@ the player stopped.
 
 ### Unlit materials
 
-For opaque `KHR_materials_unlit` assets, the base color factor and its sRGB
+For `KHR_materials_unlit` assets, the base color factor and its sRGB
 texture become `emission` and `emission_texture`. The importer keeps the
 base map's UV set and transform and ignores the other shading maps. Black
 albedo and an IOR of 1 remove the surface's response to lights. Inspect
-the result with `--pass emission`. Use [alpha masks](textures.md#cutout-materials) for binary coverage.
+the result with `--pass emission`. A base map with non-opaque texels also
+supplies alpha for inspection and export. Use
+[alpha masks](textures.md#cutout-materials) for binary coverage.
 
 GLB and glTF exports use an equivalent emissive material. This preserves the
 appearance on reimport into Goose Shot. The original unlit extension tag is
