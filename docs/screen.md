@@ -59,6 +59,7 @@ two-argument `film` entry point.
 | --- | --- |
 | `p.x`, `p.y` | Full-frame integer pixel indices, origin at the top left |
 | `p.width`, `p.height` | Full resolution, including during a crop |
+| `p.view` | Center-sample `View` for the final camera, with the same projection and clip planes as depth |
 | `p.seconds` | Time of this exact shutter sample, in seconds |
 | `screen::color(p,dx,dy)` | Previous stage or the scene-linear beauty render on the first stage |
 | `screen::depth(p,dx,dy)` | Axial scene distance in meters, zero on a miss. Request `depth:true` |
