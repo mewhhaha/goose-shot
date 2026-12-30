@@ -1,10 +1,10 @@
 # Goose Shot
 
-Write a 3D film as a Goose function of time and compile it to one Linux executable. Render stills, export animated models or stream a movie to FFmpeg.
+Write a 3D scene in Goose and compile it to one Linux executable. Render a film, export an animated model or build a level you can walk through in Godot.
 
 [![Tide, three glowing paper lanterns reflected in a simulated pool](docs/gallery/tide.png)](examples/tide.goose)
 
-[Visit the website](https://mewhhaha.github.io/goose-shot/) · [Watch the 16-second reel](docs/gallery/reel.mp4) · [Twelve example films](docs/gallery/README.md) · [Measured performance](bench/results/README.md)
+[Visit the website](https://mewhhaha.github.io/goose-shot/) · [Build game assets](docs/game_pipeline.md) · [Watch the 16-second reel](docs/gallery/reel.mp4) · [Twelve example films](docs/gallery/README.md) · [Measured performance](bench/results/README.md)
 
 Goose Shot takes its code-first workflow from [Bloodshot](https://github.com/anomalyco/bloodshot). The scene, modeling tools, CPU renderer, image codecs and film CLI are written in Goose. [goose-to-wasm](https://github.com/mewhhaha/goose-to-wasm) emits Wasm64 and [wtime](https://github.com/mewhhaha/wtime) compiles it ahead of time to x86-64. The resulting film runs without either compiler, a C toolchain or a GPU.
 
@@ -70,6 +70,34 @@ With Python 3 installed, [search the local API](docs/catalog.md) for signatures,
 ./goose-shot catalog Material.roughness
 ./goose-shot catalog sim::cloth --kind fn --json
 ```
+
+## Take a scene into a game
+
+[Rotate the Wayfinder shield](https://mewhhaha.github.io/goose-shot/#game-assets)
+in your browser or try one of these Godot projects. Unzip the download,
+open `project.godot` with Godot 4.7.2 stable and press **F5**.
+
+| [Cascade](docs/cascade.md) | [Postmark](docs/postmark.md) | [Alder Ford](docs/valley.md) |
+| --- | --- | --- |
+| [![A row of porcelain dominoes](docs/gallery/cascade-game.png)](docs/cascade.md) | [![A courier in a teal cap](docs/gallery/postmark-game.png)](docs/postmark.md) | [![A trail leading across the stream](docs/gallery/alder-ford-game.png)](docs/valley.md) |
+| [Push the first domino ↓](https://mewhhaha.github.io/goose-shot/gallery/cascade-godot.zip) | [Play a character animation ↓](https://mewhhaha.github.io/goose-shot/gallery/postmark-godot.zip) | [Walk through the valley ↓](https://mewhhaha.github.io/goose-shot/gallery/alder-ford-godot.zip) |
+
+To see what changes after a rebuild, make the first domino fall faster.
+Run these commands after setup. In Cascade, press **Space** for live
+physics, then **M** and **Space** for the stronger push in the baked clip.
+
+```sh
+python3 scripts/cascade_game.py --push 0.82
+godot --path build/cascade-game
+```
+
+The [game pipeline guide](docs/game_pipeline.md) connects modeling,
+animation, simulation, shading and engine export. Compare
+[a sculpted sleeve with one made from edge loops](docs/pinna.md),
+[look under the skin of a moving arm](docs/gesture.md) or
+[follow a splash from Blender to Godot](docs/breakwater.md).
+For a batch of assets, run `./goose-shot assets game-assets.json`
+twice. The [incremental builder](docs/assets.md) skips unchanged outputs.
 
 ## Performance
 
@@ -203,6 +231,7 @@ gives the exact frame ranges for each shot.
 
 ## Guides
 
+- [Game pipeline and sample projects](docs/game_pipeline.md), [character actions](docs/actions.md), [materials](docs/channel_bake.md), [shaders](docs/shader.md) and [engine checks](docs/engine_checks.md)
 - [Port a 3D shot from Bloodshot with Celadon](docs/from-bloodshot.md)
 - [Breakwater cutscene from Blender to Godot](docs/breakwater.md), [vertex animation textures](docs/vat.md), [impact spray and foam](docs/splash.md)
 - [Film controls, cameras and rendering](docs/films.md), [glTF cameras and lighting](docs/cutscene.md), [framing and continuity checks](docs/qa.md)
@@ -220,6 +249,10 @@ gives the exact frame ranges for each shot.
 
 Run `./goose-shot test` with Python 3 installed. The test runner builds and executes the Goose suites under wtime, validates frame zero of every example and exercises the film CLI. With FFmpeg and ffprobe present it also checks a short video. Use `./goose-shot test --full` to validate every pose of every film and compile and run the Goose examples in the guides. Run `SHOT_DEBUG=1 ./goose-shot test` to enable Goose's extra runtime checks. The benchmark reference is optional and has [additional build dependencies](bench/bloodshot/README.md).
 
+To test imported assets, follow the [engine setup](docs/engine_checks.md)
+and run `python3 tests/engine/suite.py`. Add `--render` for graphical
+checks or `--only cascade postmark` to test two games.
+
 ## Scope
 
 The standalone CPU renderer supports point, area
@@ -227,12 +260,20 @@ and directional lights, GGX reflection, clearcoat, ideal and [rough refraction](
 light, motion blur and depth of field. The [optional OpenGL preview](docs/gpu_preview.md)
 handles one point light and reports CPU fallback for unsupported scenes.
 
-Model exchange supports [animated glTF transforms](docs/interchange.md#sample-a-transform-animation),
-[morph targets](docs/interchange.md#morph-targets), [skinning](docs/interchange.md#skinned-meshes)
-and [material textures](docs/interchange.md#material-textures) on two UV sets,
-including clearcoat, coat roughness and transmission. GLB and glTF exports support
-sampled translation, rotation and scale for objects with fixed geometry and materials.
-Use `--export` to capture a deformed mesh at a single pose.
+Use `--export` for a single pose and `--export-animation` for
+[transform tracks](docs/interchange.md#export-a-transform-animation).
+For editable characters, [`save_rig`](docs/interchange.md#export-an-editable-rig)
+writes a skinned mesh and [`save_morphs`](docs/interchange.md#export-editable-shapes)
+writes shape targets and weights. [Material exchange](docs/interchange.md#material-textures)
+includes two UV sets, alpha masks, clearcoat and transmission. Support
+for glTF extensions such as [variants](docs/variants.md) and
+[animated material properties](docs/material_keys.md) varies by engine.
+
+[Vertex animation textures](docs/vat.md), [live physics](docs/rigid.md#collision-shapes-in-game-engines),
+[custom shaders](docs/shader_godot.md) and [editable decals](docs/decal_delivery.md)
+use extra data and [Godot adapters](engine/godot). A standard GLB viewer
+can show the base asset without those behaviors.
+
 Bloodshot’s GPU backends, full OpenPBR material set, 2D editor and audio
 tools are outside this release.
 

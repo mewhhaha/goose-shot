@@ -1,6 +1,7 @@
 """Optional end-to-end checks for a locally served or deployed copy of the site."""
 
 import os
+from pathlib import Path
 import shutil
 import sys
 from urllib.parse import urljoin
@@ -50,6 +51,15 @@ def game_assets(page, url):
     assert capture() != rotated
     page.click("#shield-reset")
     assert capture() == tide
+
+    projects = page.locator(".asset-examples a[download]")
+    assert projects.count() == 3
+    for link in projects.all():
+        asset = Path(__file__).resolve().parents[1] / "docs" / link.get_attribute("href")
+        with page.expect_download() as downloaded:
+            link.click()
+        assert downloaded.value.suggested_filename == asset.name
+        assert downloaded.value.path().read_bytes() == asset.read_bytes()
 
     # A slow first request may fail after WebGL has restored the viewer.
     pending = []
@@ -178,6 +188,7 @@ def check(browser, url):
     assert page.locator("a.film").count() > 0 and not page.is_visible("#view-all")
     assert page.is_visible("#shield-still") and page.is_visible("#shield-download")
     assert not page.is_visible(".shield-settings")
+    assert page.locator(".asset-examples a[download]:visible").count() == 3
     page.close()
 
 

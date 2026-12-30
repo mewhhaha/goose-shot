@@ -103,3 +103,10 @@ local rotations, vertex attributes, embedded PNGs and variant mappings.
 Run the static check if you change the GLB. With WebGL unavailable the
 team selector switches between Godot captures. Without JavaScript the
 Goose render, links and downloads still work.
+
+Each example below the viewer links to a guide and a standalone Godot
+4.7.2 project. The [pipeline guide](../game_pipeline.md) explains how
+to rebuild each project. Run the [engine checks](../engine_checks.md)
+with `--only cascade downloads` to test the ZIPs, including editor import
+for Postmark and Alder Ford. The browser check downloads each ZIP from
+the site and compares the bytes with the local copy.
