@@ -1,4 +1,5 @@
 import .asset_tracks;
+import .asset_tangents;
 
 let EMPTY_CURVE: f32[0] = [];
 
@@ -40,7 +41,8 @@ fn asset::check_curve(c: const CurveTrack&, width: i64) -> const u8[:] {
     return "";
 }
 
-fn asset::check_curves(s: const Scene&, curves: const CurveTrack[:]) -> const u8[:], i64 {
+fn asset::check_curves(s: const Scene&, curves: const CurveTrack[:],
+                       morph_mesh: i32 = -1, lanes: i64 = 0) -> const u8[:], i64 {
     var nodes: SceneNode[>..] = [];
     let err = node_table(s,nodes);
     if err.len > 0 { return err,-1; }
@@ -50,14 +52,19 @@ fn asset::check_curves(s: const Scene&, curves: const CurveTrack[:]) -> const u8
     seen.resize(nodes.len,0);
     for &c,i in curves {
         if c.node < 0 || c.node >= nodes.len { return "curve node out of range",i; }
-        if c.path != "translation" && c.path != "scale" && c.path != "rotation" {
+        if c.path == "weights" {
+            if lanes < 1 || nodes[c.node].instance_id < 0 ||
+               export_instance(s,nodes[c.node]).mesh != morph_mesh {
+                return "weight track needs a node with matching morph targets",i;
+            }
+        } else if c.path != "translation" && c.path != "scale" && c.path != "rotation" {
             return "unsupported transform curve path",i;
         }
         if c.path == "scale" && nodes[c.node].physics_root { return "physics body cannot animate scale",i; }
-        let bit: u8 = if c.path == "translation" { 1 } else if c.path == "rotation" { 2 } else { 4 };
+        let bit: u8 = if c.path == "weights" { 8 } else if c.path == "translation" { 1 } else if c.path == "rotation" { 2 } else { 4 };
         if (seen[c.node] & bit) != 0 { return "duplicate curve target",i; }
         seen[c.node] |= bit;
-        let problem = check_curve(c,if c.path == "rotation" { 4 } else { 3 });
+        let problem = check_curve(c,if c.path == "weights" { lanes } else if c.path == "rotation" { 4 } else { 3 });
         if problem.len > 0 { return problem,i; }
     }
     return "",-1;
@@ -98,14 +105,15 @@ fn asset::curve_sampler(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[
 }
 
 fn asset::write_curves(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
-                       curves: const CurveTrack[:], name: const u8[:], meshes: i64, view: i64&) -> bool {
+                       curves: const CurveTrack[:], name: const u8[:], meshes: i64, view: i64&,
+                       lanes: i64 = 0) -> bool {
     text.append(",\"animations\":[{\"name\":");
     json::format_string(text,name);
     text.append(",\"samplers\":[");
     for &c,i in curves {
         if i != 0 { text.push(','); }
-        let width = if c.path == "rotation" { 4 } else { 3 };
-        if !curve_sampler(text,bin,views,acc,c,view,view+2*meshes,width) { return false; }
+        let width = if c.path == "weights" { lanes } else if c.path == "rotation" { 4 } else { 3 };
+        if !curve_sampler(text,bin,views,acc,c,view,view+2*meshes,width,c.path == "weights") { return false; }
     }
     text.append("],\"channels\":[");
     for &c,i in curves {
