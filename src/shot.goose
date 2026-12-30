@@ -40,6 +40,7 @@ import .scatter;
 import .ecology;
 import .chunks;
 import .water;
+import .water_foam;
 import .corridor;
 import .biome;
 import .terrain;

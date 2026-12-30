@@ -200,6 +200,12 @@ fn step(s: const State&, h: const f32[:], out: f32[:]) {
     }
 }
 
+fn advance(s: State&) {
+    if (s.tick & 1) == 0 { step(s, s.even, s.odd); }
+    else { step(s, s.odd, s.even); }
+    s.tick++;
+}
+
 fn solve(s: State&, p: const Pool&, time: f32) -> bool {
     if !is_finite(time) { return false; }
     if s.hz == 0 || p != s.pool { if !prepare(s, p) { return false; } }
@@ -212,11 +218,7 @@ fn solve(s: State&, p: const Pool&, time: f32) -> bool {
         s.tick = 0;
     }
     if s.tick < s.first_drop { s.tick = min(target, s.first_drop); }
-    while s.tick < target {
-        if (s.tick & 1) == 0 { step(s, s.even, s.odd); }
-        else { step(s, s.odd, s.even); }
-        s.tick++;
-    }
+    while s.tick < target { advance(s); }
     s.blend = 1.0 - (target - ticks);
     return true;
 }
