@@ -28,8 +28,9 @@ fn main() {
 ```
 
 Use `bevel::apply(m,r,cfg)` to select every interior edge whose face normals
-turn by at least `cfg.angle` degrees (default 30). Coplanar triangulation
-diagonals are excluded even at zero. An explicit list replaces that selection.
+turn by at least `cfg.angle` degrees (default 30). A one-microradian
+tolerance keeps rotated right angles together at a 90° threshold. Coplanar
+triangulation diagonals are excluded even at zero. An explicit list replaces that selection.
 Pairs are undirected indices into the input positions. Topology welds exact
 coincident positions, so either side of an attribute seam can supply an
 endpoint. `r.selected` records the first vertex index for each welded endpoint.
@@ -72,7 +73,9 @@ affected original edge, conflicting edge and source triangle when available
 through `failed_edge`, `conflict` and `failed_face`. Missing indices are −1.
 Narrow panels, folded strips, intersections of new faces with nonadjacent
 geometry and broken edge or vertex fans reject the operation. Reduce the
-width or change the selection. The checks assume valid source geometry and
+width or change the selection. If rounding a rail position would change
+the requested setback by more than 1%, move the mesh closer to the origin
+and apply its world transform after beveling. The checks assume valid source geometry and
 allow neighboring triangles to touch at shared vertices.
 
 ## Reproduce the comparison

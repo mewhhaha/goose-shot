@@ -190,8 +190,38 @@ fn choices() {
     }
 }
 
+fn precision_and_junctions() {
+    var r = bevel::Report {};
+    var cube = Mesh {};
+    box(cube,float3_1);
+    for angle in [90 as f32,90.01] {
+        var m = Mesh {};
+        let rotation = spin(normalize(v(1,2,3)),0.017453293);
+        assert(append_transformed(m,cube,Transform { rotation:rotation }) == "");
+        assert(bevel::apply(m,r,bevel::Settings { 0.1,2,angle }) == "");
+        assert(r.selected.len == (if angle == 90 { 12 } else { 0 }));
+        topology(m);
+    }
+    var far = Mesh {};
+    assert(append_transformed(far,cube,at(rgb(500000))) == "");
+    var original = Mesh {};
+    asset::copy_part(original,far,asset::whole_mesh(far));
+    assert(bevel::apply(far,r,bevel::Settings { 0.1 }) == "bevel width below coordinate precision");
+    assert(r.failed_edge.a >= 0 && same(far,original));
+    // A partial high-valence selection reports its edge and remains editable.
+    var m = Mesh {};
+    uv_sphere(m,1,7,2);
+    asset::copy_part(original,m,asset::whole_mesh(m));
+    let edge = cage::Pair { m.faces[0].x,m.faces[0].y };
+    let cfg = bevel::Settings { 0.06,2,0 };
+    assert(bevel::apply(m,r,cfg,[edge]) != "" && r.failed_edge.a >= 0 && same(m,original));
+    assert(bevel::apply(m,r,cfg) == "" && r.selected.len == 21);
+    topology(m);
+}
+
 fn main() {
     measured();
     rejected();
     choices();
+    precision_and_junctions();
 }

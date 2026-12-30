@@ -98,7 +98,9 @@ fn model(m: cage::Model&, ids: i64[>..]&, src: const Mesh&, materials: const i64
 fn choose(p: Plan&, r: Report&, m: const cage::Model&, ids: const i64[:], cfg: Settings,
           edges: const cage::Pair[:]) -> const u8[:] {
     let degrees: f64 = cfg.angle;
-    let threshold = trig::cos(degrees*PI/180);
+    // Imported or rotated f32 positions can put equal-angle edges just
+    // above and below a threshold. Allow one microradian at the boundary.
+    let threshold = trig::cos(max(0.0,degrees*PI/180-1e-6));
     p.joints.resize(m.points.len,Joint {});
     p.start.resize(m.edges.len,-1);
     for e in m.edges {
@@ -195,7 +197,15 @@ fn sectors(p: Plan&, r: Report&, m: const cage::Model&, cfg: Settings) -> const 
             return "bevel point exceeds coordinate precision";
         }
         sector.point = v(q.x as f32,q.y as f32,q.z as f32);
-        if sector.point == m.points[v0] { fail(r,m,joint.edge); return "bevel width below coordinate precision"; }
+        // A nonzero f32 offset can still round to a substantially different
+        // width on distant meshes. Check each selected setback after storage.
+        let move = shell::wide(sector.point)-origin;
+        let bad_in = offset_in && abs(dot(move,a)-cfg.width) > cfg.width*0.01;
+        let bad_out = offset_out && abs(dot(move,b)-cfg.width) > cfg.width*0.01;
+        if bad_in || bad_out {
+            fail(r,m,if bad_in { entering } else { out });
+            return "bevel width below coordinate precision";
+        }
     }
     // When two strips meet across a third, untouched edge, their cuts
     // must coincide there. A mismatched miter would open a crack.
