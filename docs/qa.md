@@ -35,7 +35,7 @@ For slot-based checks, keep instance order stable across poses. A slot identifie
 ./goose-shot rig/postmark --draft --at f30 --qa --qa-name Paper --qa-strict
 ```
 
-With the letter present, slot 51 in this example is Paper. Add `--set mail=0` and that slot becomes a finger. The named QA command reports `missing` and exits 3 in strict mode. Use the same subject across poses to catch motion even when an insertion changes its slot.
+Find the `object` number for `Paper` in the scout output. Repeat the scout command with `--set mail=0` and the same slot now holds `FingerL0`. With that override the named QA command reports `missing` and exits 3 in strict mode. Use the same subject across poses to catch motion even when an insertion changes its slot.
 
 JSON scout records, pick hits and QA findings on present objects include `object_name`, `object_path` and `material_name` alongside the numeric IDs. An anonymous label is null. Scout also reports the instance's `world_origin` in scene units. A QA frame with an explicit selector includes `selection`, with the resolved slot and labels even on a clean pose.
 

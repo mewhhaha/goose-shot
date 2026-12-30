@@ -68,67 +68,318 @@ fn trail(s: Scene&, c: Palette) {
     part(s,TAIL,"Brush",add_mesh(s,mesh),c.stripe,float3_0);
 }
 
-fn face(s: Scene&, c: Palette, take: Take) {
+// One continuous surface from the bridge of the nose to the chin. Sample
+// the same profile when seating the eyes, nose, freckles and mouth.
+fn fur_blend(t: f32, a: f32, b: f32) -> f32 { ease(ramp(t,a,b),Ease.Smooth) }
+fn face_sq(d: f32) -> f32 { d*d }
+fn head_width(t: f32) -> f32 {
+    0.302*(1-0.085*t+0.064*trig::exp2(-face_sq((t+0.26)/0.31)))
+}
+fn fur_depth(px: f32, py: f32, depth: f32) -> f32 {
+    let h = py+0.108;
+    let bridge = 0.255+0.31*h-1.6*px*px-1.55*h*h;
+    let cheek = 0.005*trig::exp2(-face_sq((abs(px)-0.073)/0.048)-face_sq((py+0.061)/0.026));
+    let radius = face_sq(px/0.183)+face_sq(h/0.126);
+    depth+fur_blend(depth,0,0.12)*trig::exp2(-2.6*radius*radius)*(bridge+cheek-depth)
+}
+fn face_depth(px: f32, py: f32) -> f32 {
+    let t = py/0.233;
+    fur_depth(px,py,0.231*(1-0.062*t)*sqrt(1-t*t-face_sq(px/head_width(t))))
+}
+
+fn fur_color(p: float3) -> float3 {
+    let h = p.y;
+    let u = abs(p.x);
+    let coat = lerp(v(0.42,0.046,0.021),v(0.935,0.192,0.037),fur_blend(h,-0.177,0.1));
+    let cream = lerp(v(0.91,0.643,0.42),v(1,0.882,0.692),fur_blend(h,-0.21,-0.046));
+    let tear = u-0.117+0.57*h+0.48*h*h;
+    let stripe = (1-fur_blend(abs(tear),0.032,0.073))*(1-fur_blend(h,0.014,0.066));
+    let patch = lerp(coat,v(0.242,0.041,0.025),stripe);
+    let edge = 0.055-5.3*face_sq(u-0.295)-h;
+    let offset = tear-0.045;
+    let corner = (offset+edge-sqrt(face_sq(edge-offset)+0.0016))*0.5;
+    let ruff = fur_blend(corner,-0.017,0.017);
+    let face0 = lerp(patch,cream,ruff*fur_blend(p.z,0.001,0.102));
+    let peak = -0.023-2.4*u*u;
+    let bib = (1-fur_blend(h,peak-0.012,peak+0.012))*(1-fur_blend(u+0.34*h,0.096,0.121));
+    let bib0 = max(bib,1-fur_blend(h,-0.222,-0.157));
+    let face1 = lerp(face0,cream,bib0*fur_blend(p.z,-0.048,0.103));
+    let blush = trig::exp2(-face_sq((u-0.112)/0.038)-face_sq((h+0.08)/0.023));
+    let face2 = lerp(face1,v(1,0.311,0.176),0.53*blush);
+    lerp(coat,face2,fur_blend(p.z,-0.043,0.053))
+}
+
+fn portrait(s: Scene&, c: Palette) {
     var m = Mesh {};
-    uv_sphere(m,1,72,48);
-    for p,i in m.positions {
-        let side = abs(p.x);
-        let line = -0.34+0.14*side+0.35*ease(ramp(side,0.58,0.8),Ease.Smooth);
-        let bib = 1-ease(ramp(p.y,line-0.05,line+0.04),Ease.Smooth);
-        let tear = abs(side-0.41+p.y*0.49);
-        let stripe = (1-ease(ramp(tear,0.125,0.2),Ease.Smooth))*(1-ease(ramp(p.y,0.04,0.22),Ease.Smooth));
-        let base = lerp(v(0.54,0.075,0.022),v(0.924,0.209,0.053),0.55+0.45*p.y);
-        let cheeks = lerp(base,v(0.987,0.814,0.563),bib);
-        let mask = lerp(cheeks,v(0.265,0.047,0.028),stripe);
-        let rgb0 = lerp(base,mask,ease(ramp(p.z,0.18,0.48),Ease.Smooth));
-        assert(paint_vertex(m,i,float4 { rgb0.x,rgb0.y,rgb0.z,1 }));
+    let around = 160;
+    let rows = 96;
+    uv_sphere(m,1,around,rows);
+    // Concentrate meridians at the eyes. The back needs fewer paint samples.
+    for &p,i in m.positions {
+        let t = p.y;
+        let angle = trig::atan2(-p.z,-p.x);
+        let a = angle-0.47*trig::sin(angle);
+        let r = sqrt(max(0.0,1-t*t));
+        let px = head_width(t)*r*trig::sin(a);
+        let py = 0.233*t;
+        let pz = 0.231*(1-0.062*t)*r*trig::cos(a);
+        p = v(px,py,fur_depth(px,py,pz));
+        let color = fur_color(p);
+        assert(paint_vertex(m,i,float4 { color.x,color.y,color.z,1 }));
     }
-    part(s,HEAD,"Face",add_mesh(s,m),c.stripe,float3_0,floatq_identity,v(0.307,0.241,0.225));
-    let open = 1-0.9*take.blink;
+    // Match normals across the UV cut at the back and converge the poles.
+    recompute_normals(m);
+    for j in rows+1 {
+        let left = j*(around+1);
+        let right = left+around;
+        let n = normalize(m.normals[left]+m.normals[right]);
+        m.normals[left] = n;
+        m.normals[right] = n;
+    }
+    for i in around+1 {
+        m.normals[i] = v(0,-1,0);
+        m.normals[rows*(around+1)+i] = v(0,1,0);
+    }
+    part(s,HEAD,"Face",add_mesh(s,m),c.stripe,float3_0);
+}
+
+// Pupil, iris and rim are adjacent patches of a single optical surface.
+// Offset each circle vertically to catch a crescent of amber below the pupil.
+// Each row stores its radius, horizontal offset and vertical offset.
+fn eye_zone(m: Mesh&, from: float3, to: float3, rows: i64) {
+    let circle = mesh_circle(40);
+    for j in rows+1 {
+        let arc = lerp(from,to,(j as f32)/rows);
+        let row = m.positions.len;
+        for d in circle {
+            let px = d.x*arc.x+arc.y;
+            let py = d.y*arc.x+arc.z;
+            let p = v(px,py,1-px*px-py*py);
+            mesh_vertex(m,p,normalize(v(2*px,2*py,1)),float2 { px,py }*0.39+float2 { 0.5,0.5 });
+        }
+        if j == 1 && from.x == 0 {
+            for k in 40 { mesh_face(m,row-circle.len+k,row+k,row+k+1); }
+        } else if j > 0 { mesh_strip(m,row,row-circle.len,40); }
+    }
+}
+
+fn eyebrow(s: Scene&, c: Palette, label: const u8[:], side: f32, take: Take) {
+    var m = Mesh {};
+    uv_sphere(m,1,36,16);
+    for &p in m.positions {
+        let px = 0.119+0.048*p.x;
+        let py = 0.085-0.01*p.x-0.009*p.x*p.x+0.018*(1-0.27*p.x)*p.y;
+        p = v(px,py,face_depth(px,py)-0.002+0.006*p.z);
+    }
+    if side < 0 {
+        for &p in m.positions { p.x = -p.x; }
+        for &f in m.faces { f = int3 { f.x,f.z,f.y }; }
+    }
+    recompute_normals(m);
+    let w = take.shapes;
+    let lift = (0.034+0.018*side)*w[1]+(0.013-0.017*side)*w[2]+(0.04-0.016*side)*w[3]-0.044*take.blink;
+    part(s,HEAD,str("Brow",label),add_mesh(s,m),c.cream,float3_0,x(-lift));
+}
+
+fn eyes(s: Scene&, c: Palette, take: Take) {
+    let amber = finish(s,"Hazel",v(0.236,0.065,0.016),0.32);
+    var stroke: SweepPoint[>..] = [];
+    for j in 25 {
+        let t: f32 = j/12.0-1;
+        stroke.push(SweepPoint { v(0.044*t,0.006-0.014*t*t,-0.003*t*t),0.005*sqrt(1-0.997*t*t) });
+    }
+    var lid = Mesh {};
+    sweep(lid,stroke,10,true);
+    let lid0 = add_mesh(s,lid);
+    let b = take.blink;
+    let open = 1-0.9*b;
     for i in 2 {
         let label = if i == 0 { "L" } else { "R" };
         let side: f32 = i*2-1;
-        let ear = add_node(s,HEAD,Transform { v(0.242*side,0.178,-0.014),z(-0.53*side) },str("Ear",label));
-        oval(s,c,ear,str("Ruff",label),c.cream,float3_0,v(0.094,0.129,0.058));
-        oval(s,c,ear,str("Shell",label),c.umber,v(0,0.003,0.03),v(0.074,0.108,0.044));
-        oval(s,c,ear,str("Inside",label),c.rose,v(0,-0.013,0.056),v(0.053,0.078,0.02));
-        let eye = add_node(s,HEAD,Transform { v(0.113*side,0.002,0.207),y(0.24*side) },str("Eye",label));
-        oval(s,c,eye,str("Iris",label),c.ink,float3_0,v(0.029,0.043*open,0.018));
-        oval(s,c,eye,str("Glint",label),c.paper,v(-0.007,0.014*open,0.016),v(0.007,0.008*open,0.004*open));
-        oval(s,c,HEAD,str("Brow",label),c.cream,v(0.123*side,0.074,0.188),v(0.05,0.022,0.022),
-             mul(y(0.29*side),z(-0.19*side)));
-        oval(s,c,HEAD,str("Cheek",label),c.cream,v(0.066*side,-0.07,0.195),v(0.106,0.081,0.06));
-        oval(s,c,HEAD,str("Freckle",label),c.umber,v(0.102*side,-0.079,0.251),rgb(0.0055));
-        oval(s,c,HEAD,str("Dot",label),c.umber,v(0.117*side,-0.071,0.247),rgb(0.004));
+        var rim = Mesh {};
+        var iris = Mesh {};
+        let pupil = v(0.72,-0.067*side,0.06);
+        let edge = v(0.87,-0.032*side,-0.018);
+        eye_zone(rim,v(0,pupil.y,pupil.z),pupil,7);
+        eye_zone(iris,pupil,edge,2);
+        eye_zone(rim,edge,v(1.34,0,0),4);
+        let eye0 = add_mesh(s,rim);
+        let iris0 = add_mesh(s,iris);
+        let px = 0.114*side;
+        let py = 0.003-0.007*b;
+        let center = v(px,py,face_depth(px,py)+0.0007-0.013*b*b);
+        let eye = add_node(s,HEAD,Transform { center,mul(y(0.348*side),x(-0.248)) },str("Eye",label));
+        let size = v(0.039,0.043*open,0.015-0.01*b);
+        part(s,eye,str("Iris",label),eye0,c.ink,float3_0,floatq_identity,size);
+        part(s,eye,str("Hazel",label),iris0,amber,float3_0,floatq_identity,size);
+        oval(s,c,eye,str("Glint",label),c.paper,v(-0.26,0.35,0.811)*size,v(0.009,0.0098,0.0025)*open,mul(y(-0.23),x(-0.22)));
+        oval(s,c,eye,str("Spark",label),c.paper,v(0.33,-0.27,0.81)*size,v(0.004,0.004,0.0019)*open);
+        // Roll the lit dome into the fur as the curved lid closes over it.
+        part(s,eye,str("Lid",label),lid0,c.ink,v(0,0,0.013*b*b-0.024*face_sq(1-b)));
+        eyebrow(s,c,label,side,take);
     }
-    oval(s,c,HEAD,"Nose",c.ink,v(0,-0.055,0.253),v(0.039,0.024,0.023));
-    oval(s,c,HEAD,"NoseShine",c.cream,v(-0.012,-0.046,0.273),v(0.009,0.003,0.003));
+}
+
+fn smile(s: Scene&, c: Palette, take: Take) {
+    var nose = Mesh {};
+    uv_sphere(nose,1,40,24);
+    for &p,i in nose.positions {
+        let k = 1+0.39*p.y;
+        let n = nose.normals[i];
+        nose.normals[i] = normalize(v(n.x/k,n.y-0.39*p.x*n.x/k,n.z));
+        p.x *= k;
+    }
+    part(s,HEAD,"Nose",add_mesh(s,nose),c.ink,v(0,-0.054,face_depth(0,-0.054)),x(-0.15),v(0.036,0.023,0.021));
+    for i in 2 {
+        let label = if i == 0 { "L" } else { "R" };
+        let side: f32 = i*2-1;
+        oval(s,c,HEAD,str("Freckle",label),c.umber,v(0.088*side,-0.081,face_depth(0.088,-0.081)),rgb(0.004));
+        oval(s,c,HEAD,str("Dot",label),c.umber,v(0.102*side,-0.073,face_depth(0.102,-0.073)),rgb(0.003));
+    }
+    let ink0 = finish(s,"Cocoa",v(0.048,0.006,0.012),0.72);
     let w = take.shapes;
     let width = 0.053+0.018*w[2]-0.025*w[3];
     let height = 0.009-0.005*w[0]+0.035*w[1]+0.01*w[2]+0.022*w[3];
-    oval(s,c,JAW,"Chin",c.cream,v(0,-0.003,0.012),v(0.124,0.066,0.059));
+    // Follow the hinge through the cue, then fit the mouth to the local
+    // tangent of the muzzle so the opening stays seated as the jaw drops.
+    let jaw = s.nodes[JAW].local;
+    let rest = v(0,-0.105,face_depth(0,-0.105));
+    let swing = jaw.translation+rotate(jaw.rotation,rest-jaw.translation);
+    let py = swing.y+0.0025*w[0]-0.0015*w[1]+0.002*w[2];
+    let slope = trig::atan2(face_depth(0,py+0.001)-face_depth(0,py-0.001),0.002 as f32);
+    let center = rotate(conjugate(jaw.rotation),v(0,py,face_depth(0,py)+0.0006)-jaw.translation);
+    let pitch = mul(conjugate(jaw.rotation),x(slope));
+    // Godot 4.7.2 can mix animated rotation into nonuniform scale on
+    // import. Orient one rigid parent and animate each contour below it.
+    let plane = add_node(s,JAW,Transform { center,pitch },"LipPlane");
+    let bend = face_depth(0,py)-face_depth(width,py);
     var mouth = Mesh {};
-    uv_sphere(mouth,1,32,18);
-    for &p,i in mouth.positions {
-        p.y += 0.8*p.x*p.x;
-        let n = mouth.normals[i];
-        mouth.normals[i] = normalize(v(n.x-1.6*p.x*n.y,n.y,n.z));
+    uv_sphere(mouth,1,44,22);
+    for &p in mouth.positions {
+        p.y = 0.54*p.x*p.x+(0.76-0.11*p.y)*p.y;
+        p.z = (if p.z > 0 { 0.19 } else { 3.2 })*p.z-p.x*p.x;
     }
-    part(s,JAW,"Mouth",add_mesh(s,mouth),c.ink,v(0,0.001,0.066),floatq_identity,v(width,height,0.014));
-    let tongue = 0.01+0.99*(w[1]+0.36*w[2]+0.43*w[3]);
-    oval(s,c,JAW,"Tongue",c.rose,v(0,0.001-0.45*height,0.078),
-         v(width*0.67*tongue,0.012*tongue,0.003*tongue));
+    recompute_normals(mouth);
+    part(s,plane,"Mouth",add_mesh(s,mouth),ink0,float3_0,floatq_identity,v(width,height,bend));
 
-    let cap = add_node(s,HEAD,Transform { v(-0.009,0.209,0.018),mul(z(0.083),x(-0.08)) },"Cap");
-    oval(s,c,cap,"Crown",c.coat,v(0,0.029,-0.004),v(0.211,0.083,0.181));
-    oval(s,c,cap,"Band",c.trim,v(0,0.002,0.018),v(0.196,0.043,0.176));
-    oval(s,c,cap,"Visor",c.coat,v(0,-0.018,0.141),v(0.185,0.018,0.119),x(0.075));
-    oval(s,c,cap,"Button",c.gold,v(0,0.111,0),v(0.018,0.009,0.018));
-    oval(s,c,cap,"Badge",c.gold,v(0,0.038,0.173),v(0.048,0.042,0.012));
-    slab(s,cap,"BadgeLetter",c.trim,v(0,0.039,0.186),v(0.051,0.031,0.006),0.002);
+    // A soft upturn at rest, a broad flashed smile on E, a round aperture
+    // on O. All contours and their depths follow the jaw's tangent plane.
+    let call = w[1]+w[2]+w[3];
+    let curl = 1-0.49*w[0]-0.88*call;
+    var lip = Mesh {};
+    uv_sphere(lip,1,44,16);
+    for &p in lip.positions {
+        p.y = 1.91*p.x*p.x-0.74+0.53*p.y;
+        p.z = (if p.z > 0 { 0.21 } else { 1.0 })*p.z-p.x*p.x;
+    }
+    recompute_normals(lip);
+    let extent = 1.18-0.77*call;
+    part(s,plane,"Smile",add_mesh(s,lip),ink0,float3_0,floatq_identity,
+         v(width*extent,0.009*curl,bend*extent*extent));
+    let round0 = 0.02+0.98*fur_blend(w[3],0,0.78);
+    oval(s,c,plane,"Round",ink0,v(0,0.001,0.002*(round0-1)),
+         v(width*1.24*round0,height*1.015*round0,0.0014*round0));
+    var tongue = Mesh {};
+    uv_sphere(tongue,1,36,14);
+    for &p in tongue.positions {
+        p.y = 0.47*p.x*p.x+p.y;
+        p.z -= 0.96*p.x*p.x;
+    }
+    recompute_normals(tongue);
+    let show = 0.02+0.98*(w[1]+0.62*w[2]+0.93*w[3]);
+    part(s,plane,"Tongue",add_mesh(s,tongue),c.rose,
+         v(0,-0.46*height,0.0019-0.004*(1-call)),floatq_identity,
+         v(width*0.54*show,0.285*height*show,0.0014*show));
+    var teeth = Mesh {};
+    uv_sphere(teeth,1,32,14);
+    for &p in teeth.positions {
+        p.y += 0.71*p.x*p.x;
+        p.z -= 2*p.x*p.x;
+    }
+    recompute_normals(teeth);
+    let flash = 0.02+0.98*w[2];
+    part(s,plane,"Teeth",add_mesh(s,teeth),c.paper,
+         v(0,0.43*height,0.003-0.007*(1-flash)),floatq_identity,
+         v(width*0.81*flash,height*0.23*flash,0.0018*flash));
+}
+
+// Turn a folded outer lip and an inset shell, then taper both towards the
+// tip. The profiles meet on the same ring, including on the rear of the ear.
+fn ear_section(s: Scene&, profile: const float2[:]) -> i32 {
+    var m = Mesh {};
+    lathe(m,profile,48);
+    for &p,i in m.positions {
+        let n = m.normals[i];
+        let k = 1+0.38*p.z;
+        m.normals[i] = normalize(v(n.x/k,-n.z+0.38*p.x*n.x/k,n.y));
+        p = v(p.x*k,-p.z,p.y);
+    }
+    add_mesh(s,m)
+}
+
+fn ears(s: Scene&, c: Palette, take: Take) {
+    let rim = ear_section(s,[float2 { 0,-0.36 },float2 { 0.6,-0.32 },float2 { 0.84,-0.23 },
+        float2 { 0.95,-0.11 },float2 { 1,0.035 },float2 { 0.993,0.16 },float2 { 0.944,0.263 },
+        float2 { 0.859,0.307 },float2 { 0.783,0.287 },float2 { 0.732,0.22 }]);
+    let shell = ear_section(s,[float2 { 0.732,0.22 },float2 { 0.69,0.125 },float2 { 0.628,0.058 },
+        float2 { 0.55,0.013 },float2 { 0.46,-0.023 }]);
+    let lining = ear_section(s,[float2 { 0.46,-0.023 },float2 { 0.28,-0.053 },float2 { 0,-0.064 }]);
+    let inside = finish(s,"Peach",v(0.82,0.196,0.125),0.72);
+    let perk = 0.041*take.shapes[1]+0.026*take.shapes[3]-0.069*take.blink;
+    for i in 2 {
+        let label = if i == 0 { "L" } else { "R" };
+        let side: f32 = i*2-1;
+        let tilt = mul(y(0.32*side),z((perk-0.527)*side));
+        let ear = add_node(s,HEAD,Transform { v(0.237*side,0.157,-0.029),tilt },str("Ear",label));
+        let size = v(0.092,0.145,0.137);
+        part(s,ear,str("Ruff",label),rim,c.cream,float3_0,floatq_identity,size);
+        part(s,ear,str("Shell",label),shell,c.umber,float3_0,floatq_identity,size);
+        part(s,ear,str("Inside",label),lining,inside,float3_0,floatq_identity,size);
+    }
+}
+
+fn service_cap(s: Scene&, c: Palette) {
+    let cap = add_node(s,HEAD,Transform { v(-0.006,0.188,0.014),mul(z(0.089),x(-0.09)) },"Cap");
+    var crown = Mesh {};
+    lathe(crown,[float2 { 0,-0.004 },float2 { 0.167,-0.002 },float2 { 0.197,0.01 },
+        float2 { 0.215,0.025 },float2 { 0.22,0.047 },float2 { 0.216,0.066 },
+        float2 { 0.204,0.082 },float2 { 0.18,0.096 },float2 { 0.137,0.109 },
+        float2 { 0.082,0.116 },float2 { 0.038,0.117 },float2 { 0,0.113 }],64);
+    part(s,cap,"Crown",add_mesh(s,crown),c.coat,float3_0,floatq_identity,v(1,1,0.9));
+    var band = Mesh {};
+    ring(band,0.153,0.195,0.046,0.007,64);
+    part(s,cap,"Band",add_mesh(s,band),c.trim,v(0,-0.01,0),floatq_identity,v(1,1,0.922));
+    var cord = Mesh {};
+    torus(cord,0.196,0.0038,64,10);
+    part(s,cap,"Cord",add_mesh(s,cord),c.gold,v(0,-0.003,0),floatq_identity,v(1,1,0.922));
+    var brim = Mesh {};
+    uv_sphere(brim,1,54,24);
+    for &p in brim.positions {
+        let arc = p.x*p.x;
+        p = v(0.176*p.x,0.014*p.y-0.011*arc-0.012*p.z,0.17+0.096*p.z-0.098*arc);
+    }
+    recompute_normals(brim);
+    part(s,cap,"Visor",add_mesh(s,brim),c.coat,v(0,-0.021,0));
+    oval(s,c,cap,"Button",c.gold,v(0,0.117,0),v(0.017,0.009,0.017));
+    // The turned lip wraps into the curved crown at the top and bottom.
+    var badge = Mesh {};
+    lathe(badge,[float2 { 0,-0.04 },float2 { 0.036,-0.038 },float2 { 0.041,-0.03 },
+        float2 { 0.042,-0.007 },float2 { 0.041,-0.003 },float2 { 0.038,-0.001 },
+        float2 { 0.027,0 },float2 { 0,0 }],48);
+    part(s,cap,"Badge",add_mesh(s,badge),c.gold,v(0,0.05,0.2),x(1.47),v(1.23,1,0.97));
+    oval(s,c,cap,"Enamel",c.trim,v(0,0.05,0.196),v(0.045,0.009,0.035),x(1.47));
+    slab(s,cap,"BadgeLetter",c.gold,v(0,0.05,0.205),v(0.058,0.035,0.005),0.0025,x(-0.1));
     var fold = Mesh {};
-    sweep(fold,[v(-0.023,0.05,0.19),v(0,0.036,0.19),v(0.023,0.05,0.19)],0.002,8,true);
-    part(s,cap,"BadgeFold",add_mesh(s,fold),c.gold,float3_0);
+    sweep(fold,[v(-0.027,0.015,0),v(0,-0.0035,0),v(0.027,0.015,0)],0.0027,8,true);
+    part(s,cap,"BadgeFold",add_mesh(s,fold),c.trim,v(0,0.05,0.208),x(-0.1));
+}
+
+fn face(s: Scene&, c: Palette, take: Take) {
+    portrait(s,c);
+    eyes(s,c,take);
+    smile(s,c,take);
+    ears(s,c,take);
+    service_cap(s,c);
 }
 
 fn letter(s: Scene&, c: Palette) {
