@@ -1,5 +1,6 @@
 // Public entry point. A film is a Goose function of time and parameters.
 import .mesh;
+import .cage_loops;
 import .sdf;
 import .sim;
 import .events;

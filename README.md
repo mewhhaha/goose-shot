@@ -205,7 +205,7 @@ gives the exact frame ranges for each shot.
 
 - [Port a 3D shot from Bloodshot with Celadon](docs/from-bloodshot.md)
 - [Film controls, cameras and rendering](docs/films.md), [framing and continuity checks](docs/qa.md)
-- [Modeling and sculpting](docs/modeling.md), [rigging](docs/rigging.md), [hair and fur](docs/groom.md), [foliage](docs/foliage.md), [tree species](docs/species.md), [grass and reeds](docs/grass.md), [wind](docs/wind.md)
+- [Modeling and sculpting](docs/modeling.md), [editable polygons and edge loops](docs/cage.md), [rigging](docs/rigging.md), [hair and fur](docs/groom.md), [foliage](docs/foliage.md), [tree species](docs/species.md), [grass and reeds](docs/grass.md), [wind](docs/wind.md)
 - [Terrain fields and seamless tiles](docs/terrain.md), [streaming in Godot](docs/chunks.md), [playable Alder Ford](docs/valley.md), [erosion](docs/erosion.md), [roads and streams](docs/corridor.md), [biome masks](docs/biome.md), [rocks](docs/rock.md), [surface scatter](docs/scatter.md), [vegetation rules](docs/ecology.md)
 - [Cloth and particles](docs/simulation.md), [rigid bodies](docs/rigid.md), [soft bodies](docs/soft.md), [fracture](docs/fracture.md), [water](docs/water.md)
 - [Textures and environments](docs/textures.md), [daylight and haze](docs/daylight.md), [texture baking](docs/bake_texture.md), [grading](docs/grade.md), [image formats](docs/images.md)
