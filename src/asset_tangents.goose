@@ -20,11 +20,11 @@ fn tangent_frame(n: float3, sum: TangentSum) -> float4 {
     return float4 { t.x, t.y, t.z, sign };
 }
 
-fn tangent_stream(s: const Scene&, r: MeshRange, bin: u8[>..]&) {
+fn tangent_stream(s: const Scene&, r: MeshRange, bin: u8[>..]&, second: bool = false) {
     var sums: TangentSum[>..] = [];
     sums.resize(r.vertex_count, TangentSum {});
     let positions = s.positions[..];
-    let uvs = s.uvs[..];
+    let uvs = if second { s.uvs1[..] } else { s.uvs[..] };
     for f in s.faces[r.first_face..r.first_face+r.face_count] {
         let ab = positions[f.y] - positions[f.x];
         let ac = positions[f.z] - positions[f.x];
@@ -79,16 +79,17 @@ fn write_tangents(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&
     for &node in nodes {
         if node.instance_id < 0 { continue; }
         let item = export_instance(s,node);
-        if needs_tangents(s, item.material) { indices[item.mesh] = 0; }
+        if needs_tangents(s, item.material) { indices[tangent_key(s,item)] = 0; }
     }
     var view = s.meshes.len * 2;
     var accessor = s.meshes.len * 4;
-    for r, k in s.meshes {
+    for k in indices.len {
+        let r = s.meshes[k/2];
         if indices[k] < 0 { continue; }
         let start = bin.len;
         let size = r.vertex_count * 16;
         if start + size > 1500000000 { return -1; }
-        tangent_stream(s, r, bin);
+        tangent_stream(s, r, bin, k%2 == 1);
         format(views, ",{\"buffer\":0,\"byteOffset\":", start, ",\"byteLength\":", size,
                ",\"target\":34962}");
         format(acc, ",{\"bufferView\":", view, ",\"componentType\":5126,\"count\":",
@@ -98,4 +99,24 @@ fn write_tangents(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&
         view++;
     }
     return view;
+}
+
+// Material variants can select different normal-map UVs on one mesh.
+fn tangent_key(s: const Scene&, item: Instance) -> i64 {
+    (item.mesh as i64)*2 + (if s.materials[item.material].uv_sets.normal == 1 { 1 } else { 0 })
+}
+
+fn write_lightmap_uvs(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
+                      ids: i64[:], view: i64&) -> bool {
+    for &r,k in s.meshes {
+        if !r.has_uv1 { continue; }
+        let size = r.vertex_count*8;
+        if bin.len + size > 1500000000 { return false; }
+        ids[k] = view+2*s.meshes.len;
+        format(views,",{\"buffer\":0,\"byteOffset\":",bin.len,",\"byteLength\":",size,",\"target\":34962}");
+        format(acc,",{\"bufferView\":",view,",\"componentType\":5126,\"count\":",r.vertex_count,",\"type\":\"VEC2\"}");
+        bin.append(bytes_of(s.uvs1[r.first_vertex..r.first_vertex+r.vertex_count]));
+        view++;
+    }
+    return true;
 }

@@ -7,7 +7,7 @@ fn default_gltf_material() -> Material {
 }
 
 fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const View[:],
-                  with_maps: bool, required_coat: bool, uv_sets: i64[>..]&) -> const u8[:] {
+                  with_maps: bool, required_coat: bool) -> const u8[:] {
     var images: ImageSource[>..] = [];
     var sources: i64[>..] = [];
     if with_maps {
@@ -71,19 +71,18 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             m = Material { albedo: float3_0, roughness: 1.0, emission: base, ior: 1.0, coat_roughness: 0.0,
                            alpha: m.alpha, alpha_mask: m.alpha_mask, alpha_cutoff: m.alpha_cutoff };
         }
-        let coord, err = read_maps(m, s, item, pbr, path, views, sources, images, with_maps, object(unlit));
+        let err = read_maps(m, s, item, pbr, path, views, sources, images, with_maps, object(unlit));
         if err.len != 0 { return err; }
-        uv_sets.push(coord);
         s.materials.push(m);
         item .= item.next;
     }
     return "";
 }
 
-struct PrimitiveKey { p: i64, n: i64, uv: i64, indices: i64, mode: i64 }
+struct PrimitiveKey { p: i64, n: i64, uv: i64, uv1: i64, indices: i64, mode: i64 }
 fn hash(k: PrimitiveKey) -> u64 {
     let a = hash_combine(::hash(k.p), ::hash(k.n));
-    let b = hash_combine(::hash(k.uv), ::hash(k.indices));
+    let b = hash_combine(hash_combine(::hash(k.uv),::hash(k.uv1)), ::hash(k.indices));
     hash_combine(hash_combine(a, b), ::hash(k.mode))
 }
 
@@ -93,13 +92,15 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
     var sp: u8[>..] = [];
     var sn: u8[>..] = [];
     var st: u8[>..] = [];
+    var st1: u8[>..] = [];
     var si: u8[>..] = [];
     let p = stream(views, accessors, key.p, 3, sp);
     let n = stream(views, accessors, key.n, 3, sn);
     let uv = stream(views, accessors, key.uv, 2, st);
+    let uv1 = stream(views, accessors, key.uv1, 2, st1);
     let indices = stream(views, accessors, key.indices, 1, si);
     if p.count == 0 || (key.n != -1 && n.count != p.count) ||
-       (key.uv != -1 && uv.count != p.count) || (key.indices != -1 && indices.count == 0) {
+       (key.uv1 != -1 && uv1.count != p.count) || (key.uv != -1 && uv.count != p.count) || (key.indices != -1 && indices.count == 0) {
         return "invalid or unsupported glTF vertex or index accessor";
     }
     let count = if indices.count == 0 { p.count } else { indices.count };
@@ -107,6 +108,7 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
     let v0 = s.positions.len;
     let f0 = s.faces.len;
     if p.count + v0 > 2147483647 { return "mesh exceeds the index limit"; }
+    if key.uv1 >= 0 && s.uvs1.len == 0 { for i in v0 { s.uvs1.push(float2_0); } }
     for i in p.count {
         let point = read3(p, i);
         let normal = if n.count == 0 { float3_0 } else { read3(n, i) };
@@ -117,6 +119,11 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
         s.positions.push(point);
         s.normals.push(if n.count == 0 || item { normal } else { unit_normal(normal) });
         s.uvs.push(tex);
+        if key.uv1 >= 0 {
+            let second = read_uv(uv1,i);
+            if !finite(second.x) || !finite(second.y) { return "non-finite TEXCOORD_1"; }
+            s.uvs1.push(second);
+        } else if s.uvs1.len > 0 { s.uvs1.push(float2_0); }
     }
     var a: i32 = 0;
     var b: i32 = 0;
@@ -134,7 +141,7 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
         if i == 0 || key.mode != 6 { a = if i == 0 { c } else { b }; }
         b = c;
     }
-    let range = MeshRange { v0, p.count, f0, s.faces.len - f0 };
+    let range = MeshRange { v0, p.count, f0, s.faces.len - f0, key.uv1 >= 0 };
     if item {
         let err = apply_targets(s, range, item, coord, weights, views, accessors);
         if err.len != 0 { return err; }
@@ -167,7 +174,7 @@ root struct MeshPlan {
     remaining_deltas: i64 = 134217728,
 }
 
-fn read_primitives(s: Scene&, root: json::Node&, views: const View[:], uv_sets: const i64[:],
+fn read_primitives(s: Scene&, root: json::Node&, views: const View[:],
                    accessors: json::Node?[:], plan: MeshPlan&) -> const u8[:] {
     var seen = dictionary<PrimitiveKey, i32> {};
     let default_id = s.materials.len;
@@ -187,15 +194,23 @@ fn read_primitives(s: Scene&, root: json::Node&, views: const View[:], uv_sets: 
             } else if material < 0 || material >= default_id {
                 return "glTF material index out of bounds";
             }
-            let coord = if material < uv_sets.len { uv_sets[material] } else { 0 };
-            let uv = uv_accessor(attrs, coord);
-            if uv < 0 && has_maps(s.materials[material]) {
-                return "missing glTF material texture coordinates";
+            let uv0 = uv_accessor(attrs,0);
+            let uv1 = uv_accessor(attrs,1);
+            // Retain a lone TEXCOORD_1 as the legacy primary input as well.
+            let coord = if uv0 < 0 && uv1 >= 0 { 1 } else { 0 };
+            let uv = if coord == 0 { uv0 } else { uv1 };
+            for slot in MAP_SLOTS {
+                let m .= s.materials[material];
+                if map_texture(m,slot) < 0 { continue; }
+                let selected = map_uv(m,slot);
+                if (selected == 0 && uv0 < 0) || (selected == 1 && uv1 < 0) {
+                    return missing_uv(material,plan.parts.len,selected);
+                }
             }
             let key = PrimitiveKey {
                 integer(json::member(attrs, "POSITION")),
                 integer(json::member(attrs, "NORMAL")),
-                uv,
+                uv,uv1,
                 integer(json::member(item, "indices")),
                 mode,
             };
@@ -241,9 +256,10 @@ fn reserve_morph(plan: MeshPlan&, key: PrimitiveKey, count: i64, accessors: json
     let indices = if key.indices == -1 { vertices } else { attribute_count(accessors,key.indices) };
     if vertices < 1 || indices < 3 || plan.variants.count > 65536 ||
        (key.n != -1 && attribute_count(accessors,key.n) != vertices) ||
+       (key.uv1 != -1 && attribute_count(accessors,key.uv1) != vertices) ||
        (key.uv != -1 && attribute_count(accessors,key.uv) != vertices) { return false; }
     let faces = if key.mode == 4 { indices/3 } else { indices-2 };
-    plan.remaining_bytes -= 32*vertices + 12*faces;
+    plan.remaining_bytes -= (if key.uv1 >= 0 { 40 } else { 32 })*vertices + 12*faces;
     plan.remaining_deltas -= vertices*count;
     return plan.remaining_bytes >= 0 && plan.remaining_deltas >= 0;
 }

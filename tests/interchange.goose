@@ -453,8 +453,8 @@ fn check_required_maps(prefix: const u8[:]) {
             assert(close3(v(sample.transmission,sample.clearcoat,sample.coat_roughness),expected));
         }
     }
-    // Extension textures must agree with one another, even without a base map.
-    for bad in ["{\"index\":1}", "{\"index\":0,\"texCoord\":1}",
+    // Extension textures must share the UV transform, even without a base map.
+    for bad in ["{\"index\":1}",
                 "{\"index\":0,\"extensions\":{\"KHR_texture_transform\":{\"rotation\":1}}}"] {
         var text: u8[>..] = [];
         text.append(prefix);
@@ -528,7 +528,9 @@ fn check_unlit() {
         if variant == "white" { assert(m.emission == float3_1 && s.textures.len == 0); continue; }
         assert(m.emission_texture == 0 && m.texture == -1 && s.textures.len == 1);
         assert(m.normal_texture == -1 && m.metallic_roughness_texture == -1);
-        assert(s.uvs[1] == float2 { 1,0 } && s.uvs[2] == float2 { 0,1 });
+        assert(s.uvs[1] == float2_0 && s.uvs[2] == float2_0);
+        assert(s.uvs1[1] == float2 { 1,0 } && s.uvs1[2] == float2 { 0,1 });
+        assert(m.uv_sets.emission == 1);
         let first = sample_material(s,m,float2_0,float3_0);
         let second = sample_material(s,m,float2 { 0,0.25 },float3_0);
         assert(close3(first.emission,v(0.10793025,0.0384521,1)));
@@ -573,8 +575,8 @@ fn check_map_sources() {
         format(text, suffix, "}]}");
         assert(write_file(path, text));
         let err = load_scene(s, path);
-        if i == 0 { assert(err == ""); } else { assert(err != ""); }
-        if i == 1 { assert(err == "glTF material maps must share one TEXCOORD_n UV set"); }
+        if i <= 1 { assert(err == ""); } else { assert(err != ""); }
+        if i == 1 { assert(s.materials[0].uv_sets.normal == 1 && s.uvs1 == s.uvs); }
         if i == 2 { assert(err == "glTF material maps must share one KHR_texture_transform"); }
         assert(s.textures.len == 2 && s.texels.len == 2);
         let mat = s.materials[0];
