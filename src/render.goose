@@ -130,17 +130,31 @@ fn emitter(l: const Light&) -> Emitter {
 fn direct(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&, lut: const Energy&,
           f: const Finish&, pt: const SamplePoint&, id: i32, wo: float3, weights: const Lobes&,
           paired: bool, key: u32, sample: i64, spp: i64) -> float3 {
+    let view = view_terms(f,lut,wo,clamp(dot(pt.n,wo),0.00001,1.0));
+    direct_view(lights,tree,grid,f,view,pt,id,weights,paired,key,sample,spp)
+}
+
+fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&,
+               f: const Finish&, view: const ViewTerms&, pt: const SamplePoint&, id: i32, weights: const Lobes&,
+               paired: bool, key: u32, sample: i64, spp: i64) -> float3 {
     var light = float3_0;
-    let nv = clamp(dot(pt.n, wo), 0.00001, 1.0);
+    let wo = view.wo;
+    // Keep light sampling scalar in the hot loop. Goose's Wasm output
+    // otherwise calls vector operators for each intermediate value.
+    let origin = v(pt.p.x + pt.g.x*0.00001, pt.p.y + pt.g.y*0.00001, pt.p.z + pt.g.z*0.00001);
     for &l, i in lights {
-        var delta = l.center - pt.p;
+        var dx = l.center.x - pt.p.x;
+        var dy = l.center.y - pt.p.y;
+        var dz = l.center.z - pt.p.z;
         if l.area > 0.0 {
             let uv = panel_sample(sample, spp, key + (i as u32)*0x351e2b99);
-            delta += l.u * uv.x + l.v * uv.y;
+            dx += l.u.x * uv.x + l.v.x * uv.y;
+            dy += l.u.y * uv.x + l.v.y * uv.y;
+            dz += l.u.z * uv.x + l.v.z * uv.y;
         }
-        let d2 = max(1.0e-8, length_sq(delta));
+        let d2 = max(1.0e-8, dx*dx + dy*dy + dz*dz);
         let dist = sqrt(d2);
-        let wi = delta / dist;
+        let wi = v(dx / dist, dy / dist, dz / dist);
         let nl = dot(pt.n, wi);
         if nl <= 0.0 { continue; }
         var scale = 1.0 / d2;
@@ -153,18 +167,26 @@ fn direct(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&, 
         if grid.size > 0 {
             if !grid.unoccluded[id] && blocked(grid, pt.p, id) { continue; }
         } else {
-            let ray = trace(tree, pt.p + pt.g * 0.00001, wi, dist - 0.00002, id, true);
+            let ray = trace(tree, origin, wi, dist - 0.00002, id, true);
             if ray.id >= 0 { continue; }
         }
-        let h = unit(wi + wo);
+        let hx = wi.x + wo.x;
+        let hy = wi.y + wo.y;
+        let hz = wi.z + wo.z;
+        let inv = 1.0 / sqrt(max(1.0e-32, hx*hx + hy*hy + hz*hz));
+        let h = v(hx*inv,hy*inv,hz*inv);
         let nh = cosine(dot(pt.n,h));
         // A map or interpolated normal can tilt across the tangent.
         // The BSDF path rejects reflected rays under the actual face,
         // so the panel estimator carries the full weight there.
         if paired && l.area > 0.0 && dot(pt.g,wi) > 0.0 {
-            scale *= power_heuristic(1.0/(l.area*scale), density(weights,f,nv,nl,nh));
+            let pdf = masked_density(weights,f,view.base_gv,view.coat_gv,nl,nh);
+            scale *= power_heuristic(1.0/(l.area*scale), pdf);
         }
-        light += evaluate(f, lut, nv, nl, dot(wo,h), nh) * l.intensity * scale;
+        let term = evaluate_view(f, view, nl, dot(wo,h), nh);
+        light.x += term.x*l.intensity.x*scale;
+        light.y += term.y*l.intensity.y*scale;
+        light.z += term.z*l.intensity.z*scale;
     }
     light
 }
@@ -181,15 +203,18 @@ fn reflect_panels(lights: const Emitter[:], p: float3, path: const Scatter&, lim
         let cosine_in = -dot(l.normal, path.wi);
         let side = if l.two_sided { abs(cosine_in) } else { cosine_in };
         if side <= 0.0 { continue; }
-        let d = p - l.center;
+        let d = v(p.x - l.center.x, p.y - l.center.y, p.z - l.center.z);
         let t = dot(l.normal,d) / cosine_in;
         if t <= 0.0 || t >= limit { continue; }
-        let q = d + path.wi*t;
+        let q = v(d.x + path.wi.x*t, d.y + path.wi.y*t, d.z + path.wi.z*t);
         if abs(dot(q,l.du)) > 1.0 || abs(dot(q,l.dv)) > 1.0 { continue; }
         let weight = if path.pdf == 0.0 { 1.0 } else {
             power_heuristic(path.pdf, t*t / (l.area*side))
         };
-        sum += l.intensity * (weight / l.area);
+        let scale = weight / l.area;
+        sum.x += l.intensity.x*scale;
+        sum.y += l.intensity.y*scale;
+        sum.z += l.intensity.z*scale;
     }
     sum
 }
@@ -229,7 +254,9 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         }
         if m.normal_texture >= 0 { pt.n = mapped_normal(s,m,w,id,pt.uv,pt.p,pt.n,wo); }
         let more = bounce+1 < cfg.bounces;
-        var weights = lobes(m,look,dot(pt.n,wo),swatch.metallic);
+        let nv = dot(pt.n,wo);
+        let view = view_terms(look,lut,wo,clamp(nv,0.00001,1.0));
+        var weights = lobes(m,look,nv,swatch.metallic);
         let sharp = !more && shaders.has_panels &&
                     ((weights.base > 0.0 && look.rough < 0.35) ||
                      (weights.coat > 0.0 && m.coat_roughness < 0.35));
@@ -237,12 +264,16 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
             let base = weights.base / (weights.base+weights.coat);
             weights = Lobes { 0.0,base,1.0-base,0.0 };
         }
-        let light = direct(shaders.lights, tree, grid, lut, look, pt, id, wo, weights, more || sharp,
-                           key + (bounce as u32)*0x36ab29d7, sample, cfg.spp);
-        result += throughput * (swatch.emission + light);
+        let light = direct_view(shaders.lights, tree, grid, look, view, pt, id, weights, more || sharp,
+                                 key + (bounce as u32)*0x36ab29d7, sample, cfg.spp);
+        result.x += throughput.x * (swatch.emission.x + light.x);
+        result.y += throughput.y * (swatch.emission.y + light.y);
+        result.z += throughput.z * (swatch.emission.z + light.z);
         if !more && !sharp { break; }
-        let path = scatter(m,look,lut,weights,pt.n,wo,pt.front,color,state);
-        throughput *= path.weight;
+        let path = scatter_view(m,look,view,weights,pt.n,pt.front,color,state);
+        throughput.x *= path.weight.x;
+        throughput.y *= path.weight.y;
+        throughput.z *= path.weight.z;
         if peak(throughput) <= 0.0 || !finite3(throughput) { break; }
         if sharp {
             result += throughput * terminal_panel(tree,shaders.lights,pt,id,path);
@@ -257,16 +288,23 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         }
         let side: f32 = if dot(pt.g,path.wi) < 0.0 { -1.0 } else { 1.0 };
         if side * dot(pt.n,path.wi) < 0.0 { break; }
-        let origin = pt.p + pt.g*(side*0.00001);
+        let epsilon = side*0.00001;
+        let origin = v(pt.p.x + pt.g.x*epsilon,pt.p.y + pt.g.y*epsilon,pt.p.z + pt.g.z*epsilon);
         let h = trace(tree, origin, path.wi, 1.0e30, id, false);
-        result += throughput * reflect_panels(shaders.lights,pt.p,path,h.t);
+        if shaders.has_panels {
+            let glow = reflect_panels(shaders.lights,pt.p,path,h.t);
+            result.x += throughput.x * glow.x;
+            result.y += throughput.y * glow.y;
+            result.z += throughput.z * glow.z;
+        }
         if h.id < 0 {
             result += throughput * environment_color(s,path.wi);
             break;
         }
         id = h.id;
-        pt = surface(w,id,origin + path.wi*h.t,path.wi,h.u,h.v);
-        wo = -path.wi;
+        let p = v(origin.x + path.wi.x*h.t,origin.y + path.wi.y*h.t,origin.z + path.wi.z*h.t);
+        pt = surface(w,id,p,path.wi,h.u,h.v);
+        wo = v(-path.wi.x,-path.wi.y,-path.wi.z);
     }
     result
 }

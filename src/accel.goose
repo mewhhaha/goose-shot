@@ -193,38 +193,63 @@ struct Hit {
 // comparisons so 0 * infinity at a parallel boundary never rejects a ray.
 inline fn reciprocal(d: f32) -> f32 { 1.0 / d }
 
-// Möller-Trumbore with two-sided triangles. Ignore the originating facet
-// for visibility to avoid self-intersection at grazing angles.
+// Pick the near and far corners once per ray. Goose specializes the
+// three function arguments so that every node uses fixed offsets.
+struct RayQuery {
+    origin: float3, dir: float3, inv: float3,
+    limit: f32, ignore: i32, any_hit: bool,
+}
+
+inline fn octant_lo() -> i64 { 0 }
+inline fn octant_hi() -> i64 { 1 }
+
 fn trace(tree: const Tree&, origin: float3, dir: float3, limit: f32,
          ignore: i32, any_hit: bool) -> Hit {
+    let inv = float3 { reciprocal(dir.x), reciprocal(dir.y), reciprocal(dir.z) };
+    let ray = RayQuery { origin, dir, inv, limit, ignore, any_hit };
+    if inv.x < 0.0 { return trace_y(tree, ray, octant_hi); }
+    return trace_y(tree, ray, octant_lo);
+}
+
+inline fn trace_y<X>(tree: const Tree&, ray: const RayQuery&) -> Hit {
+    if ray.inv.y < 0.0 { return trace_z(tree, ray, X, octant_hi); }
+    return trace_z(tree, ray, X, octant_lo);
+}
+
+inline fn trace_z<X, Y>(tree: const Tree&, ray: const RayQuery&) -> Hit {
+    if ray.inv.z < 0.0 { return trace_octant(tree, ray, X, Y, octant_hi); }
+    return trace_octant(tree, ray, X, Y, octant_lo);
+}
+
+// Möller-Trumbore with two-sided triangles. Ignore the originating facet
+// for visibility to avoid self-intersection at grazing angles.
+fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
     let nodes = tree.nodes[..];
     let triangles = tree.triangles[..];
-    let ox = origin.x;
-    let oy = origin.y;
-    let oz = origin.z;
-    let dx = dir.x;
-    let dy = dir.y;
-    let dz = dir.z;
-    let ix = reciprocal(dx);
-    let iy = reciprocal(dy);
-    let iz = reciprocal(dz);
-    // Select the near and far corners once per ray, outside the node loop.
-    let sx = if ix < 0.0 { 1 } else { 0 };
-    let sy = if iy < 0.0 { 1 } else { 0 };
-    let sz = if iz < 0.0 { 1 } else { 0 };
+    let ox = ray.origin.x;
+    let oy = ray.origin.y;
+    let oz = ray.origin.z;
+    let dx = ray.dir.x;
+    let dy = ray.dir.y;
+    let dz = ray.dir.z;
+    let ix = ray.inv.x;
+    let iy = ray.inv.y;
+    let iz = ray.inv.z;
+    let ignore = ray.ignore;
+    let any_hit = ray.any_hit;
     var id: i32 = -1;
-    var max_t = limit;
+    var max_t = ray.limit;
     var hu: f32 = 0.0;
     var hv: f32 = 0.0;
     var i = 0;
     while i < nodes.len {
         let node .= nodes[i];
-        let lx = (node.corners[sx].x - ox) * ix;
-        let ly = (node.corners[sy].y - oy) * iy;
-        let lz = (node.corners[sz].z - oz) * iz;
-        let hx = (node.corners[1-sx].x - ox) * ix;
-        let hy = (node.corners[1-sy].y - oy) * iy;
-        let hz = (node.corners[1-sz].z - oz) * iz;
+        let lx = (node.corners[X()].x - ox) * ix;
+        let ly = (node.corners[Y()].y - oy) * iy;
+        let lz = (node.corners[Z()].z - oz) * iz;
+        let hx = (node.corners[1-X()].x - ox) * ix;
+        let hy = (node.corners[1-Y()].y - oy) * iy;
+        let hz = (node.corners[1-Z()].z - oz) * iz;
         // The three slabs and the active [0, max_t] segment intersect
         // exactly when no pair of intervals is disjoint.
         if lx > hy || ly > hx || lz > hx || lx > hz || ly > hz || lz > hy ||

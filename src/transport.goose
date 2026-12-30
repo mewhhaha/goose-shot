@@ -20,7 +20,9 @@ fn local_axes(b: const Basis&, d: float3) -> float3 {
 }
 
 fn world_axes(b: const Basis&, d: float3) -> float3 {
-    b.x*d.x + b.y*d.y + b.z*d.z
+    v(b.x.x*d.x + b.y.x*d.y + b.z.x*d.z,
+      b.x.y*d.x + b.y.y*d.y + b.z.y*d.z,
+      b.x.z*d.x + b.y.z*d.y + b.z.z*d.z)
 }
 
 fn unit_disk(state: u32&) -> float2 {
@@ -58,15 +60,24 @@ fn lobes(m: const Material&, f: const Finish&, nv: f32, metallic: f32 = -1.0) ->
     Lobes { g, b*k, c*k, d*k }
 }
 
-inline fn visible_pdf(nv: f32, nh: f32, a2: f32) -> f32 {
+inline fn masked_pdf(gv: f32, nh: f32, a2: f32) -> f32 {
     let d = 1.0 + (a2-1.0)*nh*nh;
-    a2 * (0.5 * INV_PI) / max(d*d*(nv + sqrt(a2 + (1.0-a2)*nv*nv)), 1.0e-20)
+    a2 * (0.5 * INV_PI) / max(d*d*gv, 1.0e-20)
+}
+
+inline fn visible_pdf(nv: f32, nh: f32, a2: f32) -> f32 {
+    masked_pdf(smith_denominator(nv,a2),nh,a2)
 }
 
 fn density(w: const Lobes&, f: const Finish&, nv: f32, nl: f32, nh: f32) -> f32 {
+    masked_density(w,f,smith_denominator(nv,f.a2),smith_denominator(nv,f.coat_a2),nl,nh)
+}
+
+fn masked_density(w: const Lobes&, f: const Finish&, base_gv: f32, coat_gv: f32,
+                  nl: f32, nh: f32) -> f32 {
     var pdf = w.diffuse * nl * INV_PI;
-    if w.base > 0.0 { pdf += w.base*visible_pdf(nv,nh,f.a2); }
-    if w.coat > 0.0 { pdf += w.coat*visible_pdf(nv,nh,f.coat_a2); }
+    if w.base > 0.0 { pdf += w.base*masked_pdf(base_gv,nh,f.a2); }
+    if w.coat > 0.0 { pdf += w.coat*masked_pdf(coat_gv,nh,f.coat_a2); }
     pdf
 }
 
@@ -77,6 +88,14 @@ struct Scatter {
 fn scatter(m: const Material&, f: const Finish&, lut: const Energy&, weights: const Lobes&,
            n: float3, wo: float3, front: bool, color: float3, state: u32&) -> Scatter {
     let nv = clamp(dot(n,wo), 0.00001, 1.0);
+    let view = view_terms(f,lut,wo,nv);
+    scatter_view(m,f,view,weights,n,front,color,state)
+}
+
+fn scatter_view(m: const Material&, f: const Finish&, view: const ViewTerms&, weights: const Lobes&,
+                n: const float3&, front: bool, color: const float3&, state: u32&) -> Scatter {
+    let nv = view.nv;
+    let wo = view.wo;
     let choice = next_random(state);
     if choice < weights.glass {
         // Ideal refraction with a tinted entry interface. The radiance
@@ -96,18 +115,19 @@ fn scatter(m: const Material&, f: const Finish&, lut: const Energy&, weights: co
     if choice < weights.glass + weights.base + weights.coat {
         let a2 = if choice < weights.glass + weights.base { f.a2 } else { f.coat_a2 };
         let h = world_axes(b, visible_normal(local_axes(b,wo), sqrt(a2), p));
-        wi = h * (2.0*dot(h,wo)) - wo;
+        let scale = 2.0*dot(h,wo);
+        wi = v(h.x*scale-wo.x, h.y*scale-wo.y, h.z*scale-wo.z);
     } else {
         wi = world_axes(b, v(p.x,p.y,sqrt(max(0.0,1.0-p.x*p.x-p.y*p.y))));
     }
     let nl = dot(n,wi);
     if nl <= 0.0 { return Scatter {}; }
-    let h = unit(wo + wi);
+    let h = unit(v(wo.x + wi.x, wo.y + wi.y, wo.z + wi.z));
     let nh = cosine(dot(n,h));
-    let pdf = density(weights, f, nv, nl, nh);
+    let pdf = masked_density(weights,f,view.base_gv,view.coat_gv,nl,nh);
     if pdf <= 0.0 { return Scatter {}; }
-    let weight = evaluate(f, lut, nv, nl, cosine(dot(h,wo)), nh) / pdf;
-    Scatter { wi, weight, pdf }
+    let fcos = evaluate_view(f, view, nl, dot(h,wo), nh);
+    Scatter { wi, v(fcos.x/pdf,fcos.y/pdf,fcos.z/pdf), pdf }
 }
 
 fn power_heuristic(a: f32, b: f32) -> f32 {

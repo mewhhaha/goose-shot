@@ -14,12 +14,19 @@ inline fn smith(mu: f32, a2: f32) -> f32 {
     2.0 * mu / (mu + sqrt(a2 + mu * mu * (1.0 - a2)))
 }
 
+inline fn smith_denominator(nv: f32, a2: f32) -> f32 {
+    nv + sqrt(a2 + (1.0 - a2)*nv*nv)
+}
+
 // GGX distribution times the separable Smith term divided by 4 n.v.
 // The n.l factor from the rendering equation is already included.
 inline fn specular(nv: f32, nl: f32, nh: f32, a2: f32) -> f32 {
+    masked_specular(smith_denominator(nv,a2),nl,nh,a2)
+}
+
+inline fn masked_specular(gv: f32, nl: f32, nh: f32, a2: f32) -> f32 {
     let d = sq(nh) * (a2 - 1.0) + 1.0;
-    let gv = nv + sqrt(a2 + (1.0 - a2) * nv * nv);
-    let gl = nl + sqrt(a2 + (1.0 - a2) * nl * nl);
+    let gl = smith_denominator(nl,a2);
     a2 * nl * INV_PI / max(d * d * gv * gl, 1.0e-20)
 }
 
@@ -102,21 +109,59 @@ fn energy(lut: const Energy&, nv: f32, rough: f32) -> float2 {
     lerp(a, b, y-iy)
 }
 
-fn evaluate(f: const Finish&, lut: const Energy&, nv: f32, nl: f32, vh: f32, nh: f32) -> float3 {
-    if nl <= 0.0 { return float3_0; }
-    // A black metal still reflects at grazing incidence. A dielectric
-    // index-matched to air has no base reflection even under a top coat.
-    if !f.glossy && f.coat == 0.0 { return f.kd * (nl * INV_PI); }
+// These terms only depend on the material and outgoing direction. Reuse
+// them across light samples, their PDFs and the continuation at this hit.
+struct ViewTerms {
+    wo: float3, nv: f32,
+    compensation: f32, substrate: f32, base_gv: f32, coat_gv: f32,
+}
+
+fn view_terms(f: const Finish&, lut: const Energy&, wo: float3, nv: f32) -> ViewTerms {
+    if !f.glossy && f.coat == 0.0 { return ViewTerms { wo,nv,0,1,0,0 }; }
     let e = energy(lut, nv, f.rough);
     let compensation = (1.0 - e.x) / max(0.0001, e.x);
-    let boost = float3_1 + f.f0 * compensation;
     let d = f.dielectric;
     let substrate = 1.0 - (1.0 + d * compensation) * (d*e.x + (1.0-d)*f.tail*e.y);
+    let base = if f.glossy { smith_denominator(nv,f.a2) } else { 0.0 };
+    let coat = if f.coat > 0.0 { smith_denominator(nv,f.coat_a2) } else { 0.0 };
+    ViewTerms { wo,nv,compensation,substrate,base,coat }
+}
+
+fn evaluate(f: const Finish&, lut: const Energy&, nv: f32, nl: f32, vh: f32, nh: f32) -> float3 {
+    if nl <= 0.0 { return float3_0; }
+    let view = view_terms(f,lut,float3_0,nv);
+    evaluate_view(f,view,nl,vh,nh)
+}
+
+fn evaluate_view(f: const Finish&, view: const ViewTerms&, nl: f32, vh: f32, nh: f32) -> float3 {
+    if !f.glossy && f.coat == 0.0 { return f.kd * (nl * INV_PI); }
     let p5 = fifth(1.0 - cosine(vh));
-    let diffuse = max(0.0, min((1.0 - d)*(1.0 - f.tail*p5), substrate));
-    let fresnel = if f.glossy { f.f0 + (float3_1 - f.f0) * p5 } else { float3_0 };
-    let base = f.kd * (diffuse * nl * INV_PI) + boost * fresnel * specular(nv, nl, nh, f.a2);
-    if f.coat <= 0.0 { return base; }
+    let diffuse = max(0.0, min((1.0 - f.dielectric)*(1.0 - f.tail*p5), view.substrate));
+    let kd = diffuse * nl * INV_PI;
+    var red = f.kd.x * kd;
+    var green = f.kd.y * kd;
+    var blue = f.kd.z * kd;
+    // Keep the per-channel operation order. A dielectric or neutral
+    // metal needs only one evaluation of compensated Fresnel.
+    if f.glossy {
+        let spec = masked_specular(view.base_gv, nl, nh, f.a2);
+        let c = view.compensation;
+        let r = f.f0.x;
+        let g = f.f0.y;
+        let b = f.f0.z;
+        let shine = (1.0 + r*c)*(r + (1.0-r)*p5)*spec;
+        red += shine;
+        if r == g && g == b {
+            green += shine;
+            blue += shine;
+        } else {
+            green += (1.0 + g*c)*(g + (1.0-g)*p5)*spec;
+            blue += (1.0 + b*c)*(b + (1.0-b)*p5)*spec;
+        }
+    }
+    if f.coat <= 0.0 { return v(red,green,blue); }
     let coat = f.coat * (0.04 + 0.96 * p5);
-    base * (1.0 - coat) + rgb(coat * specular(nv, nl, nh, f.coat_a2))
+    let highlight = coat * masked_specular(view.coat_gv,nl,nh,f.coat_a2);
+    let k = 1.0 - coat;
+    v(red*k + highlight, green*k + highlight, blue*k + highlight)
 }
