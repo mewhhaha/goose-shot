@@ -673,6 +673,10 @@ can also be checked with the [Khronos glTF Validator](https://github.com/Khronos
 
 ## Test Cascade in a game engine
 
+[Play Cascade in Godot](cascade.md) to start the fall yourself or replay
+the exported motion. Run `python3 tests/engine/cascade.py` after the setup
+below to check the playable project before and after regeneration.
+
 This optional integration check needs Node.js 18 or newer, Python 3 and
 Godot 4.7.2 stable. Put `godot` on PATH or set `GODOT` to the executable.
 After the usual Goose Shot setup, install the pinned Khronos validator

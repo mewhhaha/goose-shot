@@ -46,7 +46,8 @@ to see how angular radius changes shadow edges and specular highlights.
 [Download Cascade as an animated GLB](cascade.glb) to inspect the falling
 dominoes in a 3D viewer. The [export guide](../interchange.md#export-a-transform-animation)
 shows how to reproduce all 72 keys per moving channel at 30 fps and bring
-the motion back into the film.
+the motion back into the film. [Push the first domino in Godot](../cascade.md)
+to compare live physics and playback from this same GLB.
 
 ## Motion studies
 
