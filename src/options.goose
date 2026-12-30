@@ -1,6 +1,7 @@
 import .animation;
 import .sprites;
 import .costs;
+import .importers;
 import .qa;
 import .render;
 import .grade;
@@ -36,6 +37,8 @@ struct Options {
     report: const u8[:] = "", costs: cost::Check = cost::Check {},
     animation: const u8[:] = "",
     input: const u8[:] = "",
+    custom: importer::Settings = importer::Settings {},
+    list_readers: bool = false, input_deps: bool = false,
     clip: i64 = -1,
     clip_name: const u8[:] = "",
     fit: bool = false,
@@ -128,6 +131,10 @@ fn help(spec: const Film&) {
     print("  --export-animation FILE  Save moving instance transforms to GLB or glTF");
     print("  --input FILE        Replace geometry from GLB, glTF or OBJ");
     print("  --fit               Frame the current --input pose in the film camera");
+    print("  --readers           List project importers, options and features as JSON");
+    print("  --reader-option KEY=VALUE  Pass a custom input option");
+    print("  --require-input TAG  Require a feature from the selected reader");
+    print("  --input-deps        List additional input paths on a quiet export");
     print("  --clip N|NAME       Sample a glTF animation by zero-based index or name");
     print("  --clip-name NAME    Select a literal name, including numeric names");
     print("  --map N=FILE        Modulate material N with a color texture");
@@ -320,6 +327,8 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             exit(0);
         }
         if key == "--transparent" { r.transparent = true; continue; }
+        if key == "--readers" { opt.list_readers = true; continue; }
+        if key == "--input-deps" { opt.input_deps = true; continue; }
         if key == "--fit" { opt.fit = true; continue; }
         if key == "--budget-strict" { opt.costs.strict = true; continue; }
         if key == "--lint" { opt.lint = true; continue; }
@@ -390,6 +399,14 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--export-animation" {
             if opt.animation.len > 0 { fail("choose one animation file"); }
             opt.animation = value;
+        }
+        else if key == "--reader-option" {
+            if opt.custom.options.len == 16 { fail("too many reader options"); }
+            opt.custom.options.push(value);
+        }
+        else if key == "--require-input" {
+            if opt.custom.require.len == 16 { fail("too many required reader features"); }
+            opt.custom.require.push(value);
         }
         else if key == "--input" { opt.input = value; }
         else if key == "--clip" || key == "--clip-name" {
@@ -474,6 +491,9 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--qa-jump" { opt.qa_settings.jump_px = decimal(value,0.0,1.0e8); qa_option = true; }
         else if key == "--measure" { opt.trials = integer(value,1,1000); }
         else { fail("unknown option, see --help"); }
+    }
+    if opt.input_deps && (!opt.quiet || opt.pipe || opt.audit || opt.lint || opt.picked || opt.scout || opt.trials > 0) {
+        fail("--input-deps needs a quiet file export");
     }
     if opt.report.len > 0 {
         if (opt.model.len == 0 && opt.animation.len == 0) || opt.lint || opt.picked || opt.scout ||
