@@ -66,4 +66,19 @@ func run() -> void:
             sheet.blit_rect(image, area, Vector2i(area.size.x, i * area.size.y))
     if render and sheet.save_jpg("res://comparison.jpg", 0.91) != OK:
         return fail("Failed to save sky comparison")
+    # Top-down orthographic views use a fallback axis when up and forward align.
+    var file := FileAccess.open("res://daylight-1.sky.json", FileAccess.READ)
+    var top: Dictionary = JSON.parse_string(file.get_as_text())
+    file.close()
+    top.camera.eye = [0, 5, 0]
+    top.camera.aim = [0, 0, 0]
+    top.camera.up = [0, 1, 0]
+    top.camera.ortho_height = 6.0
+    file = FileAccess.open("res://daylight-1.sky.json", FileAccess.WRITE)
+    file.store_string(JSON.stringify(top))
+    file.close()
+    if adapter.configure("res://daylight-1") != OK or adapter.camera.projection != Camera3D.PROJECTION_ORTHOGONAL:
+        return fail("Overhead sky import failed")
+    if not adapter.camera.basis.x.is_equal_approx(Vector3.RIGHT):
+        return fail("Overhead daylight camera changed the right axis")
     quit()

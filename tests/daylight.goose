@@ -97,13 +97,17 @@ fn main() {
     var colors: float3[>..] = [];
     var original: float3[>..] = [];
     let invalid = daylight::Haze { half_height: 0 };
-    for pass in [Pass.Beauty, Pass.Albedo, Pass.Depth, Pass.Normal] {
+    for pass in [Pass.Beauty, Pass.Albedo, Pass.Depth, Pass.Normal, Pass.Object, Pass.UV,
+                 Pass.Roughness, Pass.Metallic, Pass.Emission, Pass.Geometric, Pass.Position] {
         var cfg = Render { width: 64,height: 36,pass: pass,transparent: pass == Pass.Beauty };
         render(s,cfg,original);
         assert(daylight::render(s,r,cfg,colors,invalid) == "");
         assert(colors == original);
         if pass == Pass.Beauty {
             assert(colors[0] == float3_0);
+            var alpha: f32[>..] = [];
+            render_covered(s,cfg,original,alpha);
+            assert(colors == original && alpha[0] == 0 && alpha[18*64+32] == 1);
             cfg.transparent = false;
             render(s,cfg,original);
             assert(daylight::render(s,r,cfg,colors,invalid) != "");

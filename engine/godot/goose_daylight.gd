@@ -69,8 +69,9 @@ func configure(prefix: String) -> Error:
     camera.position = vector(c.eye)
     var forward := (vector(c.aim) - camera.position).normalized()
     var above := vector(c.up).normalized()
-    if forward.cross(above).length_squared() < 0.000001:
-        above = Vector3.RIGHT if absf(forward.y) > 0.9 else Vector3.UP
+    if forward.cross(above).length_squared() <= 1.0e-12:
+        # Match Goose's view() at the pole. +X stays to the right.
+        above = Vector3.RIGHT.cross(forward).normalized() if absf(forward.y) > 0.9 else Vector3.UP
     camera.basis = Basis.looking_at(forward, above)
     camera.near = c.get("near", 0.01)
     camera.keep_aspect = Camera3D.KEEP_HEIGHT
