@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 import re
 import shlex
@@ -53,6 +54,15 @@ def discovery(tmp):
     exports = json.loads(run(tmp, "recipes", "export", "glb", "--json"))
     assert {"export-model", "export-animation"} <= {row["id"] for row in exports}
     assert json.loads(run(tmp, "recipes", "--json", "--", "--qa-name"))[0]["id"] == "frame-subject"
+
+    for query, key in [("inverse kinematics", "pose-biped"), ("rig::attach", "pose-biped"),
+                       ("muscle strength", "catch-impact"), ("arm impulse", "catch-impact")]:
+        assert json.loads(run(tmp, "recipes", query, "--json"))[0] == tasks[key]
+    for query, key in [("biped", "body::build"), ("foot lock", "body::reach"),
+                       ("skinned mesh", "rig::attach"), ("muscle impact", "body::sample"),
+                       ("rig/catch", "body::sample")]:
+        matches = json.loads(run(tmp, "catalog", query, "--json"))
+        assert key in {row["name"] for row in matches}
 
     entries = json.loads(run(tmp, "catalog", "--json"))
     files = {}
@@ -108,10 +118,70 @@ def walkthrough(tmp, tasks):
     assert (tmp / "build/imported.png").read_bytes().startswith(b"\x89PNG")
 
 
+def rigging(tmp, tasks):
+    # Use a second clean project so the walk cannot reuse the previous
+    # walkthrough's courier assets.
+    tmp.mkdir()
+    for command in tasks["pose-biped"]["commands"]:
+        execute(tmp, command)
+    assert (tmp / "examples/rig/postmark.cues").is_file()
+    assert (tmp / "build/stride.png").read_bytes().startswith(b"\x89PNG")
+
+    def exported(label):
+        doc = json.loads((tmp / "build" / f"{label}.gltf").read_bytes())
+        return doc, {n["name"]: n for n in doc["nodes"] if "name" in n}
+
+    for variant, expected in (("compact", 0.405), ("tall", 0.572)):
+        doc, nodes = exported(variant)
+        clip, = doc["animations"]
+        assert clip["channels"] and all(doc["accessors"][s["input"]]["count"] == 3 for s in clip["samplers"])
+        for side in "LR":
+            knee, foot = f"Knee{side}", f"Foot{side}"
+            chain = (f"Hip{side}", knee, foot)
+            for parent, child in zip(chain, chain[1:]):
+                assert any(doc["nodes"][i].get("name") == child for i in nodes[parent]["children"])
+            length = sum(math.hypot(*nodes[name]["translation"]) for name in (knee, foot))
+            assert abs(length - expected) < 1e-5, (variant, side, length)
+    replay = run(tmp, "films/walker.goose", "--input", "build/tall.gltf", "--clip", "0", "--fit",
+                 "--at", "f0,f30", "--qa", "--qa-name", "Paper", "--qa-strict")
+    assert json.loads(replay.splitlines()[-1])["checked"] == 2
+
+    checks = []
+    for command in tasks["catch-impact"]["commands"]:
+        result = execute(tmp, command)
+        if " visibility " in command:
+            checks.append((command, json.loads(result)["motion"]))
+    assert (tmp / "build/catch.png").read_bytes().startswith(b"\x89PNG")
+    (lift, up), (strike, down), (_, recovery) = checks
+    assert 79 < up["rise_px"] < 81 and 54 < recovery["rise_px"] < 56
+    assert -54 < down["rise_px"] < -52 and 67 < down["move_px"] < 69
+    for cmd, override, metric in [(lift, "strength=1", "rise_px"), (strike, "impact=0", "move_px")]:
+        result = json.loads(execute(tmp, f"{cmd} --set {override}", status=3))
+        assert abs(result["motion"][metric]) < 1
+        assert any(f["kind"] == "insufficient_motion" and f["metric"] == metric
+                   for f in result["frames"][-1]["findings"])
+
+    def effort(label):
+        doc, nodes = exported(label)
+        primitive, = doc["meshes"][nodes["Biceps"]["mesh"]]["primitives"]
+        bounds = doc["accessors"][primitive["attributes"]["POSITION"]]
+        return nodes["Weight"]["extras"], bounds["max"][2] - bounds["min"][2]
+
+    hit, active = effort("hit")
+    hold, resting = effort("hold")
+    weak, _ = effort("weak")
+    assert weak["target_rad"] == hold["target_rad"] and weak["load_kg"] == hold["load_kg"]
+    assert weak["strength_Nm"] == 1 and weak["angle_rad"] == 0.12 and weak["biceps"] == 1
+    assert hit["angle_rad"] == hold["angle_rad"] and abs(hit["angle_rad"] - 1.397) < 0.001
+    assert abs(hit["velocity_rad_s"] - hold["velocity_rad_s"] + 5.44) < 0.01
+    assert hit["biceps"] == 1 and abs(hold["biceps"] - 0.42) < 0.01
+    assert active > resting + 0.006  # More than 6 mm of bulge at the same angle.
+
+
 def all_recipes(tmp, tasks, godot):
     for key, row in tasks.items():
-        if key == "raise-hand":
-            continue  # Already exercised by the skill.
+        if key in ("raise-hand", "pose-biped", "catch-impact"):
+            continue  # Already exercised by the walkthroughs.
         directory = tmp / key
         directory.mkdir()
         if row["directory"] == "checkout":
@@ -136,6 +206,7 @@ if __name__ == "__main__":
         tmp = Path(base)
         tasks = discovery(tmp)
         walkthrough(tmp, tasks)
+        rigging(tmp / "rig controls", tasks)
         if args.all or args.godot:
             all_recipes(tmp, tasks, args.godot)
-    print("Agent walkthrough, negative controls, recipe links and catalog usages passed")
+    print("Agent, biped, impact and negative controls passed with recipe links and catalog usages")

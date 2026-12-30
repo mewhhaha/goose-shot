@@ -33,6 +33,61 @@ With a trusted [MCP client](mcp.md), use `shot_recipes` or `shot_library`
 with a `query`. Start the server with `./goose-shot mcp --project DIR`.
 Only enable `--allow-source-edits` when you intend to accept code changes.
 
+## Pose a character and measure effort
+
+For a biped, start with `./goose-shot recipes pose-biped --json`.
+Run the listed commands in order in a fresh project. They look up the
+body and skin APIs, create a Postmark film, and export a three-key walk
+at two proportions. Open `build/stride.png` to inspect the tall clip
+reloaded at its first and last keys. Keep the stage disabled during
+export. The camera fits the imported model.
+
+To author your own rig, start with [body::adult](body.md) for a standing
+height in metres or edit `body::Shape` directly. Keep the indices returned
+by `body::build`, apply the root motion, then call `body::reach` with a
+goal and pole point. Measure the endpoint residual. Keep the same world
+goal and orientation during foot contact. For an animated sleeve use the
+[rig::attach example](rigging.md#animate-weighted-surfaces-and-rigid-props)
+to supply rest vertices, weights and a matching logical node hierarchy.
+
+To check the exported proportions, run this from the same directory.
+Use the named logical joints. The sum of the two local link lengths is
+independent of how far the knee bends. Expect 0.405 m in the compact
+model and 0.572 m in the tall one.
+
+```sh
+python3 - <<'PY'
+import json, math
+from pathlib import Path
+for label in ("compact", "tall"):
+    model = json.loads(Path(f"build/{label}.gltf").read_bytes())
+    joints = {n["name"]: n for n in model["nodes"] if "name" in n}
+    length = sum(math.hypot(*joints[name]["translation"]) for name in ("KneeL", "FootL"))
+    print(label, round(length, 3), "m")
+PY
+```
+
+For a loaded arm, run `./goose-shot recipes catch-impact --json` and
+follow the commands. Open `build/catch.png` and compare the forearm
+with the brass target marker. The first and last selected frames of a
+[visibility check](visibility.md) determine the displacement. Measure
+each phase separately to avoid cancelling a dip against its recovery.
+
+| Frames | Observation at draft size | Negative control |
+| --- | --- | --- |
+| 0 to 45 | `Plate1` rises about 80 px | Append `--set strength=1` to the lift check. It should report zero rise and exit 3. |
+| 60 to 71 | The plate travels about 68 px, including a 53 px drop | Append `--set impact=0` to this check. Expect less than 1 px of travel and exit 3. |
+| 71 to 90 | The plate rises about 55 px | Use the original controls and fixed camera. |
+
+The recipe also exports three poses at frame 60. Read the `Weight`
+node's `extras` in `build/hit.gltf` and `build/hold.gltf`. The elbow
+angle stays at 1.397 rad. The impulse changes angular velocity by
+−5.44 rad/s, and biceps activation rises from 0.42 to 1.00. Compare
+`build/hold.gltf` and `build/weak.gltf` to isolate strength. At 1 N m
+the same load holds the joint at its lower stop of 0.12 rad. Inspect
+the [Catch trace](catch.md#inspect-the-numbers) for the corresponding
+muscle geometry and a way to sample the motion without rendering.
+
 ## Set up the project
 
 Run `./goose-shot probe --json` in a trusted checkout. Read `ready` and

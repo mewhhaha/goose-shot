@@ -68,6 +68,46 @@ RECIPES = [
            "Open build/wave.png. Paper is present at frame 30 and the visible palm rises about 139 px.",
            "Check wave, mail and the selected endpoints. Appending --set wave=0 to the last command should fail with exit 3.",
            ["examples/rig/postmark.goose", "docs/postmark.md", "docs/visibility.md"]),
+    recipe("pose-biped", "Pose and reload a biped with adjustable leg lengths",
+           "build body skeleton adult character humanoid joints measurements shoulder arm spread "
+           "ik inverse kinematics hand foot lock planted pole limits skin weights mesh sleeve animation gltf", [
+               "catalog body::adult --limit 1 --json",
+               "catalog body::build --limit 1 --json",
+               "catalog body::reach --limit 1 --json",
+               "catalog rig::attach --limit 1 --json",
+               "new films/walker.goose rig/postmark --with-assets",
+               "films/walker.goose --params --json",
+               "films/walker.goose --set stage=0 --at f0,f15,f30 --export-animation build/compact.gltf",
+               "films/walker.goose --set stage=0 --set tall=1 --at f0,f15,f30 --export-animation build/tall.gltf",
+               "films/walker.goose --input build/tall.gltf --clip 0 --fit --at f0,f30 --draft "
+               "--atlas build/stride.png --columns 2 --jobs 1",
+           ],
+           "Compare the KneeL and FootL translation lengths. They sum to 0.405 m for compact and 0.572 m for tall. "
+           "Inspect the reloaded clip in build/stride.png.",
+           "Use logical joint names and local translations. Keep stage off for both clips. "
+           "For a missed foot goal inspect body::reach residual and shorten the stride.",
+           ["docs/body.md", "docs/rigging.md", "docs/postmark.md", "examples/rig/postmark.goose"]),
+    recipe("catch-impact", "Measure elbow strength and a timed impact",
+           "joint motor biceps triceps muscle effort activation torque load lift arm weight "
+           "impulse reaction hit recovery velocity gravity physics negative control", [
+               "catalog body::Motor --limit 1 --json",
+               "new films/lift.goose rig/catch --with-assets",
+               "films/lift.goose --params --json",
+               "films/lift.goose --draft --at f59,f60,f71,f85 --atlas build/catch.png --columns 2 --jobs 1",
+               "films/lift.goose --at f60 --export build/hit.gltf",
+               "films/lift.goose --at f60 --set impact=0 --export build/hold.gltf",
+               "films/lift.goose --at f60 --set impact=0 --set strength=1 --export build/weak.gltf",
+               "visibility films/lift.goose --draft --object Plate1 --jobs 1 --at f0,f45 --min-rise-px 70",
+               "visibility films/lift.goose --draft --object Plate1 --jobs 1 --at f60,f71 --min-move-px 60",
+               "visibility films/lift.goose --draft --object Plate1 --jobs 1 --at f71,f90 --min-rise-px 45",
+           ],
+           "Plate1 rises about 80 px, drops 53 px and rises 55 px. At frame 60 the hit changes velocity "
+           "by -5.44 rad/s at the same angle. Compare the Weight extras in hit.gltf, hold.gltf and weak.gltf. "
+           "Reducing strength to 1 N m leaves the arm at 0.12 rad.",
+           "Keep the camera and draft size fixed. Repeat the first visibility check with --set strength=1 "
+           "or the second with --set impact=0. Each negative control should exit 3.",
+           ["examples/rig/catch.goose", "studies/lifting.goose", "docs/catch.md", "docs/body.md",
+            "docs/muscle.md", "docs/visibility.md"]),
     recipe("check-contact", "Check planted feet against a floor",
            "plant slide foot contact motion world space gap penetration walk", [
                "contacts rig/plant examples/rig/plant.contacts.json",

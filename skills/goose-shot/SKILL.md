@@ -18,6 +18,8 @@ and read the closest working example.
 ```sh
 ./goose-shot probe --json
 ./goose-shot recipes raise hand
+./goose-shot recipes pose-biped
+./goose-shot recipes catch-impact
 ./goose-shot list --json
 ./goose-shot catalog name_material --json --limit 1
 ```
@@ -39,6 +41,21 @@ and read the closest working example.
   `./goose-shot mcp --project DIR` on a trusted local project. Add
   `--allow-source-edits` only when the client should change executable
   Goose source. Keep client approval enabled. The server is not a sandbox.
+
+## Pose a character
+
+- [Build a biped](../../docs/body.md) from `body::adult(height)` or an
+  editable `body::Shape`. Use the IDs returned by `body::build`. Apply
+  root motion before `body::reach` and check its residual in metres.
+  A nonzero residual can indicate an unreachable hand or foot.
+- For a [weighted surface](../../docs/rigging.md#animate-weighted-surfaces-and-rigid-props),
+  keep the rest mesh and weights fixed. Supply the logical nodes in
+  skeleton order to `rig::attach`. Run `recipes pose-biped` to compare
+  compact and tall proportions and replay an exported walk.
+- For [muscle effort](../../docs/catch.md), run `recipes catch-impact`.
+  Measure the lift, dip and recovery separately. At the hit, check
+  velocity and activation on the exported `Weight` node. Try `impact=0`
+  or `strength=1` as separate controls with the same camera.
 
 ## Inspect a change
 
