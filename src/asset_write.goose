@@ -4,6 +4,7 @@ import .asset_cameras;
 import .asset_image_write;
 import .asset_tangents;
 import .asset_rig_write;
+import .asset_scene_skin;
 import .asset_morph_write;
 import dictionary;
 import base64;
@@ -190,7 +191,8 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
 }
 
 fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets: const i32[:], nodes: const SceneNode[:],
-                   first_pair: i64, pairs: i64, shapes: Shapes, first_shape: i64, lightmap: const i64[:], colors: const i64[:], costs: ExportCosts&) {
+                   first_pair: i64, pairs: i64, shapes: Shapes, first_shape: i64, lightmap: const i64[:], colors: const i64[:], costs: ExportCosts&,
+                   skins: const SceneSkins&) {
     // Link siblings in reverse order for a linear-time walk in scene order.
     var first: i64[>..] = [];
     var sibling: i64[>..] = [];
@@ -233,7 +235,8 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
         out.push('{');
         if n.name_len > 0 {
             out.append("\"name\":");
-            json::format_string(out,node_name(s,i));
+            let names = if i < s.nodes.len { s.node_text[..] } else { skins.names[..] };
+            json::format_string(out,names[n.start..n.start+n.name_len]);
             out.push(',');
         }
         if n.camera >= 0 { format(out,"\"camera\":",n.camera,","); }
@@ -258,6 +261,9 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
         if n.instance_id >= 0 {
             if pairs > 0 { out.append("\"skin\":0,"); }
             let item = export_instance(s,n);
+            if skins.palette.len > 0 && skins.palette[item.mesh] >= 0 {
+                format(out,"\"skin\":",skins.palette[item.mesh],",");
+            }
             if override.len > 0 && override[i] >= 0 {
                 out.append("\"weights\":[");
                 for w,k in shapes.overrides[override[i]].weights {
@@ -282,6 +288,10 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
                        ",\"TEXCOORD_0\":", a + 2);
                 if colors[item.mesh] >= 0 { format(meshes,",\"COLOR_0\":",colors[item.mesh]); }
                 if lightmap[item.mesh] >= 0 { format(meshes,",\"TEXCOORD_1\":",lightmap[item.mesh]); }
+                if skins.attributes.len > 0 && skins.attributes[item.mesh] >= 0 {
+                    let joints = skins.attributes[item.mesh];
+                    format(meshes,",\"JOINTS_0\":",joints,",\"WEIGHTS_0\":",joints+1);
+                }
                 for group in pairs {
                     format(meshes,",\"JOINTS_",group,"\":",first_pair+2*group,
                            ",\"WEIGHTS_",group,"\":",first_pair+2*group+1);
@@ -353,7 +363,18 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
     var bin: u8[>..] = [];
     var views: u8[>..] = [];
     var acc: u8[>..] = [];
-    if !geometry(s, bin, views, acc) { return "glTF geometry exceeds the buffer limit"; }
+    var bind = Scene {};
+    var skins = SceneSkins {};
+    let attached = clip.times.len > 0 && s.attachments.len > 0;
+    if attached {
+        if skin.inverse.len > 0 || shapes.targets.len > 0 {
+            return "scene skins cannot be combined with a standalone rig or morph clip";
+        }
+        let err = bind_geometry(s,bind,skins,clip);
+        if err != "" { return err; }
+    }
+    let written = if attached { geometry(bind,bin,views,acc) } else { geometry(s,bin,views,acc) };
+    if !written { return "glTF geometry exceeds the buffer limit"; }
     var text: u8[>..] = [];
     text.append("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Goose Shot\"}");
     var tangents: i64[>..] = [];
@@ -363,7 +384,7 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
         let mask = normal_set(s,entry.material);
         sets.push(if entry.next >= 0 { mask | sets[entry.next] } else { mask });
     }
-    var first_view = write_tangents(s, bin, views, acc, tangents, nodes,sets);
+    var first_view = write_tangents(s,bind,bin,views,acc,tangents,nodes,sets);
     if first_view < 0 { return "glTF tangent stream exceeds the buffer limit"; }
     var lightmap: i64[>..] = [];
     lightmap.resize(s.meshes.len,-1);
@@ -379,6 +400,10 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
         let problem = write_skin(text,bin,views,acc,skin,first_view);
         if problem.len != 0 { return problem; }
         pairs = skin.sets.len/skin.count;
+    }
+    if attached {
+        let problem = write_scene_skins(text,bin,views,acc,s,nodes,skins,first_view);
+        if problem != "" { return problem; }
     }
     let first_shape = first_view+2*s.meshes.len;
     if shapes.targets.len > 0 {
@@ -404,23 +429,24 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
         for r,i in s.meshes {
             var stride = if lightmap[i] >= 0 { 40 } else { 32 };
             if colors[i] >= 0 { stride += 16; }
+            if attached && skins.palette[i] >= 0 { stride += 24; }
             for role in 2 { if tangents[2*i+role] >= 0 { stride += 16; } }
             let bytes = stride*r.vertex_count + r.face_count*(if r.vertex_count <= 65535 { 6 } else { 12 });
             costs.meshes.push(MeshCost { bytes: bytes });
         }
     }
     write_cameras(text,s);
-    write_instances(text,s,tangents,sets,nodes,first_pair,pairs,shapes,first_shape,lightmap,colors,costs);
+    write_instances(text,s,tangents,sets,nodes,first_pair,pairs,shapes,first_shape,lightmap,colors,costs,skins);
     if curves.len != 0 {
         if !write_curves(text,bin,views,acc,curves,clip.name,s.meshes.len,first_view,shapes.targets.len) {
             return "glTF curves exceed the buffer limit";
         }
     } else if actions.len != 0 {
-        let problem = write_actions(text,bin,views,acc,s,clip,actions,first_view);
+        let problem = write_actions(text,bin,views,acc,s,clip,actions,first_view,skins.mirror);
         if problem.len != 0 { return problem; }
     } else if clip.targets.len != 0 || clip.materials.targets.len != 0 {
         text.append(",\"animations\":[{");
-        if !write_tracks(text,bin,views,acc,s,clip,first_view,-1,strengths) {
+        if !write_tracks(text,bin,views,acc,s,clip,first_view,-1,strengths,skins.mirror) {
             return "glTF animation exceeds the buffer limit";
         }
         text.append("}]");
