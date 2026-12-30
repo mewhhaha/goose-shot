@@ -235,6 +235,10 @@ fn draw_at<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: const
     // present, precedes the model. File overrides come last.
     let split = s.textures.len;
     apply_overrides(s,overrides,opt);
+    if opt.variant.len > 0 {
+        let problem = select_variant(s,opt.variant);
+        if problem.len > 0 { fail_pose(str(problem," ",opt.variant),number,step,opt.temporal); }
+    }
     let shared = model.textures.len > 0 || overrides.textures.len > 0;
     if shared {
         s.file_images = FileImages.Shared {
@@ -265,13 +269,18 @@ fn check_animation_pose(base: const Scene&, s: const Scene&) -> const u8[:] {
         if before != node { return "animation changed a node binding"; }
     }
     for &item,i in s.instances {
-        if item.mesh != base.instances[i].mesh || item.material != base.instances[i].material {
+        if item.mesh != base.instances[i].mesh || looks::original(item) != looks::original(base.instances[i]) ||
+           item.mapping != base.instances[i].mapping {
             return "animation changed an instance's mesh or material binding";
         }
     }
     if s.meshes != base.meshes || s.positions != base.positions || s.normals != base.normals ||
        s.colors != base.colors || s.uvs1 != base.uvs1 || s.uvs != base.uvs || s.faces != base.faces {
         return "animation changed mesh data. Use --export for a single deformed pose";
+    }
+    if s.look_text != base.look_text || s.material_names != base.material_names ||
+       s.variant_names != base.variant_names || s.variant_maps != base.variant_maps {
+        return "animation changed material names or variants";
     }
     if s.materials != base.materials || s.textures != base.textures || s.texels != base.texels {
         return "animation changed material or texture data";

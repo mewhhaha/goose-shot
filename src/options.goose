@@ -39,6 +39,7 @@ struct Options {
     vat_path: const u8[:] = "",
     vat_instance: i64 = 0, vat_limit: i64 = 4096, vat_mib: i64 = 256, vat_substeps: i64 = 1,
     input: const u8[:] = "",
+    variant: const u8[:] = "",
     custom: importer::Settings = importer::Settings {},
     list_readers: bool = false, input_deps: bool = false,
     clip: i64 = -1,
@@ -137,6 +138,7 @@ fn help(spec: const Film&) {
     print("  --vat-substeps N    Split each selected frame interval into N samples");
     print("  --vat-mib N         Maximum total file size in MiB (default 256)");
     print("  --input FILE        Replace geometry from GLB, glTF or OBJ");
+    print("  --variant NAME      Preview a named material variant");
     print("  --fit               Frame the current --input pose in the film camera");
     print("  --readers           List project importers, options and features as JSON");
     print("  --reader-option KEY=VALUE  Pass a custom input option");
@@ -426,6 +428,10 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--vat-substeps" { opt.vat_substeps = integer(value,1,64); vat_option = true; }
         else if key == "--vat-mib" { opt.vat_mib = integer(value,1,512); vat_option = true; }
         else if key == "--input" { opt.input = value; }
+        else if key == "--variant" {
+            if value.len == 0 || opt.variant.len > 0 { fail("choose one named material variant"); }
+            opt.variant = value;
+        }
         else if key == "--clip" || key == "--clip-name" {
             if opt.clip >= 0 { fail("choose one input clip"); }
             let _, numeric = parse_int(value);

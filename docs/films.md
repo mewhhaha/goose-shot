@@ -413,6 +413,8 @@ the panel. OBJ and glTF do not carry the camera visibility setting.
 
 ### Override material maps and the sky
 
+Preview a [named material variant](variants.md) with `--variant NAME`. Export keeps the default and every mapping.
+
 For external images, `--map 0=wood.png` modulates the first material. `--environment studio.hdr --env-rotation 45 --env-strength 1.3` sets a latitude-longitude background with a Y rotation in degrees. See the [texture guide](textures.md) for image conventions.
 
 For a sequence, pass `--input`, `--map` and `--environment` on a single
