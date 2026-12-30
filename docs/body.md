@@ -154,3 +154,48 @@ are limited to one turn either way and stops to ±π. Parameters must be
 finite. The solver rejects loads with `load × gravity × lever / I` above
 14,400 s⁻² and unrepresentable inertia, gravity torque or angular speed.
 Check `message` before using a sample. An invalid drive preserves the pose.
+
+## Keep a hand clear of an obstacle
+
+A motor stop limits the angle at a joint. It cannot see another part of
+the body. After posing the arm, use `body::avoid` to turn a single joint
+far enough to clear a fixed sphere. Place small spherical probes on the
+palm and fingertips. Supply all centres in world coordinates and all
+radii in metres. A zero radius represents a point.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var s = rig::Skeleton {};
+    let ids, err = body::build(s,body::adult());
+    assert(err == "");
+    let hand = s.joints[ids.paw].world.translation;
+    let palm = body::Ball { hand,0.06 };
+    let thumb = body::Ball { hand+v(-0.05,0.02,0),0.025 };
+    let obstacle = body::Ball { hand+v(0,0,0.03),0.11 };
+    let result = body::avoid(s,ids.shoulder_r,v(0,0,1),0.8,[palm,thumb],obstacle);
+    assert(result.message == "" && !result.limited);
+    print("Shoulder correction in radians ",result.angle);
+}
+```
+
+The axis is a nonzero world direction. Its length is ignored. The turn
+is positive by the right-hand rule. Reverse the axis to turn the other
+way. Supply a finite, nonnegative maximum in radians. A larger allowance
+than one revolution adds no new poses. For each probe the solver computes
+the open angle ranges of overlap, then takes the earliest angle outside
+their union. A single tangent angle can be the only feasible solution.
+
+A successful turn updates just the selected joint's local rotation and
+refreshes world poses. An already clear rig returns zero. If no turn in
+range works, `limited` is true. Invalid inputs return a nonempty `message`.
+All three cases leave the original rig untouched. Allow a few units of
+single-precision rounding at contact, capped at 0.001% of the combined
+radius. Add clearance to a radius if a visible gap is important.
+
+Recompute probe centres from the current pose before each call. Every
+probe must turn rigidly with the joint. The obstacle must remain fixed
+during the correction. This checks the final pose against sphere proxies.
+It does not check the swept path, drive a collision response, or preserve
+a previous hand goal. Recheck any other constraints after the turn.
