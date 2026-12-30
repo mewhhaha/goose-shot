@@ -108,10 +108,7 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
     return true;
 }
 
-fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:]) -> const u8[:] {
-    var nodes: SceneNode[>..] = [];
-    let err = node_table(s,nodes);
-    if err.len > 0 { return err; }
+fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes: const SceneNode[:]) {
     // Link siblings in reverse order for a linear-time walk in scene order.
     var first: i64[>..] = [];
     var sibling: i64[>..] = [];
@@ -160,8 +157,7 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:]) -> co
             out.append("],");
         }
         if n.instance_id >= 0 {
-            var item = s.instances[n.instance_id];
-            if n.source_mesh >= 0 { item.mesh = n.source_mesh; }
+            let item = export_instance(s,n);
             let key = ((item.mesh as i64) << 32) | item.material;
             let next = variants.count;
             let id = variants.get_or_insert(key, next);
@@ -186,7 +182,6 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:]) -> co
     out.append("],\"meshes\":[");
     out.append(meshes);
     out.push(']');
-    return "";
 }
 
 fn write_gltf(out: u8[>..]&, s: const Scene&, glb: bool) -> const u8[:] {
@@ -202,6 +197,9 @@ fn write_animation(out: u8[>..]&, s: const Scene&, glb: bool,
 }
 
 fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip) -> const u8[:] {
+    var nodes: SceneNode[>..] = [];
+    let issue = node_table(s,nodes);
+    if issue.len != 0 { return issue; }
     var bin: u8[>..] = [];
     var views: u8[>..] = [];
     var acc: u8[>..] = [];
@@ -210,10 +208,9 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
     text.append("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Goose Shot\"}");
     var tangents: i64[>..] = [];
     tangents.resize(s.meshes.len, -1);
-    var first_view = write_tangents(s, bin, views, acc, tangents);
+    var first_view = write_tangents(s, bin, views, acc, tangents, nodes);
     if first_view < 0 { return "glTF tangent stream exceeds the buffer limit"; }
-    let issue = write_instances(text,s,tangents);
-    if issue.len != 0 { return issue; }
+    write_instances(text,s,tangents,nodes);
     if clip.targets.len != 0 && !write_tracks(text, bin, views, acc, s, clip, first_view) {
         return "glTF animation exceeds the buffer limit";
     }

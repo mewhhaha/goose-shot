@@ -64,11 +64,21 @@ fn needs_tangents(s: const Scene&, material: i32) -> bool {
     match s.textures[id] { Image _ => true, Procedural _ => false }
 }
 
+// Match the mesh that will be written, even if a composed shear needs a
+// separate baked mesh for the renderer.
+fn export_instance(s: const Scene&, node: const SceneNode&) -> Instance {
+    var item = s.instances[node.instance_id];
+    if node.source_mesh >= 0 { item.mesh = node.source_mesh; }
+    return item;
+}
+
 // Append only the necessary views after the four regular mesh accessors.
 // Return the first free view index for the images.
 fn write_tangents(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
-                  indices: i64[:]) -> i64 {
-    for &item in s.instances {
+                  indices: i64[:], nodes: const SceneNode[:]) -> i64 {
+    for &node in nodes {
+        if node.instance_id < 0 { continue; }
+        let item = export_instance(s,node);
         if needs_tangents(s, item.material) { indices[item.mesh] = 0; }
     }
     var view = s.meshes.len * 2;
