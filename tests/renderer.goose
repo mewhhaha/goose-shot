@@ -84,7 +84,7 @@ fn test_reference() {
     var out: float3[>..] = [];
     let center = 48*113+56;
     for pass in [Pass.Beauty, Pass.Depth, Pass.Normal, Pass.Albedo, Pass.UV, Pass.Object,
-                 Pass.Geometric, Pass.Position, Pass.Roughness, Pass.Metallic, Pass.Emission] {
+                 Pass.Geometric, Pass.Position, Pass.Roughness, Pass.Metallic, Pass.Emission, Pass.VertexAlpha] {
         cfg.pass = pass;
         render(s,cfg,out);
         assert(out.len == 113*97);
@@ -94,6 +94,7 @@ fn test_reference() {
             Normal => v(0.5,0.5,1.0),
             Albedo => paint,
             UV => v(0.5,0.5,0),
+            VertexAlpha => float3_1,
             Object => object_color(0),
             Geometric => v(0.5,0.5,1.0),
             Position => float3_0,

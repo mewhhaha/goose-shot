@@ -57,7 +57,7 @@ fn pass_name(pass: Pass) -> const u8[:] {
         Beauty => "beauty", Albedo => "albedo", Normal => "normal",
         Geometric => "geometric", Position => "position", Depth => "depth",
         Roughness => "roughness", Metallic => "metallic", Emission => "emission",
-        Object => "object", UV => "uv",
+        Object => "object", UV => "uv", VertexAlpha => "vertex-alpha",
     }
 }
 

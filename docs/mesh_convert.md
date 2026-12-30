@@ -1,6 +1,6 @@
 # Convert a mesh in an importer
 
-Use `convert::Builder` to read separate position, normal, UV and
+Use `convert::Builder` to read separate position, normal, UV, color and
 polygon streams. Keep the result as an [editable cage](cage.md) for
 later loop edits. The same call produces a triangle mesh for rendering
 and a map from triangles back to polygon and material IDs.
@@ -44,12 +44,14 @@ source line or record number for diagnostics. A polygon's last optional
 argument is its material slot. All streams are validated at build time,
 so a polygon may refer to a point supplied later.
 
-`convert::Corner` stores the point index and optional UV, normal and
-second UV indices, in that order. Both UV sets index the same coordinate
+`convert::Corner` stores the point index and optional UV, normal,
+second UV and color indices, in that order. Both UV sets index the same coordinate
 table. Use −1 to omit an optional attribute. Missing UVs get (0,0).
 Missing normals use area-weighted neighboring faces, or a single face
 normal when the last argument to `build` is true. Explicit normals win.
-A point renders once for each distinct combination of UVs and normals.
+Pass linear RGBA values to `convert::color`. Missing colors default to
+opaque white. A point renders once for each distinct combination of
+UVs, normals and [vertex colors](vertex_colors.md).
 Identical values at different source indices can share a render vertex.
 Changing material alone preserves this sharing.
 

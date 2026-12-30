@@ -9,6 +9,7 @@ import .cage_shape;
 import .sim;
 import .garment_sleeve;
 import .garment_detail;
+import .garment_motion;
 import .events;
 import .body_binding;
 import .rig;
@@ -269,7 +270,7 @@ fn check_animation_pose(base: const Scene&, s: const Scene&) -> const u8[:] {
         }
     }
     if s.meshes != base.meshes || s.positions != base.positions || s.normals != base.normals ||
-       s.uvs1 != base.uvs1 || s.uvs != base.uvs || s.faces != base.faces {
+       s.colors != base.colors || s.uvs1 != base.uvs1 || s.uvs != base.uvs || s.faces != base.faces {
         return "animation changed mesh data. Use --export for a single deformed pose";
     }
     if s.materials != base.materials || s.textures != base.textures || s.texels != base.texels {

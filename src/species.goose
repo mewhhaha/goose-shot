@@ -120,6 +120,7 @@ fn clear(m: Mesh&) {
     m.normals.clear();
     m.uvs.clear();
     m.uvs1.clear();
+    m.colors.clear();
     m.faces.clear();
 }
 

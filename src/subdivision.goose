@@ -57,7 +57,7 @@ fn fits(n: Cost, p: Settings) -> bool {
 fn blend(a: cage::Corner, b: cage::Corner, id: i64) -> cage::Corner {
     let n = if a.normal == float3_0 || b.normal == float3_0 { float3_0 }
             else { mesh_unit(a.normal+b.normal,float3_0) };
-    return cage::Corner { id,(a.uv+b.uv)*0.5,n,(a.uv1+b.uv1)*0.5 };
+    return cage::Corner { id,(a.uv+b.uv)*0.5,n,(a.uv1+b.uv1)*0.5,(a.color+b.color)*0.5 };
 }
 
 fn position(p: double3) -> float3 { v(p.x as f32,p.y as f32,p.z as f32) }
@@ -66,6 +66,7 @@ fn wide(p: float3) -> double3 { double3 { p.x,p.y,p.z } }
 fn center(m: const cage::Model&, f: cage::Face, id: i64) -> cage::Corner,float3 {
     var uv = float2_0;
     var uv1 = float2_0;
+    var color = float4_0;
     var normal = float3_0;
     var authored = true;
     var point = double3_0;
@@ -73,12 +74,13 @@ fn center(m: const cage::Model&, f: cage::Face, id: i64) -> cage::Corner,float3 
         point += wide(m.points[c.vertex]);
         uv += c.uv;
         uv1 += c.uv1;
+        color += c.color;
         authored = authored && c.normal != float3_0;
         normal += c.normal;
     }
     let count: f32 = f.count;
     let n = if authored { mesh_unit(normal,float3_0) } else { float3_0 };
-    return cage::Corner { id,uv/count,n,uv1/count },position(point/(f.count as f64));
+    return cage::Corner { id,uv/count,n,uv1/count,color/count },position(point/(f.count as f64));
 }
 
 struct Sharp { id: i64 = -1, w: f32 = 0 }
@@ -188,6 +190,7 @@ fn refine(next: cage::Model&, out: Result&, m: const cage::Model&, parents: cons
     let face_start = edge_start+m.edges.len;
     next.ready = false;
     next.has_uv1 = m.has_uv1;
+    next.has_colors = m.has_colors;
     next.points.clear();
     next.faces.clear();
     next.corners.clear();

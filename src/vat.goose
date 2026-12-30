@@ -139,6 +139,7 @@ fn sample(out: Mesh&, c: const Clip&, seconds: f32) -> bool {
     out.normals.clear();
     out.uvs.clear();
     out.uvs1.clear();
+    out.colors.clear();
     out.faces.clear();
     out.uvs.append(c.uvs);
     out.uvs1.append(c.uvs1);

@@ -136,9 +136,9 @@ fn caps(next: Model&, map: Extrusion&, m: const Model&, r: const Rim&, p: Pull) 
     return "";
 }
 
-fn wall(id: i64, u: f32, t: f32, uv1: bool) -> Corner {
+fn wall(id: i64, u: f32, t: f32, uv1: bool, color: float4) -> Corner {
     let uv = float2 { u,t };
-    Corner { id,uv,float3_0,if uv1 { uv } else { float2_0 } }
+    Corner { id,uv,float3_0,if uv1 { uv } else { float2_0 },color }
 }
 
 // One UV strip per boundary cycle. Its seam starts at the smallest ID.
@@ -165,8 +165,10 @@ fn walls(next: Model&, map: Extrusion&, m: const Model&, r: const Rim&, p: Pull)
             let v0 = (along/perimeter) as f32;
             let uv1 = m.has_uv1;
             let slot = if p.wall_material >= 0 { p.wall_material } else { m.faces[h.face].material };
-            let id = face(next,[wall(a,u,1,uv1),wall(b,v0,1,uv1),
-                               wall(map.points[b],v0,0,uv1),wall(map.points[a],u,0,uv1)],slot);
+            let ca = m.corners[r.outgoing[a]].color;
+            let cb = m.corners[h.next].color;
+            let id = face(next,[wall(a,u,1,uv1,ca),wall(b,v0,1,uv1,cb),
+                               wall(map.points[b],v0,0,uv1,cb),wall(map.points[a],u,0,uv1,ca)],slot);
             map.walls.push(id);
             a = b;
             if a == start { break; }

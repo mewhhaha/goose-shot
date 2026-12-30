@@ -9,6 +9,7 @@ root struct Mesh {
     normals: float3[>..] = [],
     uvs: float2[>..] = [],
     uvs1: float2[>..] = [],
+    colors: float4[>..] = [], // linear RGBA, absent means opaque white
     faces: int3[>..] = [],
 }
 
@@ -18,6 +19,7 @@ struct MeshRange {
     first_face: i64,
     face_count: i64,
     has_uv1: bool = false,
+    has_color: bool = false,
 }
 
 struct Transform {
@@ -81,6 +83,7 @@ struct Material {
     occlusion_texture: i32 = -1,
     occlusion_strength: f32 = 1.0,
     uv_sets: UVSets = UVSets {},
+    unlit_base: bool = false, // Imported KHR_materials_unlit stores base RGB in emission.
 }
 
 inline fn has_layer_maps(m: const Material&) -> bool {
@@ -165,6 +168,7 @@ root struct Scene {
     normals: float3[>..] = [],
     uvs: float2[>..] = [],
     uvs1: float2[>..] = [],
+    colors: float4[>..] = [], // linear RGBA, absent means opaque white
     faces: int3[>..] = [], // global indices, even for the second mesh
     meshes: MeshRange[>..] = [],
     materials: Material[>..] = [],
@@ -198,13 +202,37 @@ fn image_pixels(s: const Scene&, index: i64) -> const float3[:] {
 fn v(x: f32, y: f32, z: f32) -> float3 { float3 { x, y, z } }
 fn at(p: float3) -> Transform { Transform { translation: p } }
 
+fn valid_color(c: float4) -> bool {
+    c.x >= 0 && c.x <= 1 && c.y >= 0 && c.y <= 1 && c.z >= 0 && c.z <= 1 && c.w >= 0 && c.w <= 1
+}
+
+fn valid_mesh_colors(mesh: const Mesh&) -> bool {
+    if mesh.colors.len == 0 { return true; }
+    if mesh.colors.len != mesh.positions.len { return false; }
+    for rgba in mesh.colors { if !valid_color(rgba) { return false; } }
+    true
+}
+
+fn paint_vertex(mesh: Mesh&, index: i64, rgba: float4) -> bool {
+    let count = mesh.positions.len;
+    if index < 0 || index >= count || !valid_color(rgba) ||
+       (mesh.colors.len > 0 && mesh.colors.len != count) { return false; }
+    if mesh.colors.len == 0 { mesh.colors.resize(count,float4_1); }
+    mesh.colors[index] = rgba;
+    true
+}
+
 fn add_mesh(s: Scene&, mesh: const Mesh&) -> i32 {
     let base = s.positions.len;
     let id = s.meshes.len as i32;
-    s.meshes.push(MeshRange { base, mesh.positions.len, s.faces.len, mesh.faces.len, mesh.uvs1.len > 0 });
+    s.meshes.push(MeshRange { base, mesh.positions.len, s.faces.len, mesh.faces.len, mesh.uvs1.len > 0, mesh.colors.len > 0 });
     s.positions.append(mesh.positions);
     s.normals.append(mesh.normals);
     s.uvs.append(mesh.uvs);
+    if mesh.colors.len > 0 {
+        if s.colors.len == 0 { for i in base { s.colors.push(float4_1); } }
+        s.colors.append(mesh.colors);
+    } else if s.colors.len > 0 { for i in mesh.positions.len { s.colors.push(float4_1); } }
     if mesh.uvs1.len > 0 {
         if s.uvs1.len == 0 { for i in base { s.uvs1.push(float2_0); } }
         s.uvs1.append(mesh.uvs1);
@@ -239,6 +267,7 @@ fn clear_scene(s: Scene&) {
     s.normals.clear();
     s.uvs.clear();
     s.uvs1.clear();
+    s.colors.clear();
     s.faces.clear();
     s.meshes.clear();
     s.materials.clear();

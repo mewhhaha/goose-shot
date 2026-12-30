@@ -42,7 +42,9 @@ fn contracts() {
     var retained: u8[>..] = [];
     assert(read_file(path,retained) && retained == data);
     c.limits = vat::Limits { side:3 };
+    mesh.colors.resize(mesh.positions.len,float4 { 0.1,0.2,0.3,1 });
     assert(vat::sample(mesh,c,0.25) && abs(mesh.positions[0].x) < 0.000001 && mesh.uvs1 == c.uvs1);
+    assert(mesh.colors.len == 0);
     assert(vat::sample(mesh,c,-1.0) && mesh.positions[0].x == -0.5);
     assert(vat::sample(mesh,c,2.0) && mesh.positions[0].x == 0.5);
     let nan = binary::f32_of_bits(0x7fc00000);

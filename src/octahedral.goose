@@ -155,7 +155,7 @@ fn oct_tile(tile: Tile&, s: const Scene&, cfg: Render, world: const World&, shad
                 let pt = primary_surface(world,shaders,origin,cam.forward,hit);
                 let m .= s.materials[world.facets[hit.id].material];
                 let p .= tile.accum[i];
-                p.color += material_color(s,m,if m.uv_sets.base_color == 1 { pt.uv1 } else { pt.uv },pt.p);
+                p.color += ::xyz(pt.tint)*material_color(s,m,if m.uv_sets.base_color == 1 { pt.uv1 } else { pt.uv },pt.p);
                 p.normal += mapped_normal(s,m,world,hit.id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },
                                           pt.p,pt.n,-cam.forward);
                 p.depth += 1.0/hit.q;
