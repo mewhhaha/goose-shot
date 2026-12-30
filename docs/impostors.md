@@ -199,3 +199,130 @@ The [independent decoder](../tests/oct_export.py) reconstructs the
 [asymmetric axis fixture](../tests/octahedral.goose) in both projections.
 It checks each reconstructed point against the corresponding box face
 within 0.00005 scene units, including the underside of the full sphere.
+
+## Play and light a prop in Godot 4
+
+Copy [goose_impostor.gd](../engine/godot/goose_impostor.gd) and its
+[shader](../engine/godot/goose_impostor.gdshader) into the same directory.
+Keep the JSON and its raw PNG files together. For a packaged game, include
+the raw resources in the export or put the bake in a user data directory.
+The reference loader reads the original bytes with FileAccess, bypassing
+Godot's texture importer. The PNG files must stay RGBA8.
+
+Place the following script on a Node3D whose child `Model` is the original
+mesh hierarchy. Make a separate card for each placement, sharing one loaded
+atlas resource and its textures.
+
+```gdscript
+extends Node3D
+
+var atlas := preload("res://goose_impostor.gd").new()
+var card: MeshInstance3D
+
+func _ready():
+    var error := atlas.load_atlas("res://orchard/full.json")
+    if error:
+        push_error(error)
+        set_process(false)
+        return
+    card = atlas.make_card()
+    add_child(card)
+
+func _process(_delta):
+    var camera := get_viewport().get_camera_3d()
+    if camera:
+        var error := atlas.update(card, camera, $Model, 18.0)
+        if error:
+            push_error(error)
+```
+
+`load_atlas` checks the format, tile layout, camera bases, header dimensions
+and the texture budget (256 MiB by default). It leaves the last loaded data
+intact on error. Keep that resource alive with its cards. After a successful
+reload, make new cards for the new data. The distance switch measures world
+units from the authored pivot. In the example the original geometry is
+visible below 18 units. The card takes over at 18. An upper-hemisphere
+atlas keeps the supplied mesh visible when viewed from below. Both children use the
+same parent transform. Omit the model and distance to show a card alone.
+
+### View selection and depth
+
+For perspective, multiply the pivot-to-camera vector by the inverse linear
+part of the prop transform. Orthographic rays all use the camera's positive
+Z direction through that same inverse. Normalize in object space. Build the
+card's axes around this direction and offset its center from the pivot by
+the recorded `pivot_px`. The two axes need not stay perpendicular in world
+space after a nonuniform scale. Their projection then matches the stretched
+prop.
+
+* A single tile receives weight one. For a ring, wrap the fractional view
+  index into the view count, then crossfade its floor and successor. The
+  last view blends into the first. These flat views suit low elevations.
+  Fixed light uses emission only. An albedo ring uses a flat card normal.
+* For an octahedral atlas, apply the direction mapping above. Multiply UV by
+  `grid-1` and bilinearly weight the four samples of the enclosing cell,
+  including the final endpoint. At a mirrored edge the baked boundary views
+  coincide. Each has its own camera basis, including at the poles.
+* For each card point, start with a ray through the plane near the center
+  of the prop bounds. Project into each source camera and use axial depth
+  to move along the ray. Up to four corrections refine the intersection.
+  The four-tap filter inside a tile weights by coverage and rejects
+  incompatible depths. The blend favors the closest surface, discards
+  holes and writes the corrected depth into the scene depth buffer.
+  The inverse transpose of the prop basis maps object normals into the
+  world, followed by Godot's view transform for lighting.
+
+This is a distant, opaque cutout with a hard switch and no cast shadows.
+Grazing edges and surfaces hidden from all adjacent captures can still
+lose detail. The projection uses parallel rays within a card even in a
+perspective game. Keep the mesh near the camera or when the object fills
+much of the screen. Use a full sphere for a card without a fallback mesh
+if the camera can move below the horizon.
+
+### Reproduce the comparison
+
+Use Godot 4.7.2 stable and the Khronos validator. The first run checks the
+fixtures, metadata, renderer-independent selection and transforms headlessly.
+The second needs a display and uses the Compatibility renderer.
+
+```sh
+npm install --prefix build/engine --no-save gltf-validator@2.0.0-dev.3.10
+python3 tests/engine/impostors.py
+python3 tests/engine/impostors.py --render
+```
+
+For software rendering on Linux run the last command under
+`LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a`. Find the comparison frames in
+`build/engine/impostors/`. The [test prop](../tests/engine/impostors.goose)
+uses an offset pivot, three branches and asymmetric overlapping crowns.
+
+| Imported GLB | Full-sphere card at the same held-out angle |
+| --- | --- |
+| ![Tree with a gap between the trunk and the gold crown](orchard-mesh.png) | ![Depth card with the same lighting and gap](orchard-card.png) |
+
+For 320×320 orthographic frames the silhouette error is one minus the
+intersection over union of covered pixels. The two distances straddle the
+mesh switch. Pivot drift compares the projected anchor in pixels. These
+are worst cases across the sampled directions on Godot 4.7.2 and Mesa
+25.0.7 llvmpipe. Each tile has 128×128 inner texels and a two-pixel border.
+
+| Atlas | Raw texture bytes | Directions | Silhouette error | Pivot drift |
+| --- | ---: | ---: | ---: | ---: |
+| Single | 69,696 | 1 | 0.35% | 0 px |
+| 12-view ring | 836,352 | 4 | 3.17% | 0 px |
+| Full 9×9 | 16,936,128 | 11 | 5.83% | 0.0028 px |
+| Upper 9×9 | 16,936,128 | 6 | 3.61% | 0.00054 px |
+
+The full orbit includes the underside, both poles and an equator crossing.
+The scaled, rotated prop had 3.12% error. The moving sun changed mean
+display luminance by 0.244 on the full bake and by zero on the fixed ring.
+The test also checks the empty gap beside the gold crown. A marker
+placed 0.07 units in front of the pivot plane stays behind the reconstructed
+trunk. At 0.21 units it becomes visible.
+
+On the same shared Linux host, a moving view of 25 trees at 640×640 took
+199.0 ms per mesh frame and 140.3 ms per full-sphere card frame. These
+medians cover 11 frames after four warmups, including view updates and
+readback to the CPU. This is a small software-renderer comparison.
+Measure the crossover again on the target device, particularly when large
+cards overlap or a game can batch the original meshes.

@@ -8,7 +8,8 @@ import json;
 
 struct Container { index: i64, last: i64, count: i64, object: bool }
 
-fn gltf_json(text: const u8[:], doc: json::Node[>..]&, decoded: u8[>..]&) -> json::Node? {
+fn gltf_json(text: const u8[:], doc: json::Node[>..]&, decoded: u8[>..]&,
+             preserve_extras: bool = true) -> json::Node? {
     var r = json::reader(text);
     if json::peek(r) != '{' { return null; }
     r.pos += 1;
@@ -40,7 +41,7 @@ fn gltf_json(text: const u8[:], doc: json::Node[>..]&, decoded: u8[>..]&) -> jso
         let ch = json::peek(r);
         // Retain application metadata as a validated JSON slice, including
         // exact integer spelling. It is opaque to the model reader.
-        let opaque = name == "extras";
+        let opaque = preserve_extras && name == "extras";
         let nested = !opaque && (ch == '{' || ch == '[');
         var val = json::Value.Null;
         if opaque {
