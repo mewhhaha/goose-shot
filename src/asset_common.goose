@@ -54,8 +54,8 @@ fn matrix(t: Transform) -> float4x4 {
     compose(t.translation, t.rotation, t.scale)
 }
 
-// A primitive without NORMAL gets area-weighted normals. Preserve any supplied
-// normals, including the independent corner normals of an OBJ face.
+// Fill absent OBJ normals or singular skinned normals by area averaging.
+// A glTF primitive with no NORMAL attribute instead uses flat shading.
 fn generate_normals(s: Scene&, range: MeshRange) {
     var sums: float3[>..] = [];
     sums.resize(range.vertex_count, float3_0);
@@ -109,7 +109,7 @@ fn check_scene(s: const Scene&) -> const u8[:] {
 
 // Append transformed geometry. A mirror reverses front faces. The inverse
 // transpose keeps normals perpendicular even under non-uniform scaling.
-fn bake(dst: Mesh&, s: const Scene&, r: MeshRange, m: float4x4) -> const u8[:] {
+fn bake(dst: Mesh&, s: const Scene&, r: MeshRange, m: float4x4, pending_flat: bool = false) -> const u8[:] {
     let linear = to3x3(m);
     let det = determinant(linear);
     if !finite(det) || det == 0.0 { return "singular mesh transform"; }
@@ -121,7 +121,7 @@ fn bake(dst: Mesh&, s: const Scene&, r: MeshRange, m: float4x4) -> const u8[:] {
         let n = mul(normal_matrix, s.normals[i]);
         if !finite(p) || !finite(n) { return "non-finite transformed vertex"; }
         dst.positions.push(p);
-        dst.normals.push(unit_normal(n));
+        dst.normals.push(if pending_flat { float3_0 } else { unit_normal(n) });
         dst.uvs.push(s.uvs[i]);
     }
     for f in s.faces[r.first_face..r.first_face + r.face_count] {

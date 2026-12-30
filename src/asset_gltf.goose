@@ -3,6 +3,7 @@ import .asset_primitives;
 import .asset_json;
 import .asset_animation;
 import .asset_skin;
+import .asset_flat;
 
 fn column(a: f32[:], i: i64) -> float4 { float4 { a[i], a[i + 1], a[i + 2], a[i + 3] } }
 
@@ -68,7 +69,8 @@ fn place_parts(s: Scene&, world: float4x4, parts: const Primitive[:]) -> const u
             s.instances.push(Instance { part.mesh, part.material, transform });
         } else {
             var baked = Mesh {};
-            let err = bake(baked, s, s.meshes[part.mesh], world);
+            let r = s.meshes[part.mesh];
+            let err = bake(baked, s, r, world, s.normals[r.first_vertex] == float3_0);
             if err.len != 0 { return err; }
             let id = add_mesh(s, baked);
             s.instances.push(Instance { id, part.material, Transform {} });
@@ -232,7 +234,9 @@ fn pose_model(s: Scene&, source: const Document&, sample: AnimationSample) -> co
     plan.parts.append(source.parts);
     plan.sources.append(source.sources);
     plan.weights.append(source.defaults);
-    return read_nodes(s, root, plan, source.views, source.accessors, sample);
+    let err = read_nodes(s, root, plan, source.views, source.accessors, sample);
+    if err.len != 0 { return err; }
+    return finish_flat_normals(s);
 }
 
 fn with_document<Use>(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:],

@@ -140,7 +140,8 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
         let err = apply_targets(s, range, item, coord, weights, views, accessors);
         if err.len != 0 { return err; }
     }
-    if n.count == 0 { generate_normals(s, range); }
+    // Keep an absent NORMAL stream zero until all vertex-indexed
+    // operations, including morphs and joint weighting, have finished.
     s.meshes.push(range);
     return "";
 }
