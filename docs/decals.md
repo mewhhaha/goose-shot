@@ -91,4 +91,6 @@ material inspection, EXR layers and impostors. A projector follows the
 rigid transform of its instance. It has no mesh UV dependency. Use
 `decal::project` on a `SamplePoint` with its object index and geometric
 normal to inspect one mark's coverage. Live projectors require a lit
-material. Static glTF export rejects them to prevent losing paint.
+material. [Bake selected layers or export an editable sidecar](decal_delivery.md)
+before shipping the asset. Ordinary glTF export rejects live projectors
+to prevent losing paint.

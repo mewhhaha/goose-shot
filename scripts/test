@@ -50,6 +50,7 @@ python3 tests/layers_export.py
 python3 tests/gpu_preview.py
 python3 tests/roughness_export.py
 python3 tests/wear_export.py
+python3 tests/decal_export.py
 python3 tests/shader_export.py
 python3 tests/screen_export.py
 python3 tests/sprite_export.py

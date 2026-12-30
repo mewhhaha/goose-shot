@@ -161,6 +161,8 @@ MODULES = {
     "render": ("films", "Pass Render Shading"),
     "decal_types": ("decals", "Projector Paint Hit"),
     "decals": ("decals", "place picked project find remove"),
+    "decal_bake": ("decal_delivery", "bake"),
+    "decal_export": ("decal_delivery", "save"),
     "gloss_mips": ("gloss", "Report prepare"),
     "window": ("films", "Window valid_window"),
     "grade": ("grade", "Curve Grade develop"),

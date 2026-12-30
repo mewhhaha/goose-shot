@@ -9,9 +9,9 @@ fn draw(s: Scene&, f: Frame) {
     crest::shield(s,t);
     if f.param("print") == 0 { decal::remove(s,0,23); }
     if f.param("paint") == 0 { decal::remove(s,0,11); }
-    if f.param("baked") > 0 {
-        let issue = if f.param("baked") < 2 { decal::bake(s,0,[11],1024,512) }
-                    else { decal::bake(s,0,[],1024,512) };
+    if (f.param("baked") >= 2 && s.decals.len > 0) || (f.param("baked") >= 1 && f.param("paint") > 0) {
+        let issue = if f.param("baked") < 2 { decal::bake(s,0,[11],2048,1024) }
+                    else { decal::bake(s,0,[],2048,1024) };
         if issue != "" { fail(issue); }
     }
     crest::trim(s,t);
