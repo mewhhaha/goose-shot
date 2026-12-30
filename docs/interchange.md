@@ -368,3 +368,28 @@ skinning, shear, shared instances and GLB and OBJ round trips.
 metadata. The generated `build/slots.glb`, `build/slots.gltf`,
 `build/tangent-test.glb`, `build/jpeg-view.glb` and `build/jpeg-round.glb`
 can also be checked with the [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator).
+
+## Test Cascade in a game engine
+
+This optional integration check needs Node.js 18 or newer, Python 3 and
+Godot 4.7.2 stable. Put `godot` on PATH or set `GODOT` to the executable.
+After the usual Goose Shot setup, install the pinned Khronos validator
+once from the repository root.
+
+```sh
+npm install --prefix build/engine --ignore-scripts --no-save --no-audit --no-fund gltf-validator@2.0.0-dev.3.10
+```
+
+Run the check with one command.
+
+```sh
+python3 tests/engine/check.py
+```
+
+The check exports the full Cascade animation and static poses at frames
+0, 35 and 71. It validates the clip, loads it in headless Godot and checks
+the duration and world transforms of each domino and its brass inlay
+against those poses. A second valid GLB doubles the first tile's width.
+The test requires that playback of this file fail the scale comparison.
+It exits nonzero on any unexpected result. These tools are independent
+of the film build and the default test suite.
