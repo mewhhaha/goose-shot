@@ -194,6 +194,12 @@ fn override_param(spec: Film&, value: u8[:]) {
     fail("unknown parameter, use --params to list controls");
 }
 
+// Movie tags must describe the same bytes saved by the display passes.
+fn display_grade(pass: Pass, grade: Grade) -> Grade {
+    if pass == Pass.Beauty { return grade; }
+    Grade { curve: if pass == Pass.Albedo { Curve.SRGB } else { Curve.Linear } }
+}
+
 fn parse_pass(name: const u8[:]) -> Pass {
     if name == "beauty" { return Pass.Beauty; }
     if name == "depth" { return Pass.Depth; }
@@ -221,6 +227,7 @@ fn draft_size(w: i64, h: i64) -> i64, i64 {
 fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     let r .= spec.render;
     var selected = false;
+    var movie_info = false;
     var qa_option = false;
     var format_chosen = false;
     var size_chosen = false;
@@ -293,6 +300,8 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if key == "--exact" { r.interpolate = false; continue; }
         if key == "--quiet" { opt.quiet = true; continue; }
         if key == "--pipe" { opt.pipe = true; continue; }
+        // The launcher needs the final transfer after every film override.
+        if key == "--movie-info" { opt.pipe = true; movie_info = true; continue; }
         if key == "--progress" { opt.progress = true; continue; }
         if key == "--pick" && (i >= arguments.len || arguments[i].len == 0) { fail("--pick requires X,Y"); }
         if i >= arguments.len { fail("missing argument, see --help"); }
@@ -447,4 +456,9 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     }
     check_output(opt,opt.model);
     check_output(opt,opt.still);
+    if movie_info {
+        let display = display_grade(r.pass,spec.grade);
+        print(spec.fps," ",if display.curve == Curve.Linear { "linear" } else { "iec61966-2-1" });
+        exit(0);
+    }
 }

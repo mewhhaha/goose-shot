@@ -87,18 +87,25 @@ encode_movie() {
     [[ -d $(dirname -- "$file") ]] || fail "Create the destination directory first."
     for arg in "$@"; do
         case "$arg" in
-            --still|--stills|--pipe|--format|--info|--params|--help|-h|--scout|--export|--pick|--json|--lint|--measure|--qa|--qa-*)
+            --still|--stills|--pipe|--format|--info|--movie-info|--params|--help|-h|--scout|--export|--pick|--json|--lint|--measure|--qa|--qa-*)
                 fail "The movie command manages the frame sequence. Remove $arg." ;;
         esac
     done
-    fps=$("${film[@]}" --info | sed -n 's/.*"fps":\([0-9][0-9]*\).*/\1/p')
-    [[ $fps =~ ^[1-9][0-9]*$ ]] || fail "No frame rate in --info."
+    settings=$("${film[@]}" --movie-info "$@")
+    [[ $settings =~ ^([1-9][0-9]*)[[:space:]](linear|iec61966-2-1)$ ]] || fail "Invalid movie settings."
+    fps=${BASH_REMATCH[1]}
+    transfer=${BASH_REMATCH[2]}
+    # Convert full-range PPM to video-range Rec.709 YUV. Carry the PPM
+    # transfer through the filter graph without applying a second curve.
+    filters='pad=ceil(iw/2)*2:ceil(ih/2)*2,scale=in_range=full:out_range=tv:out_color_matrix=bt709'
+    filters+=",setparams=range=limited:color_primaries=bt709:colorspace=bt709:color_trc=$transfer"
     stage=$(mktemp -d "$(dirname -- "$file")/.goose-shot.XXXXXXXX")
     trap 'rm -rf -- "$stage"' EXIT
     movie="$stage/film.${file##*.}"
     "${film[@]}" --pipe --progress "$@" |
         ffmpeg -hide_banner -loglevel error -nostdin -n -f image2pipe -framerate "$fps" -vcodec ppm \
-               -i pipe:0 -an -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2' "${codec[@]}" "file:$movie"
+               -i pipe:0 -an -vf "$filters" -color_range tv -colorspace bt709 \
+               -color_primaries bt709 -color_trc "$transfer" "${codec[@]}" "file:$movie"
     # Publish the completed file only after both programs succeeded. A link
     # also prevents a race with someone creating the output during rendering.
     ln -- "$movie" "$file"

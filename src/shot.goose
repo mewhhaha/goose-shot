@@ -26,10 +26,7 @@ fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], p
     if linear_plate(path) {
         return save_linear(path, cfg.width, cfg.height, pixels);
     }
-    var display = grade;
-    if cfg.pass != Pass.Beauty {
-        display = Grade { curve: if cfg.pass == Pass.Albedo { Curve.SRGB } else { Curve.Linear } };
-    }
+    let display = display_grade(cfg.pass,grade);
     if cfg.pass == Pass.Depth {
         for &p in pixels {
             if p.x > 0.0 { p = rgb(max(0.0, 1.0 - p.x / cfg.depth_range)); }

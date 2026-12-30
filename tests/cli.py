@@ -477,6 +477,55 @@ def check_shared_shading(tmp):
         run("--shade-block", n, "--info", ok=False)
 
 
+def check_movie_color(tmp):
+    for name in "depth normal geometric position roughness metallic emission object uv".split():
+        assert run("--movie-info", "--pass", name, "--curve", "aces") == "24 linear\n"
+    # A saturated field exposes a wrong YUV matrix without edge losses
+    # from chroma subsampling. Albedo overrides even an authored linear grade.
+    src = tmp / "swatch.goose"
+    src.write_text(f'import shot from "{os.path.relpath("src", tmp)}";\n' + """
+fn draw(s: Scene&, f: Frame) {
+    s.camera = Camera { eye: v(0,0,1), aim: float3_0, fov: 32 };
+    var wall = Mesh {};
+    panel(wall);
+    instance(s,add_mesh(s,wall),Transform {},Material {
+        albedo: v(0.01,0.82,0.04), emission: v(0.9,0.02,0.05)
+    });
+}
+fn main() {
+    film(Film { title: "Swatch", frames: 1, fps: 25, grade: Grade { curve: Curve.Linear },
+                render: Render { width: 32, height: 24, spp: 1, pass: Pass.Albedo } },draw);
+}
+""")
+    launcher = Path("goose-shot").resolve()
+    srgb = "iec61966-2-1"
+    cases = [("mov", srgb, []), ("mp4", "linear", ["--pass", "beauty"]),
+             ("mov", "linear", ["--curve", "aces", "--pass", "emission"]),
+             ("mp4", srgb, ["--pass", "beauty", "--curve", "srgb"])]
+    for i, (ext, trc, flags) in enumerate(cases):
+        out = tmp / f"swatch-{i}.{ext}"
+        sp.run([launcher, "movie", src.name, out.name, "--quiet", *flags], cwd=tmp, check=True)
+        meta = sp.check_output(["ffprobe", "-loglevel", "error", "-show_streams", "-show_frames",
+                                "-of", "json", out])
+        info = json.loads(meta)
+        video, = info["streams"]
+        frame, = info["frames"]
+        assert video["avg_frame_rate"] == "25/1" and frame["color_range"] == "tv"
+        for item in (video, frame):
+            assert item["color_primaries"] == item["color_space"] == "bt709"
+            assert item["color_transfer"] == trc
+        ppm = sp.check_output([tmp / "build/swatch", "--", "--pipe", *flags]).split(b"\n", 3)[-1]
+        rgb = sp.check_output(["ffmpeg", "-loglevel", "error", "-i", out,
+                               "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+        assert len(rgb) == len(ppm) == 32*24*3
+        assert max(abs(a - b) for a, b in zip(rgb, ppm)) <= 5
+
+    # A missing input fails during the render, after staging has begun.
+    cmd = [launcher, "movie", src.name, "failed.mp4", "--input", "missing.obj"]
+    assert sp.run(cmd, cwd=tmp, capture_output=True).returncode != 0
+    assert not (tmp / "failed.mp4").exists() and not list(tmp.glob(".goose-shot.*"))
+
+
 def check(tmp):
     info = json.loads(run("--info"))
     assert (info["frames"], info["fps"], info["title"]) == (48, 24, "Orbit")
@@ -647,6 +696,7 @@ def check(tmp):
     run("--set", "glaze=0.01", "--lint", film="celadon", ok=False)
 
     if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+        check_movie_color(tmp)
         path = tmp / "clip.mp4"
         sp.run(["./goose-shot", "movie", "orbit", path, "--quiet", "--size", "91x61",
                 "--range", "18:21", "--spp", "1"], check=True)
@@ -654,6 +704,7 @@ def check(tmp):
         video, = json.loads(meta)["streams"]
         assert video["nb_frames"] == "4" and video["avg_frame_rate"] == "24/1"
         assert video["codec_name"] == "h264" and video["width"] == 92 and video["height"] == 62
+        assert video["color_transfer"] == "iec61966-2-1"  # Default ACES display
         # Isolate the render shortcut's default name from any user movie.
         launcher = Path("goose-shot").resolve()
         render = [launcher, "render", "orbit", "--quiet", "--size", "64x48",

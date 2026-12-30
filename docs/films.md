@@ -301,6 +301,13 @@ Other existing stills and model exports can be replaced.
 
 Run `./goose-shot render kinetic` for a full H.264 film at `build/kinetic.mp4`. The `movie` command accepts a custom output path and selects the encoder by extension. Both use the film's frame rate. The launcher streams binary PPM frames to FFmpeg while rendering. Odd dimensions get one pixel of padding for the encoder. Only the encoded file is staged on disk. A successful encode creates the requested file without replacing an existing movie. The renderer reports progress on standard error. Use `--quiet` to suppress frame timings.
 
+H.264 MP4 and ProRes 422 HQ MOV use video-range YCbCr with Rec.709
+primaries and matrix. The transfer tag follows the display pass. ACES
+and sRGB beauty use the sRGB transfer, as does albedo. Linear beauty and
+other diagnostic passes use the linear transfer. Both encoders start
+with the same 8-bit display RGB as a PPM still. For scene-linear values
+above white or below black, render an EXR or PFM sequence.
+
 Use `--pipe` to feed other tools directly. It reserves standard output for the binary frames, so send any messages from your draw function to standard error. For example, to create a WebM with VP9 at Orbit's 24 fps, run
 
 ```sh
