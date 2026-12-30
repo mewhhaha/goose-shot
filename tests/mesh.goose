@@ -89,6 +89,37 @@ fn check_boxes() {
     for p in m.positions[(24 + 6 * 64)..] { assert(abs(length(p) - 0.5) < 0.00001); }
 }
 
+fn check_box_precision() {
+    var actual = Mesh {};
+    var sharp = Mesh {};
+    panel(actual);
+    panel(sharp);
+    // The radius, an individual step, or a projected corner can vanish
+    // in f32. Preserve the previous append and emit a complete sharp box.
+    rounded_box(actual, float3_1, 1e-10, 2);
+    rounded_box(actual, v(1, 65536, 1), 0.0001, 2);
+    rounded_box(actual, float3_1, 1e-7, 8);
+    rounded_box(actual, float3_1, 2.4e-8, 1);
+    box(sharp, float3_1);
+    box(sharp, v(1, 65536, 1));
+    box(sharp, float3_1);
+    box(sharp, float3_1);
+    assert(actual.positions == sharp.positions && actual.normals == sharp.normals);
+    assert(actual.uvs == sharp.uvs && actual.faces == sharp.faces);
+    check_mesh(actual, 2 + 4*12);
+
+    // A coarser grid still resolves this radius. The clamped radius
+    // removes the flat span on only the shortest axis.
+    var fine = Mesh {};
+    rounded_box(fine, float3_1, 1e-7, 2);
+    rounded_box(fine, v(1, 2, 3), 9, 2);
+    rounded_box(fine, float3_1, 0.2, 0);
+    rounded_box(fine, v(1, 0, 3), 0.2, 2);
+    rounded_box(fine, v(1, 1e-30, 1), 1e-32, 2);
+    rounded_box(fine, v(1, 1e-21, 1), 1e-22, 2);
+    check_mesh(fine, 300 + 260 + 12 + 12);
+}
+
 fn check_loft() {
     var m = Mesh {};
     let rings = [v(1, -1.0, 1), v(1, -1.0, -1.0), v(-1.0, -1.0, -1.0), v(-1.0, -1.0, 1),
@@ -153,6 +184,7 @@ fn main() {
     check_profile();
     check_turned();
     check_boxes();
+    check_box_precision();
     check_loft();
     check_sweeps();
     check_editing();

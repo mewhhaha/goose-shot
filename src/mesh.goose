@@ -236,12 +236,23 @@ fn cylinder(m: Mesh&, radius: f32, height: f32, segments: i64, cap: bool) {
 // three axes keeps u cross v facing out on each of the six planes.
 fn box(m: Mesh&, size: float3) {
     if !mesh_positive(size.x) || !mesh_positive(size.y) || !mesh_positive(size.z) { return; }
+    // rectangle normalizes an edge cross product. Avoid a partial box
+    // if just one pair of sides would overflow or underflow.
+    let a = size * v(size.y, size.z, size.x);
+    let d = a * a;
+    let smallest = min(d.x, min(d.y, d.z));
+    if !mesh_finite(d) || smallest == 0.0 { return; }
+    let start = m.normals.len;
     let edges = [v(size.x, 0, 0), v(0, size.y, 0), v(0, 0, size.z)];
     for axis, k in edges {
         let u = edges[(k + 1) % 3];
         let up = edges[(k + 2) % 3];
         rectangle(m, axis * 0.5, u, up);
         rectangle(m, axis * -0.5, -u, up);
+    }
+    // A subnormal squared area loses precision during normalization.
+    if smallest < 1.1754944e-38 {
+        for &n in m.normals[start..] { n = normalize(n); }
     }
 }
 
@@ -264,6 +275,11 @@ fn rounded_box(m: Mesh&, size: float3, radius: f32, segments: i64) {
     let axis = [v(1, 0, 0), v(0, 1, 0), v(0, 0, 1)];
     let half = [size.x * 0.5, size.y * 0.5, size.z * 0.5];
     let r = min(radius, min(half[0], min(half[1], half[2])));
+    let extent = max(half[0], max(half[1], half[2]));
+    let step = r / segments;
+    if extent - step == extent || !mesh_positive(r*r) { box(m, size); return; }
+    let first = m.positions.len;
+    let start = m.faces.len;
     // Each chart casts rays from the closest point on the shrunken box
     // through a sampled face. Adjacent charts agree exactly on every edge.
     for face in 6 {
@@ -291,6 +307,31 @@ fn rounded_box(m: Mesh&, size: float3, radius: f32, segments: i64) {
                 let row = base + j * xs.len;
                 mesh_strip(m, row - xs.len, row, xs.len - 1);
             }
+        }
+    }
+
+    // Check triangles only near the precision limits. Allow a factor of
+    // 64 for compression at the corners and intermediate f32 rounding.
+    var gap = step;
+    for h in half { if h > r { gap = min(gap, h-r); } }
+    let margin = gap / 64.0;
+    let small = margin * margin;
+    let large = 4.0 * extent * extent;
+    if extent - margin < extent && mesh_positive(small*small) && mesh_positive(large*large) { return; }
+    // Even distinct grid samples can coincide or reverse after projection
+    // onto a fillet a few f32 steps wide. Discard just this append.
+    for i in start..m.faces.len {
+        let f = m.faces[i];
+        let p = m.positions[f.x];
+        let area = cross(m.positions[f.y] - p, m.positions[f.z] - p);
+        if !mesh_positive(length_sq(area)) || dot(area, m.normals[f.x]) <= 0.0 ||
+           dot(area, m.normals[f.y]) <= 0.0 || dot(area, m.normals[f.z]) <= 0.0 {
+            m.positions.resize(first);
+            m.normals.resize(first);
+            m.uvs.resize(first);
+            m.faces.resize(start);
+            box(m, size);
+            return;
         }
     }
 }
