@@ -75,6 +75,9 @@ last tick in either mode. Split an interval spanning the seam into two.
 
 `events::save` writes a version 1 JSON file atomically. `events::encode`
 builds the same bytes in memory. Associate one file with each named clip.
+Pass `clip.name[..]` as the fifth argument to `save_animation` to store the
+same name on the glTF animation. Select that animation by name in the
+engine and check the duration before polling.
 The top level has `version`, `clip`, `ticks_per_second`, `source_start`,
 `duration` in ticks, `loop`, `markers` and `edges`. Marker entries contain
 `tick`, `end`, `name` and `payload`. Edges are already in playback order,

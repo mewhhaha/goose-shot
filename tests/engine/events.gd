@@ -33,7 +33,9 @@ func verify() -> String:
     if players.size() != 1 or shoes.size() != 2:
         return "expected one player and two shoes"
     var playback: AnimationPlayer = players[0]
-    var name := playback.get_animation_list()[0]
+    var name := String(data.clip)
+    if not playback.has_animation(name):
+        return "event file names an animation absent from the GLB"
     var rate := int(data.ticks_per_second)
     var duration := int(data.duration)
     if absf(playback.get_animation(name).length * rate - duration) > 0.0001:

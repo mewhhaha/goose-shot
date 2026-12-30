@@ -34,7 +34,8 @@ fn save_walk(clip: const events::Clip&) {
     var times: f32[3] = [0.0;3];
     for t,i in [60,90,120] { times[i] = events::seconds(clip,t) as f32; }
     assert(times[0] == 0.0 && times[1] == 0.5 && times[2] == 1.0);
-    assert(save_animation(scene,"build/walk.glb",times,steps).len == 0);
+    assert(save_animation(scene,"build/walk.glb",times,steps,clip.name[..]).len == 0);
+    assert(save_animation(scene,"build/walk.glb",times,steps,[0xff]).len > 0);
     assert(events::save(clip,"build/walk.events.json").len == 0);
 }
 
