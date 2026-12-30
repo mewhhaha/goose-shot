@@ -37,6 +37,9 @@ fn draw(s: Scene&, f: Frame) {
 fn main() { film(Film { title: "Beads" }, draw); }
 ```
 
+For a continuous medium, [drive smoke, dust and flame](volume.md) with
+the same particles and bake linear radiance and transmittance for playback.
+
 ## Particle timing
 
 `count` is the total number emitted. Particle `i` is born at
