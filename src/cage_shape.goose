@@ -314,13 +314,22 @@ fn proportional(m: Model&, selection: const i64[:], p: Brush) -> const u8[:] {
     copy(next,m);
     for w,i in weights {
         if w <= 0 { continue; }
-        let scale = lerp(float3_1,p.scale,w);
+        // Keep a small positive scale at full strength. Subtracting one
+        // from it first can round a valid thin feature down to zero.
+        let scale = float3_1*(1-w)+p.scale*w;
         let q = if p.angle == 0 { floatq_identity } else { spin(axis,w*p.angle) };
-        next.points[i] = p.pivot+rotate(q,(m.points[i]-p.pivot)*scale)+p.move*w;
+        var pos = m.points[i];
+        if scale != float3_1 || p.angle != 0 {
+            pos = p.pivot+rotate(q,(pos-p.pivot)*scale);
+        }
+        next.points[i] = pos+p.move*w;
         var c = m.heads[i];
         while c >= 0 {
             let n = m.corners[c].normal;
-            if n != float3_0 { next.corners[c].normal = mesh_unit(rotate(q,n/scale),float3_0); }
+            if n != float3_0 {
+                let inv = double3 { n.x,n.y,n.z }/double3 { scale.x,scale.y,scale.z };
+                next.corners[c].normal = rotate(q,asset::obj_unit(inv));
+            }
             c = m.half[c].sibling;
         }
     }

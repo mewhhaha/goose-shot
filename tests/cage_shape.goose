@@ -63,6 +63,14 @@ fn brushes() {
     assert(length(m.points[1]-v(1,1,0)) < 0.00001);
     assert(cage::proportional(m,[0],cage::Brush { radius: -1 }) != "");
     assert(cage::proportional(m,[99],cage::Brush {}) != "");
+    var thin = cage::Model {};
+    assert(cage::from_obj(thin,"v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4") == "");
+    thin.corners[1].normal = v(1,0,1);
+    assert(cage::proportional(thin,[1,2],cage::Brush { scale:v(1e-21,1,1) }) == "");
+    assert(thin.points[1].x > 0 && thin.points[1].x < 2e-21 && thin.corners[1].normal.x > 0.999);
+    let move = cage::Brush { pivot:rgb(100000000),move:v(0,0,1) };
+    assert(cage::proportional(thin,[0,1,2,3],move) == "");
+    assert(thin.points[1].x > 0 && thin.points[1].z == 1);
     var hands = cage::Model {};
     for x in [0.0 as f32,0.64] {
         assert(cage::tube(hands,[cage::Section { v(x,0,0),0.3 },cage::Section { v(x,1,0),0.3 }]) == "");
@@ -126,10 +134,36 @@ fn replay() {
     assert(save_mesh(mesh,"build/tests/paw.glb") == "");
 }
 
+fn oblique_seam() {
+    var m = cage::Model { has_uv1:true };
+    for p in [v(2.000001,0,-1),v(3,0,0),v(3,1,0),v(2.000001,1,-1)] { cage::point(m,p); }
+    cage::quad(m,0,1,2,3,7);
+    for &c in m.corners {
+        c.uv = float2 { c.vertex*0.25,0.12 };
+        c.uv1 = float2 { 0.37,c.vertex*0.2 };
+        c.normal = normalize(v(-1,0,1));
+    }
+    assert(cage::seal(m) == "");
+    var map = cage::Remap {};
+    let p = cage::Mirror { origin:v(2,0,-1),normal:v(1,0,1) };
+    assert(cage::mirror(m,map,p) == "");
+    assert(map.points == [0,4,5,3] && m.faces[1].material == 7);
+    let seam = m.edges[cage::find(m,cage::Pair { 3,0 })];
+    assert(seam.second >= 0 && m.half[seam.first].twin == seam.second);
+    assert(abs(m.points[0].x+m.points[0].z-1) < 0.000001);
+    for i in 4 {
+        let a = m.corners[i];
+        let b = m.corners[7-i];
+        assert(a.uv == b.uv && a.uv1 == b.uv1 && b.vertex == map.points[a.vertex]);
+        assert(dot(b.normal,asset::obj_unit(m.areas[1])) > 0.99999);
+    }
+}
+
 fn main() {
     regions();
     brushes();
     reflected();
+    oblique_seam();
     replay();
     print("Inset, connected falloff, extrusions, mirror welding and paw replay passed");
 }
