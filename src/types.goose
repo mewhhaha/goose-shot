@@ -130,6 +130,7 @@ struct SceneNode {
     start: i64 = 0, name_len: i64 = 0, extras_len: i64 = 0,
     // Preserve the local mesh when rendering needs a baked world shear.
     source_mesh: i32 = -1,
+    physics_root: bool = false, // derived from extras when validating an export
 }
 
 root struct Scene {

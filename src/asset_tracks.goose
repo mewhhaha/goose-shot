@@ -68,6 +68,7 @@ fn transform_targets(s: const Scene&, times: const f32[:], poses: const Transfor
                 return "glTF animation cannot change the sign of a scale axis";
             }
         }
+        if scaled && nodes[node].physics_root { return "physics body cannot animate scale"; }
         if moved { targets.push(TransformTarget { node, "translation" }); }
         if turned { targets.push(TransformTarget { node, "rotation" }); }
         if scaled { targets.push(TransformTarget { node, "scale" }); }
