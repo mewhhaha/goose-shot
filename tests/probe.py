@@ -23,6 +23,9 @@ for entry in at_home["examples"]:
     assert (root / entry["source"]).is_file() and entry["missing"] == []
     assert all((root / p).is_file() for p in entry["inputs"])
 run("list", "--bogus", expected=2)
+run("probe", "--bogus", expected=2)
+run("probe", "--examples", "--strict", expected=2, stdin=sp.DEVNULL)
+run("probe", "list", "--json", expected=2, stdin=sp.DEVNULL)
 run("list", "--json", "extra", expected=2)
 run("--version", "--json", expected=2)
 have = json.loads(run("probe", "--json", cwd=root))
