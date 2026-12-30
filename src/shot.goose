@@ -23,6 +23,7 @@ import .biome;
 import .terrain;
 import .erosion;
 import .soft;
+import .solid;
 import .fracture;
 import .rock;
 import .species;
