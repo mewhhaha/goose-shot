@@ -1,5 +1,6 @@
 namespace asset;
 import .asset_images;
+import .asset_json;
 import .asset_morph;
 import .asset_variants;
 
@@ -75,6 +76,20 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             sheen_color:v(fuzz[0],fuzz[1],fuzz[2]),
             sheen_roughness:scalar(json::member(sheen,"sheenRoughnessFactor"),0.0),
         };
+        let extras,_ = json::as_string(json::member(item,"extras"));
+        var tree: json::Node[>..] = [];
+        var bytes: u8[>..] = [];
+        let metadata .= gltf_json(extras,tree,bytes);
+        let scatter = json::member(metadata,"gooseShotSubsurface");
+        if scatter {
+            var radius: f32[3] = [0;3];
+            let radii = json::member(scatter,"radius");
+            if integer(json::member(scatter,"version")) != 1 || !radii || !numbers(radii,radius) {
+                return "invalid Goose Shot subsurface settings";
+            }
+            m.subsurface = scalar(json::member(scatter,"weight"),-1);
+            m.subsurface_radius = v(radius[0],radius[1],radius[2]);
+        }
         if !valid_material(m) { return "invalid glTF material factors"; }
         // Validate the base color as a unit factor before using it as
         // emission. Zero albedo and IOR 1 remove diffuse and Fresnel terms.
@@ -82,7 +97,7 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             let base = m.albedo;
             m = Material { albedo: float3_0, roughness: 1.0, emission: base, ior: 1.0, coat_roughness: 0.0,
                            alpha: m.alpha, alpha_mask: m.alpha_mask, alpha_cutoff: m.alpha_cutoff,
-                           unlit_base: true };
+                           unlit_base: true, subsurface: m.subsurface, subsurface_radius: m.subsurface_radius };
         }
         let err = read_maps(m, s, item, pbr, path, views, sources, images, with_maps, object(unlit));
         if err.len != 0 { return err; }

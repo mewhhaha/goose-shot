@@ -71,7 +71,8 @@ fn geometry(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&) -> b
 
 fn fraction(x: f32) -> bool { finite(x) && x >= 0.0 && x <= 1.0 }
 fn valid_material(m: Material) -> bool {
-    valid_fibers(m) &&
+    valid_fibers(m) && fraction(m.subsurface) && finite(m.subsurface_radius) &&
+    m.subsurface_radius.x >= 0 && m.subsurface_radius.y >= 0 && m.subsurface_radius.z >= 0 &&
     fraction(m.occlusion_strength) && fraction(m.alpha) && finite(m.alpha_cutoff) && m.alpha_cutoff >= 0.0 &&
     fraction(m.albedo.x) && fraction(m.albedo.y) && fraction(m.albedo.z) &&
     fraction(m.metallic) && fraction(m.roughness) && fraction(m.clearcoat) &&
@@ -96,6 +97,11 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
             out.append("\"name\":");
             json::format_string(out,label);
             out.push(',');
+        }
+        if m.subsurface > 0 || m.subsurface_radius != float3_0 {
+            let r = m.subsurface_radius;
+            format(out,"\"extras\":{\"gooseShotSubsurface\":{\"version\":1,\"weight\":",m.subsurface,
+                   ",\"radius\":[",r.x,",",r.y,",",r.z,"]}},");
         }
         if m.unlit_base {
             // COLOR_0 multiplies base color in glTF, never emissiveFactor.

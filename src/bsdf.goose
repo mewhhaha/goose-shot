@@ -140,11 +140,16 @@ fn cloth_sheen(base: float3, f: const Finish&, nv: f32, nl: f32, nh: f32) -> flo
     base*attenuate+f.sheen*response
 }
 
-fn evaluate_view(f: const Finish&, view: const ViewTerms&, nl: f32, vh: f32, nh: f32, h: float3 = float3_0) -> float3 {
+fn evaluate_view(f: const Finish&, view: const ViewTerms&, nl: f32, vh: f32, nh: f32, h: float3 = float3_0, diffuse_only: bool = false) -> float3 {
     if !f.glossy && f.coat == 0.0 && f.sheen == float3_0 { return f.kd * (nl * INV_PI); }
     let p5 = fifth(1.0 - cosine(vh));
     let diffuse = max(0.0, min((1.0 - f.dielectric)*(1.0 - f.tail*p5), view.substrate));
     let kd = diffuse * nl * INV_PI;
+    if diffuse_only {
+        let sheen = 1.0-0.5*peak(f.sheen)*max(fifth(1.0-nl),fifth(1.0-view.nv));
+        let base = 1.0-f.coat*(0.04+0.96*p5);
+        return f.kd * (kd*sheen*base);
+    }
     var red = f.kd.x * kd;
     var green = f.kd.y * kd;
     var blue = f.kd.z * kd;
