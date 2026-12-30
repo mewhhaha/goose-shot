@@ -36,8 +36,8 @@ fn draw_tree(depth: f32[>..]&, rgb: float3[>..]&, m: const Mesh&, side: bool, co
         let n = normalize(m.normals[f.x]+m.normals[f.y]+m.normals[f.z]);
         let sun = abs(dot(n,light));
         let shade = color*(0.48+0.72*sun);
-        for y in (lo.y as i64)..(ceil(hi.y) as i64) {
-            for x in (lo.x as i64)..(ceil(hi.x) as i64) {
+        for y in (floor(lo.y) as i64)..(ceil(hi.y) as i64) {
+            for x in (floor(lo.x) as i64)..(ceil(hi.x) as i64) {
                 let v0 = edge_tree(c,a,x+0.5,y+0.5)/area;
                 let w = edge_tree(a,b,x+0.5,y+0.5)/area;
                 let u = 1-v0-w;
@@ -78,10 +78,10 @@ fn capture(cards: Scene&, sheet: u8[>..]&, row: i64, col: i64, wood: const Mesh&
             covered += hits;
             let col0 = sum/max(hits,1);
             let final = (sum+v(241,242,236)*(4-hits))*0.25;
-            for channel,j in [final.x,final.y,final.z] { sheet[at+j] = channel as u8; }
+            for channel,j in [final.x,final.y,final.z] { sheet[at+j] = floor(channel) as u8; }
             if col == 0 {
                 for channel in [col0.x,col0.y,col0.z] {
-                    cutout.push(channel as u8);
+                    cutout.push(floor(channel) as u8);
                 }
                 cutout.push(((hits*255+2)/4) as u8);
             }

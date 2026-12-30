@@ -182,7 +182,9 @@ fn primary(wood: Mesh&, tree: Tree&, slot: i64) {
     let angle = p.angle*0.017453293;
     var lift = min(reach*trig::cos(angle)/trig::sin(angle),p.height*size*(1-t)*0.87);
     if p.form == Form.Broadleaf { lift += p.height*size*0.13*u*u; }
-    let radius = p.radius*size*(1-p.taper*t)*0.54;
+    // Narrow crowns can make a shoot shorter than the trunk radius.
+    // Bound the section radius so the inner side of its arch cannot fold.
+    let radius = min(p.radius*size*(1-p.taper*t)*0.54,reach*0.25);
     let arch = if p.form == Form.Conifer { -0.09 } else { 0.11 };
     let bend = cross(v(0,1,0),dir)*(0.17*(next_random(state)-0.5));
     var path: SweepPoint[..7] = [];
@@ -211,18 +213,27 @@ fn twig(wood: Mesh&, tree: Tree&, parent: i64, slot: i64) {
     let radius = tree.sections[b.first].radius*(1-p.taper*t)*0.56;
     let clearance = max(0.0,start.y*0.98-1.2*p.leaf_length);
     let fall = min(clearance,p.height*size*p.droop*(0.64+0.62*next_random(state)));
+    // A pendant tip curls back only if it can also descend. Otherwise
+    // the two final rings can fold against the preceding segment.
+    let curl = min(1.0,fall/span);
     var path: SweepPoint[..6] = [];
+    var limit = radius;
     for i in 6 {
         let f: f32 = i/5.0;
         var point = start;
         if p.form == Form.Weeping {
-            point += radial*(span*f*(1.55-f))+v(0,span*f*(1-f)-fall*f,0);
+            point += radial*(span*f*(1.55-curl*f))+v(0,span*f*(1-f)-fall*f,0);
         } else {
             let up: f32 = if p.form == Form.Conifer { 0.22 } else { 0.89 };
             point += (radial+v(0,up*(0.6+0.4*f),0))*span*f - v(0,fall*f*f,0);
         }
+        if i > 0 && (fall > 0 || p.form == Form.Weeping) {
+            limit = min(limit,distance(point,path[i-1].center)*0.25);
+        }
         path.push(SweepPoint { point,radius*(1-p.taper*f) });
     }
+    // At a tight bend the inner surface must fit between adjacent rings.
+    if limit < radius { for &section in path { section.radius *= limit/radius; } }
     limb(wood,tree,path,id,parent,t,2);
 }
 

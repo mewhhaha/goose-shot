@@ -104,6 +104,27 @@ fn compare(p: species::Profile) {
 
 fn main() {
     for p in [species::oak(),species::pine(),species::willow()] { compare(p); }
+    // A thick trunk and compact crown produce very short upper branches.
+    // Their sweep rings must retain outward-facing triangles.
+    var compact = species::pine();
+    compact.spread = compact.height*0.08;
+    compact.radius = compact.height*0.075;
+    compact.crown_start = 0.2;
+    compact.taper = 0.2;
+    compact.angle = 90;
+    compact.clusters = 1;
+    compact.blades = 1;
+    var tree = species::Tree {};
+    var wood = Mesh {};
+    var leaves = Mesh {};
+    assert(species::grow(wood,leaves,tree,compact) == "");
+    inspect(wood,leaves,tree);
+    compact.form = species::Form.Weeping;
+    for droop in [0.0,0.012] {
+        compact.droop = droop as f32;
+        assert(species::grow(wood,leaves,tree,compact) == "");
+        inspect(wood,leaves,tree);
+    }
     let invalid = species::Profile { bud_spacing: 0 };
     assert(species::estimate(invalid).branches == 0);
     var twigs = species::oak();

@@ -42,7 +42,8 @@ fn main() {
 
 - `height` measures the trunk. New shoots and leaves can extend beyond
   it. `radius`, `flare` and `taper` set trunk width, extra root width and
-  fractional radius loss along a limb.
+  fractional radius loss along a limb. Primary branch radii are capped
+  at a quarter of their horizontal reach to keep short arches from folding.
 - `crown_start` is a fraction of trunk height. `crown_peak` positions the
   widest whorl within the crown. `spread` controls primary branch reach
   in world units. `angle` is the nominal angle from vertical in degrees.
