@@ -165,15 +165,15 @@ fn film<Draw,Read,Shade>(var spec: Film, readers: const importer::Reader[:], eff
     parse_options(spec, opt, arguments);
     let bad = importer::check(readers);
     if bad.len > 0 { fail(bad); }
-    if opt.list_readers { importer::describe(readers); return; }
     let project = opt.input.len != 0 && !importer::native(opt.input);
     if !project && opt.custom.options.len+opt.custom.require.len > 0 { fail("reader options need a custom input"); }
     if opt.input_deps && !project { fail("--input-deps needs a custom input"); }
+    if project && readers.len > 0 && opt.clip >= 0 { fail(str(opt.input," custom readers provide static models only")); }
+    if opt.query != FilmQuery.None { print_query(spec,opt,readers); return; }
     if opt.directory.len > 0 && !make_dir(opt.directory) { fail("unable to create frame directory"); }
     let start = clock_ns();
     var model = Scene {};
     let builtin_input = if project && readers.len > 0 {
-        if opt.clip >= 0 { fail(str(opt.input," custom readers provide static models only")); }
         var result = importer::Result {};
         if !importer::decode(model,opt.input,readers,result,opt.custom,false,Read) { fail(result.error); }
         if opt.input_deps { print("{\"version\":1,\"files\":[",result.related,"]}"); }
