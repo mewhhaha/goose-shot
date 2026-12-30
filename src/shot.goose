@@ -4,6 +4,7 @@ import .sdf;
 import .sim;
 import .rigid;
 import .rig;
+import .ik;
 import .groom;
 import .water;
 import .soft;
