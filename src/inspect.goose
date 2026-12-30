@@ -1,6 +1,7 @@
 import .interchange;
 import .render;
 import .pick_lights;
+import binary;
 
 fn nonnegative(x: float3) -> bool { finite3(x) && x.x >= 0.0 && x.y >= 0.0 && x.z >= 0.0 }
 fn normalized(x: f32) -> bool { x >= 0.0 && x <= 1.0 }
@@ -131,7 +132,11 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     var tree = Tree {};
     build_tree(tree,w,s.materials);
     prepare_masks(tree,w,s);
-    let h = trace(tree, origin + ray*cam.near, ray, 1.0e30, -1, false);
+    // The rasterizer includes geometry exactly on the positive near plane.
+    // trace uses a strict lower bound, so pass the previous float and keep
+    // the original ray origin. The usual self-hit epsilon is for bounces.
+    let after = binary::f32_of_bits(binary::bits_of_f32(cam.near)-1);
+    let h = trace(tree, origin, ray, 1.0e30, -1, false, after);
     var line: u8[>..] = [];
     if as_json {
         header(line,"pick",number,cam);
@@ -151,7 +156,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     // coordinates belong to the authored mesh, before that swap.
     var weights = v(1.0-(h.u+h.v),h.u,h.v);
     if scale.x*scale.y*scale.z < 0.0 { swap(weights.y,weights.z); }
-    let pt = surface(w, h.id, origin + ray*(h.t+cam.near), ray, h.u, h.v);
+    let pt = surface(w, h.id, origin + ray*h.t, ray, h.u, h.v);
     let m .= s.materials[f.material];
     let color = sample_material(s,m,pt.uv,pt.p,pt.uv1);
     let normal = mapped_normal(s,m,w,h.id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,-ray);
@@ -167,7 +172,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     }
     if as_json {
         // Parallel rays measure distance from their own sensor position.
-        let depth = h.t+cam.near;
+        let depth = h.t;
         let set = if m.texture < 0 && m.emission_texture >= 0 { m.uv_sets.emission } else { m.uv_sets.base_color };
         let uv = texture::transform_uv(m,if set == 1 { pt.uv1 } else { pt.uv }) + m.uv_offset;
         if !finite3(pt.p) || !finite3(pt.g) || !finite3(normal) || !finite3(reflected) ||
@@ -202,7 +207,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         return "";
     }
     print("object=", f.object, " material=", f.material, " triangle=", h.id,
-          " depth=", h.t+cam.near, " position=", pt.p, " normal=", normal, " uv=", pt.uv,
+          " depth=", h.t, " position=", pt.p, " normal=", normal, " uv=", pt.uv,
           " albedo=", color.albedo, " roughness=", color.roughness,
           " metallic=", color.metallic, " emission=", color.emission,
           " face=",faces[h.id]," weights=",weights);

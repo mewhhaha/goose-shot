@@ -29,7 +29,8 @@ def cubes(folder):
         a, b, hit = map(json.loads, output.splitlines())
         lo, hi = (a, b)[i]["bounds"]
         assert [hi[k]-lo[k] for k in (0, 1)] == [32, 32]
-        assert hit["hit"] and hit["object"] == i and math.isclose(hit["depth"], distance, abs_tol=2e-6)
+        assert hit["hit"] and hit["front"] and hit["object"] == i
+        assert math.isclose(hit["depth"], distance, abs_tol=2e-6)
         assert math.isclose(hit["depth"], depth[48][x][0], abs_tol=1e-5)
         assert hit["units_per_pixel"] == 1/32 and hit["view_dir"] == [0, 0, 1]
     result = run(*size, *flags, "--fit", "--qa", "--qa-strict", film=film)
@@ -37,6 +38,9 @@ def cubes(folder):
     run(*size, "--ortho", "-3", "--lint", film=film, ok=False)
     assert run(*size, "--input", "build/ortho-cubes.glb", "--scout", film=film) == run(
         *size, "--input", "build/ortho-cubes.glb", "--ortho", "0", "--scout", film=film)
+    perspective = json.loads(run(*size, "--input", "build/ortho-cubes.glb",
+                                 "--pick", "40,48", "--json", film=film))
+    assert perspective["front"] and perspective["depth"] == 3 and perspective["distance"] > 3
 
 
 def tiles(folder):

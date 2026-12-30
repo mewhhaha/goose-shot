@@ -76,8 +76,7 @@ fn fit_validated(s: Scene&, width: i64, height: i64) -> const u8[:] {
     let blur = s.camera.aperture*half_depth*max(sx,sy);
     var distance = if cam.orthographic { half_depth+max(span,cam.near as f64) }
                    else { (pinhole + sqrt(pinhole*pinhole+4.0*blur))*0.5 };
-    // A pick begins at the near plane and trace ignores the first
-    // 1e-6 scene units. Leave room for very small or flat subjects.
+    // Leave room for rounding near the clipping plane on small or flat subjects.
     distance = max(distance,half_depth+cam.near+2.0e-6);
 
     // Allow a few float32 rounding steps when writing the fitted pose.

@@ -102,7 +102,9 @@ fn tilted_card() {
 }
 
 fn cubes(s: Scene&, f: Frame) {
-    s.camera = Camera { eye: v(0,0,5),aim: float3_0 };
+    // The first cube starts exactly at the near plane. It must remain
+    // visible to both pick rays and the rasterizer.
+    s.camera = Camera { eye: v(0,0,5),aim: float3_0,near: 3 };
 }
 
 fn main() {
