@@ -44,6 +44,7 @@ fn field(text: const u8[:], at: i64&) -> const u8[:], i64 {
 fn parse(track: Track&, text: const u8[:]) -> Diagnostic {
     var cues: Cue[>..] = [];
     var line = 0;
+    var previous_end: f64 = 0;
     var at = 0;
     while at < text.len {
         line++;
@@ -62,8 +63,8 @@ fn parse(track: Track&, text: const u8[:]) -> Diagnostic {
         let hi,ok_b = parse_flt(b);
         let from = lo as f32;
         let to = hi as f32;
-        if !ok_a || !is_finite(from) || lo < 0 ||
-           (cues.len > 0 && from < cues[cues.len-1].end) {
+        // Check the source times before rounding to playback precision.
+        if !ok_a || !is_finite(from) || lo < previous_end {
             return Diagnostic { "expected a nonnegative start after the previous cue",line,ca };
         }
         if !ok_b || !is_finite(to) || to <= from {
@@ -86,6 +87,7 @@ fn parse(track: Track&, text: const u8[:]) -> Diagnostic {
         var cue = Cue { from,to,[],strength,line,ct,!optional };
         cue.name.append(name);
         cues.push(cue);
+        previous_end = hi;
     }
     track.cues.clear();
     track.cues.append(cues);

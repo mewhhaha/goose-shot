@@ -106,6 +106,9 @@ fn check_errors() {
     assert(duplicate.message.len > 0 && line.segments.len == 2);
     let reversed = viseme::parse(cues,"# intro\n  1  0.5 M");
     assert(reversed.message.len > 0 && reversed.line == 2 && reversed.column == 6);
+    // At one hour these two overlapping boundaries round to one float32.
+    let overlap = viseme::parse(cues,"3599 3600.0001 M\n  3600.00005 3601 A");
+    assert(overlap.message.len > 0 && overlap.line == 2 && overlap.column == 3);
     for text in ["1 1 E","-0.1 1 A","0 1 A\n0.5 2 A","0 1","0 1 ?","0 1 A 2",
                  "one 1 A","0 1e100 A","0 1 A 1 extra","0 1 A -0.5"] {
         let d = viseme::parse(cues,text);
