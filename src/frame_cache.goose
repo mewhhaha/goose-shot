@@ -11,6 +11,7 @@ root struct State {
     positions: float3[>..] = [],
     normals: float3[>..] = [],
     uvs: float2[>..] = [],
+    uvs1: float2[>..] = [],
     faces: int3[>..] = [],
     meshes: MeshRange[>..] = [],
     instances: Instance[>..] = [],
@@ -62,6 +63,7 @@ fn matches(state: State&, s: const Scene&, var cfg: Render, fixed_input: bool) -
         if !retain(state.faces,s.faces) { same = false; }
         if !retain(state.normals,s.normals) { same = false; }
         if !retain(state.uvs,s.uvs) { same = false; }
+        if !retain(state.uvs1,s.uvs1) { same = false; }
     }
     same
 }
@@ -73,7 +75,7 @@ enum Change { Rebuild, CameraOnly, Unchanged }
 fn fits(s: const Scene&, fixed_input: bool) -> bool {
     var bytes = bytes_of(s.lights[..]).len + bytes_of(s.suns[..]).len + bytes_of(s.materials[..]).len;
     if !fixed_input {
-        bytes += bytes_of(s.positions[..]).len + bytes_of(s.normals[..]).len + bytes_of(s.uvs[..]).len +
+        bytes += bytes_of(s.positions[..]).len + bytes_of(s.normals[..]).len + bytes_of(s.uvs[..]).len + bytes_of(s.uvs1[..]).len +
                  bytes_of(s.faces[..]).len + bytes_of(s.meshes[..]).len + bytes_of(s.instances[..]).len;
     }
     bytes <= 32*1024*1024

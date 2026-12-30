@@ -57,6 +57,19 @@ fn apply_target(s: Scene&, range: MeshRange, attrs: json::Node?, target: json::N
             if normal { s.normals[j] += d*weight; }
         }
     }
+    if range.has_uv1 {
+        let second = uv_accessor(target,1);
+        if second != -1 {
+            var storage: u8[>..] = [];
+            let delta = stream(views,accessors,second,2,storage,StreamRole.MorphUV);
+            if delta.count != range.vertex_count { return "invalid glTF morph UV1 accessor"; }
+            for i in delta.count {
+                let k = range.first_vertex+i;
+                s.uvs1[k] += read_uv(delta,i)*weight;
+                if !finite(s.uvs1[k].x) || !finite(s.uvs1[k].y) { return "non-finite glTF morphed UV1"; }
+            }
+        }
+    }
     let id = uv_accessor(target,coord);
     if id != -1 {
         var storage: u8[>..] = [];

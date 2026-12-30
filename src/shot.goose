@@ -264,7 +264,7 @@ fn check_animation_pose(base: const Scene&, s: const Scene&) -> const u8[:] {
         }
     }
     if s.meshes != base.meshes || s.positions != base.positions || s.normals != base.normals ||
-       s.uvs != base.uvs || s.faces != base.faces {
+       s.uvs1 != base.uvs1 || s.uvs != base.uvs || s.faces != base.faces {
         return "animation changed mesh data. Use --export for a single deformed pose";
     }
     if s.materials != base.materials || s.textures != base.textures || s.texels != base.texels {

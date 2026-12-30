@@ -96,16 +96,15 @@ fn signed_factor(n: json::Node?, fallback: f32) -> f32, bool {
 
 fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
              path: const u8[:], views: const View[:], sources: const i64[:],
-             images: ImageSource[:], with_maps: bool, unlit: bool) -> i64, const u8[:] {
-    var coord = -1;
-    var first_coord = -1;
+             images: ImageSource[:], with_maps: bool, unlit: bool) -> const u8[:] {
+    var mapped = false;
     let extensions = json::member(item, "extensions");
     for slot in MAP_SLOTS {
         // Unlit uses only base color. Other maps can have unrelated UVs.
         if unlit && slot != MapSlot.BaseColor { continue; }
         let container = match slot {
             BaseColor, MetallicRoughness => pbr,
-            Normal, Emission => item,
+            Normal, Emission, Occlusion => item,
             Clearcoat, CoatRoughness => json::member(extensions, "KHR_materials_clearcoat"),
             Transmission => json::member(extensions, "KHR_materials_transmission"),
         };
@@ -114,12 +113,10 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
         let transform = json::member(json::member(info, "extensions"), "KHR_texture_transform");
         let base = integer(json::member(info, "texCoord"), 0);
         let selected = integer(json::member(transform, "texCoord"), base);
-        if base < 0 || selected < 0 { return 0, "invalid glTF texture coordinate set"; }
-        // Geometry-only loads preserve the first requested UV set.
-        if first_coord == -1 { first_coord = selected; }
+        if base < 0 || selected < 0 || selected > 1 { return "invalid glTF texture coordinate set"; }
         if !with_maps { continue; }
         let texture, err = read_map(s, info, path, views, sources, images, color_map(slot));
-        if err.len != 0 { return 0, err; }
+        if err.len != 0 { return err; }
         if texture < 0 { continue; }
 
         var scale: f32[2] = [1.0; 2];
@@ -128,20 +125,33 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
         if (transform && !object(transform)) || !ok || abs(angle) > 1e12 ||
            !numbers(json::member(transform, "scale"), scale) ||
            !numbers(json::member(transform, "offset"), offset) {
-            return 0, "invalid glTF texture transform";
+            return "invalid glTF texture transform";
         }
         let uv_scale = float2 { scale[0], scale[1] };
         let uv_offset = float2 { offset[0], offset[1] };
-        if coord != -1 {
-            if coord != selected { return 0, "glTF material maps must share one TEXCOORD_n UV set"; }
+        if mapped {
             if m.uv_scale != uv_scale || m.uv_offset != uv_offset || m.uv_rotation != angle {
-                return 0, "glTF material maps must share one KHR_texture_transform";
+                return "glTF material maps must share one KHR_texture_transform";
             }
         }
-        coord = selected;
+        mapped = true;
         m.uv_scale = uv_scale;
         m.uv_offset = uv_offset;
         m.uv_rotation = angle;
+        let set = selected as u8;
+        match slot {
+            BaseColor => {
+                if unlit { m.uv_sets.emission = set; }
+                m.uv_sets.base_color = set;
+            },
+            Normal => { m.uv_sets.normal = set; },
+            MetallicRoughness => { m.uv_sets.metallic_roughness = set; },
+            Emission => { m.uv_sets.emission = set; },
+            Clearcoat => { m.uv_sets.clearcoat = set; },
+            CoatRoughness => { m.uv_sets.coat_roughness = set; },
+            Transmission => { m.uv_sets.transmission = set; },
+            Occlusion => { m.uv_sets.occlusion = set; },
+        }
         match slot {
             BaseColor => {
                 if unlit {
@@ -156,7 +166,7 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
             },
             Normal => {
                 let strength, valid = signed_factor(json::member(info, "scale"), 1.0);
-                if !valid { return 0, "invalid glTF normal texture scale"; }
+                if !valid { return "invalid glTF normal texture scale"; }
                 m.normal_texture = texture;
                 m.normal_scale = strength;
             },
@@ -165,9 +175,14 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
             Clearcoat => { m.clearcoat_texture = texture; },
             CoatRoughness => { m.coat_roughness_texture = texture; },
             Transmission => { m.transmission_texture = texture; },
+            Occlusion => {
+                m.occlusion_texture = texture;
+                m.occlusion_strength = scalar(json::member(info,"strength"),1.0);
+                if !fraction(m.occlusion_strength) { return "invalid glTF occlusion strength"; }
+            },
         }
     }
-    return if coord >= 0 { coord } else { max(0, first_coord) }, "";
+    return "";
 }
 
 // Loading a new model replaces its material maps. Keep the active panorama
@@ -207,6 +222,7 @@ fn replace_model_maps(scene: Scene&, model: const Scene&, shared: bool = false) 
         if m.clearcoat_texture >= 0 { m.clearcoat_texture += base; }
         if m.coat_roughness_texture >= 0 { m.coat_roughness_texture += base; }
         if m.transmission_texture >= 0 { m.transmission_texture += base; }
+        if m.occlusion_texture >= 0 { m.occlusion_texture += base; }
     }
     return "";
 }

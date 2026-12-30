@@ -69,7 +69,7 @@ fn geometry(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&) -> b
 
 fn fraction(x: f32) -> bool { finite(x) && x >= 0.0 && x <= 1.0 }
 fn valid_material(m: Material) -> bool {
-    fraction(m.alpha) && finite(m.alpha_cutoff) && m.alpha_cutoff >= 0.0 &&
+    fraction(m.occlusion_strength) && fraction(m.alpha) && finite(m.alpha_cutoff) && m.alpha_cutoff >= 0.0 &&
     fraction(m.albedo.x) && fraction(m.albedo.y) && fraction(m.albedo.z) &&
     fraction(m.metallic) && fraction(m.roughness) && fraction(m.clearcoat) &&
     fraction(m.coat_roughness) && fraction(m.transmission) &&
@@ -94,7 +94,8 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
         out.push('}');
         if m.alpha_mask { format(out,",\"alphaMode\":\"MASK\",\"alphaCutoff\":",m.alpha_cutoff); }
         format(out, ",\"emissiveFactor\":[", color.x, ",", color.y, ",", color.z, "]");
-        if !write_map(out, m, MapSlot.Normal, indices, transformed) ||
+        if !write_map(out, m, MapSlot.Occlusion, indices, transformed) ||
+           !write_map(out, m, MapSlot.Normal, indices, transformed) ||
            !write_map(out, m, MapSlot.Emission, indices, transformed) { return false; }
         format(out, ",\"extensions\":{\"KHR_materials_ior\":{\"ior\":", m.ior,
                "},\"KHR_materials_transmission\":{\"transmissionFactor\":", m.transmission);
@@ -113,7 +114,7 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
 }
 
 fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes: const SceneNode[:],
-                   first_pair: i64, pairs: i64, shapes: Shapes, first_shape: i64) {
+                   first_pair: i64, pairs: i64, shapes: Shapes, first_shape: i64, lightmap: const i64[:]) {
     // Link siblings in reverse order for a linear-time walk in scene order.
     var first: i64[>..] = [];
     var sibling: i64[>..] = [];
@@ -185,12 +186,13 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes
                 let a = (item.mesh as i64) * 4;
                 format(meshes, "{\"primitives\":[{\"attributes\":{\"POSITION\":", a, ",\"NORMAL\":", a + 1,
                        ",\"TEXCOORD_0\":", a + 2);
+                if lightmap[item.mesh] >= 0 { format(meshes,",\"TEXCOORD_1\":",lightmap[item.mesh]); }
                 for group in pairs {
                     format(meshes,",\"JOINTS_",group,"\":",first_pair+2*group,
                            ",\"WEIGHTS_",group,"\":",first_pair+2*group+1);
                 }
-                if tangents[item.mesh] >= 0 && needs_tangents(s, item.material) {
-                    format(meshes, ",\"TANGENT\":", tangents[item.mesh]);
+                if tangents[tangent_key(s,item)] >= 0 && needs_tangents(s, item.material) {
+                    format(meshes, ",\"TANGENT\":", tangents[tangent_key(s,item)]);
                 }
                 format(meshes, "},\"indices\":", a + 3, ",\"material\":", item.material);
                 if item.mesh == shapes.mesh && shapes.targets.len > 0 {
@@ -236,9 +238,12 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
     var text: u8[>..] = [];
     text.append("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Goose Shot\"}");
     var tangents: i64[>..] = [];
-    tangents.resize(s.meshes.len, -1);
+    tangents.resize(s.meshes.len*2, -1);
     var first_view = write_tangents(s, bin, views, acc, tangents, nodes);
     if first_view < 0 { return "glTF tangent stream exceeds the buffer limit"; }
+    var lightmap: i64[>..] = [];
+    lightmap.resize(s.meshes.len,-1);
+    if !write_lightmap_uvs(s,bin,views,acc,lightmap,first_view) { return "glTF UV1 exceeds buffer limit"; }
     let first_pair = first_view+3;
     var pairs = 0;
     if skin.inverse.len > 0 {
@@ -259,7 +264,7 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
             return "glTF morphs exceed the buffer limit";
         }
     }
-    write_instances(text,s,tangents,nodes,first_pair,pairs,shapes,first_shape);
+    write_instances(text,s,tangents,nodes,first_pair,pairs,shapes,first_shape,lightmap);
     if curves.len != 0 {
         if !write_curves(text,bin,views,acc,curves,clip.name,s.meshes.len,first_view,shapes.targets.len) {
             return "glTF curves exceed the buffer limit";

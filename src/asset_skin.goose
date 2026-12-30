@@ -240,6 +240,7 @@ fn copy_skin_mesh(s: Scene&, r: MeshRange) -> i32 {
         s.positions.push(p);
         s.normals.push(n);
         s.uvs.push(uv);
+        if s.uvs1.len > 0 { let second = s.uvs1[i]; s.uvs1.push(second); }
     }
     let offset = (v0-r.first_vertex) as i32;
     for i in r.first_face..r.first_face+r.face_count {
@@ -247,7 +248,7 @@ fn copy_skin_mesh(s: Scene&, r: MeshRange) -> i32 {
         s.faces.push(int3 { f.x+offset, f.y+offset, f.z+offset });
     }
     let id = s.meshes.len as i32;
-    s.meshes.push(MeshRange { v0, r.vertex_count, f0, r.face_count });
+    s.meshes.push(MeshRange { v0, r.vertex_count, f0, r.face_count, r.has_uv1 });
     return id;
 }
 
@@ -270,7 +271,7 @@ fn apply_skins(s: Scene&, plan: SkinPlan&, seen: const bool[:], parent: const i6
         }
         let source = job.key.mesh;
         let r = s.meshes[source];
-        plan.remaining_bytes -= 32*r.vertex_count + 12*r.face_count;
+        plan.remaining_bytes -= (if s.uvs1.len > 0 { 40 } else { 32 })*r.vertex_count + 12*r.face_count;
         if plan.remaining_bytes < 0 || s.positions.len + r.vertex_count > 2147483647 {
             return "glTF skinned geometry exceeds the import limit";
         }
