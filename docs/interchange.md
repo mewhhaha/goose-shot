@@ -4,6 +4,7 @@ Choose a file format by its extension. Each function returns an empty byte
 slice on success or an error message on failure. Loads replace the destination
 only after successful parsing. Saves use atomic file replacement.
 
+Use [material variants](variants.md) for named finishes on shared meshes.
 For project-specific formats, [register a Goose reader](readers.md).
 Use [asset budgets](budgets.md) to check geometry, materials and texture
 memory against a target profile before an export replaces the last build.
@@ -103,7 +104,7 @@ are rejected.
   factors round-trip. Keep all color and unit factors in the range [0, 1],
   emission nonnegative and IOR at least 1.
 - The importer supports `KHR_materials_ior`, `KHR_materials_emissive_strength`,
-  `KHR_materials_unlit`, `KHR_texture_transform` and the factors and [scalar maps](#material-textures) of
+  `KHR_materials_unlit`, `KHR_materials_variants`, `KHR_texture_transform` and the factors and [scalar maps](#material-textures) of
   `KHR_materials_transmission` and `KHR_materials_clearcoat`. Other required
   extensions produce an error.
 - [Vertex colors](vertex_colors.md) round-trip as linear `COLOR_0` RGBA.

@@ -1,6 +1,6 @@
 // Shared geometry conventions for the file readers and writers.
 namespace asset;
-import .types;
+import .variants;
 import binary;
 import os;
 
@@ -127,18 +127,38 @@ fn check_mesh<Source>(s: const Source&, r: MeshRange) -> const u8[:] {
 
 fn check_scene(s: const Scene&) -> const u8[:] {
     if s.instances.len == 0 { return "scene has no mesh instances"; }
+    let names = looks::validate(s);
+    if names.len > 0 { return names; }
+    // Compute UV requirements once per override, even when many instances
+    // share the same glTF primitive.
+    var uv1: i32[>..] = [];
+    for entry in s.variant_maps {
+        var need = if entry.next < 0 { -1 } else { uv1[entry.next] };
+        let m .= s.materials[entry.material];
+        for slot in MAP_SLOTS {
+            if map_texture(m,slot) < 0 { continue; }
+            let set = map_uv(m,slot);
+            if set > 1 { return "invalid variant material UV set"; }
+            if set == 1 { need = entry.material; }
+        }
+        uv1.push(need);
+    }
     for item,primitive in s.instances {
         if item.mesh < 0 || item.mesh >= s.meshes.len ||
            item.material < 0 || item.material >= s.materials.len {
             return "invalid mesh or material index";
         }
         if !valid_transform(item.transform) { return "invalid instance transform"; }
-        let m .= s.materials[item.material];
+        if item.mapping >= 0 && uv1[item.mapping] >= 0 && !s.meshes[item.mesh].has_uv1 {
+            return missing_uv(uv1[item.mapping],primitive,1);
+        }
+        let original = looks::original(item);
+        let m .= s.materials[original];
         if m.uv_sets != (UVSets {}) {
             for slot in MAP_SLOTS {
                 let set = map_uv(m,slot);
                 if map_texture(m,slot) >= 0 && (set > 1 || (set == 1 && !s.meshes[item.mesh].has_uv1)) {
-                    return missing_uv(item.material,primitive,set);
+                    return missing_uv(original,primitive,set);
                 }
             }
         }
