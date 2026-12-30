@@ -3,6 +3,7 @@
 namespace decal;
 import .textures;
 import .asset_common;
+import dictionary;
 
 fn check(s: const Scene&, p: const Projector&) -> const u8[:] {
     if p.receiver < 0 || p.receiver >= s.instances.len || p.id < 0 { return "invalid decal receiver or ID"; }
@@ -69,11 +70,13 @@ fn find(s: const Scene&, receiver: i32, id: i32) -> i64 {
 }
 
 fn validate_stack(s: const Scene&) -> const u8[:] {
+    var ids = dictionary<i64,bool> {};
     for &p,i in s.decals {
         let error = check(s,p);
         if error != "" { return error; }
         if i > 0 && !before(s.decals[i-1],p) { return "decal stack is out of order"; }
-        if find(s,p.receiver,p.id) != i { return "duplicate decal ID on receiver"; }
+        let key = ((p.receiver as i64)<<32)+p.id;
+        if !ids.insert(key,true) { return "duplicate decal ID on receiver"; }
     }
     ""
 }
@@ -146,8 +149,12 @@ fn sample(s: const Scene&, index: i32, uv: float2, alpha: bool = false) -> float
 }
 
 fn project_local(s: const Scene&, p: const Projector&, q: Local) -> Hit {
-    let n = unit(p.outward);
     let delta = q.point-p.center;
+    // Reject distant stamps before building a tangent frame or
+    // evaluating a trigonometric function. Include box corners.
+    let radius2 = 0.25*length_sq(p.size)+sq(max(p.ahead,p.behind));
+    if length_sq(delta) > radius2*1.00001 { return Hit {}; }
+    let n = unit(p.outward);
     let d = dot(delta,n);
     if d < -p.behind || d > p.ahead || !is_finite(d) { return Hit {}; }
     let cosine = dot(n,q.normal);

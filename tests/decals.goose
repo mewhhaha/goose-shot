@@ -1,4 +1,5 @@
 import shot from "../src";
+import crest from "../studies";
 
 fn close(got: float3, expected: float3) { assert(distance(got,expected) < 0.00001); }
 
@@ -180,10 +181,76 @@ fn reflection() {
     assert(image[480] == float3_0);
 }
 
+fn curved() {
+    var s = Scene {};
+    crest::shield(s,Transform {},192);
+    s.camera = Camera { eye:v(0,0,3),aim:float3_0,ortho_height:2.1 };
+    let base = s.materials[0];
+    let cfg = Render { width:128,height:128,spp:1,pass:Pass.Albedo };
+    var image: float3[>..] = [];
+    var front: float3[>..] = [];
+    render(s,cfg,front);
+    // The white belly crosses the disconnected central UV columns.
+    let left = 84*128+63;
+    assert(front[left].x > 0.95);
+    close(front[left],front[left+1]);
+    let rotation = spin(v(0,1,0),0.46);
+    let pivot = v(3,0.2,0.9);
+    s.instances[0].transform = Transform { pivot,rotation };
+    s.camera.eye = pivot+rotate(rotation,v(0,0,3));
+    s.camera.aim = pivot;
+    render(s,cfg,image);
+    var common = 0;
+    for color,i in front {
+        if color == float3_0 { continue; }
+        assert(distance(image[i],color) < 0.001);
+        common++;
+    }
+    assert(common > 11000);
+    // An offset of only 55 mm separates the rear face. Keep it
+    // unpainted even though the depth limit is 230 mm.
+    s.camera.eye = pivot+rotate(rotation,v(0,0,-3));
+    render(s,cfg,image);
+    for c in image { if c != float3_0 { close(c,base.albedo); } }
+    print("verified ",common," painted receiver pixels under rigid motion");
+}
+
+fn cached() {
+    var s = Scene {};
+    panel_scene(s);
+    s.camera.ortho_height = 0;
+    s.camera.fov = 24;
+    point_light(s,v(0,0,2),rgb(7));
+    let cfg = Render { width:27,height:27,spp:1 };
+    var w = World {};
+    var tree = Tree {};
+    var grid = ShadowGrid {};
+    var shaders = Shading {};
+    var cache = frame_cache::State { w,tree,grid,shaders };
+    var image: float3[>..] = [];
+    var fresh: float3[>..] = [];
+    for step in 4 {
+        if step == 1 {
+            let paint = decal::Paint { color:v(1,0,0),color_mix:1 };
+            assert(decal::place(s,decal::Projector { receiver:0,paint:paint }) == "");
+        }
+        if step == 2 { s.decals[0].paint.color = v(0,1,0); }
+        if step == 3 { assert(decal::remove(s,0,0)); }
+        render_sample(cache,s,cfg,image,Window {},true,false);
+        render(s,cfg,fresh);
+        for c,i in fresh { close(image[i],c); }
+        let c = image[364];
+        if step == 1 { assert(c.x > c.y); }
+        if step == 2 { assert(c.y > c.x); }
+    }
+}
+
 fn main() {
     sorting();
     projection();
     passes();
     reflection();
+    curved();
+    cached();
     print("verified sorted projectors, transformed picks, shared receivers, masks, seams, finish passes and mirror rays");
 }

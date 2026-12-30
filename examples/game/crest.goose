@@ -12,7 +12,19 @@ fn draw(s: Scene&, f: Frame) {
     crest::trim(s,t);
     var wall = Mesh {};
     rectangle(wall,v(0,0,-1.7),v(8,0,0),v(0,8,0));
-    instance(s,add_mesh(s,wall),Transform {},Material { albedo:v(0.027,0.039,0.064),roughness:0.9 });
+    var paper: float3[>..] = [];
+    for j in 128 {
+        for i in 128 {
+            let x: f32 = (i-63.5)/16;
+            let y: f32 = (j-63.5)/16;
+            let light = max(0.0,1.0-0.18*(sq(x+0.44)+sq(y-0.57)));
+            let shadow = clamp(4.0*(sqrt(sq(x-0.06)+sq(y+0.09))-0.88),0.0,1.0);
+            paper.push(v(0.006,0.008,0.019)+v(0.046,0.065,0.082)*(light*light*shadow));
+        }
+    }
+    let surface,e = texture_linear(s,128,128,paper);
+    assert(e == "");
+    instance(s,add_mesh(s,wall),Transform {},Material { albedo:float3_0,ior:1,emission:float3_1,emission_texture:surface });
     s.camera = Camera { eye:v(0,0,4.2),aim:float3_0,ortho_height:2.44 };
     point_light(s,v(-1.65,2.4,2.3),v(50,45,36));
     point_light(s,v(2.42,-1.6,2.36),v(6.7,9.3,12.6));
