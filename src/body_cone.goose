@@ -11,6 +11,7 @@ struct Cone {
     max_twist: f32 = 3.14159265,
 }
 
+// Applied angles and limit flags. A nonempty message reports failure.
 struct ConeResult {
     message: const u8[:] = "",
     swing: f32 = 0, // applied angular distance from the bind axis
@@ -82,7 +83,12 @@ fn constrain(s: rig::Skeleton&, joint: i32, limits: Cone) -> ConeResult {
     let axis = normalize(u);
     let flip = raw.w < 0 || raw.w == 0 && cone_negative(double3 { raw.x,raw.y,raw.z });
     let signed = if flip { -raw } else { raw };
-    let q = signed/sqrt(norm);
+    // If normalization changes the stored float, measure that rotation
+    // on the first pass too. Near a half turn one ulp can change twist.
+    let unit = signed/sqrt(norm);
+    let stored = if abs(norm-1) <= 2.5e-7 { signed }
+                 else { doubleq { unit.x as f32,unit.y as f32,unit.z as f32,unit.w as f32 } };
+    let q = normalize(stored);
 
     // q = swing * twist. Projecting the vector part onto the axis gives
     // the twist scaled by cos(swing/2). Double precision preserves the
@@ -90,10 +96,10 @@ fn constrain(s: rig::Skeleton&, joint: i32, limits: Cone) -> ConeResult {
     let p = double3 { q.x,q.y,q.z };
     let along = dot(p,axis);
     let radius = sqrt(q.w*q.w+along*along);
-    let singular = radius <= 1e-7;
+    let singular = radius <= 2.5e-7;
     let lo = clamp(limits.min_twist as f64,-PI,PI);
     let hi = clamp(limits.max_twist as f64,-PI,PI);
-    let swing = if singular { PI } else { 2*trig::atan2(length(p-axis*along),radius) };
+    let swing = 2*trig::atan2(length(p-axis*along),radius);
     // At opposite axes, choose the permitted twist closest to zero and
     // factor it out of the half turn to preserve the original orientation.
     let twist = if singular { clamp(0.0,lo,hi) }
@@ -106,9 +112,13 @@ fn constrain(s: rig::Skeleton&, joint: i32, limits: Cone) -> ConeResult {
     // A clamped quaternion rounded to float32 may sit a few ulps outside
     // its boundary. Don't drift when applying the same constraint again.
     let swing_limited = swing-angle > 2.5e-7;
-    let twist_limited = cone_distance(twist,bounded) > 2.5e-7;
+    // With nearly opposite axes, cancellation in dot(p,axis) can turn
+    // half an ulp on an oblique axis into a large apparent twist. Scale
+    // the comparison by cos(swing/2) and include the dot rounding bound.
+    let scale = abs(p.x*axis.x)+abs(p.y*axis.y)+abs(p.z*axis.z);
+    let twist_limited = cone_distance(twist,bounded)*radius > 2.5e-7*radius+1.25e-7*scale;
     let limited = swing_limited || twist_limited;
-    var result = if abs(norm-1) <= 2.5e-7 { signed } else { q };
+    var result = stored;
     if limited {
         let bend = mul(q,conjugate(cone_rotation(axis,twist)));
         let v0 = double3 { bend.x,bend.y,bend.z };

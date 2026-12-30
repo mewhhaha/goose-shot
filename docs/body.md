@@ -107,6 +107,54 @@ and `flex` in radians. `limited` flags a residual above 0.001% of the total
 link length. Move the pelvis or shorten the stride if a foot slips.
 Use [general IK](rigging.md) for arbitrary bind axes and longer chains.
 
+## Limit a shoulder in its bind frame
+
+Use `body::constrain` after posing or retargeting a ball joint and before
+attaching meshes or reading sockets. This 1.75 m biped starts in an A-pose.
+Its right shoulder swings 1.8 radians from that pose and twists 1 radian
+around the upper arm. The example caps those angles at 1.55 and 0.8.
+Choose limits for your character and action.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var s = rig::Skeleton {};
+    var shape = body::adult(1.75);
+    shape.arm_spread = 0.96;
+    let ids, err = body::build(s,shape);
+    assert(err == "");
+
+    let swing = spin(v(0,0,1),1.8);
+    let twist = spin(v(0,-1,0),1.0);
+    s.joints[ids.shoulder_r].delta.rotation = mul(swing,twist);
+    let limits = body::Cone { max_swing:1.55,min_twist:-0.8,max_twist:0.8 };
+    let arm = body::constrain(s,ids.shoulder_r,limits);
+    assert(arm.message == "" && arm.swing_limited && arm.twist_limited);
+    print(arm.swing," rad swing, ",arm.twist," rad twist");
+}
+```
+
+`axis` is a nonzero direction in the joint's local frame. It defaults to
+−Y, along the measured biped's limbs. The cone limits the angle between
+this axis at rest and its posed direction. `max_swing` ranges from 0 to π.
+Twist follows the right-hand rule about the same axis. Reversing the axis
+reverses the twist sign. Set `min_twist` and `max_twist` in ascending order
+within −π to π. Equal endpoints lock twist. `body::Cone {}` allows all
+rotations.
+
+The result reports the applied angles. `limited` means the swing or twist
+changed. The nearest twist endpoint is measured around the circle, with
+ties going to the lower endpoint. When the axis points backward within
+float precision, twist is ambiguous. The solver sets `singular` and uses
+the permitted twist closest to zero. This preserves the orientation if
+a full swing is legal.
+
+A successful call preserves local translations and updates all world
+poses and skin transforms. If a hand or foot was planted, measure its
+distance from the goal again because the cap can move it. A nonempty
+`message` indicates invalid input and leaves the skeleton unchanged.
+
 ## Tune the motor
 
 Each motor models a single rotary degree of freedom about a fixed pivot.
