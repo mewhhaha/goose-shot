@@ -29,6 +29,20 @@ fn contour(f: bone::Frame, radius: f32, t: f32, front: const muscle::Sample&,
     Contour { top,bottom,breadth,skew }
 }
 
+fn smooth_contour(f: bone::Frame, radius: f32, t: f32, front: const muscle::Sample&,
+                  back: const muscle::Sample&, mirror: f32) -> Contour {
+    var c = Contour { 0,0,0,0 };
+    for j in 9 {
+        let neighbor = contour(f,radius,t+(j-4)*0.021,front,back);
+        let weight: f32 = (5-abs(j-4))/25.0;
+        c.top += neighbor.top*weight;
+        c.bottom += neighbor.bottom*weight;
+        c.breadth += neighbor.breadth*weight;
+        c.skew += neighbor.skew*weight*mirror;
+    }
+    c
+}
+
 fn section(points: float3[>..]&, center: float3, up: float3, side: float3, c: Contour, circle: const float2[:]) {
     let h = (c.top+c.bottom)*0.5;
     let shift = (c.top-c.bottom)*0.5;
@@ -54,15 +68,7 @@ fn envelope(out: Mesh&, skeleton: const rig::Skeleton&, model: const bone::Model
     for i in rows+1 {
         let t: f32 = 0.03+0.93*i/rows;
         let center = lerp(f.proximal,f.distal,t);
-        var c = Contour { 0,0,0,0 };
-        for j in 9 {
-            let neighbor = contour(f,shaft.radius,t+(j-4)*0.021,front,back);
-            let weight: f32 = (5-abs(j-4))/25.0;
-            c.top += neighbor.top*weight;
-            c.bottom += neighbor.bottom*weight;
-            c.breadth += neighbor.breadth*weight;
-            c.skew += neighbor.skew*weight*mirror;
-        }
+        let c = smooth_contour(f,shaft.radius,t,front,back,mirror);
         section(points,center,f.up,f.side,c,circle[..sides]);
     }
     let before = out.positions.len;

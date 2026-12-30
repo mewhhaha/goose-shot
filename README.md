@@ -209,7 +209,7 @@ gives the exact frame ranges for each shot.
 - [Terrain fields and seamless tiles](docs/terrain.md), [streaming in Godot](docs/chunks.md), [playable Alder Ford](docs/valley.md), [erosion](docs/erosion.md), [roads and streams](docs/corridor.md), [biome masks](docs/biome.md), [rocks](docs/rock.md), [surface scatter](docs/scatter.md), [vegetation rules](docs/ecology.md)
 - [Cloth and particles](docs/simulation.md), [rigid bodies](docs/rigid.md), [soft bodies](docs/soft.md), [fracture](docs/fracture.md), [water](docs/water.md)
 - [Textures and environments](docs/textures.md), [daylight and haze](docs/daylight.md), [texture baking](docs/bake_texture.md), [grading](docs/grade.md), [image formats](docs/images.md)
-- [GLB, glTF and OBJ interchange](docs/interchange.md)
+- [GLB, glTF and OBJ interchange](docs/interchange.md), [asset budgets](docs/budgets.md), [incremental builds](docs/assets.md), [sprite atlases](docs/sprites.md), [impostors](docs/impostors.md)
 - [Reproducing the CPU and build benchmarks](bench/README.md)
 - [Previewing and publishing the GitHub Pages site](docs/site/README.md)
 

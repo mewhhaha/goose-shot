@@ -17,6 +17,7 @@ esac
 src=${1:-examples/celadon.goose}
 flags=()
 if [[ ${SHOT_DEBUG:-0} == 1 ]]; then flags+=(--debug); fi
+if [[ -n ${SHOT_DEPS_FILE:-} ]]; then flags+=(--wasm-deps "$SHOT_DEPS_FILE"); fi
 out=${2:-build/$(basename -- "$src" .goose)}
 mkdir -p "$(dirname "$out")"
 tmp=$(mktemp -d "$(dirname "$out")/.shot.XXXXXXXX")
