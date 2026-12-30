@@ -77,13 +77,13 @@ fn capture(s: const Scene&, w: const World&, shaders: const Shading&, cam: const
             let pt = primary_surface(w,shaders,camera_origin(cam,x,y),dir,hit);
             if l.normal != 0 {
                 let uv = if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv };
-                let n = if shaders.mip_active { gloss::surface(s,m,w,shaders,hit.id,pt,unit(-dir)).normal }
+                let n = if shaders.mip_active || s.decals.len > 0 { gloss::surface(s,m,w,shaders,hit.id,pt,unit(-dir),shaders.mip_active).normal }
                         else { mapped_normal(s,m,w,hit.id,uv,pt.p,pt.n,-dir) };
                 add(pixel,l.normal,n*l.weight);
             }
             if l.emission != 0 {
                 var value = m.emission;
-                if m.shader_id >= 0 || m.emission_texture >= 0 || (m.unlit_base && w.colors.len > 0) {
+                if s.decals.len > 0 || m.shader_id >= 0 || m.emission_texture >= 0 || (m.unlit_base && w.colors.len > 0) {
                     value = sample_material(s,m,pt,unit(-dir)).emission;
                 }
                 add(pixel,l.emission,value*l.weight);

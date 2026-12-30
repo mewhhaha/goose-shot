@@ -5,6 +5,7 @@ import vec;
 import quat;
 import .shader_types;
 import .triplanar_types;
+import .decal_types;
 import .screen_types;
 import .cutscene_types;
 
@@ -227,6 +228,7 @@ root struct Scene {
     meshes: MeshRange[>..] = [],
     materials: Material[>..] = [],
     wear_layers: wear::Layer[>..] = [],
+    decals: decal::Projector[>..] = [],
     screen_passes: screen::Stage[>..] = [],
     shader_programs: shader::Program[>..] = [],
     shader_operations: shader::Node[>..] = [],
@@ -351,6 +353,7 @@ fn clear_scene(s: Scene&) {
     s.meshes.clear();
     s.materials.clear();
     s.wear_layers.clear();
+    s.decals.clear();
     s.screen_passes.clear();
     s.shader_programs.clear();
     s.shader_operations.clear();

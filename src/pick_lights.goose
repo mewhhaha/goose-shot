@@ -110,7 +110,7 @@ fn probe_lights(out: LightReport[>..]&, s: const Scene&, w: const World&, tree: 
     var lut = Energy {};
     prepare_energy(lut);
     var look = finish(m);
-    if s.colors.len > 0 || has_finish_maps(m) || m.normal_texture >= 0 { map_finish(look,swatch); }
+    if s.decals.len > 0 || s.colors.len > 0 || has_finish_maps(m) || m.normal_texture >= 0 { map_finish(look,swatch); }
     if look.anisotropy > 0 { brush_frame(look,m,w,id,normal,swatch.direction); }
     let view = view_terms(look,lut,wo,clamp(dot(normal,wo),0.00001,1.0));
     let p = Probe { pt.p,origin,normal,id,look,view,mirror,stop,panels[..] };

@@ -65,6 +65,13 @@ fn subject(dst: Scene&, src: const Scene&, group: const i32[:]) -> const u8[:] {
             if err.len > 0 { return err; }
             ids[item.mesh] = add_mesh(dst,mesh);
         }
+        let receiver = i as i32;
+        for &p in src.decals[decal::first(src,receiver)..] {
+            if p.receiver != receiver { break; }
+            var copy = p;
+            copy.receiver = dst.instances.len as i32;
+            dst.decals.push(copy);
+        }
         let wear = src.materials[item.material].wear_layer;
         if wear >= 0 { dst.wear_layers[wear].owner = dst.instances.len; }
         instance(dst,ids[item.mesh],item.transform,item.material);

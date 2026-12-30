@@ -52,6 +52,9 @@ fn check() {
     let cfg = Render { width: 128,height: 96,spp: 1,bounces: 1 };
     assert(validate(s) == "");
     assert(gpu_preview::compatible(s,cfg) == "");
+    assert(decal::place(s,decal::Projector { receiver:0 }) == "");
+    assert(gpu_preview::compatible(s,cfg) == "projected decals use CPU");
+    assert(decal::remove(s,0,0));
     var other = cfg;
     other.pass = Pass.Depth;
     assert(gpu_preview::compatible(s,other) == "");
