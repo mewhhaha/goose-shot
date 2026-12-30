@@ -311,9 +311,6 @@ dialog video { display: block; width: 100%; aspect-ratio: 16/9; background: #000
 .film-heading button, .film-links .arrows { margin-left: auto }
 .film-links a { gap: 8px; font-size: 14px; font-weight: 530 }
 .film-links .icon { width: 18px; height: 18px }
-@media (min-width: 1580px) {
-  .hero-inner { min-height: 668px }
-}
 @media (max-width: 1100px) {
   :root { --gutter: 5vw }
   .mast { min-height: 72px }
@@ -325,6 +322,13 @@ dialog video { display: block; width: 100%; aspect-ratio: 16/9; background: #000
   .split { gap: 4.5vw; grid-template-columns: 2fr 3fr }
   .film-name { gap: 7px }
   .terminal code { font-size: 13px }
+}
+@media (min-width: 1000px) and (min-aspect-ratio: 8/5) {
+  .mast { min-height: 74px }
+  .hero-inner { min-height: clamp(440px, 36.5vw, 582px) }
+  .stage { inset-inline: 3.5% }
+  .goose { top: 45% }
+  .showcase { padding-top: 16px }
 }
 @media (max-width: 850px) {
   .brand { font-size: 20px; gap: 8px }

@@ -1,0 +1,52 @@
+# Goose Shot on GitHub Pages
+
+[The homepage](https://mewhhaha.github.io/goose-shot/) lives in
+[docs/index.html](../index.html). All its paths are relative to the project,
+so it also works under a local server. Run this from the repository root
+and visit <http://127.0.0.1:4173/>.
+
+```sh
+python3 -m http.server 4173 --directory docs --bind 127.0.0.1
+```
+
+The page uses plain HTML, CSS and JavaScript. It loads the silent MP4 files
+on request. The film cards link directly to the clips when JavaScript is
+disabled. The locally hosted typeface comes from the Latin variable weight
+file in `@fontsource-variable/dm-sans` 6.0.1 under the
+[SIL Open Font License](dm-sans-LICENSE.txt).
+
+## Rebuild the media
+
+The site includes the rendered assets. To change one, set up the
+[film tools](../../README.md#first-frame) and install FFmpeg with libwebp
+and libx264.
+
+- [Paper](../flight.goose) and [Porcelain](../glide.goose) are Goose scenes.
+  Run `./scripts/site-stills --covers` to re-render frame zero at 1440 × 960
+  with 64 samples per pixel and refresh the film posters.
+- `./scripts/site-stills` alone converts the full-size [gallery stills](../gallery/README.md)
+  into 640 × 360 WebP posters in [posters/](posters/).
+- `./scripts/gallery-clips` renders ten complete films into `build/clips/`
+  at their original frame rates. It skips existing files. Review each new
+  clip before copying it into [clips/](clips/). The page reuses the gallery
+  versions of [Kinetic](../gallery/kinetic.mp4), [Celadon](../gallery/celadon-preview.mp4)
+  and the [reel](../gallery/reel.mp4).
+- The [quickstart result](orbit.png) comes from
+  `./goose-shot orbit --at f12 --still build/orbit.png` with the film defaults.
+
+## Publish an update
+
+Preview the page on a phone-sized screen and a desktop. Play the reel,
+switch models, open a film and check its source link. Commit and push the
+changes to `main`, then run this command from the repository root.
+
+```sh
+./scripts/publish-pages
+```
+
+The command fetches `origin/main` and publishes its exact `docs/` tree to
+the root of `gh-pages` with a fast-forward push. It leaves local edits and
+the current branch alone. It exits without creating a commit if the trees
+already match. Keep edits on `main` because each publication replaces the
+entire site. Follow the [Pages deployment](https://github.com/mewhhaha/goose-shot/actions)
+to see when GitHub has finished serving the new version.

@@ -121,11 +121,7 @@ fn features(s: Scene&) {
     }
 }
 
-fn waves(s: Scene&, f: Frame) {
-    // A full cycle includes the interval from the last frame to the first.
-    // The two wave trains complete two turns and one turn respectively.
-    let cycle: f32 = f.time*f.fps/f.frames;
-    let phase: f32 = 6.28318530718*(cycle-floor(cycle));
+fn waves(s: Scene&, phase: f32) {
     var mesh = Mesh {};
     var points: float3[>..] = [];
     // Cluster vertices around the waterline and stretch the back edge
@@ -151,12 +147,26 @@ fn waves(s: Scene&, f: Frame) {
 }
 
 fn draw(s: Scene&, f: Frame) {
-    waves(s, f);
+    // Include the interval from the last frame back to the first.
+    let cycle: f32 = f.time*f.fps/f.frames;
+    let phase: f32 = 6.28318530718*(cycle-floor(cycle));
+    waves(s, phase);
+    let first = s.instances.len;
     var bird = Mesh {};
     body(bird);
     instance(s, add_mesh(s, bird), Transform {}, glaze);
     features(s);
     wings(s);
+    // Move the entire porcelain model about the waterline. The faster
+    // wave train lifts it twice for every turn of the slower swell.
+    let drift = v(-0.027*trig::sin(phase), 0.016*trig::sin(2*phase), 0);
+    let yaw = spin(v(0, 1, 0), 0.054*trig::sin(phase));
+    let pitch = spin(v(0, 0, 1), -0.013*trig::sin(2*phase));
+    let rock = normalize(mul(yaw, pitch));
+    for &part in s.instances[first..] {
+        part.transform.translation = drift + rotate(rock, part.transform.translation);
+        part.transform.rotation = normalize(mul(rock, part.transform.rotation));
+    }
     let aim = v(-0.02, 0.887, 0);
     let eye = v(-2.86, 2.72, 6.3);
     s.camera = Camera { eye: eye, aim: aim, fov: 23.0, focus: distance(eye, aim) };
