@@ -33,6 +33,7 @@ import .character;
 import .retarget;
 import .ik;
 import .body;
+import .body_cone;
 import .action;
 import .bvh;
 import .weights;
