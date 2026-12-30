@@ -1,5 +1,7 @@
 # Elastic shells
 
+Use [volumetric solids](solid.md) when you need local compression and a separate render mesh.
+
 [Bonbon](../examples/bonbon.goose) drops a fluted candy onto a ceramic plinth.
 Watch the stripes spread sideways on impact at frame 19 and draw back
 together as the candy leaves the surface at frame 33.

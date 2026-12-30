@@ -64,6 +64,8 @@ MODULES = {
     "fracture": ("fracture", "Piece Surface Block voronoi mesh"),
     "rock": ("rock", "Profile Mask Info triangles build seat collider"),
     "soft": ("soft", "Config State bind solve center volume surface"),
+    "solid_bind": ("solid", "Cell Cage Region Settings Status Report Element Particle Edge Binding State grid reset bind"),
+    "solid": ("solid", "Target MotionKey Drive Strain strain step solve surface bytes"),
     "water": ("water", "Drop Barrier Pool State frequency solve height surface"),
     "corridor": ("corridor", "Kind Knot Station Route Sample build query carve ribbon"),
     "biome": ("biome", "Band Layer Input Paint Atlas Tile Surface build name density sample save material local_uv"),
