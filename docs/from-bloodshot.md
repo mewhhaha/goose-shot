@@ -15,14 +15,18 @@ From the repository root, copy the working port and inspect its controls.
 ./goose-shot new films/cup.goose celadon
 ./goose-shot films/cup.goose --params
 ./goose-shot films/cup.goose --at f57 --scout
-./goose-shot films/cup.goose --at f57 --size 640x360 --spp 8 --bounces 2 \
-    --set key_width=4.8 --set glaze=0.4 --denoise 0.9 --still build/soft.png
+./goose-shot films/cup.goose --at f57 --spp 8 --bounces 5 --denoise 0.9 \
+    --set key_width=4.8 --still build/wide.png
+./goose-shot films/cup.goose --at f57 --spp 8 --bounces 5 --denoise 0.9 \
+    --set glaze=0.4 --still build/rough.png
 ```
 
 Celadon has 120 frames at 60 fps. Frame 57 is 0.95 seconds into the shot.
 The camera rise starts at 220 milliseconds by default. Move it earlier with
-`--set lift=100`. A wider key spreads the same power over a larger panel,
-softening the shadow. The `glaze` control changes the top coat's roughness.
+`--set lift=100`. Compare the two stills at the rim and the contact shadow.
+Both changes broaden the highlight. A wider key also softens the shadow
+by spreading the same power over a larger panel. Increasing `glaze` changes
+only the top coat's roughness.
 
 ## Translate the scene
 
@@ -65,7 +69,7 @@ cloth simulation.
 ./goose-shot films/cup.goose --lint
 ./goose-shot films/cup.goose --qa --qa-object 0 --range 0:119
 ./goose-shot films/cup.goose --at f57 --pick 320,180
-./goose-shot films/cup.goose --at f46,f57,f92 --pick 320,180 --json
+./goose-shot films/cup.goose --at f46,f57,f92 --pick 320,180 --lights --json
 ./goose-shot films/cup.goose --at f57 --export build/cup.glb
 ```
 
@@ -82,22 +86,29 @@ after shadows. Add `--scout` to include projected instance bounds.
 
 ## Render for review
 
-Use the original lesson's five review times to see how the camera moves.
-The output names retain the film's frame numbers.
+Use the [original lesson's five review times](https://github.com/anomalyco/bloodshot/blob/c5612c0df46951f28f5bdbe543177db1345400e1/skills/bloodshot/references/first-film.md)
+to see how the camera moves. Goose Shot names the frame 57 still
+`f000057.png`. Use `--spp` in place of `BLOODSHOT_SPP` and leave `--json`
+for separate pick and scout queries.
 
 ```sh
-./goose-shot films/cup.goose --stills build/cup-review --at f0,f46,f57,f92,f119 --spp 8
+./goose-shot films/cup.goose --stills build/cup-review --at f0,f46,f57,f92,f119 \
+    --spp 8 --bounces 5 --denoise 0.9
 ```
 
-As in Bloodshot, `./goose-shot render celadon` encodes a full movie.
-Here it writes `build/celadon.mp4` at the Goose film's preview settings.
-Use `movie` to choose another destination.
+`./goose-shot render celadon` encodes the built-in film to
+`build/celadon.mp4` at 640 × 360, four samples and one bounce. For indirect
+light, choose `--bounces 5` or the [shared lighting preset](films.md#preview-indirect-lighting)
+`--preview`. For [full-rate lighting at four samples](../bench/results/README.md#preview-quality),
+try `--bounces 5 --denoise 0.95 --denoise-range 0.3 --denoise-passes 3`.
 
-The built-in defaults use a 640 × 360 preview and four samples. For
-indirect lighting at this sample count, try
-`--denoise 0.95 --denoise-range 0.3 --denoise-passes 3`.
-[Compare the results](../bench/results/README.md#preview-quality) against
-a 128-sample render.
+Use `movie` to encode your copy to a new file with FFmpeg. Bloodshot's
+`--from f30 --to f90` excludes frame 90. Goose Shot includes both ends
+of `--range`, so the same one-second clip at 60 fps uses frames 30–89.
+
+```sh
+./goose-shot movie films/cup.goose build/lift.mp4 --range 30:89 --preview
+```
 
 The gallery uses the original study's 1920 × 1080 resolution, 48 spatial samples, five
 bounces and seed 191. It takes a still at a single time. The two renderers
@@ -111,10 +122,11 @@ same settings produce different pixels.
 
 [![Green glazed cup at frame 57](gallery/celadon.png)](gallery/celadon.png)
 
-Use `--measure 5` in place of `--still build/celadon.png` to time this
-specific shot. The [paired CPU measurements](../bench/results/README.md)
+Use `--measure 5` in place of `--still build/celadon.png` to [time the
+renderer](films.md#measure-a-pose) before denoising, grading and encoding.
+The [paired CPU measurements](../bench/results/README.md)
 use separate studies with one point light and a pinhole camera. Celadon
 uses two area lights, depth of field and indirect reflections.
 
-See [the end-to-end Celadon timings](../bench/results/2b1e303.md#five-bounces-and-two-area-lights)
-for both versions of this shot at four samples and five bounces.
+See [the end-to-end Celadon timings](../bench/results/preview.md)
+for Bloodshot and both Goose shading modes at four samples and five bounces.
