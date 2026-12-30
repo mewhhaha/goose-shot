@@ -1,6 +1,7 @@
 // Two domed shields share one surface program and one lacquer texture.
 // Bake their static finishes with --set baked=1 before exporting a GLB.
 import shot from "../../src";
+import lustre from "../../studies";
 
 fn dome(m: Mesh&) {
     let n = 96;
@@ -57,23 +58,6 @@ fn etching(s: Scene&) -> i32 {
     id
 }
 
-fn glow(g: shader::Graph&) -> i32 {
-    let n = shader::op(g,shader::Op.Normal);
-    let eye = shader::op(g,shader::Op.View);
-    let cosine = shader::op(g,shader::Op.Dot,n,eye);
-    let facing = shader::op(g,shader::Op.Saturate,cosine);
-    let edge = shader::op(g,shader::Op.Invert,facing);
-    let width = shader::input(g,shader::Parameter { "width",shader::Kind.Scalar,rgb(0.42) });
-    let gain = shader::op(g,shader::Op.Invert,width);
-    let six = shader::scalar(g,6);
-    let slope = shader::op(g,shader::Op.Multiply,gain,six);
-    let k = shader::scalar(g,0.82);
-    let exponent = shader::op(g,shader::Op.Add,slope,k);
-    let weight = shader::op(g,shader::Op.Power,edge,exponent);
-    let rim = shader::input(g,shader::Parameter { "rim",shader::Kind.Color,v(0.22,1.52,1.73) });
-    shader::op(g,shader::Op.Multiply,rim,weight)
-}
-
 fn lacquer(s: Scene&, ink: i32) -> i32 {
     var g = shader::Graph {};
     let uv = shader::op(g,shader::Op.UV);
@@ -92,7 +76,7 @@ fn lacquer(s: Scene&, ink: i32) -> i32 {
     let dielectric = shader::scalar(g,0.18);
     let metal = shader::scalar(g,0.74);
     g.outputs.metallic = shader::ramp(g,ornament,dielectric,metal);
-    g.outputs.emission = glow(g);
+    g.outputs.emission = lustre::glow(g);
     let program,err = shader::compile(s,g);
     assert(err == "");
     program

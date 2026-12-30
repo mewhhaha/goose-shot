@@ -6,6 +6,8 @@ The [compass](../bench/normal_bake.goose) on the left uses 73,728 triangles for 
 
 Recreate the comparison and export the flat game asset with `scripts/build bench/normal_bake.goose && build/normal_bake --allow-files . --allow-fork --`. The output is `build/compass.glb`.
 
+See [Wayfinder](wayfinder.md#compare-a-moving-light-in-goose-shot-and-blender) for a curved game prop and a Blender tangent-sign check under a moving light.
+
 ## Keep the high mesh out of the game asset
 
 ```goose
