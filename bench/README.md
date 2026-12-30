@@ -327,6 +327,52 @@ adapter even with CPU tracing. A PNG timing includes process startup,
 grading and encoding. Compare independent renderers with the raw test
 above, which checks scene-linear images before either display transform.
 
+## Measure model and texture reuse
+
+Compare two versions of the Orbit executable on all 48 frames. This
+test needs Python 3 and the two Goose compilers. It runs without a
+Bloodshot checkout. Use Bash, choose one available CPU and build each
+revision against its own copy of the library.
+
+```bash
+./scripts/setup
+export PATH="$PWD/.tools/goose-to-wasm-v2026.6-35/bin:$PWD/.tools/wtime-v0.18.59:$PATH"
+for rev in 87c6e94 42d9cab; do
+    mkdir -p "build/inputs/$rev"
+    git archive "$rev" src scripts examples | tar -x -C "build/inputs/$rev"
+    (cd "build/inputs/$rev" && ./scripts/build examples/orbit.goose)
+    cp "build/inputs/$rev/build/orbit" "build/inputs/orbit-$rev"
+done
+taskset -c 0 python3 bench/time_inputs.py build/inputs/orbit-{87c6e94,42d9cab} \
+    --launches 6 >build/inputs/textures.json
+```
+
+Each launch validates all poses or streams all 48 RGB frames through a
+pipe at 160 × 90 and one sample per pixel. The script alternates launch
+order. It compares all PPM headers, lengths and SHA-256 digests before
+reporting medians. One case uses two gallery PNGs as a material texture
+and panorama. The control uses the same Orbit film without either file.
+Both times include startup, file reads and decoding. The pipe test also
+includes rendering, grading, PPM encoding and reading back the bytes.
+
+To time animated glTF validation, add the following optional inputs from
+[Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models).
+See the individual models for their licenses. The test samples clip
+zero and checks the validation count for every launch.
+
+```bash
+base=https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/6927e3f720516e33929f0361d564a2c075f4b3d2/Models
+mkdir -p build/inputs/models
+for name in AnimatedCube.gltf AnimatedCube.bin AnimatedCube_BaseColor.png; do
+    curl -fsSL "$base/AnimatedCube/glTF/$name" -o "build/inputs/models/$name"
+done
+for model in BoxAnimated BrainStem Fox MorphStressTest; do
+    curl -fsSL "$base/$model/glTF-Binary/$model.glb" -o "build/inputs/models/$model.glb"
+done
+taskset -c 0 python3 bench/time_inputs.py build/inputs/orbit-{87c6e94,42d9cab} \
+    --launches 6 --models build/inputs/models >build/inputs/all.json
+```
+
 ## Time the Celadon port
 
 This additional test runs the original Bloodshot flagship film and its

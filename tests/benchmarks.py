@@ -10,6 +10,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench"))
 from check_denoise import metrics
+from time_inputs import FRAME_BYTES, FRAMES, HEADER, check_stream
 
 
 def invoke(script, expected, *args):
@@ -83,6 +84,21 @@ def check_setup():
         invoke("compare_setup", 2, "before", "after", "test.mesh", "--size", value)
 
 
+def check_inputs():
+    invoke("time_inputs", 2, "before", "after", "--launches", "0")
+    invoke("time_inputs", 2, "before", "after", "--models", "..")
+    frame = HEADER + bytes(FRAME_BYTES - len(HEADER))
+    data = frame * FRAMES
+    digest = check_stream(data)
+    assert check_stream(data[:-1] + b"\1") != digest
+    for bad in (data[:-1], data + frame, data[:FRAME_BYTES] + b"?" + data[FRAME_BYTES+1:]):
+        try:
+            check_stream(bad)
+        except ValueError:
+            continue
+        raise AssertionError("invalid PPM stream accepted")
+
+
 def check_denoise():
     black = bytes(3)
     m = metrics(black, bytes([0, 3, 4]))
@@ -103,5 +119,6 @@ if __name__ == "__main__":
         check_pixels(Path(directory))
         check_speed(Path(directory))
         check_setup()
+        check_inputs()
         check_denoise()
     print("benchmark report tests passed")
