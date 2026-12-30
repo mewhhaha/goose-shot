@@ -125,7 +125,7 @@ fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, sha
         if m.emission != float3_0 { shaders.has_emission = true; }
         let f = finish(m);
         shaders.finishes.push(f);
-        if point && cfg.bounces == 1 && s.textures.len == 0 && s.colors.len == 0 && shading_rate(cfg) == 1 {
+        if point && cfg.bounces == 1 && s.textures.len == 0 && s.wear_layers.len == 0 && s.colors.len == 0 && shading_rate(cfg) == 1 {
             make_terms(shaders.terms, f, lut);
         }
     }
@@ -150,7 +150,7 @@ fn only_emission(s: const Scene&, cfg: Render) -> bool {
     if cfg.bounces == 1 && s.lights.len == 0 && s.suns.len == 0 { return true; }
     for &inst in s.instances {
         let m .= s.materials[inst.material];
-        if m.albedo != float3_0 || m.ior != 1.0 || m.metallic != 0.0 ||
+        if m.wear_layer >= 0 || m.albedo != float3_0 || m.ior != 1.0 || m.metallic != 0.0 ||
            m.clearcoat != 0.0 || m.transmission != 0.0 { return false; }
     }
     true
@@ -405,7 +405,7 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         let mat = w.facets[id].material;
         let m .= s.materials[mat];
         var look = shaders.finishes[mat];
-        let mapped = s.colors.len > 0 || (s.textures.len > 0 && has_finish_maps(m));
+        let mapped = s.colors.len > 0 || has_finish_maps(m);
         let swatch = if mapped || m.emission_texture >= 0 { sample_material(s,m,pt) }
                      else { texture::factors(m) };
         let color = swatch.albedo;
@@ -603,7 +603,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
         shade_blocks(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,out,weight,area);
         return;
     }
-    if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 && s.colors.len == 0 && !cam.orthographic {
+    if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 && s.wear_layers.len == 0 && s.colors.len == 0 && !cam.orthographic {
         point_strip(s, grid, w.facets, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out,
                     weight, cfg.interpolate,area,shaders.has_emission,cfg.transparent);
         return;
@@ -653,12 +653,12 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
                     }
                 },
                 VertexAlpha => { rgb_out = rgb(pt.tint.w); },
-                Albedo => { rgb_out = xyz(pt.tint)*material_color(s, m, if m.uv_sets.base_color == 1 { pt.uv1 } else { pt.uv }, pt.p); },
+                Albedo => { rgb_out = surface_albedo(s,m,pt); },
                 Normal => { rgb_out = (mapped_normal(s,m,w,id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,-dir) + float3_1)*0.5; },
                 Geometric => { rgb_out = (pt.g + float3_1)*0.5; },
                 Position => { rgb_out = pt.p; },
-                Roughness => { rgb_out = rgb(sample_material(s,m,pt.uv,pt.p,pt.uv1).roughness); },
-                Metallic => { rgb_out = rgb(sample_material(s,m,pt.uv,pt.p,pt.uv1).metallic); },
+                Roughness => { rgb_out = rgb(sample_material(s,m,pt).roughness); },
+                Metallic => { rgb_out = rgb(sample_material(s,m,pt).metallic); },
                 Emission => { rgb_out = sample_material(s,m,pt).emission; },
                 UV => { rgb_out = v(fract(pt.uv.x), fract(pt.uv.y), 0.0); },
                 Object => { rgb_out = object_color(f.object); },

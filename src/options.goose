@@ -40,6 +40,7 @@ struct Options {
     model: const u8[:] = "",
     report: const u8[:] = "", costs: cost::Check = cost::Check {},
     animation: const u8[:] = "",
+    factors: MaterialTarget[..64] = [],
     vat_path: const u8[:] = "",
     vat_instance: i64 = 0, vat_limit: i64 = 4096, vat_mib: i64 = 256, vat_substeps: i64 = 1,
     input: const u8[:] = "",
@@ -136,6 +137,7 @@ fn help(spec: const Film&) {
     print("  --budget-strict      Block over-budget exports before publishing");
     print("  --lod NAME           Identify this level in the report and log");
     print("  --export-animation FILE  Save moving instance transforms to GLB or glTF");
+    print("  --animate-material N.PROPERTY   Include emission or base-color keys");
     print("  --export-vat FILE   Bake a fixed-topology instance to .gsvat");
     print("  --vat-instance N    Zero-based instance to bake (default 0)");
     print("  --vat-limit N       Maximum texture side in pixels (default 4096)");
@@ -413,6 +415,21 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--profile" { opt.costs.profile = value; }
         else if key == "--lod" { opt.costs.level = value; lod_option = true; }
         else if key == "--export" { opt.model = value; }
+        else if key == "--animate-material" {
+            if opt.factors.len == 64 { fail("choose at most 64 material tracks"); }
+            let at = position(value,'.');
+            if at < 1 { fail("expected --animate-material N.emission or N.base-color"); }
+            let id = integer(value[..at],0,2147483647);
+            let name = value[at+1..];
+            let property = if name == "emission" { MaterialProperty.Emission }
+                           else if name == "base-color" { MaterialProperty.BaseColor }
+                           else { fail(str("unsupported material property ",value)); MaterialProperty.BaseColor };
+            let target = MaterialTarget { id,property };
+            for other in opt.factors {
+                if other == target { fail(asset::factor_issue(target,"duplicate animation target")); }
+            }
+            opt.factors.push(target);
+        }
         else if key == "--export-animation" {
             if opt.animation.len > 0 { fail("choose one animation file"); }
             opt.animation = value;
@@ -599,6 +616,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
        (opt.directory.len > 0 && opt.extension != "png")) {
         fail("--transparent requires PNG output");
     }
+    if opt.factors.len > 0 && opt.animation.len == 0 { fail("--animate-material requires --export-animation"); }
     if opt.fit && opt.input.len == 0 { fail("--fit requires --input FILE"); }
     if opt.clip >= 0 && opt.input.len == 0 { fail("--clip requires --input FILE"); }
     if opt.progress && !opt.pipe { fail("--progress requires --pipe"); }

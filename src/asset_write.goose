@@ -78,7 +78,7 @@ fn valid_material(m: Material) -> bool {
     m.emission.x >= 0.0 && m.emission.y >= 0.0 && m.emission.z >= 0.0
 }
 
-fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:]) -> bool {
+fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:], strengths: const f32[:]) -> bool {
     var transformed = false;
     var unlit = false;
     var lit = false;
@@ -112,7 +112,8 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
         lit = true;
         let c = m.albedo;
         let e = m.emission;
-        let strength = max(max(e.x, e.y), max(e.z, 1.0));
+        let minimum = if strengths.len > 0 { strengths[i] } else { 1.0 };
+        let strength = max(max(e.x,e.y),max(e.z,minimum));
         let color = e / strength;
         format(out, "\"pbrMetallicRoughness\":{\"baseColorFactor\":[", c.x, ",", c.y, ",", c.z,
                ",",m.alpha,"],\"roughnessFactor\":", m.roughness, ",\"metallicFactor\":", m.metallic);
@@ -142,6 +143,7 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
         if lit { out.push(','); }
         out.append("\"KHR_materials_unlit\"");
     }
+    if strengths.len > 0 { out.append(",\"KHR_animation_pointer\""); }
     if s.variant_names.len > 0 { out.append(",\"KHR_materials_variants\""); }
     if transformed { out.append(",\"KHR_texture_transform\""); }
     out.push(']');
@@ -268,12 +270,13 @@ fn write_gltf(out: u8[>..]&, s: const Scene&, glb: bool) -> const u8[:] {
 }
 
 fn write_animation(out: u8[>..]&, s: const Scene&, glb: bool,
-                   times: const f32[:], poses: const Transform[:], name: const u8[:] = "") -> const u8[:] {
+                   times: const f32[:], poses: const Transform[:], name: const u8[:] = "",
+                   materials: MaterialKeys = MaterialKeys {}) -> const u8[:] {
     if !events::valid_text(name) { return "invalid UTF-8 animation name"; }
     var targets: TransformTarget[>..] = [];
-    let err = transform_targets(s, times, poses, targets);
+    let err = transform_targets(s,times,poses,targets,true,materials.targets.len > 0);
     if err.len != 0 { return err; }
-    return write_document(out, s, glb, TransformClip { times, poses, targets[..], name });
+    return write_document(out, s, glb, TransformClip { times,poses,targets[..],name,materials });
 }
 
 fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip,
@@ -286,8 +289,14 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
 fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip, costs: ExportCosts&,
                    skin: SkinData = SkinData {}, actions: const ActionRange[:] = [],
                    curves: const CurveTrack[:] = [], shapes: Shapes = Shapes {}) -> const u8[:] {
+    var strengths: f32[>..] = [];
+    let invalid = factor_plan(s,clip.times.len,clip.materials,strengths);
+    if invalid.len > 0 { return invalid; }
     var nodes: SceneNode[>..] = [];
     let issue = node_table(s,nodes);
+    for item in s.instances {
+        if s.materials[looks::original(item)].wear_layer >= 0 { return "call wear::bake before exporting a mixed surface"; }
+    }
     if issue.len != 0 { return issue; }
     var bin: u8[>..] = [];
     var views: u8[>..] = [];
@@ -347,9 +356,9 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
     } else if actions.len != 0 {
         let problem = write_actions(text,bin,views,acc,s,clip,actions,first_view);
         if problem.len != 0 { return problem; }
-    } else if clip.targets.len != 0 {
+    } else if clip.targets.len != 0 || clip.materials.targets.len != 0 {
         text.append(",\"animations\":[{");
-        if !write_tracks(text, bin, views, acc, s, clip, first_view) {
+        if !write_tracks(text,bin,views,acc,s,clip,first_view,-1,strengths) {
             return "glTF animation exceeds the buffer limit";
         }
         text.append("}]");
@@ -358,7 +367,7 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
     indices.resize(s.textures.len, ImageIndices {});
     let maps = write_images(text, s, bin, views, indices, first_view,costs);
     if maps.len != 0 { return maps; }
-    if !write_materials(text, s, indices) { return "invalid glTF material factors or UV transform"; }
+    if !write_materials(text,s,indices,strengths) { return "invalid glTF material factors or UV transform"; }
     text.append(",\"bufferViews\":[");
     text.append(views);
     text.append("],\"accessors\":[");

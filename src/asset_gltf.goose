@@ -109,7 +109,7 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
     }
     var poses: NodePose[>..] = [];
     if sample.clip >= 0 {
-        let problem = sample_clip(root, sample, nodes, views, accessors, poses, plan.meshes, plan.weights);
+        let problem = sample_clip(s, root, sample, nodes, views, accessors, poses, plan.meshes, plan.weights);
         if problem.len > 0 { return problem; }
     }
     var skins = SkinPlan {};
@@ -298,7 +298,7 @@ fn with_document<Use>(s: Scene&, path: const u8[:], text: const u8[:], bin: cons
         if !ok { return "invalid glTF extensionsRequired entry"; }
         if key == "KHR_materials_clearcoat" { required_coat = true; }
         else if key == "KHR_materials_variants" { required_variants = true; }
-        else if key != "KHR_materials_transmission" && key != "KHR_materials_ior" && key != "KHR_materials_emissive_strength" &&
+        else if key != "KHR_animation_pointer" && key != "KHR_materials_transmission" && key != "KHR_materials_ior" && key != "KHR_materials_emissive_strength" &&
                 key != "KHR_materials_unlit" && key != "KHR_texture_transform" {
             return "unsupported required glTF extension";
         }
