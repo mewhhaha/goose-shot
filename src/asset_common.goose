@@ -152,12 +152,13 @@ fn check_scene(s: const Scene&) -> const u8[:] {
         if item.mapping >= 0 && uv1[item.mapping] >= 0 && !s.meshes[item.mesh].has_uv1 {
             return missing_uv(uv1[item.mapping],primitive,1);
         }
-        let m .= s.materials[looks::original(item)];
+        let original = looks::original(item);
+        let m .= s.materials[original];
         if m.uv_sets != (UVSets {}) {
             for slot in MAP_SLOTS {
                 let set = map_uv(m,slot);
                 if map_texture(m,slot) >= 0 && (set > 1 || (set == 1 && !s.meshes[item.mesh].has_uv1)) {
-                    return missing_uv(item.material,primitive,set);
+                    return missing_uv(original,primitive,set);
                 }
             }
         }

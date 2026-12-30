@@ -168,6 +168,14 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
         override.resize(nodes.len,-1);
         for &entry,i in shapes.overrides { override[entry.node] = i; }
     }
+    // Independent bind_variant calls can produce identical override lists.
+    // Intern each suffix once, using the validated backwards link order.
+    var maps = dictionary<VariantMap,i32> {};
+    var heads: i32[>..] = [];
+    for entry,i in s.variant_maps {
+        let next = if entry.next < 0 { -1 } else { heads[entry.next] };
+        heads.push(maps.get_or_insert(VariantMap { entry.variant,entry.material,next },i as i32));
+    }
     var variants = dictionary<LookKey,i64> {};
     var meshes: u8[>..] = [];
     out.append(",\"scene\":0,\"scenes\":[{\"nodes\":[");
@@ -213,7 +221,8 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
                 }
                 out.append("],");
             }
-            let key = LookKey { item.mesh,item.material,item.mapping };
+            let mapping = if item.mapping < 0 { -1 } else { heads[item.mapping] };
+            let key = LookKey { item.mesh,item.material,mapping };
             let next = variants.count;
             let id = variants.get_or_insert(key, next);
             if costs.enabled {

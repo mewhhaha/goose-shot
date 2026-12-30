@@ -39,6 +39,10 @@ fn main() {
     assert(bind_variant(s,2,"Red 1",99) == "unknown variant material");
     assert(bind_variant(s,-1,"Red 1",blue) != "");
     verify(s);
+    s.instances[0].material = -1;
+    assert(select_variant(s,"Red 1") == "invalid mesh or material index");
+    assert(s.instances[1].material == blue);
+    s.instances[0].material = base;
     assert(save_scene(s,"build/variants-shared.gltf") == "");
     var copy = Scene {};
     assert(load_scene(copy,"build/variants-shared.gltf") == "");
@@ -50,6 +54,24 @@ fn main() {
     assert(select_variant(copy,"Red 1") == "invalid variant list");
     clear_scene(copy);
     assert(copy.variant_names.len+copy.material_names.len+copy.variant_maps.len+copy.look_text.len == 0);
+    // Separate placements with the same overrides can share one primitive.
+    assert(bind_variant(s,2,"Red 1",red) == "");
+    assert(bind_variant(s,2,"Blue \"2\"",blue) == "");
+    for i in 3..35 {
+        instance(s,id,at(v(2*i,0,0)),base);
+        assert(bind_variant(s,i,"Red 1",red) == "");
+        assert(bind_variant(s,i,"Blue \"2\"",blue) == "");
+    }
+    assert(save_scene(s,"build/variants-repeat.glb") == "");
+    assert(load_scene(copy,"build/variants-repeat.glb") == "");
+    assert(copy.instances.len == 35 && copy.meshes.len == 1 && copy.variant_maps.len == 4);
+    assert(select_variant(copy,"Blue \"2\"") == "");
+    for item,i in copy.instances { assert(item.material == (if i == 0 { base } else { blue })); }
+    s.materials[base].normal_texture = map;
+    s.materials[base].uv_sets.normal = 1;
+    assert(select_variant(s,"Red 1") == "");
+    assert(validate(s) == "material 0 primitive 0 missing TEXCOORD_1");
+    s.materials[base].normal_texture = -1;
     s.materials[red].uv_sets.normal = 1;
     assert(validate(s) != "");
     print("shared mesh variants, default restoration, names and map validation passed");

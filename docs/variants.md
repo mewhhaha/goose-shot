@@ -11,7 +11,9 @@ uses the same engraved texture. This comparison renders the exported GLB.
 ```sh
 scripts/build examples/game/shield.goose
 build/shield --allow-files . -- --at f0 --export build/shield.glb
-build/shield --allow-files . -- --at f0 --input build/shield.glb --variant Tide --still build/tide.png
+build/shield --allow-files . -- --at f0 --spp 48 --input build/shield.glb --still build/jade.png
+build/shield --allow-files . -- --at f0 --spp 48 --input build/shield.glb --variant Ember --still build/ember.png
+build/shield --allow-files . -- --at f0 --spp 48 --input build/shield.glb --variant Tide --still build/tide.png
 ```
 
 ## Name and bind a look
@@ -60,8 +62,9 @@ metadata. A reader that ignores that extension displays the defaults.
 Goose Shot also reads files that mark it required. Name tables, mappings
 and their materials must stay fixed throughout a transform animation.
 
-Different mappings can require different glTF primitive records while
-sharing the position, normal, UV and index buffers. If the alternatives'
+Placements with the same mesh, default material and ordered overrides
+share a glTF primitive. Different mappings can still share position,
+normal, UV and index buffers. If the alternatives'
 normal maps use different UV sets on the same primitive, the consumer
 must derive tangents for the chosen UV set. A single tangent stream
 cannot describe both.

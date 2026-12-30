@@ -4,6 +4,10 @@ import .types;
 import .events;
 import dictionary;
 
+fn hash(entry: VariantMap) -> u64 {
+    hash_combine(hash_combine(::hash(entry.variant),::hash(entry.material)),::hash(entry.next))
+}
+
 fn looks::text(s: const Scene&, entry: LookName) -> const u8[:] {
     if entry.offset < 0 || entry.offset > s.look_text.len ||
        entry.size < 0 || entry.size > s.look_text.len-entry.offset { return ""; }
@@ -114,6 +118,7 @@ fn looks::validate(s: const Scene&) -> const u8[:] {
     seen.resize(s.variant_names.len,-1);
     checked.resize(s.variant_maps.len,false);
     for item in s.instances {
+        if item.material < 0 || item.material >= s.materials.len { return "invalid mesh or material index"; }
         if item.original < -1 || item.original >= s.materials.len { return "invalid default material"; }
         let head = item.mapping;
         if head < -1 || head >= s.variant_maps.len { return "invalid variant list"; }
