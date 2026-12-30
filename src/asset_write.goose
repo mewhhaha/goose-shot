@@ -1,7 +1,7 @@
 namespace asset;
 import .asset_image_write;
 import .asset_tangents;
-import .asset_tracks;
+import .asset_rig_write;
 import dictionary;
 import base64;
 
@@ -108,7 +108,8 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
     return true;
 }
 
-fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes: const SceneNode[:]) {
+fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes: const SceneNode[:],
+                   first_pair: i64, pairs: i64) {
     // Link siblings in reverse order for a linear-time walk in scene order.
     var first: i64[>..] = [];
     var sibling: i64[>..] = [];
@@ -157,6 +158,7 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes
             out.append("],");
         }
         if n.instance_id >= 0 {
+            if pairs > 0 { out.append("\"skin\":0,"); }
             let item = export_instance(s,n);
             let key = ((item.mesh as i64) << 32) | item.material;
             let next = variants.count;
@@ -166,6 +168,10 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes
                 let a = (item.mesh as i64) * 4;
                 format(meshes, "{\"primitives\":[{\"attributes\":{\"POSITION\":", a, ",\"NORMAL\":", a + 1,
                        ",\"TEXCOORD_0\":", a + 2);
+                for group in pairs {
+                    format(meshes,",\"JOINTS_",group,"\":",first_pair+2*group,
+                           ",\"WEIGHTS_",group,"\":",first_pair+2*group+1);
+                }
                 if tangents[item.mesh] >= 0 && needs_tangents(s, item.material) {
                     format(meshes, ",\"TANGENT\":", tangents[item.mesh]);
                 }
@@ -197,7 +203,8 @@ fn write_animation(out: u8[>..]&, s: const Scene&, glb: bool,
     return write_document(out, s, glb, TransformClip { times, poses, targets[..], name });
 }
 
-fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip) -> const u8[:] {
+fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip,
+                  skin: SkinData = SkinData {}) -> const u8[:] {
     var nodes: SceneNode[>..] = [];
     let issue = node_table(s,nodes);
     if issue.len != 0 { return issue; }
@@ -211,7 +218,17 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
     tangents.resize(s.meshes.len, -1);
     var first_view = write_tangents(s, bin, views, acc, tangents, nodes);
     if first_view < 0 { return "glTF tangent stream exceeds the buffer limit"; }
-    write_instances(text,s,tangents,nodes);
+    let first_pair = first_view+3;
+    var pairs = 0;
+    if skin.inverse.len > 0 {
+        if s.meshes.len != 1 || s.instances.len != 1 || s.positions.len != skin.count {
+            return "a rig must bind a single mesh";
+        }
+        let problem = write_skin(text,bin,views,acc,skin,first_view);
+        if problem.len != 0 { return problem; }
+        pairs = skin.sets.len/skin.count;
+    }
+    write_instances(text,s,tangents,nodes,first_pair,pairs);
     if clip.targets.len != 0 && !write_tracks(text, bin, views, acc, s, clip, first_view) {
         return "glTF animation exceeds the buffer limit";
     }

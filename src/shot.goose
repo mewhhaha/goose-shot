@@ -5,6 +5,7 @@ import .sim;
 import .events;
 import .body_binding;
 import .rig;
+import .rig_export;
 import .ik;
 import .weights;
 import .groom;
