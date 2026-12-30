@@ -2,6 +2,7 @@
 import .mesh;
 import .cage_loops;
 import .subdivision;
+import .multires_io;
 import .mesh_convert;
 import .sdf;
 import .clay_mesh;
