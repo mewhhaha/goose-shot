@@ -14,6 +14,11 @@ Change a prop's tint and add depth fog in a compositor from one Goose Shot expos
 
 Choose `all` or a comma-separated selection from the table. The film CLI sets the sequence format to EXR. Each frame uses one pose, one geometry setup and one set of primary visibility samples for beauty, normals, emission and IDs. With multiple samples, depth uses an additional center-ray raster step on the same geometry to match `--pass depth`. The output is raw scene data before grading. Use a scene without custom screen effects and leave `--pass`, `--resume`, shutter sampling, pipes and atlases off.
 
+With `--preview` and an open aperture, every layer uses the same
+balanced lens samples as preview beauty, even when beauty is omitted.
+Standalone data passes use the ordinary aperture pattern. Leave
+`--preview` off when comparing them to EXR layers.
+
 ## Channel meanings
 
 All channel names start with `ViewLayer.`. The file uses OpenEXR version 2, one part, uncompressed scanlines and float32 channels. The display window covers the whole camera frame. The data window retains the crop's upper-left pixel and inclusive lower-right pixel. Y increases downward in the file. All vectors use Goose Shot's right-handed world with +Y up.

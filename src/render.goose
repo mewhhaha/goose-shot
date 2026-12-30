@@ -33,7 +33,10 @@ inline fn shading_rate(cfg: Render) -> i64 {
     1
 }
 
-inline fn balanced_samples(cfg: Render) -> bool {
+inline fn balanced_samples(var cfg: Render, layered: bool = false) -> bool {
+    // Keep a layered preview's aperture samples fixed even when the
+    // caller omits beauty to write just the matching mattes.
+    if layered { cfg.pass = Pass.Beauty; }
     cfg.balanced_preview && cfg.spp == 4 && shading_rate(cfg) == 4
 }
 
@@ -931,7 +934,7 @@ fn expose_samples<Observe>(s: const Scene&, w: const World&, tree: const Tree&, 
             var sample = if split { lane } else { 0 };
             while sample < cfg.spp {
                 let pixel = pixel_sample(sample,cfg.spp,cfg.seed);
-                let lens = lens_sample(sample,cfg.spp,cfg.seed,balanced_samples(cfg));
+                let lens = lens_sample(sample,cfg.spp,cfg.seed,balanced_samples(cfg,observe));
                 let cam = view(s.camera,cfg.width,cfg.height,pixel,lens);
                 // Changing the lens moves the origin. Reproject for this sample
                 // so the perspective and the physical focus plane agree.

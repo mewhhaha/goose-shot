@@ -89,6 +89,16 @@ fn anonymous() {
         assert(x == next.objects[i] && first.materials[i] == next.materials[i]);
     }
     assert(covered > 100);
+    var wax = Material { subsurface:0.85,subsurface_radius:rgb(0.01) };
+    var s = Scene {};
+    add_material(s,Material {});
+    add_material(s,wax);
+    wax.subsurface_radius = rgb(0.05);
+    add_material(s,wax);
+    var names = layers::Names {};
+    var manifest: u8[>..] = [];
+    assert(layers::material_names(names,manifest,s) == "");
+    assert(names.ids[0] != names.ids[1] && names.ids[1] != names.ids[2]);
 }
 
 fn mapped_surface() {
@@ -115,6 +125,13 @@ fn mapped_surface() {
     s.lights.clear();
     assert(layers::render(f,s,cfg) == "");
     parity(f,s,cfg);
+    cfg.shade_block = 4;
+    cfg.balanced_preview = true;
+    var mattes = layers::Frame {};
+    assert(layers::render(f,s,cfg) == "");
+    assert(layers::render(mattes,s,cfg,layers::Passes { beauty:false }) == "");
+    assert(f.coverage == mattes.coverage && f.objects == mattes.objects && f.materials == mattes.materials);
+    assert(f.normal == mattes.normal && f.emission == mattes.emission && f.depth == mattes.depth);
     s.nodes.clear();
     let parent = add_node(s,-1,Transform {},"Group");
     for &item,i in s.instances { add_node(s,parent,item.transform,"",i); }
