@@ -45,7 +45,7 @@ one wind vector. Frame 36, 640 × 360, 12 samples and one bounce.
 
 ## Motion
 
-Cut all twelve films into a 16-second reel with `./scripts/reel`.
+[Watch the 16-second reel](reel.mp4) or render it with `./scripts/reel`.
 The [edit list](../../scripts/reel) sets the first and last frame, spatial
 samples, bounces and filter for each shot. FFmpeg joins two encoded sections
 without re-encoding. The output is a silent H.264 movie at

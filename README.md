@@ -4,7 +4,7 @@ Write a 3D film as a Goose function of time. Build it into one Linux executable,
 
 [![Tide, three glowing paper lanterns reflected in a simulated pool](docs/gallery/tide.png)](examples/tide.goose)
 
-[Twelve example films](docs/gallery/README.md) · [Kinetic, a three-second film](docs/gallery/kinetic.mp4) · [Measured performance](bench/results/README.md)
+[Watch the 16-second reel](docs/gallery/reel.mp4) · [Twelve example films](docs/gallery/README.md) · [Measured performance](bench/results/README.md)
 
 Goose Shot takes its code-first workflow from [Bloodshot](https://github.com/anomalyco/bloodshot). The scene, modeling tools, CPU renderer, image codecs and film CLI are written in Goose. [goose-to-wasm](https://github.com/mewhhaha/goose-to-wasm) emits Wasm64 and [wtime](https://github.com/mewhhaha/wtime) compiles it ahead of time to x86-64. The resulting film runs without either compiler, a C toolchain or a GPU.
 
@@ -97,9 +97,11 @@ build/orbit --allow-files . --allow-fork -- --at f12 --size 1920x1080 --still bu
 
 ## Explore the examples
 
-| [Kinetic](examples/kinetic.goose) | [Puff](examples/puff.goose) |
-| --- | --- |
-| ![An articulated lamp pointing at a dial](docs/gallery/kinetic.png) | ![A windblown chick with golden fur](docs/gallery/puff.png) |
+[![Frames from all twelve films, in reel order](docs/gallery/reel.png)](docs/gallery/reel.mp4)
+
+[Watch the reel](docs/gallery/reel.mp4) or run `./scripts/reel --draft` to
+render the same 384 frames at preview quality. The [edit list](docs/gallery/README.md#motion)
+gives the exact frame ranges for each shot.
 
 | Film | Frame | What to look at |
 | --- | --- | --- |
