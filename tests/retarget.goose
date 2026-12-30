@@ -32,8 +32,13 @@ fn check_paths() {
     let unknown = retarget::build(map,s,names,a,["hand"],[retarget::Rule { "wrist","hand" }]);
     assert(unknown.message == "ambiguous source joint");
     let auto = retarget::build(map,s,names,a,["wrist"]);
-    assert(auto.message == "ambiguous source name");
+    assert(auto.message == "ambiguous source name" && auto.joint == wrist);
     assert(map.sources.len == 5 && map.sources[wrist] == 0);
+    // The explicit path claims one wrist, leaving the other unique.
+    let target_names = ["base","arm","wrist","forearm","wrist"];
+    let exact = retarget::Rule { path[..],"/base/arm/wrist" };
+    let d2 = retarget::build(map,s,names,s,target_names,[exact]);
+    assert(d2.message == "" && map.sources[wrist] == wrist && map.sources[other] == other);
 }
 
 fn check_arm() {
@@ -135,6 +140,8 @@ fn check_contact(scale: f32, thigh: f32, calf: f32) {
                 drift = max(drift,distance(world.translation,anchor));
                 same(before.rotation,b.joints[foot].world.rotation);
                 locked++;
+            } else if time == c.end {
+                assert(result.status == retarget::Status.Releasing && result.weight == 1);
             } else if time > c.end && time < c.end+c.release {
                 assert(result.status == retarget::Status.Releasing && result.weight > 0 && result.weight < 1);
                 assert(result.solve_error < 1e-5 && result.residual > result.solve_error);

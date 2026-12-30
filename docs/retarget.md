@@ -75,8 +75,9 @@ defaults to identity. The solver uses the two links above the ankle,
 preserves foot orientation and leaves the root alone. Supply a separate
 hip joint for each leg. Avoid overlapping contacts on the same chain.
 
-Intervals include the start and exclude the end. During release the
-correction fades smoothly to the current unplanted pose. A result reports
+Intervals include the start and exclude the end. A positive release
+begins at the end time with full weight, then fades smoothly to the
+current unplanted pose. A result reports
 `Inactive`, `Planted`, `Releasing`, `Unreachable` or `Invalid`. Check
 `residual` for actual distance to the anchor and `solve_error` for the
 distance before the intentional release blend. An unattainable anchor

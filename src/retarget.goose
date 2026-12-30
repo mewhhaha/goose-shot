@@ -2,6 +2,7 @@
 // independent, authored world-space contacts on its two-bone legs.
 namespace retarget;
 import .joint_path;
+import dictionary;
 
 struct Rule { source: const u8[:], target: const u8[:], required: bool = true }
 struct Settings { root_scale: f32 = 1.0, match_names: bool = true }
@@ -11,6 +12,7 @@ root struct Mapping {
     source_count: i64 = 0,
     root_scale: f32 = 1,
 }
+struct Candidate { target: i32, sources: i64 = 0 }
 
 fn build(out: Mapping&, source: const rig::Skeleton&, source_names: const u8[:][:],
          target: const rig::Skeleton&, target_names: const u8[:][:],
@@ -41,22 +43,26 @@ fn build(out: Mapping&, source: const rig::Skeleton&, source_names: const u8[:][
         count++;
     }
     if settings.match_names {
+        // Index only names left after the explicit path overrides. Count
+        // candidates first so diagnostics still follow source joint order.
+        var names = dictionary<const u8[:],Candidate> {};
+        for name,j in target_names {
+            if links[j] >= 0 || name.len == 0 { continue; }
+            let entry .= names.get_or_insert(name,Candidate { j as i32 });
+            if entry.target != j { entry.target = -2; }
+        }
         for name,i in source_names {
             if claimed[i] || name.len == 0 { continue; }
-            var found: i32 = -1;
-            for other,j in target_names {
-                if links[j] < 0 && name == other {
-                    if found >= 0 { return Diagnostic { "ambiguous target name",-1,i as i32 }; }
-                    found = j as i32;
-                }
-            }
-            if found < 0 { continue; }
-            for other,j in source_names {
-                if i != j && !claimed[j] && name == other {
-                    return Diagnostic { "ambiguous source name",-1,i as i32 };
-                }
-            }
-            links[found] = i as i32;
+            let entry = names.get(name);
+            if entry { entry.sources++; }
+        }
+        for name,i in source_names {
+            if claimed[i] || name.len == 0 { continue; }
+            let entry = names.get(name);
+            if !entry { continue; }
+            if entry.target < 0 { return Diagnostic { "ambiguous target name",-1,i as i32 }; }
+            if entry.sources > 1 { return Diagnostic { "ambiguous source name",-1,i as i32 }; }
+            links[entry.target] = i as i32;
             count++;
         }
     }
@@ -156,6 +162,6 @@ fn plant(target: rig::Skeleton&, contact: Contact, time: f32,
     rig::orient(target,foot,heading);
     let residual = distance(target.joints[foot].world.translation,anchor);
     let status = if !reached || error > tolerance { Status.Unreachable }
-                 else if weight < 1 { Status.Releasing } else { Status.Planted };
+                 else if time >= contact.end { Status.Releasing } else { Status.Planted };
     Result { status,weight,residual,error }
 }
