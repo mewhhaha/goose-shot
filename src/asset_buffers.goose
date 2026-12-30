@@ -223,10 +223,12 @@ fn sparse_stream(views: const View[:], sparse: json::Node&, base: Stream,
     return Stream { data[..], base.count, width, base.component };
 }
 
-// Mesh streams use unsigned scalar indices, VEC2 UVs and VEC3 positions
-// or normals. Animation streams have distinct scalar and quaternion rules.
+// A SCALAR can be an index, a time or a normalized morph weight. Vertex
+// UVs are unsigned when packed, but UV deltas can also use signed data.
+enum StreamRole { Geometry, Time, Animation, MorphUV, Joints, Weights, Bind }
+
 fn stream(views: const View[:], accessors: json::Node?[:], id: i64, components: i64,
-          scratch: u8[>..]&, animation: bool = false) -> Stream {
+          scratch: u8[>..]&, role: StreamRole = StreamRole.Geometry) -> Stream {
     if id < 0 || id >= accessors.len { return Stream {}; }
     let a = accessors[id];
     let view = integer(json::member(a, "bufferView"));
@@ -240,23 +242,36 @@ fn stream(views: const View[:], accessors: json::Node?[:], id: i64, components: 
     if !ok || view < -1 || view >= views.len || count <= 0 || offset < 0 ||
        (normalized_field && !is_bool) || (view == -1 && (!sparse || offset != 0)) { return Stream {}; }
     let source = if view >= 0 { views[view] } else { View { "", 0, 0 } };
+    let packed = component >= 5120 && component <= 5123;
     let narrow = component == 5121 || component == 5123;
-    if animation {
-        let packed = component >= 5120 && component <= 5123;
-        if source.stride != 0 || normalized != packed { return Stream {}; }
-        if components == 4 {
-            if kind != "VEC4" || (!packed && component != 5126) { return Stream {}; }
-        } else if component != 5126 || !((components == 1 && kind == "SCALAR") ||
-                                        (components == 3 && kind == "VEC3")) { return Stream {}; }
+    if role == StreamRole.Joints {
+        if components != 4 || kind != "VEC4" || !narrow || normalized { return Stream {}; }
+    } else if role == StreamRole.Weights {
+        if components != 4 || kind != "VEC4" || (!narrow && component != 5126) || normalized != narrow {
+            return Stream {};
+        }
+    } else if role == StreamRole.Bind {
+        if components != 16 || kind != "MAT4" || component != 5126 || normalized || source.stride != 0 {
+            return Stream {};
+        }
+    } else if role == StreamRole.Time || role == StreamRole.Animation {
+        if source.stride != 0 || normalized != packed || (!packed && component != 5126) {
+            return Stream {};
+        }
+        if role == StreamRole.Time && (kind != "SCALAR" || packed) { return Stream {}; }
+        if components == 1 && kind != "SCALAR" { return Stream {}; }
+        if components == 3 && (kind != "VEC3" || packed) { return Stream {}; }
+        if components == 4 && kind != "VEC4" { return Stream {}; }
     } else if components == 1 {
         if kind != "SCALAR" || (!narrow && component != 5125) || normalized || source.stride != 0 {
             return Stream {};
         }
-    } else {
-        if components == 3 && (kind != "VEC3" || component != 5126) { return Stream {}; }
-        if components == 2 && (kind != "VEC2" || (!narrow && component != 5126)) { return Stream {}; }
-        if normalized != narrow { return Stream {}; }
-    }
+    } else if components == 2 {
+        let quantized = if role == StreamRole.MorphUV { packed } else { narrow };
+        if kind != "VEC2" || (!quantized && component != 5126) || normalized != quantized {
+            return Stream {};
+        }
+    } else if kind != "VEC3" || component != 5126 || normalized { return Stream {}; }
     let size = component_width(component);
     let width = components * size;
     let stride = if source.stride == 0 { width } else { source.stride };
@@ -276,14 +291,17 @@ fn read3(a: Stream, i: i64) -> float3 {
              binary::f32_of_bits(binary::u32le(a.bytes, at + 8)));
 }
 
+fn component_float(a: Stream, at: i64) -> f32 {
+    if a.component == 5120 { return max(-1.0, (a.bytes[at] as! i8) / 127.0); }
+    if a.component == 5121 { return a.bytes[at] / 255.0; }
+    if a.component == 5122 { return max(-1.0, (binary::u16le(a.bytes,at) as! i16) / 32767.0); }
+    if a.component == 5123 { return binary::u16le(a.bytes,at) / 65535.0; }
+    binary::f32_of_bits(binary::u32le(a.bytes,at))
+}
+
 fn read_uv(a: Stream, i: i64) -> float2 {
     let at = i * a.stride;
-    if a.component == 5121 { return float2 { a.bytes[at], a.bytes[at + 1] } / 255.0; }
-    if a.component == 5123 {
-        return float2 { binary::u16le(a.bytes, at), binary::u16le(a.bytes, at + 2) } / 65535.0;
-    }
-    return float2 { binary::f32_of_bits(binary::u32le(a.bytes, at)),
-                    binary::f32_of_bits(binary::u32le(a.bytes, at + 4)) };
+    float2 { component_float(a,at), component_float(a,at + component_width(a.component)) }
 }
 
 fn read_index(a: Stream, i: i64) -> i64 {

@@ -1,7 +1,7 @@
-// glTF 2.0 animation channels modify node-local TRS values. All sampled
+// glTF 2.0 animation channels modify node-local TRS and morph weights. All sampled
 // state belongs to this one import, so seeking never depends on earlier poses.
 namespace asset;
-import .asset_buffers;
+import .asset_morph;
 import .trig;
 
 struct AnimationSample { clip: i64 = -1, time: f32 = 0.0 }
@@ -11,32 +11,26 @@ struct NodePose {
     translation: bool = false,
     rotation: bool = false,
     scale: bool = false,
+    weights: i64 = -1,
 }
 
 struct Track {
     sampler: json::Node?,
     components: i64 = 0,
     value: float4 = float4_0,
+    weights: i64 = -1,
 }
 
-fn animation_float(a: Stream, at: i64) -> f32 {
-    // Quaternion channels can also use normalized bytes and shorts.
-    if a.component == 5120 { return max(-1.0, (a.bytes[at] as! i8) / 127.0); }
-    if a.component == 5121 { return a.bytes[at] / 255.0; }
-    if a.component == 5122 { return max(-1.0, (binary::u16le(a.bytes,at) as! i16) / 32767.0); }
-    if a.component == 5123 { return binary::u16le(a.bytes,at) / 65535.0; }
-    binary::f32_of_bits(binary::u32le(a.bytes,at))
-}
-
-fn animation_value(a: Stream, i: i64, rotation: bool) -> float4 {
-    if !rotation {
+fn animation_value(a: Stream, i: i64, components: i64) -> float4 {
+    if components == 1 { return float4 { component_float(a,i*a.stride),0,0,0 }; }
+    if components == 3 {
         let p = read3(a,i);
         return float4 { p.x,p.y,p.z,0 };
     }
     let at = a.stride*i;
     let n = component_width(a.component);
-    float4 { animation_float(a,at), animation_float(a,at+n),
-             animation_float(a,at+2*n), animation_float(a,at+3*n) }
+    float4 { component_float(a,at), component_float(a,at+n),
+             component_float(a,at+2*n), component_float(a,at+3*n) }
 }
 
 // Shortest-arc quaternion interpolation for LINEAR rotations only. The
@@ -62,7 +56,7 @@ fn hermite(a: float4, b: float4, outgoing: float4, incoming: float4,
 }
 
 fn sample_track(item: json::Node?, views: const View[:], accessors: json::Node?[:],
-                components: i64, time: f32) -> float4, const u8[:] {
+                components: i64, time: f32, lanes: i64, weights: MorphWeights&) -> float4, const u8[:] {
     let field = json::member(item, "interpolation");
     let mode, is_string = json::as_string(field);
     let step = mode == "STEP";
@@ -72,10 +66,10 @@ fn sample_track(item: json::Node?, views: const View[:], accessors: json::Node?[
     }
     var input: u8[>..] = [];
     var output: u8[>..] = [];
-    let times = stream(views, accessors, integer(json::member(item, "input")), 1, input, true);
-    let data = stream(views, accessors, integer(json::member(item, "output")), components, output, true);
+    let times = stream(views, accessors, integer(json::member(item, "input")), 1, input, StreamRole.Time);
+    let data = stream(views, accessors, integer(json::member(item, "output")), components, output, StreamRole.Animation);
     let stride: i64 = if cubic { 3 } else { 1 };
-    if times.count == 0 || data.count != times.count * stride || (cubic && times.count < 2) {
+    if times.count == 0 || data.count != times.count * stride * lanes || (cubic && times.count < 2) {
         return float4_0, "invalid glTF animation accessor type or key count";
     }
 
@@ -84,7 +78,7 @@ fn sample_track(item: json::Node?, views: const View[:], accessors: json::Node?[
     var previous: f32 = -1.0;
     var left = 0;
     for i in times.count {
-        let t = animation_float(times, i*times.stride);
+        let t = component_float(times, i*times.stride);
         if !finite(t) || t < 0.0 || t <= previous {
             return float4_0, "glTF animation times must be finite, nonnegative and strictly increasing";
         }
@@ -95,41 +89,53 @@ fn sample_track(item: json::Node?, views: const View[:], accessors: json::Node?[
     // Byte quantization allows larger norm errors than shorts or floats.
     let tolerance: f32 = if component_width(data.component) == 1 { 0.03 } else { 0.001 };
     for i in data.count {
-        let q = animation_value(data,i,rotation);
+        let q = animation_value(data,i,components);
         if !finite(xyz(q)) || !finite(q.w) { return float4_0, "non-finite glTF animation value"; }
         if rotation && (!cubic || i % 3 == 1) {
             if abs(length_sq(q) - 1.0) > tolerance { return float4_0, "invalid glTF rotation key"; }
         }
     }
 
-    let at = left*stride + (if cubic { 1 } else { 0 });
-    let start = animation_float(times,left*times.stride);
-    var value = animation_value(data,at,rotation);
+    // glTF weight keys pack one SCALAR per target. Each CUBICSPLINE
+    // tangent is itself a complete vector of those weights.
+    let at = (left*stride + (if cubic { 1 } else { 0 }))*lanes;
+    let start = component_float(times,left*times.stride);
+    var duration: f32 = 0.0;
+    var t: f32 = 0.0;
     if !step && time > start && left+1 < times.count {
-        let duration = animation_float(times,(left+1)*times.stride) - start;
-        let t = (time - start) / duration;
-        let end = animation_value(data,at+stride,rotation);
-        if cubic {
-            let outgoing = animation_value(data,at+1,rotation);
-            let incoming = animation_value(data,at+2,rotation);
-            value = hermite(value,end,outgoing,incoming,t,duration);
-        } else if rotation {
-            value = rotation_arc(value,end,t);
-        } else {
-            value = value*(1.0-t) + end*t;
+        duration = component_float(times,(left+1)*times.stride) - start;
+        t = (time - start) / duration;
+    }
+    for lane in lanes {
+        let i = at+lane;
+        var value = animation_value(data,i,components);
+        if duration > 0.0 {
+            let end = animation_value(data,i+stride*lanes,components);
+            if cubic {
+                let outgoing = animation_value(data,i+lanes,components);
+                let incoming = animation_value(data,i+2*lanes,components);
+                value = hermite(value,end,outgoing,incoming,t,duration);
+            } else if rotation {
+                value = rotation_arc(value,end,t);
+            } else {
+                value = value*(1.0-t) + end*t;
+            }
         }
+        if !finite(xyz(value)) || !finite(value.w) { return float4_0, "glTF animation overflow"; }
+        if rotation {
+            let n = length_sq(value);
+            if !finite(n) || n < 1e-20 { return float4_0, "undefined glTF animation rotation"; }
+            value = normalize(value);
+        }
+        if components != 1 { return value, ""; }
+        weights.push(value.x);
     }
-    if !finite(xyz(value)) || !finite(value.w) { return float4_0, "glTF animation overflow"; }
-    if rotation {
-        let n = length_sq(value);
-        if !finite(n) || n < 1e-20 { return float4_0, "undefined glTF animation rotation"; }
-        value = normalize(value);
-    }
-    return value, "";
+    return float4_0, "";
 }
 
 fn sample_clip(root: json::Node&, sample: AnimationSample, nodes: json::Node?[:],
-               views: const View[:], accessors: json::Node?[:], poses: NodePose[>..]&) -> const u8[:] {
+               views: const View[:], accessors: json::Node?[:], poses: NodePose[>..]&,
+               meshes: const Span[:], weights: MorphWeights[>..]&) -> const u8[:] {
     let list = json::member(root, "animations");
     if sample.clip >= array_len(list) { return "glTF animation index out of bounds"; }
     var clip = array_first(list);
@@ -154,25 +160,44 @@ fn sample_clip(root: json::Node&, sample: AnimationSample, nodes: json::Node?[:]
         // Core glTF ignores channels without a target node.
         if id == -1 { continue; }
         if id < 0 || id >= nodes.len { return "glTF animation target node out of bounds"; }
-        if !ok || (path != "translation" && path != "rotation" && path != "scale") {
-            return "glTF animation supports only translation, rotation and scale";
+        let morph = path == "weights";
+        if !ok || (!morph && path != "translation" && path != "rotation" && path != "scale") {
+            return "unsupported glTF animation target";
         }
-        if json::member(nodes[id], "matrix") { return "glTF animation cannot target a matrix node"; }
+        var lanes = 1;
+        if morph {
+            let mesh = integer(json::member(nodes[id],"mesh"));
+            if mesh < 0 || mesh >= meshes.len || meshes[mesh].targets == 0 {
+                return "glTF weight channel needs a mesh with morph targets";
+            }
+            lanes = meshes[mesh].targets;
+        } else if json::member(nodes[id], "matrix") { return "glTF animation cannot target a matrix node"; }
         let pose .= poses[id];
         if (path == "translation" && pose.translation) || (path == "rotation" && pose.rotation) ||
-           (path == "scale" && pose.scale) { return "duplicate glTF animation target"; }
+           (path == "scale" && pose.scale) || (morph && pose.weights >= 0) {
+            return "duplicate glTF animation target";
+        }
 
         // A sampler can drive multiple nodes. Read and validate it just once.
-        let width: i64 = if path == "rotation" { 4 } else { 3 };
+        let width: i64 = if morph { 1 } else if path == "rotation" { 4 } else { 3 };
         let track .= tracks[index];
         if track.components == 0 {
-            let value, problem = sample_track(track.sampler, views, accessors, width, sample.time);
+            var w: MorphWeights = [];
+            let value, problem = sample_track(track.sampler, views, accessors, width, sample.time, lanes, w);
             if problem.len != 0 { return problem; }
             track.components = width;
             track.value = value;
-        } else if track.components != width { return "incompatible glTF animation targets"; }
+            if morph {
+                track.weights = weights.len;
+                weights.push(w);
+            }
+        } else if track.components != width || (morph && weights[track.weights].len != lanes) {
+            return "incompatible glTF animation targets";
+        }
         let q = track.value;
-        if path == "rotation" {
+        if morph {
+            pose.weights = track.weights;
+        } else if path == "rotation" {
             pose.rotation = true;
             pose.value.rotation = floatq { q.x,q.y,q.z,q.w };
         } else if path == "translation" {
@@ -184,6 +209,6 @@ fn sample_clip(root: json::Node&, sample: AnimationSample, nodes: json::Node?[:]
         }
         used = true;
     }
-    if !used { return "glTF animation has no node transform channels"; }
+    if !used { return "glTF animation has no supported node channels"; }
     return "";
 }

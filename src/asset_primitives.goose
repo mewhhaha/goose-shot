@@ -1,5 +1,6 @@
 namespace asset;
 import .asset_images;
+import .asset_morph;
 
 fn default_gltf_material() -> Material {
     Material { albedo: float3_1, roughness: 1.0, metallic: 1.0, coat_roughness: 0.0 }
@@ -66,7 +67,8 @@ fn hash(k: PrimitiveKey) -> u64 {
 }
 
 fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
-                 accessors: json::Node?[:]) -> const u8[:] {
+                 accessors: json::Node?[:], item: json::Node? = null, coord: i64 = 0,
+                 weights: const f32[:] = []) -> const u8[:] {
     var sp: u8[>..] = [];
     var sn: u8[>..] = [];
     var st: u8[>..] = [];
@@ -92,7 +94,7 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
             return "non-finite glTF vertex attribute";
         }
         s.positions.push(point);
-        s.normals.push(if n.count == 0 { float3_0 } else { unit_normal(normal) });
+        s.normals.push(if n.count == 0 || item { normal } else { unit_normal(normal) });
         s.uvs.push(tex);
     }
     var a: i32 = 0;
@@ -112,28 +114,45 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
         b = c;
     }
     let range = MeshRange { v0, p.count, f0, s.faces.len - f0 };
+    if item {
+        let err = apply_targets(s, range, item, coord, weights, views, accessors);
+        if err.len != 0 { return err; }
+    }
     if n.count == 0 { generate_normals(s, range); }
     s.meshes.push(range);
     return "";
 }
 
-struct Span { start: i64, end: i64 }
-struct Primitive { mesh: i32, material: i32 }
+struct Primitive { mesh: i32, material: i32, morph: i64 = -1, attributes: json::Node? = null }
+struct MorphSource { item: json::Node?, key: PrimitiveKey, coord: i64 }
+struct MorphKey { source: i64, weights: MorphWeights }
 
-fn uv_accessor(attributes: json::Node?, coord: i64) -> i64 {
-    if coord == 0 { return integer(json::member(attributes, "TEXCOORD_0")); }
-    var name: u8[>..] = [];
-    format(name, "TEXCOORD_", coord);
-    return integer(json::member(attributes, name));
+fn hash(k: MorphKey) -> u64 {
+    var h = ::hash(k.source);
+    for w in k.weights { h = hash_combine(h, ::hash(w)); }
+    return h;
+}
+
+// Only morphing primitives are deferred. Materialize one local mesh per
+// distinct weight vector, with no unused copy of the undeformed geometry.
+root struct MeshPlan {
+    parts: Primitive[>..] = [],
+    meshes: Span[>..] = [],
+    sources: MorphSource[>..] = [],
+    weights: MorphWeights[>..] = [],
+    variants: dictionary<MorphKey, i32> = dictionary<MorphKey, i32> {},
+    remaining_bytes: i64 = 536870912,
+    remaining_deltas: i64 = 134217728,
 }
 
 fn read_primitives(s: Scene&, root: json::Node&, views: const View[:], uv_sets: const i64[:],
-                   accessors: json::Node?[:], parts: Primitive[>..]&, meshes: Span[>..]&) -> const u8[:] {
+                   accessors: json::Node?[:], plan: MeshPlan&) -> const u8[:] {
     var seen = dictionary<PrimitiveKey, i32> {};
     let default_id = s.materials.len;
     var mesh = array_first(json::member(root, "meshes"));
     while mesh {
-        let first = parts.len;
+        let first = plan.parts.len;
+        var count = 0;
         var item = array_first(json::member(mesh, "primitives"));
         while item {
             let attrs = json::member(item, "attributes");
@@ -158,18 +177,81 @@ fn read_primitives(s: Scene&, root: json::Node&, views: const View[:], uv_sets: 
                 integer(json::member(item, "indices")),
                 mode,
             };
-            let mesh_id = seen.get_or_insert(key, s.meshes.len as i32);
-            if mesh_id == s.meshes.len {
-                let err = read_geometry(s, key, views, accessors);
-                if err.len != 0 { return err; }
+            let targets = json::member(item, "targets");
+            if targets {
+                let n = array_len(targets);
+                if n < 1 || (count > 0 && n != count) { return "inconsistent glTF morph target count"; }
+                if n > MAX_MORPH_TARGETS { return "glTF mesh exceeds 128 morph targets"; }
+                count = n;
+                plan.parts.push(Primitive { -1, material as i32, plan.sources.len, attrs });
+                plan.sources.push(MorphSource { item, key, coord });
+            } else {
+                let mesh_id = seen.get_or_insert(key, s.meshes.len as i32);
+                if mesh_id == s.meshes.len {
+                    let err = read_geometry(s, key, views, accessors);
+                    if err.len != 0 { return err; }
+                }
+                plan.parts.push(Primitive { mesh: mesh_id, material: material as i32, attributes: attrs });
             }
-            parts.push(Primitive { mesh_id, material as i32 });
             item .= item.next;
         }
-        if parts.len == first { return "glTF mesh has no primitives"; }
-        meshes.push(Span { first, parts.len });
+        if plan.parts.len == first { return "glTF mesh has no primitives"; }
+        var defaults = -1;
+        let field = json::member(mesh,"weights");
+        if field {
+            var w: MorphWeights = [];
+            if !read_weights(field,count,w) { return "invalid glTF mesh morph weights"; }
+            defaults = plan.weights.len;
+            plan.weights.push(w);
+        }
+        plan.meshes.push(Span { first, plan.parts.len, count, defaults });
         mesh .= mesh.next;
     }
-    if meshes.len == 0 { return "glTF contains no meshes"; }
+    if plan.meshes.len == 0 { return "glTF contains no meshes"; }
     return "";
+}
+
+// A small input can reference one large primitive from many differently
+// weighted nodes. Bound both expanded storage and vertex-target work before
+// opening any sparse accessors for the new variant.
+fn reserve_morph(plan: MeshPlan&, key: PrimitiveKey, count: i64, accessors: json::Node?[:]) -> bool {
+    let vertices = attribute_count(accessors,key.p);
+    let indices = if key.indices == -1 { vertices } else { attribute_count(accessors,key.indices) };
+    if vertices < 1 || indices < 3 || plan.variants.count > 65536 ||
+       (key.n != -1 && attribute_count(accessors,key.n) != vertices) ||
+       (key.uv != -1 && attribute_count(accessors,key.uv) != vertices) { return false; }
+    let faces = if key.mode == 4 { indices/3 } else { indices-2 };
+    plan.remaining_bytes -= 32*vertices + 12*faces;
+    plan.remaining_deltas -= vertices*count;
+    return plan.remaining_bytes >= 0 && plan.remaining_deltas >= 0;
+}
+
+fn mesh_parts(s: Scene&, plan: MeshPlan&, current: Primitive[>..]&,
+              id: i64, field: json::Node?, sampled: i64,
+              views: const View[:], accessors: json::Node?[:]) -> const Primitive[:], const u8[:] {
+    let span = plan.meshes[id];
+    let parts = plan.parts[span.start..span.end];
+    if span.targets == 0 && !field { return parts, ""; }
+    var weights: MorphWeights = [];
+    if field {
+        if !read_weights(field,span.targets,weights) { return parts[..0], "invalid glTF node morph weights"; }
+    } else if span.defaults >= 0 { weights = plan.weights[span.defaults]; }
+    else { for i in span.targets { weights.push(0.0); } }
+    if sampled >= 0 { weights = plan.weights[sampled]; }
+
+    for part in parts {
+        if part.morph < 0 { current.push(part); continue; }
+        let variant = MorphKey { part.morph, weights };
+        let mesh_id = plan.variants.get_or_insert(variant, s.meshes.len as i32);
+        if mesh_id == s.meshes.len {
+            let source = plan.sources[part.morph];
+            if !reserve_morph(plan, source.key, weights.len, accessors) {
+                return parts[..0], "invalid or oversized glTF morph geometry";
+            }
+            let err = read_geometry(s, source.key, views, accessors, source.item, source.coord, weights);
+            if err.len != 0 { return parts[..0], err; }
+        }
+        current.push(Primitive { mesh: mesh_id, material: part.material, attributes: part.attributes });
+    }
+    return current[..], "";
 }

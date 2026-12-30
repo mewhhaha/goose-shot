@@ -15,7 +15,8 @@ fn test_curves() {
         assert(abs(bezier(x,0.0,0.0,1.0,1.0)-x) < 0.000002);
         assert(abs(bezier(x,0.2,0.1,0.8,0.9) + bezier(1.0-x,0.2,0.1,0.8,0.9) - 1.0) < 0.000002);
     }
-    let f = Frame { 10,0.5,20,21, [Param { "radius",1.3,1,3 }] };
+    let params = [Param { "radius",1.3,1,3 }];
+    let f = Frame { 10,0.5,20,21, params };
     assert(f.param("radius") == 1.3 && progress(f) == 0.5);
     assert(ramp(1.0,0.0,0.0) == 1.0 && ramp(0.9,1.0,1.0) == 0.0);
 }

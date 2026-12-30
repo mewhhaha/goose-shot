@@ -22,7 +22,7 @@ fn main() {
 | Function | What it does |
 | --- | --- |
 | `load_scene(scene, path)` | Replace geometry, materials, model textures and object placements. Keep the existing camera, lighting, environment map and exposure. |
-| `load_scene_at(scene, path, clip, time)` | Load a glTF or GLB scene with a transform animation sampled at a given time in seconds. |
+| `load_scene_at(scene, path, clip, time)` | Sample glTF or GLB transforms and morph weights at a given time in seconds. |
 | `save_scene(scene, path)` | Write the current modeled objects and their placements. |
 | `load_mesh(mesh, path)` | Flatten the selected scene into one indexed mesh in world coordinates. |
 | `save_mesh(mesh, path)` | Write a mesh at the origin with a default material. |
@@ -54,13 +54,13 @@ are rejected.
 - Supported extensions are `KHR_materials_ior`, `KHR_materials_transmission`,
   `KHR_materials_clearcoat`, `KHR_materials_emissive_strength` and
   `KHR_texture_transform`. Other required extensions produce an error.
-- The adapter omits vertex colors, alpha, morphs, skinning, cameras,
+- The adapter omits vertex colors, alpha, skinning, cameras,
   lighting and render-specific settings. Export uncompressed triangle geometry
   first for assets with compressed mesh data.
 
 ### Sample a transform animation
 
-Use `--input` with `--clip` to sample an object animation while keeping
+Use `--input` with `--clip` to sample an animation while keeping
 the film's camera and lights. Clip zero is the first animation. If the
 flag is omitted the film uses the default pose. Both rendering and
 inspection use the current film time. Motion blur samples the animation
@@ -81,20 +81,43 @@ at zero in the file's `animations` array. Use a finite time in seconds. Each
 channel holds its first and last values outside its own time range. To play
 at half speed, pass `f.time * 0.5`.
 
-The importer samples local translation, rotation and scale before composing
-parent and child transforms. Unkeyed properties keep their authored values.
+The importer samples local translation, rotation, scale and morph weights
+before composing parent and child transforms. Unkeyed properties keep their
+authored values.
 It supports `STEP`, `LINEAR` (shortest-arc quaternion interpolation for rotations)
 and `CUBICSPLINE` (Hermite interpolation with tangents per second). Use tightly
-packed animation data with float32 timestamps and values. Rotation keys can
-also use normalized signed or unsigned bytes and shorts.
+packed animation data with float32 timestamps and values. Rotation and morph
+weight keys can also use normalized signed or unsigned bytes and shorts.
 
 A sampled scale of `[0, 0, 0]` hides the node and its descendants. At least one
-mesh instance must remain. Sampling rejects other singular transforms, clips
-targeting matrix nodes or morph weights, and scenes containing skinned nodes.
+mesh instance must remain. Sampling rejects other singular transforms,
+transform channels targeting matrix nodes and scenes containing skinned nodes.
 
 Each call rereads the file and produces a static pose, so you can seek in any
 order. `save_scene` writes that pose without the animation tracks. `load_scene`
 and `load_mesh` always use the authored node transforms and ignore animation.
+
+### Morph targets
+
+`load_scene` and `load_mesh` apply the mesh's default `weights`, or zeros if
+omitted. A node's weights override the mesh defaults. With `load_scene_at`
+or `--clip`, an animated `weights` channel overrides both for that node. Weights
+can be negative or greater than one. The importer adds each weighted delta
+to the base geometry before applying node transforms. This lets two instances
+of one mesh take different shapes. Instances of the same primitive with equal
+weights share their local geometry.
+
+The importer supports position and normal deltas, and UV deltas on the
+selected texture coordinate set. Supplied normals are normalized after
+blending. If the base mesh has no normals, they are generated from the
+deformed triangles. The renderer regenerates tangents from the posed surface.
+`save_scene` and `--export` bake the current shape into a static mesh.
+
+Primitives with targets in the same mesh need matching target counts.
+Primitives without targets keep their original shape. Each mesh can have
+up to 128 targets. One import allows up to 65,536 distinct morphed primitive
+shapes, 512 MiB of morphed vertex and triangle data and 134,217,728 pairs
+of vertices and targets. Morphing a skinned mesh returns an error.
 
 ### Material textures
 
@@ -156,6 +179,8 @@ Run the tests from the repository root. They generate their fixtures under
 build/interchange --allow-files . --
 ./scripts/build tests/asset_animation.goose
 build/asset_animation --allow-files . --
+./scripts/build tests/asset_morph.goose
+build/asset_morph --allow-files . --
 ./scripts/build tests/asset_tangents.goose
 build/asset_tangents --allow-files . --
 ./scripts/build tests/texture_jpeg.goose
@@ -167,7 +192,9 @@ sparse and interleaved accessors, normalized UVs, shared PNG and JPEG maps, UV
 transforms, local buffers, OBJ seams and malformed inputs.
 `tests/asset_animation.goose` checks nested animation, all three interpolation
 modes, packed quaternions and out-of-order seeking with `build/pose.glb` and
-`build/pose.gltf`. The companion `tests/asset_tangents.goose` checks the
-exported tangent data and PNG color metadata. The generated `build/slots.glb`, `build/slots.gltf`,
+`build/pose.gltf`. Run `./goose-shot orbit --input build/morph.gltf --clip 0 --at f36 --export build/morph.obj`
+after the morph test to export a triangle bending and moving at the same time.
+`tests/asset_tangents.goose` checks the exported tangent data and PNG color
+metadata. The generated `build/slots.glb`, `build/slots.gltf`,
 `build/tangent-test.glb`, `build/jpeg-view.glb` and `build/jpeg-round.glb`
 can also be checked with the [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator).

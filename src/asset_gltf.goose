@@ -77,12 +77,21 @@ fn place_parts(s: Scene&, world: float4x4, parts: const Primitive[:]) -> const u
 
 struct Visit { id: i64, parent: float4x4, collapsed: bool }
 
-fn read_nodes(s: Scene&, root: json::Node&, meshes: const Span[:],
-              parts: const Primitive[:], views: const View[:], accessors: json::Node?[:],
+fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
+              views: const View[:], accessors: json::Node?[:],
               sample: AnimationSample) -> const u8[:] {
     let node_list = json::member(root, "nodes");
     let scenes = json::member(root, "scenes");
-    if sample.clip < 0 && !node_list && !scenes { return place_parts(s, float4x4_identity, parts); }
+    if sample.clip < 0 && !node_list && !scenes {
+        for id in plan.meshes.len {
+            var current: Primitive[>..] = [];
+            let parts, err = mesh_parts(s, plan, current, id, null, -1, views, accessors);
+            if err.len != 0 { return err; }
+            let problem = place_parts(s, float4x4_identity, parts);
+            if problem.len != 0 { return problem; }
+        }
+        return "";
+    }
 
     var nodes: json::Node?[>..] = [];
     var node = array_first(node_list);
@@ -93,7 +102,7 @@ fn read_nodes(s: Scene&, root: json::Node&, meshes: const Span[:],
     }
     var poses: NodePose[>..] = [];
     if sample.clip >= 0 {
-        let problem = sample_clip(root, sample, nodes, views, accessors, poses);
+        let problem = sample_clip(root, sample, nodes, views, accessors, poses, plan.meshes, plan.weights);
         if problem.len > 0 { return problem; }
     }
     var child: bool[>..] = [];
@@ -135,7 +144,6 @@ fn read_nodes(s: Scene&, root: json::Node&, meshes: const Span[:],
         if seen[entry.id] { return "cycle or repeated root in glTF scene"; }
         seen[entry.id] = true;
         let n = nodes[entry.id];
-        if poses.len > 0 && json::member(n, "skin") { return "animated glTF skins are unsupported"; }
         var trs = Transform {};
         let local, ok = node_matrix(n, trs, poses, entry.id);
         if !ok { return "invalid glTF node transform"; }
@@ -143,10 +151,17 @@ fn read_nodes(s: Scene&, root: json::Node&, meshes: const Span[:],
         let collapsed = entry.collapsed || trs.scale == float3_0;
         let world = mul(entry.parent, local);
         let id = integer(json::member(n, "mesh"));
-        if id < -1 || id >= meshes.len { return "glTF mesh index out of bounds"; }
+        if id < -1 || id >= plan.meshes.len { return "glTF mesh index out of bounds"; }
+        if json::member(n, "skin") && (poses.len > 0 || (id >= 0 && plan.meshes[id].targets > 0)) {
+            return "animated or morphed glTF skins are unsupported";
+        }
+        let field = json::member(n,"weights");
+        if field && id == -1 { return "glTF node weights require a mesh"; }
         if id != -1 && !collapsed {
-            let span = meshes[id];
-            let primitives = parts[span.start..span.end];
+            let sampled = if poses.len == 0 { -1 } else { poses[entry.id].weights };
+            var current: Primitive[>..] = [];
+            let primitives, problem = mesh_parts(s,plan,current,id,field,sampled,views,accessors);
+            if problem.len != 0 { return problem; }
             if entry.parent == float4x4_identity && !json::member(n, "matrix") {
                 // Preserve signed scales and avoid roundoff from composing
                 // and decomposing the same local TRS on every round trip.
@@ -188,8 +203,7 @@ fn read_gltf(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:],
     var storage: u8[>..] = [];
     var buffers: Buffer[>..] = [];
     var views: View[>..] = [];
-    var meshes: Span[>..] = [];
-    var parts: Primitive[>..] = [];
+    var plan = MeshPlan {};
     let buffer_err = load_buffers(root, path, bin, storage, buffers);
     if buffer_err.len != 0 { return buffer_err; }
     let view_err = load_views(root, buffers, bin, storage, views);
@@ -200,9 +214,9 @@ fn read_gltf(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:],
     var accessors: json::Node?[>..] = [];
     var a = array_first(json::member(root, "accessors"));
     while a { accessors.push(a); a .= a.next; }
-    let mesh_err = read_primitives(s, root, views, uv_sets, accessors, parts, meshes);
+    let mesh_err = read_primitives(s, root, views, uv_sets, accessors, plan);
     if mesh_err.len != 0 { return mesh_err; }
-    return read_nodes(s, root, meshes, parts, views, accessors, sample);
+    return read_nodes(s, root, plan, views, accessors, sample);
 }
 
 fn read_glb(s: Scene&, path: const u8[:], data: const u8[:],
