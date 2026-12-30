@@ -162,6 +162,21 @@ pose stays the same when you also request an image. This includes imported
 animations and `--fit`. Use `--shutter 0` for the nominal pose. JSON
 queries, QA and timings require a closed shutter.
 
+### Shape out-of-focus highlights
+
+A circular pupil is the default. To give background lights a seven-sided
+outline, set `s.camera.blades = 7;` after calling `photograph` in `draw`.
+Use `s.camera.blade_angle_deg = 15;` to turn the first vertex 15° from
+camera right toward camera up. A blade count of 3 through 64 inscribes a
+regular polygon in the aperture circle. Set it to 0 for a disk.
+
+For vertical oval highlights, set `s.camera.anamorphic_squeeze = 2;` on
+a circular pupil. This divides the pupil width by two. Values from 1 to 4
+also work on polygons, after rotation. All shapes sample uniformly by
+area and preserve the framing, focus plane and exposure. Use a positive
+aperture and several spatial samples, such as `--spp 64`, to resolve the
+shape in a still.
+
 ## Illuminate the scene
 
 Colors are linear RGB. `point_light(s, position, intensity)` follows inverse-square falloff. `area_light(s, center, aim, up, width, height, flux)` is a one-sided rectangular emitter with total flux in each channel. Changing its dimensions changes the penumbra while preserving flux. Pass `true` after `flux` to emit the same power on the reverse side, as in [Celadon](../examples/celadon.goose). The panels contribute to reflections and lighting but stay invisible to the camera. Add emissive geometry for visible light fixtures.

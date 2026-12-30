@@ -79,6 +79,9 @@ struct Camera {
     near: f32 = 0.001,
     focus: f32 = 5.0,
     aperture: f32 = 0.0, // lens radius in scene units
+    blades: i32 = 0, // 0 for a disk or 3–64 for an inscribed regular polygon
+    blade_angle_deg: f32 = 0.0, // first vertex, from camera right toward up
+    anamorphic_squeeze: f32 = 1.0, // divide the pupil's horizontal extent by this
 }
 
 struct Sun {

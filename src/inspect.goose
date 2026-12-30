@@ -23,6 +23,10 @@ fn validate_pose(s: const Scene&) -> const u8[:] {
         !is_finite(c.aperture) || c.aperture < 0.0 || !is_finite(c.focus) || c.focus <= 0.0 {
         return "invalid camera or lens";
     }
+    if c.blades != 0 && (c.blades < 3 || c.blades > 64) || !is_finite(c.blade_angle_deg) ||
+       !is_finite(c.anamorphic_squeeze) || c.anamorphic_squeeze < 1.0 || c.anamorphic_squeeze > 4.0 {
+        return "expected 0 or 3–64 blades, a finite blade angle and anamorphic squeeze in [1,4]";
+    }
     if !nonnegative(s.environment) || !is_finite(s.exposure) || s.exposure < 0.0 {
         return "invalid environment or exposure";
     }

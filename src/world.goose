@@ -156,6 +156,27 @@ struct View {
     width: i64, height: i64, focal: f32, cx: f32, cy: f32, near: f32,
 }
 
+// Transport each equal-angle sector of the unit disk to one equal-area
+// triangle. Angle interpolates along the edge, radius scales from the
+// center. Both area elements are proportional to radius, so a uniform
+// disk sample remains uniform through this map and the final squeeze.
+fn pupil_sample(c: const Camera&, lens: float2) -> float2 {
+    var p = lens;
+    if c.blades >= 3 && lens != float2_0 {
+        let turn = 6.283185307179586;
+        let width = turn / c.blades;
+        let sector = trig::atan2(lens.y as f64,lens.x as f64) / width;
+        let i = floor(sector);
+        let t = sector - i;
+        let a = i*width + turn*fract((c.blade_angle_deg as f64)/360.0);
+        let r = length(lens);
+        p.x = (r*lerp(trig::cos(a),trig::cos(a+width),t)) as f32;
+        p.y = (r*lerp(trig::sin(a),trig::sin(a+width),t)) as f32;
+    }
+    if c.anamorphic_squeeze != 1.0 { p.x /= c.anamorphic_squeeze; }
+    p
+}
+
 // Moving the lens offsets the projection centre in the opposite direction
 // to the ray shift. Objects in the focus plane stay fixed.
 fn view(c: Camera, width: i64, height: i64,
@@ -168,7 +189,7 @@ fn view(c: Camera, width: i64, height: i64,
     let u = cross(r, f);
     let scale: f32 = height;
     let focal = scale * 0.5 / trig::tan(c.fov * 0.00872664626);
-    let delta = lens * c.aperture;
+    let delta = pupil_sample(c,lens) * c.aperture;
     let shift = delta * (focal / max(c.focus, c.near));
     let cx: f32 = width;
     return View { c.eye + r * delta.x + u * delta.y, r, u, f, width, height, focal,
