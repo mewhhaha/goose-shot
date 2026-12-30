@@ -118,9 +118,10 @@ fn surface(s: const Scene&, m: const Material&, w: const World&, store: const Sh
     let normal = sample(store,s,m,w,id,pt,fp,m.normal_texture,m.uv_sets.normal,true);
     var n = pt.n;
     if normal.active && m.normal_scale != 0 {
-        n = texture::apply_normal(m,w,id,pt.n,wo,normal.mean);
+        let mapped,valid = texture::apply_normal(m,w,id,pt.n,wo,normal.mean);
+        n = mapped;
         let spread = max(0.0,1.0-length_sq(normal.mean)-0.000002);
-        if spread > 0 {
+        if valid && spread > 0 {
             // A bilinear footprint reduces the variance of uncorrelated
             // texels by (2/3)². Split the remaining spread over two axes.
             let variance = min(1.0,(2.0/9.0)*spread*sq(m.normal_scale));

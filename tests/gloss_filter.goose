@@ -56,6 +56,13 @@ fn channels() {
     assert(!gloss::prepare(cache,s).reused);
     let spread = inspect(s,cache,w,200);
     assert(spread.pigment.roughness > 0.55 && spread.pigment.coat_roughness > 0.125);
+    // UVs still span the quad, but an authored normal parallel to U
+    // leaves no tangent axis on which to apply unresolved slope.
+    let parallel = SamplePoint { float3_0,v(1,0,0),float2 { 0.25,0.25 },v(0,0,1),true };
+    let fallback = gloss::surface(s,s.materials[0],w,cache,0,parallel,unit(v(1,0,1)));
+    assert(fallback.normal == parallel.n);
+    close(fallback.pigment.roughness,0.6*sqrt(0.75 as f32));
+    close(fallback.pigment.coat_roughness,0.125);
     s.materials[0].normal_scale = 0;
     close(inspect(s,cache,w,200).pigment.coat_roughness,0.125);
 }
@@ -152,9 +159,48 @@ fn render_checks() {
     for p in pixels { close(p.x,0.4*0.62); }
 }
 
+fn frost() {
+    // Use two interfaces so only the primary one sees a camera
+    // footprint. A uniform GGX width should reproduce the same rays.
+    var s = Scene {};
+    var quad = Mesh {};
+    panel(quad);
+    var mask: float3[>..] = [];
+    for i in 128 { mask.push(v(1,i%2,0)); }
+    let id,e = texture_linear(s,128,1,mask);
+    assert(e == "");
+    let face = add_mesh(s,quad);
+    let glass = Material { albedo:float3_1,roughness:0.8,ior:1.33,transmission:1,
+        metallic_roughness_texture:id,rough_transmission:true };
+    instance(s,face,Transform {},glass);
+    instance(s,face,Transform { translation:v(0,0,-0.05),rotation:spin(v(0,1,0),PI) },
+        Material { albedo:float3_1,roughness:0,ior:1.33,transmission:1 });
+    let checker = pattern_texture(s,Pattern { kind:PatternKind.Checker,
+        a:float3_0,b:float3_1,scale:v(36,36,1) });
+    instance(s,face,Transform { translation:v(0,0,-0.8),scale:rgb(3) },
+        Material { albedo:float3_0,emission:float3_1,ior:1,emission_texture:checker });
+    s.camera = Camera { eye:v(0,0,2),aim:float3_0,ortho_height:0.875 };
+    assert(validate(s) == "");
+    var cfg = Render { width:32,height:32,spp:8,bounces:3,filter_gloss:true };
+    var filtered: float3[>..] = [];
+    var reference: float3[>..] = [];
+    render(s,cfg,filtered);
+    s.materials[0].metallic_roughness_texture = -1;
+    s.materials[0].roughness = 0.8*sqrt(0.5 as f32);
+    cfg.filter_gloss = false;
+    render(s,cfg,reference);
+    for value,i in reference { assert(value == filtered[i]); }
+    s.materials[0].rough_transmission = false;
+    render(s,cfg,reference);
+    var changed = 0;
+    for value,i in reference { if value != filtered[i] { changed++; } }
+    assert(changed > 800);
+}
+
 fn main() {
     channels();
     odd();
+    frost();
     render_checks();
     print("verified independent mips, normals, odd edges, transitions, cache refresh, crops and magnification");
 }
