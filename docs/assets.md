@@ -35,6 +35,13 @@ to require the same manifest bytes. The builder checks the hash
 before acting on the file. Source, data and toolchain changes are
 still handled by the normal dependency checks.
 
+Add `--no-overwrite` to a build or package command to reuse cache
+hits while protecting existing output files. This is the default for
+[MCP packaging](mcp.md). If a rebuilt asset would replace an existing
+file, including a sidecar, publication of that asset fails. Inspect the
+plan before allowing a rebuild. Without this option the CLI can replace
+intermediate outputs. The package destination must always be new.
+
 Each entry in `plan` gives the asset `id`, `film`, known compiler
 `sources`, runtime `inputs`, `outputs`, `depends_on`, `generated_inputs`,
 an `action`, a machine-readable `reason` and a related `path` when

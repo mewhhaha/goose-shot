@@ -393,7 +393,7 @@ def compile_film(film, toolchain, clean, protect):
             raise
 
 
-def publish(staged, reader_inputs=None):
+def publish(staged, reader_inputs=None, *, no_overwrite=False):
     """Keep the original files until every replacement has succeeded."""
     def check_inputs():
         for path, expected in (reader_inputs or {}).items():
@@ -405,6 +405,16 @@ def publish(staged, reader_inputs=None):
     prior = {}
     try:
         for index, (dest, source) in enumerate(staged.items()):
+            if no_overwrite and not dest.is_relative_to(CACHE):
+                # Another writer can create an output after the client's
+                # plan. Publish new files atomically, including shader files
+                # that only become known after rendering the selected pose.
+                try:
+                    os.link(source, dest)
+                except FileExistsError:
+                    raise ValueError(f"output already exists: {dest}. Review the plan before rebuilding.") from None
+                prior[dest] = None
+                continue
             backup = None
             if dest.exists():
                 backup = source.parent / f".previous-{index}"
@@ -697,7 +707,7 @@ def discover_reader(asset, exe, reserved):
              "--input-deps", "--export", Path(folder)/"discovery.glb"], observe=observe)
 
 
-def execute(graph, clean, results, paths, records, toolchain):
+def execute(graph, clean, results, paths, records, toolchain, no_overwrite=False):
     programs = {}
     errors = results["errors"]
 
@@ -750,7 +760,7 @@ def execute(graph, clean, results, paths, records, toolchain):
                 try:
                     group = nullcontext(readers[asset.name]) if asset.name in readers else prepare(asset)
                     with group as (staged, inputs):
-                        publish(staged, inputs)
+                        publish(staged, inputs, no_overwrite=no_overwrite)
                         results["skipped" if staged is None else "built"].append(asset.name)
                 except (OSError, ValueError) as error:
                     failure(results, asset.name, error)
@@ -758,7 +768,7 @@ def execute(graph, clean, results, paths, records, toolchain):
                 results["failed"].append(asset.name)
 
 
-def build(file, clean, results, only=None, dry_run=False, package=None, expected=None):
+def build(file, clean, results, only=None, dry_run=False, package=None, expected=None, no_overwrite=False):
     os.chdir(file.parent)
     contents = file.read_bytes()
     # Check and parse the same bytes. An agent may have approved an earlier
@@ -789,7 +799,7 @@ def build(file, clean, results, only=None, dry_run=False, package=None, expected
             inspect_plan(graph, clean, results, paths, records, version)
         else:
             toolchain = tools()
-            execute(graph, clean, results, paths, records, toolchain)
+            execute(graph, clean, results, paths, records, toolchain, no_overwrite)
             if package is not None and not results["errors"]:
                 results["bundle"] = asset_bundle.package(package, graph, records, toolchain[0], shader_files)
 
@@ -801,6 +811,7 @@ def main():
     parser.add_argument("--verify", type=Path, metavar="DIR", help="check a relocated bundle without building")
     parser.add_argument("--godot", action="store_true", help="exercise the verified bundle in headless Godot")
     parser.add_argument("--expect-manifest", metavar="SHA256", help="require the manifest bytes from a previous plan")
+    parser.add_argument("--no-overwrite", action="store_true", help="reuse cache hits but never replace existing outputs")
     parser.add_argument("--clean", action="store_true", help="ignore receipts and regenerate selected assets")
     parser.add_argument("--plan", "--dry-run", action="store_true", help="report dependencies and cache decisions without writing")
     parser.add_argument("--only", nargs="+", action="extend", metavar="ID", help="build selected assets and their prerequisites")
@@ -809,7 +820,7 @@ def main():
     try:
         if options.verify is not None:
             require(not (options.manifest or options.package or options.only or options.plan or options.clean or
-                         options.expect_manifest is not None),
+                         options.expect_manifest is not None or options.no_overwrite),
                     "use --verify DIR [--godot] without build options or a manifest")
             results["verified"] = asset_bundle.verify(options.verify, options.godot)
         else:
@@ -817,7 +828,7 @@ def main():
             require(not options.godot, "--godot requires --verify DIR")
             require(not (options.plan and options.package), "choose --plan or --package DIR")
             build(options.manifest.resolve(), options.clean, results, options.only, options.plan, options.package,
-                  options.expect_manifest)
+                  options.expect_manifest, options.no_overwrite)
     except (OSError, ValueError, OverflowError, RuntimeError) as error:
         failure(results, "bundle" if options.verify is not None else "manifest", error)
     print(json.dumps(results))

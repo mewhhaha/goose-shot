@@ -15,7 +15,8 @@ def inside(path, folder):
     return str(path.relative_to(folder))
 
 
-def ensure_outputs(plan, folder, path_for, update=False):
+def ensure_outputs(plan, manifest, path_for, update=False):
+    folder = manifest.parent
     for row in plan["plan"]:
         # The CLI also accepts arbitrary external films. Project tools only
         # accept files within the project and never follow a directory link.
@@ -26,6 +27,10 @@ def ensure_outputs(plan, folder, path_for, update=False):
         replacing = update or row["action"] == "skip"
         outputs = [folder / p for p in row["outputs"]]
         for path in outputs:
+            # The dry run sees a temporary name when creating a manifest.
+            # Reserve the final name too, including generated sidecars.
+            if path.is_relative_to(manifest):
+                raise ValueError(f"{row['id']}: output {path} overlaps manifest {manifest}")
             exists = path.exists()
             path_for(str(path), new=not exists)
             if not replacing and exists:
@@ -50,12 +55,12 @@ def create_manifest(args, run, path_for):
         frame = item.get("frame", 0)
         options = {}
         if kind == "animation":
+            if ("frame" in item) != ("end" in item):
+                raise ValueError("Include both frame and end or omit both for the entire animation")
             if "end" in item:
                 if not frame < item["end"]:
                     raise ValueError("An animation needs at least two frames")
                 options["range"] = f"{frame}:{item['end']}"
-            elif "frame" in item:
-                raise ValueError("Include end with the first animation frame or omit both for the entire film")
         else:
             if "end" in item:
                 raise ValueError("Use end only with animation")
@@ -74,7 +79,7 @@ def create_manifest(args, run, path_for):
         stage.write((raw + "\n").encode())
         stage.flush()
         plan = json.loads(run("assets", stage.name, "--plan"))
-        ensure_outputs(plan, folder, path_for)
+        ensure_outputs(plan, target, path_for)
         os.link(stage.name, target)
     return {"manifest": str(target), "manifest_sha256": plan["manifest_sha256"],
             "assets": [a["id"] for a in assets]}
@@ -102,9 +107,13 @@ def operate(name, args, run, path_for):
     relative = inside(destination, folder)
     if (folder / "build").is_symlink() or (folder / "build/.shot-assets").is_symlink():
         raise ValueError("Use real project directories for the asset cache")
-    ensure_outputs(report, folder, path_for, args.get("update", False))
+    update = args.get("update", False)
+    ensure_outputs(report, manifest, path_for, update)
+    if not update:
+        flags.append("--no-overwrite")
     result = json.loads(run("assets", manifest, "--package", relative,
                             "--expect-manifest", report["manifest_sha256"], *flags))
     result["manifest_sha256"] = report["manifest_sha256"]
     result["output"] = str(destination)
+    result["bundle"]["manifest"] = str(folder / result["bundle"]["manifest"])
     return result

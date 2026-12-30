@@ -42,6 +42,20 @@ def external_gltf(folder):
 
 
 def rollback(folder):
+    # A sidecar may appear after planning, while its model is still being
+    # rendered. Reject the whole group and preserve the other writer's file.
+    model, table = folder / "guard.glb", folder / "guard.shaders.json"
+    group = {model:folder / "new-model", table:folder / "new-table"}
+    for source in group.values():
+        source.write_text("generated")
+    table.write_text("edited")
+    try:
+        assets.publish(group, no_overwrite=True)
+        raise AssertionError("publication should preserve an existing sidecar")
+    except ValueError as error:
+        assert "output already exists" in str(error)
+    assert not model.exists() and table.read_text() == "edited"
+
     pairs = {}
     for i in range(3):
         path = folder / f"prior-{i}"

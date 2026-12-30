@@ -76,6 +76,12 @@ does not establish that the consumer supports every extension.
 
 A standard GLB cannot carry a live Shot shader on its own. Start with
 Aegis in a fresh project. Each row is a call with a JSON arguments object.
+These operations are available with source editing disabled.
+
+Use `kind: "godot"` for [supported shader graphs](shader_godot.md).
+Wayfinder's preview glow uses features outside that subset. For
+Wayfinder export a `model` with `"settings":{"glow":0}` and apply its
+[Godot overlay](wayfinder.md) separately.
 
 | Tool | Arguments |
 | --- | --- |
@@ -88,27 +94,43 @@ Aegis in a fresh project. Each row is a call with a JSON arguments object.
 
 The default check verifies inventory and file hashes. Use `godot: true`
 only with a trusted package and a working Godot installation. Inspect
-`verified.godot.checked` for engine evidence and `file_only` for files
+`verified.godot.checked` for engine evidence and `verified.godot.file_only` for files
 verified without loading them in the engine. Copy the entire kit to
 the consumer and repeat the last check there using the new bundle path.
+With Godot 4.7.2 the Aegis check should report two materials on
+`files/out/guard.glb`. This checks the bindings and advances the shader
+clock. Review the appearance in the target application too.
 
 `shot_manifest` creates a new file from one or more assets. Supply a
 project `.goose` path, a unique `id`, a `kind` and an `output` for each.
 For a `model`, `godot`, `decals` or `still` use `frame` (default 0).
-For `animation` supply both `frame` and `end` or omit both to include
-the whole film. Optional `settings`, `variant` and `inputs` set numeric
+For `animation` supply both `frame` and a later `end` (inclusive), or omit
+both for the whole film. Optional `settings`, `variant` and `inputs` set numeric
 controls, select a material variant and declare other runtime files.
 Keep paths beneath the manifest directory. All tool arguments are
 relative to the project root even for nested manifests. The stored JSON
-uses the manifest directory as its working directory.
+and the paths in `shot_plan` use the manifest directory as their base.
+For example, with `nested/game.json` pass `nested/guard.goose` for the
+film and `nested/out/guard.glb` for the asset. The plan lists
+`out/guard.glb`. For package output `nested/kit`, the result's
+`bundle.manifest` is `nested/kit/bundle.json`. Use `nested/kit` for
+`shot_verify`. Keep runtime inputs in the working directory expected
+by the film. Use a project-root manifest for templates with runtime
+paths copied by `shot_new`.
 
 For an existing manifest, skip creation. Use `only` to select jobs
 and their prerequisites. Pass `manifest_sha256` from `shot_plan` to
-`shot_package` to reject stale plans if the manifest bytes change.
-Review the plan before passing `update: true` to replace changed
-intermediate outputs. A package directory must always be new.
-The hash guards the manifest itself. Source and data files are read
-by the builder at build time.
+`shot_package` to reject stale plans if the manifest bytes change. On
+a mismatch, read a fresh plan, check the selected IDs and pass its hash.
+The hash covers the manifest itself. Source and data files are read by
+the builder at build time.
+
+By default the package tool reuses cache hits and protects existing
+intermediate outputs. If the plan calls for a rebuild, inspect the
+paths and reasons first. Set `update: true` only when those files,
+including sidecars, may be replaced. The package directory must always
+be new. A failed build may leave older outputs or successful independent
+jobs in the work area. Only hand off a successfully verified package.
 
 ## Revise source deliberately
 
@@ -127,8 +149,8 @@ to the server arguments and restart the session. This enables `shot_edit`.
    the original film intact. Re-read before revising a stale edit.
 4. Call `shot_describe` again to confirm the new default. Review a new
    preview. To export a standard GLB, disable the live rim shader with
-   `"settings":{"glow":0}`. When packaging the edited film as a model, use
-   `"params":{"glow":0}` in its manifest entry. Check the exported result
+   `"settings":{"glow":0}`. Use the same `settings` in the `shot_manifest`
+   asset. The stored JSON calls this field `params`. Check the exported result
    in its target engine.
 
 ## Protocol and limits
@@ -140,7 +162,8 @@ supported. Results include JSON text and, with the two newest versions,
 `structuredContent`. Input and execution errors set `isError`. Completed
 checks can have `status: "fail"` with findings even when `isError` is false.
 
-Sessions process requests serially in separate [build directories](films.md#isolate-concurrent-builds).
+Sessions process requests serially and use separate [film build directories](films.md#isolate-concurrent-builds).
+Manifest builds share the [asset cache and project lock](assets.md).
 Close stdin to end a session. The default timeout is 120 seconds per
 child process. Increase `--timeout` to at most 1800 seconds for longer
 films. Each request is limited to 256 KiB and result JSON to 128 KiB.

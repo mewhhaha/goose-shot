@@ -144,6 +144,10 @@ class Project:
                     pass
                 if isinstance(details, dict):
                     message = details.get("message", message)
+                    if args[0] == "assets" and isinstance(details.get("errors"), dict) and details["errors"]:
+                        # The CLI returns an errors map rather than a top-level
+                        # message. Keep the full diagnostics in ToolError.details.
+                        message = "\n".join(str(reason) for reason in details["errors"].values())
                 raise ToolError(code, message or f"Film exited with code {code}", details)
             if len(data) > MAX_CAPTURE:
                 raise ValueError("Result exceeds 8 MiB. Select fewer frames or a smaller scene.")
