@@ -10,6 +10,7 @@ import .water;
 import .terrain;
 import .soft;
 import .fracture;
+import .rock;
 import .foliage;
 import .options;
 import .inspect;

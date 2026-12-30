@@ -38,6 +38,7 @@ MODULES = {
     "groom": ("groom", "Brush Stroke Style Dynamics Guide Knot State clear reset guide scatter solve point fibres"),
     "foliage": ("foliage", "Tree grow"),
     "fracture": ("fracture", "Piece Surface Block voronoi mesh"),
+    "rock": ("rock", "Profile Mask Info triangles build seat collider"),
     "soft": ("soft", "Config State bind solve center volume surface"),
     "water": ("water", "Drop Barrier Pool State frequency solve height surface"),
     "terrain": ("terrain", "Grid Relief Field Ground field_bytes tile_bytes build height_range sample tile"),
