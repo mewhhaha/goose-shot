@@ -18,6 +18,7 @@ root struct State {
     suns: Sun[>..] = [],
     materials: Material[>..] = [],
     ready: bool = false,
+    geometry_ready: bool = false,
     has_maps: bool = false,
     fixed_input: bool = false,
 }
@@ -34,7 +35,8 @@ fn retain<T>(old: T[>..]&, current: const T[:]) -> bool {
 fn matches(state: State&, s: const Scene&, var cfg: Render, fixed_input: bool) -> bool {
     cfg.seed = 0; // used by exposure, independent of geometry and projection
     let maps = s.textures.len > 0;
-    var same = state.ready && state.config == cfg && maps == state.has_maps && state.fixed_input == fixed_input;
+    let previous = state.ready;
+    var same = previous && state.config == cfg && maps == state.has_maps && state.fixed_input == fixed_input;
     state.config = cfg;
     state.has_maps = maps;
     state.fixed_input = fixed_input;
@@ -46,7 +48,15 @@ fn matches(state: State&, s: const Scene&, var cfg: Render, fixed_input: bool) -
     // With --input and no --clip the immutable model replaces all
     // geometry and transforms on every draw. Avoid a second snapshot.
     if !fixed_input {
-        if !retain(state.instances,s.instances) { same = false; }
+        if !retain(state.instances,s.instances) && previous {
+            // A moved instance already needs a rebuild. Avoid scanning
+            // the mesh buffers while it moves. Refresh their snapshot
+            // before accepting any match after the movement stops.
+            state.geometry_ready = false;
+            return false;
+        }
+        if !state.geometry_ready { same = false; }
+        state.geometry_ready = true;
         if !retain(state.meshes,s.meshes) { same = false; }
         if !retain(state.positions,s.positions) { same = false; }
         if !retain(state.faces,s.faces) { same = false; }

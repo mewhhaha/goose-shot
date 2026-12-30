@@ -56,6 +56,15 @@ fn main() {
     compare(cache,s,cfg,rebuild);
     s.instances[0].transform.translation.x = 0.2;
     compare(cache,s,cfg,rebuild);
+    // The old vertex snapshot is stale after a simultaneous pose and
+    // shape change, even if the shape returns to its earlier values.
+    let saved = s.positions[2];
+    s.instances[0].transform.translation.x = 0.25;
+    s.positions[2].x += 0.3;
+    compare(cache,s,cfg,rebuild);
+    s.positions[2] = saved;
+    compare(cache,s,cfg,rebuild);
+    compare(cache,s,cfg,keep);
     s.lights[0].center.x = -1.5;
     compare(cache,s,cfg,rebuild);
     s.materials[0].camera_visible = false;
