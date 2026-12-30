@@ -10,7 +10,7 @@ space. Turning the palm adds a second fold to the bend.
 | ![Smooth elbow](gallery/skin-base.png) | ![Crease on the inner elbow](gallery/skin-crease.png) |
 
 ```sh
-./goose-shot examples/rig/crease.goose --at f0,f33,f69,f120 --size 420x320 --spp 24 --stills build/gesture
+./goose-shot examples/rig/crease.goose --at f0,f33,f69,f120 --size 420x320 --spp 24 --stills build/crease-frames
 ./goose-shot examples/rig/crease.goose --at f33 --size 420x270 --spp 24 --set close=1 --still build/fold.png
 ./goose-shot examples/rig/crease.goose --at f33 --size 420x270 --spp 24 --set close=1 --set crease=0 --still build/plain.png
 ```
@@ -121,3 +121,6 @@ turn, a painted marker, exact recovery at rest, rigid transport and a
 captured sculpt. They also check invalid bindings and corrections,
 surface crossings, UVs and seams. The source film renders identical
 PNG bytes at frames 0 and 120 with the first command above.
+
+See the [Atelier arm](gesture.md) for a dynamic skin driving a removable
+garment through the bend, a palm turn and a sudden stop.

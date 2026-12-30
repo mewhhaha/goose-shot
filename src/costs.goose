@@ -167,7 +167,7 @@ fn overlap(a: const u8[:], b: const u8[:]) -> bool {
 
 // A strict failure writes a report and leaves the previous model untouched.
 fn save(s: const Scene&, model: const u8[:], path: const u8[:], check: Check = Check {},
-        times: const f32[:] = [], poses: const Transform[:] = []) -> const u8[:] {
+        times: const f32[:] = [], poses: const Transform[:] = [], materials: MaterialKeys = MaterialKeys {}) -> const u8[:] {
     let glb = file_format::has_suffix(model,".glb");
     if !glb && !file_format::has_suffix(model,".gltf") { return "asset budgets require GLB or glTF"; }
     if !file_format::has_suffix(path,".json") || !regular_or_missing(path) || !regular_or_missing(model) ||
@@ -184,12 +184,12 @@ fn save(s: const Scene&, model: const u8[:], path: const u8[:], check: Check = C
     if issue.len > 0 { return issue; }
     var targets: asset::TransformTarget[>..] = [];
     if times.len != 0 || poses.len != 0 {
-        let err = asset::transform_targets(s,times,poses,targets);
+        let err = asset::transform_targets(s,times,poses,targets,true,materials.targets.len > 0);
         if err.len > 0 { return err; }
     }
     var data: u8[>..] = [];
     var stats = asset::ExportCosts { enabled: true };
-    let clip = asset::TransformClip { times,poses,targets[..],"" };
+    let clip = asset::TransformClip { times,poses,targets[..],"",materials };
     let problem = asset::encode_document(data,s,glb,clip,stats);
     if problem.len > 0 { return problem; }
     var text: u8[>..] = [];

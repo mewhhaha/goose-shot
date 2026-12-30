@@ -19,6 +19,8 @@ struct Track {
     components: i64 = 0,
     value: float4 = float4_0,
     weights: i64 = -1,
+    factor_width: i64 = 0,
+    factor: float4 = float4_0,
 }
 
 fn animation_value(a: Stream, i: i64, components: i64) -> float4 {
@@ -56,7 +58,7 @@ fn hermite(a: float4, b: float4, outgoing: float4, incoming: float4,
 }
 
 fn sample_track(item: json::Node?, views: const View[:], accessors: json::Node?[:],
-                components: i64, time: f32, lanes: i64, weights: MorphWeights&) -> float4, const u8[:] {
+                components: i64, time: f32, lanes: i64, weights: MorphWeights&, factor: bool = false) -> float4, const u8[:] {
     let field = json::member(item, "interpolation");
     let mode, is_string = json::as_string(field);
     let step = mode == "STEP";
@@ -85,12 +87,15 @@ fn sample_track(item: json::Node?, views: const View[:], accessors: json::Node?[
         if t <= time { left = i; }
         previous = t;
     }
-    let rotation = components == 4;
+    let rotation = components == 4 && !factor;
     // Byte quantization allows larger norm errors than shorts or floats.
     let tolerance: f32 = if component_width(data.component) == 1 { 0.03 } else { 0.001 };
     for i in data.count {
         let q = animation_value(data,i,components);
         if !finite(xyz(q)) || !finite(q.w) { return float4_0, "non-finite glTF animation value"; }
+        if factor && (!cubic || i%3 == 1) && !valid_color(q) {
+            return float4_0,"glTF material key outside [0,1]";
+        }
         if rotation && (!cubic || i % 3 == 1) {
             if abs(length_sq(q) - 1.0) > tolerance { return float4_0, "invalid glTF rotation key"; }
         }
@@ -133,7 +138,75 @@ fn sample_track(item: json::Node?, views: const View[:], accessors: json::Node?[
     return float4_0, "";
 }
 
-fn sample_clip(root: json::Node&, sample: AnimationSample, nodes: json::Node?[:],
+fn factor_target(path: const u8[:]) -> MaterialTarget,bool {
+    let bad = MaterialTarget { -1,MaterialProperty.BaseColor };
+    let prefix = "/materials/";
+    if path.len <= prefix.len || path[..prefix.len] != prefix { return bad,false; }
+    var end = prefix.len;
+    var index: i64 = 0;
+    while end < path.len && path[end] >= '0' && path[end] <= '9' {
+        if end-prefix.len >= 10 { return bad,false; }
+        index = index*10+(path[end]-'0');
+        end++;
+    }
+    if end == prefix.len || (end > prefix.len+1 && path[prefix.len] == '0') { return bad,false; }
+    for property in [MaterialProperty.BaseColor,MaterialProperty.Emission] {
+        if path[end..] == factor_path(property) { return MaterialTarget { index,property },true; }
+    }
+    return bad,false;
+}
+
+// Keep RGBA out of quaternion interpolation. A VEC4 can be shared
+// between a rotation and a color, which have different sampling rules.
+fn sample_factor(s: Scene&, source: json::Node?[:], pointer: const u8[:], seen: u8[:],
+                 track: Track&, views: const View[:], accessors: json::Node?[:],
+                 time: f32) -> const u8[:] {
+    let target,ok = factor_target(pointer);
+    if !ok {
+        var label: u8[..120] = [];
+        for c in pointer[..min(pointer.len,120)] { label.push(if c >= 32 && c <= 126 { c } else { '?' }); }
+        return factor_diagnostic(str("unsupported KHR_animation_pointer material property ",label[..]));
+    }
+    let id = target.material;
+    if id >= source.len || id >= s.materials.len { return factor_issue(target,"index out of range"); }
+    let base = target.property == MaterialProperty.BaseColor;
+    let bit: u8 = if base { 1 } else { 2 };
+    if (seen[id] & bit) != 0 { return factor_issue(target,"duplicate animation target"); }
+    seen[id] = seen[id] | bit;
+    let node = source[id];
+    let field = if base { json::member(json::member(node,"pbrMetallicRoughness"),"baseColorFactor") }
+                else { json::member(node,"emissiveFactor") };
+    if !field { return factor_issue(target,"missing target property"); }
+    // Sample a shared curve once. Apply each destination's own strength
+    // afterwards and keep this cache independent of TRS interpolation.
+    let width: i64 = if base { 4 } else { 3 };
+    if track.factor_width == 0 {
+        var dummy: MorphWeights = [];
+        let value,issue = sample_track(track.sampler,views,accessors,width,time,1,dummy,true);
+        if issue.len != 0 { return factor_issue(target,issue); }
+        if !valid_color(value) { return factor_issue(target,"sample outside [0,1]"); }
+        track.factor = value;
+        track.factor_width = width;
+    } else if width != track.factor_width {
+        return factor_issue(target,"incompatible material sampler width");
+    }
+    let q = track.factor;
+    let m .= s.materials[id];
+    if base {
+        if m.unlit_base { m.emission = xyz(q); }
+        else { m.albedo = xyz(q); }
+        m.alpha = q.w;
+    } else {
+        if m.unlit_base { return factor_issue(target,"unlit materials use base color"); }
+        let ext = json::member(json::member(node,"extensions"),"KHR_materials_emissive_strength");
+        let strength = scalar(json::member(ext,"emissiveStrength"),1.0);
+        m.emission = xyz(q)*strength;
+        if !finite(m.emission) { return factor_issue(target,"emission overflow"); }
+    }
+    ""
+}
+
+fn sample_clip(s: Scene&, root: json::Node&, sample: AnimationSample, nodes: json::Node?[:],
                views: const View[:], accessors: json::Node?[:], poses: NodePose[>..]&,
                meshes: const Span[:], weights: MorphWeights[>..]&) -> const u8[:] {
     let list = json::member(root, "animations");
@@ -150,6 +223,8 @@ fn sample_clip(root: json::Node&, sample: AnimationSample, nodes: json::Node?[:]
     poses.resize(nodes.len, NodePose {});
     var channel = array_first(json::member(clip, "channels"));
     var used = false;
+    var materials: json::Node?[>..] = [];
+    var seen: u8[>..] = [];
     while channel {
         let target = json::member(channel, "target");
         let index = integer(json::member(channel, "sampler"));
@@ -157,6 +232,20 @@ fn sample_clip(root: json::Node&, sample: AnimationSample, nodes: json::Node?[:]
         let id = integer(json::member(target, "node"));
         let path, ok = json::as_string(json::member(target, "path"));
         channel .= channel.next;
+        let ext = json::member(json::member(target,"extensions"),"KHR_animation_pointer");
+        if ext || path == "pointer" {
+            let pointer,valid = json::as_string(json::member(ext,"pointer"));
+            if path != "pointer" || id != -1 || !valid { return "invalid glTF animation pointer target"; }
+            if materials.len == 0 {
+                var m = array_first(json::member(root,"materials"));
+                while m { materials.push(m); m .= m.next; }
+                seen.resize(materials.len,0);
+            }
+            let err = sample_factor(s,materials,pointer,seen,tracks[index],views,accessors,sample.time);
+            if err.len > 0 { return err; }
+            used = true;
+            continue;
+        }
         // Core glTF ignores channels without a target node.
         if id == -1 { continue; }
         if id < 0 || id >= nodes.len { return "glTF animation target node out of bounds"; }

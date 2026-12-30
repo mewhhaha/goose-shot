@@ -27,9 +27,9 @@ fn main() {
 | Function | What it does |
 | --- | --- |
 | `load_scene(scene, path)` | Replace geometry, materials, model textures and object placements. Keep the existing camera, lighting, environment map and exposure. |
-| `load_scene_at(scene, path, clip, time)` | Sample glTF or GLB transforms, morph weights and skinned meshes at a given time in seconds. |
+| `load_scene_at(scene, path, clip, time)` | Sample glTF or GLB transforms, [material factors](material_keys.md), morph weights and skinned meshes at a given time in seconds. |
 | `save_scene(scene, path)` | Write the current modeled objects and their placements. |
-| `save_animation(scene, path, times, poses, name = "")` | [Write sampled transforms](#export-a-transform-animation) as one optionally named GLB or glTF clip. |
+| `save_animation(scene, path, times, poses, name = "", materials = MaterialKeys {})` | [Write sampled transforms](#export-a-transform-animation) and optional [material keys](material_keys.md) as one named or unnamed GLB or glTF clip. |
 | `load_mesh(mesh, path)` | Flatten the selected scene into one indexed mesh in world coordinates. |
 | `extract_mesh(mesh, scene, item)` | [Copy one part](modeling.md#extract-and-combine-parts) in world space, or pass `item.mesh` for local coordinates. |
 | `save_mesh(mesh, path)` | Write a mesh at the origin with a default material. |
@@ -229,8 +229,9 @@ Each channel uses glTF `LINEAR` interpolation. Rotations use normalized
 quaternions with consecutive signs chosen for the short arc. Changing
 the sign of a scale axis would collapse it through zero and is rejected.
 
-Keep instance order, bindings, geometry, material factors and textures
-constant. The file omits film cameras, lights and grading. A camera move
+Use [`--animate-material`](material_keys.md) for emission or base color,
+even with static nodes. Keep all other material properties, textures,
+geometry, bindings and instance order constant. The file omits film cameras, lights and grading. A camera move
 alone has no moving objects to export. The command reports an error for a
 stationary selection or changing mesh data and leaves the destination
 untouched. Use `--export` for one deformed pose or a [movie](films.md#choose-an-output)
@@ -239,7 +240,7 @@ with `--export-animation` to resample local node transforms at the
 film's frame rate. Parent links, names and extras must stay constant.
 
 The CLI keeps the first scene, the current scene and up to 512 MiB of
-transform samples. To write keys directly in Goose, pass increasing
+transform and material samples. To write keys directly in Goose, pass increasing
 `f32` seconds starting at zero and a flat array of transforms. Store
 one local transform per explicit node followed by one transform per
 unbound instance in scene order for each time. Use `append_pose(poses,scene)`

@@ -3,6 +3,7 @@
 namespace asset;
 import .scene_nodes;
 import .events;
+import .material_keys;
 
 struct TransformTarget { node: i64, path: const u8[:] }
 struct TransformClip {
@@ -10,6 +11,7 @@ struct TransformClip {
     poses: const Transform[:] = [],
     targets: const TransformTarget[:] = [],
     name: const u8[:] = "",
+    materials: MaterialKeys = MaterialKeys {},
 }
 
 // Divide by the largest component first so squaring a finite, nonzero
@@ -82,7 +84,7 @@ fn transform_targets(s: const Scene&, times: const f32[:], poses: const Transfor
 // Insert one shared time accessor and one tightly packed output per channel
 // after the tangent streams. Image views follow, with no accessor or target.
 fn write_tracks(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
-                s: const Scene&, clip: TransformClip, view: i64&, fixed_root: i64 = -1) -> bool {
+                s: const Scene&, clip: TransformClip, view: i64&, fixed_root: i64 = -1, strengths: const f32[:] = []) -> bool {
     let count = clip.times.len;
     // Each mesh has four accessors and two views. A tangent adds one of each.
     let input = view + 2*s.meshes.len;
@@ -127,11 +129,39 @@ fn write_tracks(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
             }
         }
     }
+    let keys = clip.materials;
+    for target,i in keys.targets {
+        let index = clip.targets.len+i;
+        if index != 0 { text.push(','); }
+        format(text,"{\"input\":",input,",\"output\":",input+1+index,",\"interpolation\":\"LINEAR\"}");
+        let base = target.property == MaterialProperty.BaseColor;
+        let size = count*(if base { 16 } else { 12 });
+        if size > 1500000000-bin.len { return false; }
+        format(views,",{\"buffer\":0,\"byteOffset\":",bin.len,",\"byteLength\":",size,"}");
+        format(acc,",{\"bufferView\":",view,",\"componentType\":5126,\"count\":",count,
+               ",\"type\":\"",if base { "VEC4" } else { "VEC3" },"\"}");
+        view++;
+        for f in count {
+            let value = keys.values[f*keys.targets.len+i];
+            if base { bin.append(bytes_of([value])); }
+            else {
+                let rgb0 = xyz(value)/strengths[target.material];
+                bin.append(bytes_of([rgb0]));
+            }
+        }
+    }
     text.append("],\"channels\":[");
     for &target,i in clip.targets {
         if i != 0 { text.push(','); }
         format(text, "{\"sampler\":", i, ",\"target\":{\"node\":", target.node,
                ",\"path\":\"", target.path, "\"}}");
+    }
+    for target,i in keys.targets {
+        let index = clip.targets.len+i;
+        if index != 0 { text.push(','); }
+        format(text,"{\"sampler\":",index,",\"target\":{\"path\":\"pointer\",",
+               "\"extensions\":{\"KHR_animation_pointer\":{\"pointer\":\"/materials/",
+               target.material,factor_path(target.property),"\"}}}}");
     }
     text.push(']');
     return true;

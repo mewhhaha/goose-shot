@@ -21,13 +21,14 @@ fn save_scene(scene: const Scene&, path: const u8[:]) -> const u8[:] {
 // Frame-major local transforms, starting at the base pose at time zero.
 // Explicit nodes first, followed by any unbound instances in scene order.
 fn save_animation(scene: const Scene&, path: const u8[:], times: const f32[:],
-                  poses: const Transform[:], name: const u8[:] = "") -> const u8[:] {
+                  poses: const Transform[:], name: const u8[:] = "",
+                  materials: MaterialKeys = MaterialKeys {}) -> const u8[:] {
     let glb = file_format::has_suffix(path, ".glb");
     if !glb && !file_format::has_suffix(path, ".gltf") { return "animation needs a .glb or .gltf file"; }
     let checked = asset::check_scene(scene);
     if checked.len != 0 { return checked; }
     var out: u8[>..] = [];
-    let err = asset::write_animation(out,scene,glb,times,poses,name);
+    let err = asset::write_animation(out,scene,glb,times,poses,name,materials);
     if err.len != 0 { return err; }
     if !write_file_atomic(path, out) { return "unable to write animation file"; }
     return "";
