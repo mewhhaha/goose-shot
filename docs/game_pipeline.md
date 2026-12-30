@@ -6,6 +6,9 @@ the game scripts, exported assets and Godot project files. Unzip one,
 import `project.godot` in Godot 4.7.2 stable and press **F5**.
 No compiler is needed to play.
 
+For the original acceptance checks, code and reviews, see the
+[index of game features and pull requests](game_features.md).
+
 | [Cascade](cascade.md) | [Postmark](postmark.md) | [Alder Ford](valley.md) |
 | --- | --- | --- |
 | [![Porcelain dominoes falling](gallery/cascade-game.png)](https://mewhhaha.github.io/goose-shot/gallery/cascade-godot.zip) | [![A red panda courier delivering a letter](gallery/postmark-game.png)](https://mewhhaha.github.io/goose-shot/gallery/postmark-godot.zip) | [![A path through the generated valley](gallery/alder-ford-game.png)](https://mewhhaha.github.io/goose-shot/gallery/alder-ford-godot.zip) |
