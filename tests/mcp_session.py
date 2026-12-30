@@ -41,6 +41,7 @@ class Client:
         answer = self.request("initialize", {"protocolVersion": protocol, "capabilities": {},
                                              "clientInfo": {"name": "shot-test", "version": "1"}})
         assert answer["protocolVersion"] == protocol and "tools" in answer["capabilities"]
+        assert answer["serverInfo"]["version"] == (ROOT / "VERSION").read_text().strip()
         self.send('{"jsonrpc":"2.0","method":"notifications/initialized"}')
         return {t["name"]: t["inputSchema"] for t in self.request("tools/list")["tools"]}
 

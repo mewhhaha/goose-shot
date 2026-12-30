@@ -4,7 +4,7 @@ Write a 3D scene in Goose and compile it to one Linux executable. Render a film,
 
 [![Tide, three glowing paper lanterns reflected in a simulated pool](docs/gallery/tide.png)](examples/tide.goose)
 
-[Visit the website](https://mewhhaha.github.io/goose-shot/) · [Build game assets](docs/game_pipeline.md) · [Watch the 16-second reel](docs/gallery/reel.mp4) · [Twelve example films](docs/gallery/README.md) · [Measured performance](bench/results/README.md)
+[Visit the website](https://mewhhaha.github.io/goose-shot/) · [Downloads](https://github.com/mewhhaha/goose-shot/releases) · [Agent workflows](docs/agent_features.md) · [Build game assets](docs/game_pipeline.md) · [Watch the 16-second reel](docs/gallery/reel.mp4) · [Twelve example films](docs/gallery/README.md) · [Measured performance](bench/results/README.md)
 
 Goose Shot takes its code-first workflow from [Bloodshot](https://github.com/anomalyco/bloodshot). The scene, modeling tools, CPU renderer, image codecs and film CLI are written in Goose. [goose-to-wasm](https://github.com/mewhhaha/goose-to-wasm) emits Wasm64 and [wtime](https://github.com/mewhhaha/wtime) compiles it ahead of time to x86-64. The resulting film runs without either compiler, a C toolchain or a GPU.
 
@@ -63,12 +63,17 @@ or follow projected bounds across frames, add `--json` to a pick or scout.
 ./goose-shot orbit --size 97x65 --at f0,0.5s,f32 --pick 48,32 --json
 ```
 
+## Work with an agent
+
 Find a task with [runnable recipes](docs/recipes.md) or [search the local
 API](docs/catalog.md) for signatures, defaults and usage sites. Both
 commands only need Python 3. For an agent working from a brief, start
-with the [Goose Shot skill](skills/goose-shot/SKILL.md).
+with the [Goose Shot skill](skills/goose-shot/SKILL.md). Connect a trusted
+project to a [local MCP client](docs/mcp.md) or
+[try a visibility check in your browser](https://mewhhaha.github.io/goose-shot/agents.html).
 
 ```sh
+./goose-shot probe --strict --json
 ./goose-shot recipes raise hand
 ./goose-shot catalog area light
 ./goose-shot catalog Material.roughness
@@ -243,6 +248,7 @@ gives the exact frame ranges for each shot.
 
 ## Guides
 
+- [Agent workflow index](docs/agent_features.md), [machine-readable diagnostics](docs/diagnostics.md), [rendered visibility](docs/visibility.md), [image comparison](docs/compare.md) and [art direction](docs/direction.md)
 - [Game pipeline and sample projects](docs/game_pipeline.md), [character actions](docs/actions.md), [materials](docs/channel_bake.md), [shaders](docs/shader.md) and [engine checks](docs/engine_checks.md)
 - [Port a 3D shot from Bloodshot with Celadon](docs/from-bloodshot.md)
 - [Breakwater cutscene from Blender to Godot](docs/breakwater.md), [vertex animation textures](docs/vat.md), [impact spray and foam](docs/splash.md)
