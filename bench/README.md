@@ -187,6 +187,24 @@ it at full precision. It exits with status 0 when all selected cases meet
 the target, 1 when any fall below it, or 2 for an invalid report, failed
 image checks or an absent pass.
 
+## Compare first frames across Goose builds
+
+Save two standalone builds of `bench/render.goose` as `build/before` and
+`build/after`. The following command compares setup and the first exposure
+for one and four samples per pixel on the same CPUs. It alternates which
+build runs first, launches a fresh process for each observation and checks
+the final linear RGB buffers for byte equality. Adjust the CPU list to
+your machine. Omit `--size` to measure 320 × 180 previews.
+
+```sh
+taskset -c 0-3 python3 bench/compare_setup.py build/before build/after \
+    build/bloodshot/pottery.mesh build/skyline.mesh --size 1920x1080 \
+    --launches 8 >build/first-frames.json
+```
+
+Each process renders a second frame for the output check. Its time is
+excluded from the first-frame comparison.
+
 ## Check point-light shadows
 
 The [acceleration test](../tests/accel.goose) also runs without Bloodshot.

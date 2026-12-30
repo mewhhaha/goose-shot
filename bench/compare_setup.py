@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the first exposure of two Goose builds on the same small previews."""
+"""Compare the first exposure of two Goose builds using the same resolution and mesh."""
 
 import argparse
 import datetime
@@ -13,11 +13,11 @@ import tempfile
 from compare import identify, host, render
 
 
-def measure(directory, mesh, builds, cpus, launches):
+def measure(directory, mesh, builds, cpus, launches, width, height):
     shutil.copyfile(mesh, directory / "input.mesh")
     cases = []
     for spp in (1, 4):
-        expected = dict(mode="rgb", spp=spp, width=320, height=180)
+        expected = dict(mode="rgb", spp=spp, width=width, height=height)
         case = dict(expected, cpus=cpus, mesh=identify(mesh), order=[], observations={})
         for i in range(launches):
             order = list(builds)
@@ -55,7 +55,15 @@ def main():
     parser.add_argument("after", type=Path)
     parser.add_argument("meshes", type=Path, nargs="+")
     parser.add_argument("--launches", type=int, default=8)
+    parser.add_argument("--size", default="320x180", metavar="WIDTHxHEIGHT",
+                        help="image dimensions (default %(default)s)")
     args = parser.parse_args()
+    try:
+        width, height = map(int, args.size.split("x"))
+    except ValueError:
+        parser.error("expected --size WIDTHxHEIGHT")
+    if not (1 <= width <= 32768 and 1 <= height <= 32768 and width*height <= 33554432):
+        parser.error("invalid size, limit 32768 per side and 33554432 total pixels")
     if args.launches < 1:
         parser.error("use at least one launch")
     cpus = sorted(os.sched_getaffinity(0))
@@ -67,7 +75,7 @@ def main():
               "launches": args.launches, "runs": []}
     with tempfile.TemporaryDirectory() as tmp:
         for mesh in args.meshes:
-            report["runs"].extend(measure(Path(tmp), mesh, builds, cpus, args.launches))
+            report["runs"].extend(measure(Path(tmp), mesh, builds, cpus, args.launches, width, height))
     print(json.dumps(report, indent=2, allow_nan=False))
 
 

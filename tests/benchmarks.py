@@ -78,6 +78,11 @@ def check_speed(root):
     check(2)
 
 
+def check_setup():
+    for value in ("0x200", "1280", "800x", "2x3x4", "32769x1", "8192x8192"):
+        invoke("compare_setup", 2, "before", "after", "test.mesh", "--size", value)
+
+
 def check_denoise():
     black = bytes(3)
     m = metrics(black, bytes([0, 3, 4]))
@@ -97,5 +102,6 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         check_pixels(Path(directory))
         check_speed(Path(directory))
+        check_setup()
         check_denoise()
     print("benchmark report tests passed")
