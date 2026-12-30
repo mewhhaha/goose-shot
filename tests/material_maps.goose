@@ -60,7 +60,52 @@ fn verify_maps() {
     assert(validate(s) != "");
 }
 
+// Every group has an image whose offset is zero. Keep the sky in the
+// scene while the two material slots use independent read-only arrays.
+fn verify_file_images() {
+    var model = Scene {};
+    var maps = Scene {};
+    let paint = v(0.25,1.0,0.5);
+    let glow = v(0.0,0.75,0.25);
+    let sky = v(2.0,1.5,1.0);
+    assert(single(model,paint) == 0 && single(maps,glow) == 0);
+    var wall = Mesh {};
+    panel(wall);
+    instance(model,add_mesh(model,wall),Transform {},Material {
+        texture: 0, albedo: float3_1, emission: float3_1
+    });
+    for pass in 2 {
+        var s = Scene {};
+        s.camera = Camera { eye: v(0,0,3), aim: float3_0 };
+        s.environment_texture = single(s,sky);
+        assert(asset::stage_model(s,model,true) == "");
+        s.materials[0].emission_texture = asset::append_images(s,maps,true);
+        s.file_images = FileImages.Shared { 1,2,3,model.texels,maps.texels };
+        assert(s.texels.len == 1 && s.textures.len == 3 && validate(s) == "");
+        assert(environment_color(s,v(0,0,1)) == sky);
+        assert(center(s,Pass.Albedo,2) == paint && center(s,Pass.Emission,2) == glow);
+        let path = "build/shared-maps.glb";
+        assert(save_scene(s,path) == "");
+        var copy = Scene {};
+        assert(load_scene(copy,path) == "");
+        let pigment = sample_material(copy,copy.materials[0],float2_0,float3_0);
+        assert(distance(pigment.albedo,paint) < 0.01 && distance(pigment.emission,glow) < 0.01);
+        s.texels[0].x = -1;
+        assert(validate_pose(s) == "invalid linear texture value");
+        s.texels[0] = sky;
+        s.textures[1] = Texture.Image { 1,1,1 };
+        assert(validate_pose(s) == "image texture points outside its pixel buffer");
+        s.textures[1] = model.textures[0];
+        maps.texels[0].x = -1;
+        assert(validate(s) == "invalid linear texture value" && validate_textures(s) != "");
+        maps.texels[0] = glow;
+        clear_scene(s);
+        assert(validate_textures(s) == "");
+    }
+}
+
 fn main() {
+    verify_file_images();
     verify_maps();
     print("material map tests passed");
 }

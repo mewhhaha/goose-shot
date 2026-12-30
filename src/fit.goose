@@ -7,6 +7,10 @@ fn fit_camera(s: Scene&, width: i64, height: i64) -> const u8[:] {
     if width <= 0 || height <= 0 { return "camera fit needs a positive image size"; }
     let issue = validate(s);
     if issue.len > 0 { return issue; }
+    return fit_validated(s,width,height);
+}
+
+fn fit_validated(s: Scene&, width: i64, height: i64) -> const u8[:] {
     let cam = view(s.camera,width,height);
     if !is_finite(cam.focal) || cam.focal <= 0.0 || !(length_sq(cam.right) > 0.5) ||
        !(length_sq(cam.forward) > 0.5) {

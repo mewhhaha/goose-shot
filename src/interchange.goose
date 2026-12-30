@@ -60,7 +60,12 @@ fn import_scene(scene: Scene&, path: const u8[:], sample: asset::AnimationSample
 // Preserve the film's lights, camera and environment. Copy into the
 // current pose before resolving map indices or deforming any meshes.
 fn apply_model(scene: Scene&, s: const Scene&) -> const u8[:] {
-    let maps = asset::replace_model_maps(scene, s);
+    return asset::stage_model(scene,s,false);
+}
+
+// The CLI supplies the shared image ranges after applying all overrides.
+fn asset::stage_model(scene: Scene&, s: const Scene&, shared: bool) -> const u8[:] {
+    let maps = replace_model_maps(scene,s,shared);
     if maps.len != 0 { return maps; }
     scene.positions.clear();
     scene.normals.clear();

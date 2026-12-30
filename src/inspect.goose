@@ -5,9 +5,17 @@ fn nonnegative(x: float3) -> bool { finite3(x) && x.x >= 0.0 && x.y >= 0.0 && x.
 fn normalized(x: f32) -> bool { x >= 0.0 && x <= 1.0 }
 
 fn validate(s: const Scene&) -> const u8[:] {
+    let issue = texture::check_files(s);
+    if issue.len > 0 { return issue; }
+    return validate_pose(s);
+}
+
+// File-backed pixels have already been checked by the caller. Local
+// texels, image ranges, materials and scene geometry can change per pose.
+fn validate_pose(s: const Scene&) -> const u8[:] {
     let checked = asset::check_scene(s);
     if checked.len > 0 { return checked; }
-    let textures = validate_textures(s);
+    let textures = validate_pose_textures(s);
     if textures.len > 0 { return textures; }
     let c = s.camera;
     if !finite3(c.eye) || !finite3(c.aim) || !finite3(c.up) || length_sq(c.aim - c.eye) < 1.0e-12 ||

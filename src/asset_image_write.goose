@@ -9,17 +9,18 @@ struct ImageIndices { color: i32 = -1, data: i32 = -1 }
 
 fn write_image(bin: u8[>..]&, s: const Scene&, use: ImageUse,
                table: const GradeStep[:]) -> const u8[:] {
+    let pixels = image_pixels(s,use.id);
     match s.textures[use.id] {
         Image img => {
             if !file_format::texture_size(img.width, img.height) ||
-               !check_range(img.first, img.width * img.height, s.texels.len) {
+               !check_range(img.first, img.width * img.height, pixels.len) {
                 return "invalid glTF image range";
             }
             let count = img.width * img.height;
             var bytes: u8[>..] = [];
             bytes.resize(count * 3, 0);
             let dst = bytes[..];
-            for &c, i in s.texels[img.first..img.first + count] {
+            for &c, i in pixels[img.first..img.first + count] {
                 if !finite(c) || c.x < 0.0 || c.y < 0.0 || c.z < 0.0 {
                     return "invalid glTF image texel";
                 }

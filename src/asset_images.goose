@@ -150,7 +150,7 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
 
 // Loading a new model replaces its material maps. Keep the active panorama
 // at the start of the scene so repeated loads do not accumulate old pixels.
-fn replace_model_maps(scene: Scene&, model: const Scene&) -> const u8[:] {
+fn replace_model_maps(scene: Scene&, model: const Scene&, shared: bool = false) -> const u8[:] {
     let sky = scene.environment_texture;
     if sky < -1 || sky >= scene.textures.len { return "invalid environment texture index"; }
     if sky == -1 {
@@ -174,7 +174,7 @@ fn replace_model_maps(scene: Scene&, model: const Scene&) -> const u8[:] {
             Procedural _ => { return "environment needs an image texture"; },
         }
     }
-    let base = append_images(scene,model);
+    let base = append_images(scene,model,shared);
     scene.materials.clear();
     scene.materials.append(model.materials);
     for &m in scene.materials {
@@ -186,10 +186,14 @@ fn replace_model_maps(scene: Scene&, model: const Scene&) -> const u8[:] {
     return "";
 }
 
-// Referenced file images keep their offsets relative to their own
-// pixel buffer. Rebase once when copying them into this pose.
-fn append_images(scene: Scene&, model: const Scene&) -> i32 {
+// Shared maps keep offsets within their source array. Library imports
+// rebase offsets and take an independent copy of the pixels.
+fn append_images(scene: Scene&, model: const Scene&, shared: bool) -> i32 {
     let base = scene.textures.len as i32;
+    if shared {
+        scene.textures.append(model.textures);
+        return base;
+    }
     for tex in model.textures {
         match tex {
             Image img => {

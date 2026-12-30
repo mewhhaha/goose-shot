@@ -90,6 +90,17 @@ struct Light {
     two_sided: bool = false,
 }
 
+// Film-authored texels live in the scene. The CLI can borrow immutable
+// model images and overrides for the lifetime of a single pose. Each
+// group of descriptors keeps offsets relative to its own pixel array.
+enum FileImages {
+    None,
+    Shared {
+        first: i64, split: i64, end: i64,
+        model: const float3[>..]&, maps: const float3[>..]&,
+    },
+}
+
 root struct Scene {
     positions: float3[>..] = [],
     normals: float3[>..] = [],
@@ -107,6 +118,20 @@ root struct Scene {
     environment_texture: i32 = -1,
     environment_rotation: f32 = 0.0, // radians about +Y
     environment_strength: f32 = 1.0,
+    file_images: FileImages = FileImages.None,
+}
+
+fn image_pixels(s: const Scene&, index: i64) -> const float3[:] {
+    match s.file_images {
+        None => {},
+        Shared b => {
+            if index >= b.first && index < b.end {
+                if index < b.split { return b.model[..]; }
+                return b.maps[..];
+            }
+        },
+    }
+    s.texels[..]
 }
 
 fn v(x: f32, y: f32, z: f32) -> float3 { float3 { x, y, z } }
@@ -143,6 +168,7 @@ fn clear_scene(s: Scene&) {
     s.lights.clear();
     s.textures.clear();
     s.texels.clear();
+    s.file_images = FileImages.None;
     s.camera = Camera {};
     s.environment = v(0.05, 0.06, 0.08);
     s.exposure = 1.0;

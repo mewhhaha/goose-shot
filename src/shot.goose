@@ -98,7 +98,7 @@ fn read_overrides(images: Scene&, opt: const Options&) {
 }
 
 fn apply_overrides(s: Scene&, images: const Scene&, opt: const Options&) {
-    let base = asset::append_images(s,images);
+    let base = asset::append_images(s,images,true);
     for map,i in opt.maps {
         if map.material >= s.materials.len { fail("unknown material index for --map"); }
         let index = base + (i as i32);
@@ -126,6 +126,11 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
     let write = opt.still.len > 0 || opt.directory.len > 0 || opt.pipe;
     var overrides = Scene {};
     read_overrides(overrides,opt);
+    // These arrays remain immutable for the entire frame sequence.
+    let model_error = texture::check_pixels(model.texels);
+    if model_error.len > 0 { fail(model_error); }
+    let map_error = texture::check_pixels(overrides.texels);
+    if map_error.len > 0 { fail(map_error); }
     var audit = qa::State {};
     let frames = if opt.selection.len > 0 { opt.selection.len } else { opt.last-opt.first+1 };
     for index in frames {
@@ -141,7 +146,7 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             let seconds = (number + offset) / spec.fps;
             Draw(s, Frame { number, seconds, spec.fps, spec.frames, spec.params });
             if opt.input.len > 0 {
-                let err = apply_model(s,model);
+                let err = asset::stage_model(s,model,true);
                 if err.len > 0 { fail(err); }
                 if opt.clip >= 0 {
                     let sample = asset::AnimationSample { opt.clip,seconds };
@@ -149,10 +154,23 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                     if problem.len > 0 { fail(problem); }
                 }
             }
+            // Descriptors are ordered by source. An authored sky, when
+            // present, precedes the model. File overrides come last.
+            let split = s.textures.len;
             apply_overrides(s,overrides,opt);
+            let shared = model.textures.len > 0 || overrides.textures.len > 0;
+            if shared {
+                s.file_images = FileImages.Shared {
+                    split-model.textures.len, split, s.textures.len, model.texels, overrides.texels
+                };
+            }
             if opt.aperture >= 0.0 { s.camera.aperture = opt.aperture; }
-            let err = if opt.fit { fit_camera(s,spec.render.width,spec.render.height) } else { validate(s) };
+            let err = if shared { validate_pose(s) } else { validate(s) };
             if err.len > 0 { fail(err); }
+            if opt.fit {
+                let problem = fit_validated(s,spec.render.width,spec.render.height);
+                if problem.len > 0 { fail(problem); }
+            }
             var cfg = spec.render;
             cfg.seed += step as u32;
             if step == 0 {

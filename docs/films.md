@@ -115,7 +115,11 @@ For external images, `--map 0=wood.png` modulates the first material. `--environ
 
 For a sequence, pass `--input`, `--map` and `--environment` on a single
 command. The film reads those files once and [reuses the decoded data](../bench/results/inputs.md)
-across frames and shutter samples. [Animated models](interchange.md#sample-a-transform-animation)
+across frames and shutter samples. The CLI checks the decoded pixels once
+and shares them read-only. Each pose still checks the image dimensions,
+map indices and any pixels the film creates. The library functions
+`load_scene` and `load_scene_at` give the scene its own copy of the pixels.
+[Animated models](interchange.md#sample-a-transform-animation)
 still follow film time. To change the input path on every frame, call
 `load_scene` or `load_scene_at` inside your draw function.
 

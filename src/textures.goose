@@ -11,7 +11,32 @@ fn texture::valid_rgb(c: float3) -> bool {
 
 fn texture::finite2(a: float2) -> bool { is_finite(a.x) && is_finite(a.y) }
 
+fn texture::check_pixels(pixels: const float3[:]) -> const u8[:] {
+    for c in pixels { if !valid_rgb(c) { return "invalid linear texture value"; } }
+    return "";
+}
+
+fn texture::check_files(s: const Scene&) -> const u8[:] {
+    match s.file_images {
+        None => { return ""; },
+        Shared b => {
+            if b.first < 0 || b.first > b.split || b.split > b.end || b.end > s.textures.len {
+                return "invalid file image range";
+            }
+            let issue = check_pixels(b.model);
+            if issue.len > 0 { return issue; }
+            return check_pixels(b.maps);
+        },
+    }
+}
+
 fn validate_textures(s: const Scene&) -> const u8[:] {
+    let issue = texture::check_files(s);
+    if issue.len > 0 { return issue; }
+    return validate_pose_textures(s);
+}
+
+fn validate_pose_textures(s: const Scene&) -> const u8[:] {
     if !is_finite(s.environment_rotation) || !is_finite(s.environment_strength)
         || s.environment_strength < 0.0 { return "invalid environment rotation or strength"; }
     let sky = s.environment_texture;
@@ -30,11 +55,11 @@ fn validate_textures(s: const Scene&) -> const u8[:] {
         if !texture::finite2(m.uv_scale) || !texture::finite2(m.uv_offset)
             || !is_finite(m.uv_rotation) || abs(m.uv_rotation) > 1e12 { return "invalid UV transform"; }
     }
-    for tex in s.textures {
+    for tex,i in s.textures {
         match tex {
             Image img => {
                 if !file_format::texture_size(img.width, img.height) || img.first < 0
-                    || img.first > s.texels.len - img.width * img.height {
+                    || img.first > image_pixels(s,i).len - img.width * img.height {
                     return "image texture points outside its pixel buffer";
                 }
             },
@@ -45,8 +70,7 @@ fn validate_textures(s: const Scene&) -> const u8[:] {
             },
         }
     }
-    for c in s.texels { if !texture::valid_rgb(c) { return "invalid linear texture value"; } }
-    return "";
+    return texture::check_pixels(s.texels);
 }
 
 fn pattern_texture(s: Scene&, pigment: Pattern) -> i32 {
@@ -148,7 +172,7 @@ fn environment_color(s: const Scene&, dir: float3) -> float3 {
             let latitude = trig::atan2(dir.y, sqrt(dir.x * dir.x + dir.z * dir.z));
             let uv = float2 { 0.5 + (longitude + s.environment_rotation) * 0.15915494309,
                               0.5 - latitude * 0.31830988618 };
-            return texture::bilinear(s.texels, img.first, img.width, img.height, uv, true)
+            return texture::bilinear(image_pixels(s,s.environment_texture), img.first, img.width, img.height, uv, true)
                    * s.environment_strength;
         },
         Procedural _ => { return s.environment; },
@@ -241,7 +265,7 @@ fn texture::transform_uv(m: const Material&, uv: float2) -> float2 {
 
 fn texture::sample(s: const Scene&, index: i32, uv: float2, p: float3) -> float3 {
     match s.textures[index] {
-        Image img => bilinear(s.texels, img.first, img.width, img.height, uv, false),
+        Image img => bilinear(image_pixels(s,index), img.first, img.width, img.height, uv, false),
         Procedural proc => pattern(proc.pattern, uv, p),
     }
 }
