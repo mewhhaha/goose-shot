@@ -255,9 +255,12 @@ fn ribbon(m: Mesh&, r: const Route&, repeat_length: f32 = 1,
         let base = m.positions.len;
         let a = max(i-1,0);
         let b = min(i+1,r.stations.len-1);
-        let slope = (r.stations[b].knot.position.y-r.stations[a].knot.position.y)
-                    /(r.stations[b].along-r.stations[a].along);
-        let n = normalize(v(-slope*s.tangent.x,1,-slope*s.tangent.y));
+        // Normalize the rise and run together. Squaring a steep grade
+        // can overflow even when all control coordinates are finite.
+        let rise = r.stations[b].knot.position.y-r.stations[a].knot.position.y;
+        let run = r.stations[b].along-r.stations[a].along;
+        let scale = max(abs(rise),run);
+        let n = normalize(v(-rise*s.tangent.x,run,-rise*s.tangent.y)/scale);
         for j in 2 {
             m.positions.push(edge(s,2*j-1));
             m.normals.push(n);

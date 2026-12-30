@@ -137,6 +137,15 @@ fn cross_section() {
 
 fn main() {
     cross_section();
+    // A very steep reach can have a finite grade whose square overflows.
+    var descent = corridor::Route {};
+    let high = corridor::Knot { v(0,1.0e8,0),1 };
+    let low = corridor::Knot { v(0,0,1.0e-12),1 };
+    let id,issue = corridor::build(descent,[high,low],corridor::Kind.Stream,1);
+    assert(id == -1 && issue == "");
+    var steep = Mesh {};
+    assert(corridor::ribbon(steep,descent) == "");
+    for n in steep.normals { assert(abs(length(n)-1.0) < 1e-5 && n.y > 0 && n.z > 0); }
     var river = corridor::Route {};
     stream(river);
     ribbons(river);
