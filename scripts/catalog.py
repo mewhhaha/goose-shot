@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Goose modules also contain renderer internals. Select the author-facing names
 # here and read every overload, field and default from the actual source.
 MODULES = {
-    "shot": ("films", "film save_frame append_pose"),
+    "shot": ("films", "film film_with_passes save_frame append_pose"),
     "frame_render": ("films", "render render_covered"),
     "impostor": ("impostors", "Ring ViewData RingBake bake_ring save_ring ring_index"),
     "octahedral": ("impostors", "Octahedral OctBake oct_encode oct_decode oct_plan reconstruct bake_oct save_oct"),
@@ -21,6 +21,8 @@ MODULES = {
     "events": ("events", "Marker Range Kind Signal Clip bake seconds active poll encode save"),
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
                   "blend photograph orbit CameraMove move_camera pin_subject"),
+    "screen_types": ("screen", "Kind Input Effect Stage"),
+    "screen": ("screen", "Pixel Plan scalar tint toggle color normal depth apply bind"),
     "shader_types": ("shader", "Kind Op Parameter Node Outputs Graph Program Binding"),
     "shader": ("shader", "add op scalar color vector input image ramp compile bind set time vertex validate"),
     "shader_bake": ("shader", "bake fallback"),
@@ -112,6 +114,10 @@ MODULES = {
     "ragdoll": ("joints", "Binding connect launch puppet"),
     "joint_export": ("joints", "save_joints"),
     "groom": ("groom", "Brush Stroke Style Dynamics Guide Knot State clear reset guide scatter solve point fibres"),
+    "groom_motion": ("locks", "Root Motion attach pin key"),
+    "groom_volume": ("locks", "Volume Status Report Driver"),
+    "groom_drive": ("locks", "seek"),
+    "groom_fibres": ("locks", "fibres bytes"),
     "scatter": ("scatter", "Prototype Plan Report place"),
     "ecology": ("ecology", "Layer Prototype Rule Zone Edit Placement Counts Patch Binding counts generate instantiate"),
     "chunks": ("chunks", "Layout Prototype origin build height capture save"),
