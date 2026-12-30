@@ -55,6 +55,7 @@ python3 tests/probe.py
 python3 tests/roughness_export.py
 python3 tests/marks_export.py
 python3 tests/wear_export.py
+python3 tests/workspaces.py
 python3 tests/decal_export.py
 python3 tests/shader_export.py
 python3 tests/screen_export.py
