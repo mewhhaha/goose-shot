@@ -1,4 +1,5 @@
 import shot from "../src";
+import binary;
 
 fn front() -> Camera { Camera { eye: v(0,0,3), aim: float3_0, fov: 50 } }
 
@@ -35,6 +36,37 @@ fn test_bake() {
         assert(f.idx.x == k && f.idx.y == k+(if i == 2 { 2 } else { 1 }));
         let a = w.vertices[f.idx.x].p;
         assert(f.normal == unit(cross(w.vertices[f.idx.y].p-a,w.vertices[f.idx.z].p-a)));
+    }
+}
+
+// A signed zero in a normal is invisible in RGB but changes mesh bytes.
+fn test_identity_bits() {
+    var m = Mesh {};
+    let signs = [0.0, -0.0, -1.0, 1.0];
+    for x in signs {
+        for y in signs {
+            for z in signs {
+                let p = v(x as f32,y as f32,z as f32);
+                mesh_vertex(m,p,p,float2_0);
+            }
+        }
+    }
+    var s = Scene {};
+    let t = v(-0.0,-0.0,-0.0);
+    instance(s,add_mesh(s,m),at(t),Material {});
+    var w = World {};
+    bake(w,s);
+    for p,i in m.positions {
+        let q = rotate(floatq_identity,p);
+        let got = w.vertices[i];
+        let normal = unit(q);
+        let pos = q + t;
+        assert(binary::bits_of_f32(pos.x) == binary::bits_of_f32(got.p.x));
+        assert(binary::bits_of_f32(pos.y) == binary::bits_of_f32(got.p.y));
+        assert(binary::bits_of_f32(pos.z) == binary::bits_of_f32(got.p.z));
+        assert(binary::bits_of_f32(normal.x) == binary::bits_of_f32(got.n.x));
+        assert(binary::bits_of_f32(normal.y) == binary::bits_of_f32(got.n.y));
+        assert(binary::bits_of_f32(normal.z) == binary::bits_of_f32(got.n.z));
     }
 }
 
@@ -181,6 +213,7 @@ fn test_interpolation() {
 
 fn main() {
     test_bake();
+    test_identity_bits();
     test_reference();
     test_bounds();
     test_clipping();

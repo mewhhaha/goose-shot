@@ -64,12 +64,17 @@ fn bake(w: World&, s: const Scene&) {
         let offset = w.vertices.len - mesh.first_vertex;
         // Pure translations keep positions and normals in the same basis.
         // Authored normals can still be unnormalized or zero.
-        if rot.x == 0.0 && rot.y == 0.0 && rot.z == 0.0 && xf.scale == float3_1 {
+        if binary::bits_of_f32(rot.x) == 0 && binary::bits_of_f32(rot.y) == 0 &&
+           binary::bits_of_f32(rot.z) == 0 && rot.w == 1.0 && xf.scale == float3_1 {
             let t = xf.translation;
             for i in mesh.first_vertex..mesh.first_vertex + mesh.vertex_count {
                 let p = s.positions[i];
                 let n = s.normals[i];
-                w.vertices.push(Vertex { v(p.x+t.x,p.y+t.y,p.z+t.z), unit_xyz(n.x,n.y,n.z), s.uvs[i] });
+                // Rotating by the identity adds positive zero to zero
+                // components. Preserve those bits in serialized meshes.
+                let position = v((p.x+0.0)+t.x,(p.y+0.0)+t.y,(p.z+0.0)+t.z);
+                let normal = unit_xyz(n.x+0.0,n.y+0.0,n.z+0.0);
+                w.vertices.push(Vertex { position, normal, s.uvs[i] });
             }
         } else {
             let inv = float3_1 / xf.scale;
