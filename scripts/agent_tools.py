@@ -11,6 +11,7 @@ import stat
 import subprocess as sp
 import tempfile
 
+import agent_assets
 from agent_schema import tools
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -143,6 +144,10 @@ class Project:
                     pass
                 if isinstance(details, dict):
                     message = details.get("message", message)
+                    if args[0] == "assets" and isinstance(details.get("errors"), dict) and details["errors"]:
+                        # The CLI returns an errors map rather than a top-level
+                        # message. Keep the full diagnostics in ToolError.details.
+                        message = "\n".join(str(reason) for reason in details["errors"].values())
                 raise ToolError(code, message or f"Film exited with code {code}", details)
             if len(data) > MAX_CAPTURE:
                 raise ValueError("Result exceeds 8 MiB. Select fewer frames or a smaller scene.")
@@ -300,15 +305,8 @@ class Project:
             return {"declarations": json.loads(raw)}
         if name in ("new", "source", "edit"):
             return self.source(name, args)
-        if name == "plan":
-            flags = []
-            if "only" in args:
-                if any(value.startswith("-") for value in args["only"]):
-                    raise ValueError("Expected an asset ID")
-                flags = ["--only", *args["only"]]
-            return json.loads(self.run("assets", path_for(args["manifest"], [".json"]), "--plan", *flags))
-        if name == "verify":
-            return json.loads(self.run("assets", "--verify", path_for(args["bundle"], directory=True)))
+        if name in ("manifest", "plan", "package", "verify"):
+            return agent_assets.operate(name, args, self.run, path_for)
         if name in ("contacts", "visibility", "compare", "direction", "match"):
             return self.review(name, args)
         cmd = ["run", film_id(args["film"]), *parameters(args)]

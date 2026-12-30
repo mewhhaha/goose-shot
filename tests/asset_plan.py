@@ -1,4 +1,5 @@
 """Plan and run a generated model, its icon and a consumer of that icon."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -37,7 +38,15 @@ def check(project):
     order = ["mesh", "icon", "mapped"]
     subset = ["--only", "mapped"]
     before = list(project.iterdir())
-    rows = run("--plan", *subset, env=dict(os.environ, GOOSEW="/no/compiler"))["plan"]
+    plan = run("--plan", *subset, env=dict(os.environ, GOOSEW="/no/compiler"))
+    rows = plan["plan"]
+    signature = plan["manifest_sha256"]
+    assert signature == hashlib.sha256(manifest.read_bytes()).hexdigest()
+    guard = ["--expect-manifest", signature]
+    manifest.write_bytes(manifest.read_bytes() + b"\n")
+    run(*subset, *guard, "--package", "stale", problem="manifest changed")
+    assert list(project.iterdir()) == before
+    save()
     assert [r["id"] for r in rows] == order
     assert rows[0]["reason"] == "toolchain_unavailable"
     assert rows[1]["generated_inputs"] == ["out/prop.glb"] and rows[1]["depends_on"] == ["mesh"]
@@ -60,7 +69,7 @@ def check(project):
     assert list(project.iterdir()) == before
 
     # A missing unrelated film stays uncompiled. Selection is transitive.
-    assert run(*subset)["built"] == order
+    assert run(*subset, *guard, "--no-overwrite")["built"] == order
     assert not (project/"out/other.glb").exists()
     assert len(list((project/"build/.shot-assets/films").iterdir())) == 1
 
@@ -70,7 +79,7 @@ def check(project):
     rows = run("--dry-run", *subset)["plan"]
     assert [r["action"] for r in rows] == ["skip"]*3 and all(r["reason"] == "cached" for r in rows)
     assert len(rows[0]["sources"]) > 1 and times() == prior
-    assert run("--only", "icon", "--only", "mapped")["skipped"] == order
+    assert run("--only", "icon", "--only", "mapped", "--no-overwrite")["skipped"] == order
 
     # Repairing an upstream product can yield byte-identical input.
     model = project/"out/prop.glb"
@@ -78,6 +87,8 @@ def check(project):
     rows = run("--plan", *subset)["plan"]
     assert rows[0]["reason"] == "output_changed" and rows[0]["path"] == "out/prop.glb"
     assert rows[1]["action"] == "check"
+    run(*subset, "--no-overwrite", "--package", "blocked", problem="output already exists")
+    assert model.read_bytes() == b"damage" and not (project/"blocked").exists()
     repair = run(*subset)
     assert repair["built"] == ["mesh"] and repair["skipped"] == ["icon", "mapped"]
     source.write_text(original+"\n")
