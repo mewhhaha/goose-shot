@@ -113,6 +113,7 @@ root struct State {
     saved: Unconstrained[>..] = [],
     stations: Station[>..] = [],
     interfaces: Interface[>..] = [],
+    cyclic: bool = false,
     fallback: bool = false,
     rows: Row[>..] = [],
     excluded: Exclusion[>..] = [],
@@ -223,6 +224,7 @@ fn reset(s: State&, bodies: const Body[:], c: const Config&, joints: const Joint
         exclude(s,b.a,b.b,i);
         exclude(s,b.b,b.a,i);
     }
+    s.cyclic = has_cycles(bodies.len,s.bonds[..],s.loads[..]);
     s.config = c;
     s.source.clear();
     s.source.append(bodies);
@@ -814,8 +816,10 @@ fn failures(s: State&, time: f32) -> bool {
         s.interfaces.push(Interface { bond.a,bond.b,wide(row.ra),wide(row.rb),area,area*area/3.14159265359,
                                      Wrench { wide(linear),wide(couple) } });
     }
-    s.stations.resize(s.source.len,Station {});
-    if !balance(s.stations[..],s.interfaces[..]) { s.fallback = true; }
+    if s.cyclic {
+        s.stations.resize(s.source.len,Station {});
+        if !balance(s.stations[..],s.interfaces[..]) { s.fallback = true; }
+    }
     var k: i64 = 0;
     for &bond,i in s.bonds {
         let load .= s.loads[i];
@@ -829,7 +833,9 @@ fn failures(s: State&, time: f32) -> bool {
         let limit = bond.area*bond.strength;
         if !is_finite(demand) { return false; }
         load.peak = max(load.peak,demand);
-        if demand <= limit { continue; }
+        // A rigid rotation can perturb the f32 row impulses by several
+        // ulps. Treat loads within one part per million as equal.
+        if demand <= limit || demand-limit <= limit*1e-6 { continue; }
         let point = s.parts[bond.a].now.position+s.rows[load.row].ra;
         load.release = s.history.len;
         s.history.push(Break { time,i,bond.a-bond.first,bond.b-bond.first,point,linear,couple,demand,limit });
@@ -854,6 +860,7 @@ fn resolve(s: State&, dt: f32, time: f32) -> bool {
         let before = s.history.len;
         if !failures(s,time) { return false; }
         if s.history.len == before { break; }
+        if s.cyclic { s.cyclic = has_cycles(s.source.len,s.bonds[..],s.loads[..]); }
         for &p,i in s.parts {
             p.now.velocity = s.saved[i].velocity;
             p.now.angular_velocity = s.saved[i].angular;

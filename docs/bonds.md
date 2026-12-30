@@ -80,7 +80,8 @@ the unit is N·s/m². Change a single bond's strength to score a fault.
 A shared area A gets a capacity of `strength × A`. The trial solve
 measures the impulse J and angular impulse L needed to keep the two
 anchors together. For an equivalent disk radius R = √(A/π), the load
-is √(|J|² + |L|²/R²). A face releases when load exceeds capacity. A
+is √(|J|² + |L|²/R²). A face releases when load exceeds capacity by
+more than one part per million to allow for floating-point roundoff. A
 pure twist can therefore break a face. In the four-brick test the
 harder strike demands 0.75, 0.5 and 0.25 N·s. Only the first face
 exceeds its 0.6 N·s limit.
@@ -96,7 +97,8 @@ exceeds its 0.6 N·s limit.
   from taking a large share just because of row order. It uses up to
   192 preconditioned conjugate-gradient iterations. If an ill-conditioned
   assembly fails to converge, `s.fallback` flags use of the original
-  trial reactions.
+  trial reactions. The solver skips this step on trees and chains,
+  where the face reactions are unique.
 - This is a brittle impulse model. Slow forces do not accumulate fatigue.
   An impact spread over more substeps can change peak load. Tune
   `hz`, `max_substeps`, `iterations` and collider sizes before choosing

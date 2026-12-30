@@ -21,6 +21,31 @@ struct Interface {
     reaction: Wrench,
 }
 
+fn component(parent: i64[:], var id: i64) -> i64 {
+    while parent[id] != id {
+        parent[id] = parent[parent[id]];
+        id = parent[id];
+    }
+    id
+}
+
+// Each leaf of a tree has just one reaction supporting its net wrench.
+// Remove leaves recursively and the reactions are unique throughout.
+// Only a graph containing a cycle can require load redistribution.
+fn has_cycles(count: i64, bonds: const Bond[:], loads: const Load[:]) -> bool {
+    if bonds.len < 3 { return false; }
+    var parent: i64[>..] = [];
+    for i in count { parent.push(i); }
+    for &b,i in bonds {
+        if loads[i].release >= 0 { continue; }
+        let a = component(parent[..],b.a);
+        let other = component(parent[..],b.b);
+        if a == other { return true; }
+        parent[a] = other;
+    }
+    false
+}
+
 fn wide(p: float3) -> double3 { double3 { p.x,p.y,p.z } }
 fn narrow(p: double3) -> float3 { v(p.x as f32,p.y as f32,p.z as f32) }
 fn scaled_add(d: Wrench, a: Wrench, scale: f64) -> Wrench {

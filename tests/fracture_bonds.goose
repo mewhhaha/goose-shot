@@ -1,5 +1,6 @@
 import shot from "../src";
 import jade_impact from "../studies";
+import binary;
 
 fn cuts() {
     var stone = fracture::Block {};
@@ -117,6 +118,64 @@ fn projectile() {
     assert(distance(momentum,v(0,2.4,0)) < 1e-5 && rigid::pose(s,1).velocity.y > 1);
 }
 
+fn thresholds() {
+    // A unit pull on four equal masses loads the first face by 0.75
+    // in any orientation. At capacity there must be no release.
+    var stone = fracture::Block {};
+    let sites = [v(-1.5,0,0),v(-0.5,0,0),v(0.5,0,0),v(1.5,0,0)];
+    assert(fracture::voronoi(stone,v(4,1,1),sites) == "");
+    for capacity in [0.74999,0.75,0.75001] {
+        var bonds: rigid::Bond[>..] = [];
+        assert(fracture::bonds(bonds,stone,capacity as f32));
+        for i in 24 {
+            let r = spin(unit(v(1,2,3)),i*0.017453293);
+            var bodies: rigid::Body[>..] = [];
+            for p in stone.pieces { bodies.push(rigid::Body { brick(),rotate(r,p.center),r }); }
+            var cfg = vacuum();
+            cfg.impacts.push(rigid::Impact { 0,0,unit(rotate(r,v(-1,0,0))) });
+            var s = rigid::State {};
+            assert(rigid::solve(s,bodies[..],cfg,1.0/120,[],bonds[..]));
+            assert(!s.cyclic && !s.fallback && s.stations.len == 0);
+            assert(abs(s.loads[0].peak-0.75) < 1e-6);
+            assert(s.visible == (if capacity < 0.75 { 1 } else { 0 }));
+        }
+    }
+}
+
+fn cycle() {
+    // Break the weak link of a four-piece ring midway through a tick.
+    // The remaining chain needs no iterative redistribution.
+    var cfg = vacuum();
+    cfg.hz = 100;
+    cfg.max_substeps = 4;
+    cfg.impacts.push(rigid::Impact { 0.15,0,v(-100,0,0) });
+    var bonds: rigid::Bond[>..] = [];
+    var bodies: rigid::Body[>..] = [];
+    let sites = [v(-0.5,0.5,0),v(0.5,0.5,0),v(0.5,-0.5,0),v(-0.5,-0.5,0)];
+    for p,i in sites {
+        bodies.push(rigid::Body { rigid::Shape.Sphere { 0.3 },p });
+        let next = (i+1)%4;
+        let d = (sites[next]-p)*0.5;
+        let strength: f32 = if i == 0 { 0.1 } else { 1000 };
+        bonds.push(rigid::Bond { i,next,rigid::Anchor { d },rigid::Anchor { -d },1,strength });
+    }
+    var s = rigid::State {};
+    assert(rigid::solve(s,bodies[..],cfg,0.15,[],bonds[..]) && s.cyclic && s.history.len == 0);
+    let hit: f32 = 0.1525;
+    let early = binary::f32_of_bits(binary::bits_of_f32(hit)-1);
+    var events: rigid::Break[>..] = [];
+    for i in 2 {
+        assert(rigid::solve(s,bodies[..],cfg,early,[],bonds[..]) && s.substeps == 4);
+        rigid::drain(events,s);
+        assert(events.len == 0);
+        assert(rigid::solve(s,bodies[..],cfg,hit,[],bonds[..]) && !s.cyclic && !s.fallback);
+        rigid::drain(events,s);
+        assert(events.len == 1 && events[0].time == hit && events[0].bond == 0);
+        rigid::drain(events,s);
+        assert(events.len == 0);
+    }
+}
+
 fn twist() {
     let bodies = [rigid::Body { brick(),v(-0.5,0,0) },rigid::Body { brick(),v(0.5,0,0) }];
     let face = rigid::Bond { 0,1,rigid::Anchor { v(0.5,0,0) },rigid::Anchor { v(-0.5,0,0) },1,0.32 };
@@ -190,6 +249,8 @@ fn jade() {
 fn main() {
     cuts();
     chain();
+    thresholds();
+    cycle();
     projectile();
     twist();
     jade();
