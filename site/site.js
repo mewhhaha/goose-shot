@@ -82,12 +82,19 @@ const source = select("#open-source");
 const guide = select("#open-guide");
 const frame = select("#open-frame");
 const reel = select("[data-reel]");
+const playError = select(".play-error");
+const filmHash = link => link === reel ? "#reel" : "#film/" + link.dataset.film;
+const screenings = new Map([reel, ...films].map(link => [filmHash(link), link]));
+const homeTitle = document.title;
 let current;
-function screenFilm(link) {
+function screenFilm(link, play = true) {
   current = films.indexOf(link);
   const scene = link.dataset.film;
   const title = scene ? link.querySelector("strong").textContent : "Showreel";
+  document.title = title + " — Goose Shot";
   select("#view-title").textContent = title;
+  select("#view-description").textContent = scene ? link.querySelector("img").alt
+    : "A silent montage of the twelve films in the showcase.";
   select("#specs").textContent = scene
     ? link.dataset.count + " frames · " + link.dataset.fps + " fps"
     : "12 films · 16 sec";
@@ -96,31 +103,50 @@ function screenFilm(link) {
   frame.href = scene ? "gallery/" + scene + ".png" : "gallery/reel.png";
   frame.setAttribute("aria-label", scene ? "Open " + title + " still, frame " + link.dataset.frame : "Open contact sheet");
   select(".film-links .arrows").hidden = !scene;
+  playError.hidden = true;
+  playError.querySelector("a").href = link.href;
   video.loop = Boolean(scene);
   if (scene) video.poster = link.querySelector("img").src;
+  else if (!play) video.poster = frame.href;
   else video.removeAttribute("poster");
   video.src = link.href;
   if (!viewer.open) viewer.showModal();
   // Native controls stay available if a browser requires another tap.
-  video.play().catch(() => {});
+  if (play) video.play().catch(() => {});
 }
 function stepFilm(delta) {
-  if (current >= 0) screenFilm(films[(current + delta + films.length) % films.length]);
+  if (current < 0) return;
+  const link = films[(current + delta + films.length) % films.length];
+  history.replaceState(history.state, "", filmHash(link));
+  screenFilm(link);
+}
+// Share a film with its URL. Keep the whole screening in one history entry
+// so the Back button returns to the gallery, even after stepping through films.
+function followFilmLink() {
+  const link = screenings.get(location.hash);
+  if (link) screenFilm(link, !reducedMotion.matches);
+  else if (viewer.open) viewer.close();
 }
 if (typeof viewer.showModal === "function") {
-  for (const link of [reel, ...films]) {
+  for (const [hash, link] of screenings) {
     link.addEventListener("click", event => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return;
       event.preventDefault();
+      history.pushState({fromPage: true}, "", hash);
       screenFilm(link);
     });
   }
+  window.addEventListener("hashchange", followFilmLink);
+  followFilmLink();
 }
+video.addEventListener("error", () => {
+  if (video.error && viewer.open) playError.hidden = false;
+});
 for (const button of all("[data-step]")) {
   button.addEventListener("click", () => stepFilm(Number(button.dataset.step)));
 }
 viewer.addEventListener("keydown", event => {
-  if (event.target === video || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.target === video || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.key === "ArrowRight") stepFilm(1);
   if (event.key === "ArrowLeft") stepFilm(-1);
 });
@@ -129,10 +155,21 @@ viewer.addEventListener("click", event => {
   if (event.target === viewer) viewer.close();
 });
 viewer.addEventListener("close", () => {
+  if (viewer.open) return;
+  document.title = homeTitle;
   video.pause();
   video.removeAttribute("src");
   video.removeAttribute("poster");
   video.load();
+  if (!screenings.has(location.hash)) return;
+  if (history.state?.fromPage) {
+    history.back();
+  } else {
+    // A shared URL has no preceding gallery entry in this tab.
+    const section = current < 0 ? "#top" : "#showcase";
+    history.replaceState(null, "", section);
+    select(section).scrollIntoView();
+  }
 });
 
 const copy = select("#copy");

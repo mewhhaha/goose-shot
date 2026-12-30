@@ -16,8 +16,8 @@
   <meta property="og:image:alt" content="A white origami goose floating on a dark pool, rendered with Goose Shot">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="site/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site/style.css">
-  <script defer src="site/site.js"></script>
+  <link rel="stylesheet" href="site/style.css?v=2">
+  <script defer src="site/site.js?v=2"></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -265,7 +265,9 @@
         <span id="specs"></span>
         <button type="button" class="round" aria-label="Close player" autofocus><svg class="icon" aria-hidden="true"><use href="site/icons.svg#close"></use></svg></button>
       </div>
-      <video playsinline controls muted preload="none" aria-labelledby="view-title"></video>
+      <video playsinline controls muted preload="none" aria-labelledby="view-title" aria-describedby="view-description"></video>
+      <span class="visually-hidden" id="view-description"></span>
+      <p class="play-error" role="status" hidden>Playback failed. <a download>Download the MP4</a> or open the still below.</p>
       <div class="film-links">
         <a id="open-source" href="https://github.com/mewhhaha/goose-shot/blob/main/scripts/reel"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#code"></use></svg> View source</a>
         <a id="open-guide" href="https://github.com/mewhhaha/goose-shot/blob/main/docs/gallery/README.md#motion">Guide <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a>
