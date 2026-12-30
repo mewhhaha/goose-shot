@@ -94,6 +94,7 @@ struct Light {
     u: float3 = float3_0,
     v: float3 = float3_0,
     two_sided: bool = false,
+    cast_shadow: bool = false,
 }
 
 // Film-authored texels live in the scene. The CLI can borrow immutable

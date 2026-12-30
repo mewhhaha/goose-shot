@@ -47,9 +47,11 @@ For a panorama with zero rotation in Bloodshot, use `--env-rotation 180`
 in Goose Shot. This places the center of the image at +Z and the first
 quarter at +X. Goose Shot's default center is −Z.
 
-Goose Shot area lights let shadow and reflection rays pass through to
-other lights and the environment. Bloodshot panels cast shadows by
-default. Check layered lights and fixtures placed in front of windows.
+Bloodshot panels cast shadows by default. To reproduce that behavior,
+set the last argument of `area_light` to `true`. For example,
+`area_light(s,position,target,up,width,height,flux,true,true)` emits on
+both sides and blocks other sources. Keep the final argument `false`
+for a sky fill in front of a window.
 
 Keep [animation](films.md) independent of which pose rendered last. For
 expensive static meshes, [Estuary](../examples/estuary.goose) shows how

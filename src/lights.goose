@@ -3,6 +3,32 @@
 import .transport;
 import .accel;
 
+// Analytic panels stay invisible to the camera. Opaque ones can
+// intercept shadow and indirect rays from either direction. A sample
+// aimed at the panel itself must still reach its emitter.
+struct ShadowPanel {
+    id: i64, center: float3, normal: float3, du: float3, dv: float3,
+}
+
+struct PanelHit { distance: f32, id: i64 = -1 }
+
+fn nearest_panel(panels: const ShadowPanel[:], p: float3, wi: float3, limit: f32, ignore: i64 = -1) -> PanelHit {
+    var hit = PanelHit { distance: limit };
+    for &panel in panels {
+        if panel.id == ignore { continue; }
+        let cosine_in = -dot(panel.normal,wi);
+        if cosine_in == 0.0 { continue; }
+        let d = p-panel.center;
+        let t = dot(panel.normal,d)/cosine_in;
+        if t <= 0.0 || t >= hit.distance { continue; }
+        let q = d+wi*t;
+        if abs(dot(q,panel.du)) <= 1.0 && abs(dot(q,panel.dv)) <= 1.0 {
+            hit = PanelHit { t,panel.id };
+        }
+    }
+    hit
+}
+
 struct SolarDisk {
     frame: Basis, spread: f32, power: float3, pdf: f32,
 }
@@ -31,13 +57,15 @@ fn solar_sample(l: const SolarDisk&, sample: i64, count: i64, key: u32) -> float
 
 fn direct_suns(disks: const SolarDisk[:], tree: const Tree&, f: const Finish&, view: const ViewTerms&,
                pt: const SamplePoint&, id: i32, weights: const Lobes&, paired: bool,
-               key: u32, sample: i64, spp: i64) -> float3 {
+               key: u32, sample: i64, spp: i64, panels: const ShadowPanel[:]) -> float3 {
     var sum = float3_0;
     let origin = pt.p + pt.g*0.00001;
     for &l,i in disks {
         let wi = solar_sample(l,sample,spp,key + (i as u32)*0x351e2b99);
         let nl = dot(pt.n,wi);
-        if nl <= 0.0 || trace(tree,origin,wi,1.0e30,id,true).id >= 0 { continue; }
+        if nl <= 0.0 { continue; }
+        if panels.len > 0 && nearest_panel(panels,pt.p,wi,1.0e30).id >= 0 { continue; }
+        if trace(tree,origin,wi,1.0e30,id,true).id >= 0 { continue; }
         let h = unit(wi+view.wo);
         let nh = cosine(dot(pt.n,h));
         var weight: f32 = 1.0;

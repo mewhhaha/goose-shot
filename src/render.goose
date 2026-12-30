@@ -37,6 +37,7 @@ root struct Shading {
     order: i32[>..] = [],
     lights: Emitter[>..] = [],
     has_panels: bool = false,
+    opaque: ShadowPanel[>..] = [],
     suns: SolarDisk[>..] = [],
     has_disk: bool = false,
     patches: Patch[>..] = [],
@@ -88,9 +89,13 @@ fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, sha
     if cfg.pass != Pass.Beauty { return; }
     shaders.lights.clear();
     shaders.has_panels = false;
-    for &l in s.lights {
+    shaders.opaque.clear();
+    for &l,i in s.lights {
         let panel = emitter(l);
         if panel.area > 0.0 { shaders.has_panels = true; }
+        if l.cast_shadow && panel.area > 0.0 {
+            shaders.opaque.push(ShadowPanel { i,l.center,panel.normal,panel.du,panel.dv });
+        }
         shaders.lights.push(panel);
     }
     shaders.suns.clear();
@@ -196,14 +201,14 @@ fn emitter(l: const Light&) -> Emitter {
 // multiplied by area, canceling the uniform area PDF.
 fn direct(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&, lut: const Energy&,
           f: const Finish&, pt: const SamplePoint&, id: i32, wo: float3, weights: const Lobes&,
-          paired: bool, key: u32, sample: i64, spp: i64) -> float3 {
+          paired: bool, key: u32, sample: i64, spp: i64, panels: const ShadowPanel[:] = []) -> float3 {
     let view = view_terms(f,lut,wo,clamp(dot(pt.n,wo),0.00001,1.0));
-    direct_view(lights,tree,grid,f,view,pt,id,weights,paired,key,sample,spp)
+    direct_view(lights,tree,grid,f,view,pt,id,weights,paired,key,sample,spp,panels)
 }
 
 fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&,
                f: const Finish&, view: const ViewTerms&, pt: const SamplePoint&, id: i32, weights: const Lobes&,
-               paired: bool, key: u32, sample: i64, spp: i64) -> float3 {
+               paired: bool, key: u32, sample: i64, spp: i64, panels: const ShadowPanel[:] = []) -> float3 {
     var light = float3_0;
     let wo = view.wo;
     // Keep light sampling scalar in the hot loop. Goose's Wasm output
@@ -231,6 +236,7 @@ fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGr
             if side <= 0.0 { continue; }
             scale *= side;
         }
+        if panels.len > 0 && nearest_panel(panels,pt.p,wi,dist,i).id >= 0 { continue; }
         if grid.size > 0 {
             if !grid.unoccluded[id] && blocked(grid, pt.p, id) { continue; }
         } else {
@@ -259,11 +265,11 @@ fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGr
 }
 
 // Secondary rays sample the same panels through the BSDF. Combine both
-// estimates with the power heuristic. Panels are invisible to the camera
-// and do not obscure other lights or the environment.
-fn reflect_panels(lights: const Emitter[:], p: float3, path: const Scatter&, limit: f32) -> float3 {
+// estimates with the power heuristic. Include the first opaque panel
+// itself, even though its distance is the limit for other emitters.
+fn reflect_panels(lights: const Emitter[:], p: float3, path: const Scatter&, hit: PanelHit) -> float3 {
     var sum = float3_0;
-    for &l in lights {
+    for &l,i in lights {
         if l.area <= 0.0 { continue; }
         // Keep the signed plane denominator for intersection distance.
         // Only the projected area changes sign on the reverse side.
@@ -272,7 +278,7 @@ fn reflect_panels(lights: const Emitter[:], p: float3, path: const Scatter&, lim
         if side <= 0.0 { continue; }
         let d = v(p.x - l.center.x, p.y - l.center.y, p.z - l.center.z);
         let t = dot(l.normal,d) / cosine_in;
-        if t <= 0.0 || t >= limit { continue; }
+        if t <= 0.0 || (t >= hit.distance && i != hit.id) { continue; }
         let q = v(d.x + path.wi.x*t, d.y + path.wi.y*t, d.z + path.wi.z*t);
         if abs(dot(q,l.du)) > 1.0 || abs(dot(q,l.dv)) > 1.0 { continue; }
         let weight = if path.pdf == 0.0 { 1.0 } else {
@@ -294,12 +300,14 @@ fn terminal_light(tree: const Tree&, shaders: const Shading&, pt: const SamplePo
                   id: i32, path: const Scatter&) -> float3 {
     if path.pdf <= 0.0 || dot(pt.g,path.wi) <= 0.0 { return float3_0; }
     let lights = shaders.lights[..];
-    var sum = reflect_panels(lights,pt.p,path,1.0e30);
-    if shaders.has_disk { sum += reflected_suns(shaders.suns,path); }
+    let panel = if shaders.opaque.len > 0 { nearest_panel(shaders.opaque,pt.p,path.wi,1.0e30) }
+                else { PanelHit { distance: 1.0e30 } };
+    var sum = reflect_panels(lights,pt.p,path,panel);
+    if shaders.has_disk && panel.id < 0 { sum += reflected_suns(shaders.suns,path); }
     if sum == float3_0 { return float3_0; }
-    let hit = trace(tree,pt.p + pt.g*0.00001,path.wi,1.0e30,id,false);
+    let hit = trace(tree,pt.p + pt.g*0.00001,path.wi,panel.distance,id,false);
     if hit.id < 0 { return sum; }
-    reflect_panels(lights,pt.p,path,hit.t)
+    reflect_panels(lights,pt.p,path,PanelHit { distance: hit.t })
 }
 
 fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
@@ -334,13 +342,13 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
             weights = Lobes { 0.0,base,1.0-base,0.0 };
         }
         let light = direct_view(shaders.lights, tree, grid, look, view, pt, id, weights, more || sharp,
-                                 key + (bounce as u32)*0x36ab29d7, sample, cfg.spp);
+                                 key + (bounce as u32)*0x36ab29d7, sample, cfg.spp, shaders.opaque);
         result.x += throughput.x * (swatch.emission.x + light.x);
         result.y += throughput.y * (swatch.emission.y + light.y);
         result.z += throughput.z * (swatch.emission.z + light.z);
         if shaders.suns.len > 0 {
             let sun = direct_suns(shaders.suns,tree,look,view,pt,id,weights,more || sharp,
-                                  key + (bounce as u32)*0x36ab29d7 + 0x9b48e621,sample,cfg.spp);
+                                  key + (bounce as u32)*0x36ab29d7 + 0x9b48e621,sample,cfg.spp,shaders.opaque);
             result += throughput*sun;
         }
         if !more && !sharp { break; }
@@ -371,10 +379,13 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         let origin = v(pt.p.x + pt.g.x*epsilon,pt.p.y + pt.g.y*epsilon,pt.p.z + pt.g.z*epsilon);
         let h = trace(tree, origin, path.wi, 1.0e30, id, false);
         if shaders.has_panels {
-            let glow = reflect_panels(shaders.lights,pt.p,path,h.t);
+            let panel = if shaders.opaque.len > 0 { nearest_panel(shaders.opaque,pt.p,path.wi,h.t) }
+                        else { PanelHit { distance: h.t } };
+            let glow = reflect_panels(shaders.lights,pt.p,path,panel);
             result.x += throughput.x * glow.x;
             result.y += throughput.y * glow.y;
             result.z += throughput.z * glow.z;
+            if panel.id >= 0 { break; }
         }
         if h.id < 0 {
             var env = if s.environment_texture < 0 { s.environment } else { environment_color(s,path.wi) };

@@ -101,6 +101,18 @@ A positive shutter angle enables motion blur. Each temporal sample rebuilds the 
 
 Colors are linear RGB. `point_light(s, position, intensity)` follows inverse-square falloff. `area_light(s, center, aim, up, width, height, flux)` is a one-sided rectangular emitter with total flux in each channel. Changing its dimensions changes the penumbra while preserving flux. Pass `true` after `flux` to emit the same power on the reverse side, as in [Celadon](../examples/celadon.goose). The panels contribute to reflections and lighting but stay invisible to the camera. Add emissive geometry for visible light fixtures.
 
+The last two `area_light` arguments control emission and shadows independently.
+Both default to `false`. A panel with `cast_shadow` enabled blocks direct
+light, reflections and the environment on both faces. The camera can still
+see through it. When layering lights, choose the behavior deliberately.
+
+| Arguments after `flux` | Emission | Blocks other lights |
+| --- | --- | --- |
+| `false, false` | Front | No |
+| `true, false` | Both faces | No |
+| `false, true` | Front | Yes |
+| `true, true` | Both faces | Yes |
+
 ### Light a scene with the sun
 
 `directional(s, direction, radius_deg, irradiance)` casts light from

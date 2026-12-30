@@ -39,8 +39,10 @@ fn directional(s: Scene&, direction: float3, radius_deg: f32, irradiance: float3
 
 // A Lambertian panel emits the specified flux on its working side.
 // A two-sided card emits the same amount again on the reverse side.
+// An opaque card blocks light on both sides, even if only one emits.
 fn area_light(s: Scene&, center: float3, aim: float3, up: float3,
-              width: f32, height: f32, flux: float3, two_sided: bool = false) {
+              width: f32, height: f32, flux: float3, two_sided: bool = false,
+              cast_shadow: bool = false) {
     let n = unit(aim - center);
     var u = unit(cross(up, n));
     if length_sq(u) < 0.5 {
@@ -48,7 +50,7 @@ fn area_light(s: Scene&, center: float3, aim: float3, up: float3,
     }
     assert(width > 0.0 && height > 0.0 && length_sq(n) > 0.5);
     s.lights.push(Light { center, flux / 3.14159265, u * (width * 0.5),
-                          cross(n, u) * (height * 0.5), two_sided });
+                          cross(n, u) * (height * 0.5), two_sided, cast_shadow });
 }
 
 struct SamplePoint {
