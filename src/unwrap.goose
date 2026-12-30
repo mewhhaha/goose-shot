@@ -37,6 +37,15 @@ fn overlap(points: const Vertex[:], tris: const Triangle[:]) -> i64 {
     return -1;
 }
 
+// Largest singular value and reciprocal of the smallest, with the
+// requested density or the provisional chart area factored out.
+fn stretch(u: double2, v: double2, factor: f64) -> f64 {
+    let trace = (length_sq(u)+length_sq(v))*factor*factor;
+    let d = det(u,v)*factor*factor;
+    let high = (sqrt(trace+2*d)+sqrt(max(0.0,trace-2*d)))*0.5;
+    max(high,high/d)
+}
+
 fn flatten(g: Graph&, out: Layout&, cfg: Settings, points: Vertex[:], tris: const Triangle[:]) -> const u8[:] {
     var longest = double2_0;
     var area: f64 = 0;
@@ -63,18 +72,13 @@ fn flatten(g: Graph&, out: Layout&, cfg: Settings, points: Vertex[:], tris: cons
         let origin = points[t.a].uv;
         let u = (points[t.b].uv-origin)/t.e;
         let v = (points[t.c].uv-origin-u*t.x)/t.y;
-        // Largest singular value and reciprocal of the smallest. Area
-        // normalization keeps chart density independent of the two pins.
-        let trace = (length_sq(u)+length_sq(v))*factor*factor;
-        let d = det(u,v)*factor*factor;
-        let high = (sqrt(trace+2*d)+sqrt(max(0.0,trace-2*d)))*0.5;
-        let stretch = max(high,high/d);
-        if !is_finite(stretch) || stretch > cfg.distortion+1e-7 {
+        let ratio = stretch(u,v,factor);
+        if !is_finite(ratio) || ratio > cfg.distortion+1e-7 {
             out.failed_face = t.face;
-            out.peak = max(out.peak,stretch);
+            out.peak = max(out.peak,ratio);
             return "excessive UV distortion, add seams or reduce split angle";
         }
-        peak = max(peak,stretch);
+        peak = max(peak,ratio);
     }
     let collision = overlap(points,tris);
     if collision >= 0 {
@@ -160,7 +164,7 @@ fn arrange(out: Layout&, cfg: Settings) -> const u8[:] {
     return "";
 }
 
-fn coordinates(g: Graph&, cfg: Settings, out: Layout&) -> const u8[:] {
+fn coordinates(g: Graph&, m: const Mesh&, cfg: Settings, out: Layout&) -> const u8[:] {
     for id,f in out.island {
         let chart = out.charts[id];
         var uv: double2[3] = [double2_0;3];
@@ -179,6 +183,26 @@ fn coordinates(g: Graph&, cfg: Settings, out: Layout&) -> const u8[:] {
             out.failed_face = f;
             out.failed_chart = id;
             return "UV triangle collapsed at output precision";
+        }
+        // A thin triangle can retain its orientation while rounding to
+        // nearly twice the intended width in the actual float UV stream.
+        let face = m.faces[f];
+        let a = shell::wide(m.positions[face.x]);
+        let ab = shell::wide(m.positions[face.y])-a;
+        let ac = shell::wide(m.positions[face.z])-a;
+        let e = length(ab);
+        let x = dot(ab,ac)/e;
+        let y = length(cross(ab,ac))/e;
+        let size = double2 { cfg.width,-cfg.height };
+        let u = (uv[1]-uv[0])*size/e;
+        let v = ((uv[2]-uv[0])*size-u*x)/y;
+        let ratio = stretch(u,v,1.0/cfg.density);
+        out.peak = max(out.peak,ratio);
+        out.charts[id].distortion = max(chart.distortion,ratio);
+        if !is_finite(ratio) || ratio > cfg.distortion+1e-5 {
+            out.failed_face = f;
+            out.failed_chart = id;
+            return "excessive UV distortion at output precision, raise density or enlarge small features";
         }
     }
     return "";
@@ -259,7 +283,7 @@ fn pack(m: Mesh&, out: Layout&, cfg: Settings = Settings {}, seams: const Seam[:
     }
     let failure = arrange(out,cfg);
     if failure != "" { return failure; }
-    let problem = coordinates(g,cfg,out);
+    let problem = coordinates(g,m,cfg,out);
     if problem != "" { return problem; }
     return commit(m,out,g,cfg);
 }

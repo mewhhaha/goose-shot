@@ -54,8 +54,10 @@ scene unchanged.
   Use zero to inspect the original coverage.
 - The image contains the map's contribution. The material keeps its
   `albedo` multiplier and all surface properties. Scale, rotation and offset
-  are folded into the image and reset on the material. If several objects
-  share a material, the selected instance receives its own copy.
+  are folded into the image and reset on the material. If another object
+  or variant uses the material, the selected instance receives a copy
+  with the same name. Reset a variant preview with `select_variant(scene, "")`
+  before baking an overridden instance.
 - All other texture slots use the same material UV transform as base
   color. If any of those maps are present, the bake
   accepts only the identity transform. Put UV scaling and offset on the

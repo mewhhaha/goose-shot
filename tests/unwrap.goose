@@ -82,6 +82,30 @@ fn cube() {
     inspect_wood(reloaded,out,wood);
 }
 
+fn variants() {
+    var m = Mesh {};
+    panel(m);
+    var layout = unwrap::Layout {};
+    assert(unwrap::pack(m,layout,unwrap::Settings { width:128,height:128,density:32 }) == "");
+    var s = Scene {};
+    let mesh = add_mesh(s,m);
+    let map = pattern_texture(s,Pattern { kind: PatternKind.Wood });
+    let wood = add_material(s,Material { texture:map,uv_sets:UVSets { base_color:1 } });
+    assert(name_material(s,wood,"Oak") == "");
+    instance(s,mesh,Transform {},wood);
+    instance(s,mesh,at(v(2,0,0)),Material {});
+    assert(add_variant(s,"Wood") == "" && bind_variant(s,1,"Wood",wood) == "");
+    assert(select_variant(s,"Wood") == "");
+    let bad,err = bake_texture(s,1,128,128);
+    assert(err != "" && bad == -1 && s.textures.len == 1 && s.texels.len == 0 && s.materials.len == 2);
+    assert(select_variant(s,"") == "");
+    let baked,ok = bake_texture(s,0,128,128);
+    let id = s.instances[0].material;
+    assert(ok == "" && baked == 1 && id != wood && material_name(s,id) == "Oak");
+    assert(s.materials[id].texture == baked && s.materials[wood].texture == map);
+    assert(select_variant(s,"Wood") == "" && s.instances[1].material == wood);
+}
+
 fn seam() {
     var m = Mesh {};
     panel(m);
@@ -173,6 +197,13 @@ fn errors() {
     assert(unwrap::pack(m,out,cfg,[unwrap::Seam { 1,200 }]) != "");
     assert(unwrap::pack(m,out,cfg,[unwrap::Seam { 0,3 }]) != "");
     same(m,original);
+    // This thin strip keeps its winding but rounds up to 1.907x the
+    // intended width at the top of a 64-pixel atlas.
+    var strip = Mesh {};
+    rectangle(strip,float3_0,v(1,0,0),v(0,0.0000002,0));
+    let tiny = unwrap::Settings { width:64,height:64,density:10,gutter:0 };
+    assert(unwrap::pack(strip,out,tiny) != "");
+    assert(out.failed_chart == 0 && out.failed_face >= 0 && out.peak > 1.9 && strip.uvs1.len == 0);
     m.faces[3].x = m.faces[3].z;
     assert(unwrap::pack(m,out,cfg) != "" && out.failed_face == 3 && m.uvs1.len == 0);
     m.faces[3].x = -1;
@@ -187,6 +218,7 @@ fn errors() {
 
 fn main() {
     cube();
+    variants();
     seam();
     curved();
     packing();
