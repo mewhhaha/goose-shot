@@ -31,6 +31,7 @@ MODULES = {
              "recompute_normals twist"),
     "mesh_parts": ("modeling", "append_transformed extract_mesh"),
     "solidify": ("modeling", "solidify"),
+    "cage_shape": ("cage_shape", "region Pull Extrusion extrude Falloff Brush influence proportional Mirror mirror"),
     "sdf": ("modeling", "sphere box cylinder torus capsule union intersect subtract shell "
             "smooth_union smooth_intersect smooth_subtract Grid Stats surface"),
     "daylight": ("daylight", "Cycle Haze Sky Rig evaluate radiance setup transmission composite render save"),
