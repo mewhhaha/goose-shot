@@ -104,8 +104,11 @@ fn energy(lut: const Energy&, nv: f32, rough: f32) -> float2 {
     let ix = min(26.0, floor(x));
     let iy = min(26.0, floor(y));
     let k = 28*small_index(iy) + small_index(ix);
-    let a = lerp(lut.data[k], lut.data[k+1], x-ix);
-    let b = lerp(lut.data[k+28], lut.data[k+29], x-ix);
+    // Bound the two pairs of knots together. The second row is one
+    // table width below the first.
+    let knots = lut.data[k..k+30];
+    let a = lerp(knots[0], knots[1], x-ix);
+    let b = lerp(knots[28], knots[29], x-ix);
     lerp(a, b, y-iy)
 }
 

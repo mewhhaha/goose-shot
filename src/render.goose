@@ -111,15 +111,22 @@ struct SamplePoint {
 
 fn surface(w: const World&, id: i32, p: float3, dir: float3, u: f32, t: f32) -> SamplePoint {
     let f .= w.facets[id];
-    let a .= w.vertices[f.idx.x];
-    let b .= w.vertices[f.idx.y];
-    let c .= w.vertices[f.idx.z];
-    var n = unit(a.n + (b.n-a.n)*u + (c.n-a.n)*t);
+    // The Wasm ABI spills intermediate vectors to linear memory. Keep
+    // interpolation scalar and share a single slice of the vertex buffer.
+    let verts = w.vertices[..];
+    let a .= verts[f.idx.x];
+    let b .= verts[f.idx.y];
+    let c .= verts[f.idx.z];
+    let nx = a.n.x + (b.n.x-a.n.x)*u + (c.n.x-a.n.x)*t;
+    let ny = a.n.y + (b.n.y-a.n.y)*u + (c.n.y-a.n.y)*t;
+    let nz = a.n.z + (b.n.z-a.n.z)*u + (c.n.z-a.n.z)*t;
+    var n = unit_xyz(nx,ny,nz);
     let front = dot(f.normal, dir) <= 0.0;
-    let g = if front { f.normal } else { -f.normal };
+    let g = if front { f.normal } else { v(-f.normal.x,-f.normal.y,-f.normal.z) };
     if length_sq(n) < 0.5 { n = g; }
-    else if dot(n, dir) > 0.0 { n = -n; }
-    let uv = a.uv + (b.uv-a.uv)*u + (c.uv-a.uv)*t;
+    else if dot(n, dir) > 0.0 { n = v(-n.x,-n.y,-n.z); }
+    let uv = float2 { a.uv.x + (b.uv.x-a.uv.x)*u + (c.uv.x-a.uv.x)*t,
+                      a.uv.y + (b.uv.y-a.uv.y)*u + (c.uv.y-a.uv.y)*t };
     SamplePoint { p, n, uv, g, front }
 }
 
@@ -289,7 +296,10 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         throughput.z *= path.weight.z;
         if peak(throughput) <= 0.0 || !finite3(throughput) { break; }
         if sharp {
-            result += throughput * terminal_panel(tree,shaders.lights,pt,id,path);
+            let last = terminal_panel(tree,shaders.lights,pt,id,path);
+            result.x += throughput.x * last.x;
+            result.y += throughput.y * last.y;
+            result.z += throughput.z * last.z;
             break;
         }
         // Keep long, dim paths unbiased by dividing surviving weights by
@@ -297,7 +307,9 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         if bounce >= 3 {
             let survival = clamp(peak(throughput), 0.05, 0.95);
             if next_random(state) >= survival { break; }
-            throughput /= survival;
+            throughput.x /= survival;
+            throughput.y /= survival;
+            throughput.z /= survival;
         }
         let side: f32 = if dot(pt.g,path.wi) < 0.0 { -1.0 } else { 1.0 };
         if side * dot(pt.n,path.wi) < 0.0 { break; }
@@ -311,7 +323,10 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
             result.z += throughput.z * glow.z;
         }
         if h.id < 0 {
-            result += throughput * environment_color(s,path.wi);
+            let env = if s.environment_texture < 0 { s.environment } else { environment_color(s,path.wi) };
+            result.x += throughput.x * env.x;
+            result.y += throughput.y * env.y;
+            result.z += throughput.z * env.z;
             break;
         }
         id = h.id;

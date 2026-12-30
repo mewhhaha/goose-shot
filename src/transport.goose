@@ -36,12 +36,16 @@ fn unit_disk(state: u32&) -> float2 {
 // Heitz's visible-normal distribution. The view and result are local
 // to the same shading frame. Zero roughness is clamped by finish().
 fn visible_normal(wo: float3, alpha: f32, p: float2) -> float3 {
-    let v0 = unit(v(alpha*wo.x, alpha*wo.y, max(0.00001,wo.z)));
-    let t = if v0.z < 0.999999 { unit(v(-v0.y,v0.x,0)) } else { v(1,0,0) };
+    let v0 = unit_xyz(alpha*wo.x, alpha*wo.y, max(0.00001,wo.z));
+    let t = if v0.z < 0.999999 { unit_xyz(-v0.y,v0.x,0) } else { v(1,0,0) };
     let s = 0.5 * (1.0+v0.z);
     let y = lerp(sqrt(max(0.0,1.0-p.x*p.x)), p.y, s);
-    let m = t*p.x + cross(v0,t)*y + v0*sqrt(max(0.0,1.0-p.x*p.x-y*y));
-    unit(v(m.x*alpha, m.y*alpha, max(0.0,m.z)))
+    let z = sqrt(max(0.0,1.0-p.x*p.x-y*y));
+    let bitangent = cross(v0,t);
+    let mx = t.x*p.x + bitangent.x*y + v0.x*z;
+    let my = t.y*p.x + bitangent.y*y + v0.y*z;
+    let mz = t.z*p.x + bitangent.z*y + v0.z*z;
+    unit_xyz(mx*alpha, my*alpha, max(0.0,mz))
 }
 
 struct Lobes {
@@ -129,7 +133,7 @@ fn scatter_view(m: const Material&, f: const Finish&, view: const ViewTerms&, we
     }
     let nl = dot(n,wi);
     if nl <= 0.0 { return Scatter {}; }
-    let h = unit(v(wo.x + wi.x, wo.y + wi.y, wo.z + wi.z));
+    let h = unit_xyz(wo.x + wi.x, wo.y + wi.y, wo.z + wi.z);
     let nh = cosine(dot(n,h));
     let pdf = masked_density(weights,f,view.base_gv,view.coat_gv,nl,nh);
     if pdf <= 0.0 { return Scatter {}; }

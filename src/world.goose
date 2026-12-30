@@ -12,6 +12,12 @@ inline fn small_index(integral: f32) -> i64 {
 }
 
 fn unit(a: float3) -> float3 { a * (1.0 / sqrt(max(length_sq(a), 1.0e-32))) }
+// Equivalent to unit(v(x,y,z)) without a temporary vector argument.
+inline fn unit_xyz(x: f32, y: f32, z: f32) -> float3 {
+    let inv = 1.0/sqrt(max(x*x + y*y + z*z, 1.0e-32));
+    v(x*inv,y*inv,z*inv)
+}
+
 fn rgb(x: f32) -> float3 { float3 { x, x, x } }
 fn peak(a: float3) -> f32 { max(a.x, max(a.y, a.z)) }
 fn luminance(a: float3) -> f32 { dot(a, v(0.2126, 0.7152, 0.0722)) }
@@ -63,8 +69,7 @@ fn bake(w: World&, s: const Scene&) {
             for i in mesh.first_vertex..mesh.first_vertex + mesh.vertex_count {
                 let p = s.positions[i];
                 let n = s.normals[i];
-                let k = 1.0 / sqrt(max(n.x*n.x + n.y*n.y + n.z*n.z,1.0e-32));
-                w.vertices.push(Vertex { v(p.x+t.x,p.y+t.y,p.z+t.z),v(n.x*k,n.y*k,n.z*k),s.uvs[i] });
+                w.vertices.push(Vertex { v(p.x+t.x,p.y+t.y,p.z+t.z), unit_xyz(n.x,n.y,n.z), s.uvs[i] });
             }
         } else {
             let inv = float3_1 / xf.scale;
