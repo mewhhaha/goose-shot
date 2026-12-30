@@ -35,13 +35,14 @@ def run(engine, root, size, jobs, trial, save):
         path = Path(tmp).resolve() / "frame.png"
         cmd = [executable]
         if goose:
-            denoise = DENOISE[engine]
             cmd.extend(["--allow-files", ".", "--allow-fork", "--", "--jobs", str(jobs),
-                        "--spp", "4", "--bounces", "5", "--seed", str(SEED),
-                        "--denoise", str(denoise["strength"]), "--denoise-range", str(denoise["range"]),
-                        "--denoise-passes", str(denoise["passes"]), "--shutter", "0"])
+                        "--seed", str(SEED), "--shutter", "0"])
             if engine == "preview":
-                cmd.extend(["--shade-block", str(PREVIEW_BLOCK)])
+                cmd.append("--preview")
+            else:
+                denoise = DENOISE[engine]
+                cmd.extend(["--spp", "4", "--bounces", "5", "--denoise", str(denoise["strength"]),
+                            "--denoise-range", str(denoise["range"]), "--denoise-passes", str(denoise["passes"])])
         else:
             env.update(BLOODSHOT_TRACE="cpu", BLOODSHOT_SPP="4", BLOODSHOT_BOUNCES="5")
             cmd.extend(["--scale", "1", "--shutter-deg", "0"])
@@ -68,7 +69,7 @@ def main():
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--save-images", type=Path, help="copy the first PNG from each test")
     parser.add_argument("--include-preview", action="store_true",
-                        help="also time the Goose Shot preview with --shade-block 4 and its own filter settings")
+                        help="also time the Goose Shot --preview lighting preset")
     args = parser.parse_args()
     jobs = len(os.sched_getaffinity(0))
     if not 1 <= jobs <= 32 or args.trials < 1:
@@ -90,9 +91,13 @@ def main():
             results[group][engine] = {"path": path, "sha256": identify(roots[engine] / path)["sha256"]}
 
     if args.include_preview:
+        info = json.loads(subprocess.check_output(["build/celadon", "--", "--preview", "--info"]))
+        if (info["spp"], info["bounces"], info["shade_block"], info["balanced_preview"]) != (4, 5, PREVIEW_BLOCK, True):
+            parser.error("unexpected lighting preset, check the film build")
         roots["preview"] = roots["goose_shot"]
         results["goose_seed"] = SEED
-        results["preview_settings"] = {"shade_block": PREVIEW_BLOCK, "denoise": DENOISE["preview"]}
+        results["preview_settings"] = {"shade_block": PREVIEW_BLOCK, "denoise": DENOISE["preview"],
+                                       "balanced_preview": True, "preset": "--preview"}
         for group in ("executables", "sources"):
             results[group]["preview"] = results[group]["goose_shot"]
 

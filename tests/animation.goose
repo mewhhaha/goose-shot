@@ -57,6 +57,23 @@ fn test_camera() {
     }
 }
 
+fn test_balanced_lens() {
+    for k in 128 {
+        let seed = k as u32;
+        var center = float2_0;
+        var second = float3_0;
+        for i in 4 {
+            let p = lens_sample(i,4,seed,true);
+            assert(abs(length_sq(p)-0.5) < 0.000002);
+            center += p;
+            second += v(p.x*p.x,p.y*p.y,p.x*p.y);
+        }
+        assert(center == float2_0);
+        assert(distance(second,v(1,1,0)) < 0.000002);
+        for i in 5 { assert(lens_sample(i,5,seed,true) == lens_sample(i,5,seed)); }
+    }
+}
+
 fn main() {
     let pw, ph = draft_size(1080,1920);
     assert(pw == 180 && ph == 320);
@@ -67,6 +84,7 @@ fn main() {
     test_curves();
     test_trig();
     test_camera();
+    test_balanced_lens();
     // The inner half of the aperture should see half the light samples
     // from the left side of a panel, even with a fixed pixel seed.
     for key in [0,1,191,326] {

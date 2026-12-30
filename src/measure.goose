@@ -67,6 +67,7 @@ fn print_timings(r: const Timings&, cfg: Render, frame: i64, mode: const u8[:]) 
     format(line, "{\"mode\":\"",mode,"\",\"frame\":",frame,",\"width\":",cfg.width,
            ",\"height\":",cfg.height,",\"spp\":",count,",\"jobs_requested\":",cfg.jobs,
            ",\"shade_block\":",shading_rate(cfg),",\"bounces\":",cfg.bounces,
+           ",\"balanced_preview\":",balanced_samples(cfg),
            ",\"vertices\":",r.vertices,",\"triangles\":",r.triangles,
            ",\"setup_ms\":",r.setup_ms,",\"warmup_ms\":",r.warmup_ms,
            ",\"first_frame_ms\":",r.setup_ms+r.warmup_ms,",\"median_ms\":",median_ms(r),

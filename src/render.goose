@@ -21,6 +21,7 @@ struct Render {
     depth_range: f32 = 20.0,
     interpolate: bool = true,
     shade_block: i64 = 1,
+    balanced_preview: bool = false,
 }
 
 // Exact rendering and data passes always use the full shading rate.
@@ -29,6 +30,10 @@ inline fn shading_rate(cfg: Render) -> i64 {
         return cfg.shade_block;
     }
     1
+}
+
+inline fn balanced_samples(cfg: Render) -> bool {
+    cfg.balanced_preview && cfg.spp == 4 && shading_rate(cfg) == 4
 }
 
 root struct Shading {
@@ -483,14 +488,14 @@ inline fn primary_surface(w: const World&, shaders: const Shading&, cam: const V
 // when they belong to the same untextured, similarly oriented surface.
 fn primary_color(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
                  lut: const Energy&, shaders: const Shading&, cfg: Render, cam: const View&,
-                 x: i64, y: i64, sample: i64, hit: Visible) -> float3 {
+                 x: i64, y: i64, sample: i64, hit: Visible, slot: i64) -> float3 {
     if hit.q == 0.0 {
         if s.environment_texture < 0 { return s.environment; }
         return environment_color(s, unit(camera_ray(cam,x,y)));
     }
     let dir = camera_ray(cam,x,y);
     let pt = primary_surface(w,shaders,cam,dir,hit);
-    let key = (y*cam.width + x) as u32 + cfg.seed;
+    let key = (slot as u32) + cfg.seed;
     radiance(s,w,tree,grid,lut,shaders,cfg,pt,hit.id,-unit(dir),key,sample)
 }
 
@@ -513,6 +518,7 @@ fn shade_blocks(s: const Scene&, w: const World&, tree: const Tree&, grid: const
                 lut: const Energy&, shaders: const Shading&, cfg: Render, cam: const View&,
                 band: Band, sample: i64, hits: const Visible[:], out: float3[:], weight: f32) {
     let n = cfg.shade_block;
+    let balanced = balanced_samples(cfg);
     let width = cam.width;
     let height = band.end - band.top;
     // Clip to the worker's strip, including partial strips at the bottom.
@@ -534,7 +540,11 @@ fn shade_blocks(s: const Scene&, w: const World&, tree: const Tree&, grid: const
             let ay = y0+offset/(x1-x0);
             let source = hits[ay*width+ax];
             let share = source.q > 0.0 && smooth_receiver(s.materials[w.facets[source.id].material]);
-            let color = primary_color(s,w,tree,grid,lut,shaders,cfg,cam,ax,ay+band.top,sample,source);
+            // A stable block key lets the four representatives visit
+            // different strata of each panel, even as the grid shifts.
+            // Independent paths keep their original per-pixel keys.
+            let slot = if balanced && share { (band.top/n+by)*width+bx } else { (ay+band.top)*width+ax };
+            let color = primary_color(s,w,tree,grid,lut,shaders,cfg,cam,ax,ay+band.top,sample,source,slot);
             for row in y0..y1 {
                 let y = band.top+row;
                 let dst = out[y*width..(y+1)*width];
@@ -546,7 +556,7 @@ fn shade_blocks(s: const Scene&, w: const World&, tree: const Tree&, grid: const
                             environment_color(s, unit(camera_ray(cam,x,y)))
                         };
                     } else if !(share && same_receiver(w,source,hit)) && (x != ax || row != ay) {
-                        c = primary_color(s,w,tree,grid,lut,shaders,cfg,cam,x,y,sample,hit);
+                        c = primary_color(s,w,tree,grid,lut,shaders,cfg,cam,x,y,sample,hit,y*width+x);
                     }
                     dst[x].x += c.x*weight;
                     dst[x].y += c.y*weight;
@@ -724,7 +734,8 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
         } else {
             for sample in cfg.spp {
                 let pixel = pixel_sample(sample,cfg.spp,cfg.seed);
-                let cam = view(s.camera,cfg.width,cfg.height,pixel,lens_sample(sample,cfg.spp,cfg.seed));
+                let lens = lens_sample(sample,cfg.spp,cfg.seed,balanced_samples(cfg));
+                let cam = view(s.camera,cfg.width,cfg.height,pixel,lens);
                 // Changing the lens moves the origin. Reproject for this sample
                 // so the perspective and the physical focus plane agree.
                 plan_tiles(w,cam,edges,offsets,order);

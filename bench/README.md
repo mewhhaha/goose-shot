@@ -436,9 +436,11 @@ taskset -c 0-3 python3 bench/time_celadon.py "$BLOODSHOT" --trials 3 \
 python3 bench/check_celadon.py build/celadon-rate --report build/celadon-rate.json
 ```
 
-The preview uses the same executable, camera sample count and bounce
-limit. It uses `--shade-block 4`, denoising range 0.65 and four filter
-passes. This reduces the number of independent light paths. The test
+The `--preview` preset uses the same executable, camera sample count and
+bounce limit. It uses balanced lens and panel samples, `--shade-block 4`,
+denoising range 0.65 and four filter passes. This reduces the number of
+independent light paths. Reports before the preset used ordinary lens
+and panel samples with the same block size and denoising. The test
 rotates the launch order. Speedups compare median wall times at each
 resolution. The image check compares the two Goose modes with the same
 higher-sample Goose image. It does not evaluate Bloodshot's display grade.

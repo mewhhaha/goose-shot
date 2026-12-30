@@ -393,6 +393,35 @@ fn main() {
             assert out.read_bytes() == mesh
 
 
+def check_preview(tmp):
+    info = json.loads(run("--info"))
+    assert not info["balanced_preview"]
+    assert json.loads(run("--preview", "--info")) == dict(
+        info, spp=4, bounces=5, shade_block=4, balanced_preview=True)
+    for flags in (["--draft", "--preview"], ["--preview", "--draft"]):
+        run(*flags, "--info", ok=False)
+    for flags in ([], ["--spp", "5"], ["--pass", "normal"], ["--exact"], ["--shade-block", "2"]):
+        timed = json.loads(run("--size", "67x39", "--preview", *flags, "--measure", "1", film="celadon"))
+        assert timed["balanced_preview"] is (not flags)
+    path = tmp / "preview.png"
+
+    def image(*flags, fork=True):
+        run("--size", "131x75", "--at", "f57", *flags, "--still", path, film="celadon", allow_fork=fork)
+        return path.read_bytes()
+
+    base = ["--spp", "4", "--bounces", "5", "--denoise", "0.95", "--denoise-range", "0.65",
+            "--denoise-passes", "4"]
+    preview = image("--preview", "--jobs", "1")
+    assert preview == image("--preview", "--jobs", "4") == image("--preview", fork=False)
+    assert preview != image(*base, "--shade-block", "4")
+    assert image("--preview", "--exact") == image("--exact", *base)
+    assert image("--preview", "--pass", "normal") == image("--pass", "normal", *base)
+    manual = ["--bounces", "2", "--spp", "3", "--shade-block", "2", "--denoise", "0.42",
+              "--denoise-range", "0.23", "--denoise-passes", "2"]
+    assert image(*manual) == image("--preview", *manual) == image(*manual, "--preview")
+    assert image("--preview", "--denoise", "0") != preview
+
+
 def check_shared_shading(tmp):
     args = ["--size", "101x53", "--spp", "4", "--bounces", "3", "--at", "f57"]
     assert json.loads(run("--info"))["shade_block"] == 1
@@ -624,6 +653,7 @@ if __name__ == "__main__":
         check_unlit(tmp)
         check_inspection()
         check_draft(tmp)
+        check_preview(tmp)
         check_shared_shading(tmp)
         check_endgame(tmp)
         check_template(tmp)

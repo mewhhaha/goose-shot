@@ -19,6 +19,7 @@ repository root to download and verify both pinned releases under
 ```sh
 ./goose-shot setup
 ./goose-shot orbit --at f12 --still build/orbit.png
+./goose-shot celadon --preview --size 1920x1080 --at f57 --still build/lighting.png
 ./goose-shot celadon --at f57 --spp 16 --bounces 3 --denoise 0.9 --still build/cup.png
 ```
 
@@ -34,7 +35,12 @@ Ask a film for its parameters and adjust them without recompiling. Frames are ze
 ./goose-shot movie orbit build/orbit.mp4 --size 640x360 --spp 4
 ```
 
-Use `--draft` for a quick motion check at up to 320 pixels on the long side. Only movie encoding requires FFmpeg. For the full film, `./goose-shot render orbit` writes `build/orbit.mp4`. Use `movie` to choose another output path, with `.mp4` for H.264 and `.mov` for ProRes. The launcher grants a film access to the current directory and permission to start rendering workers. Run trusted films from your project directory.
+Use `--draft` for a quick motion check at up to 320 pixels on the long side.
+Use [`--preview`](docs/films.md#preview-indirect-lighting) to review indirect
+lighting at full size. It shares light paths between nearby pixels and
+can soften detail.
+
+Only movie encoding requires FFmpeg. For the full film, `./goose-shot render orbit` writes `build/orbit.mp4`. Use `movie` to choose another output path, with `.mp4` for H.264 and `.mov` for ProRes. The launcher grants a film access to the current directory and permission to start rendering workers. Run trusted films from your project directory.
 
 To inspect your own GLB, glTF or OBJ, use [`--fit`](docs/interchange.md#frame-an-imported-model)
 to frame it and `--pass normal` to see the surfaces independently of the lights.

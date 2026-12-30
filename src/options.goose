@@ -82,6 +82,7 @@ fn help(spec: const Film&) {
     print("  --range A:B         Inclusive frame range for a sequence or inspection");
     print("  --size WxH          Output resolution");
     print("  --draft             Preview at up to 320 pixels on the long side, 1 spp, 1 bounce");
+    print("  --preview           Full-size lighting review, 4 spp, 5 bounces, shared shading and denoising");
     print("  --shade-block N     Share lighting within 2x2 or 4x4 blocks for previews (default 1)");
     print("  --exact             Disable interpolation and shared lighting");
     print("  --spp N             Samples per pixel");
@@ -225,6 +226,12 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     var size_chosen = false;
     var spp_chosen = false;
     var bounces_chosen = false;
+    var block_chosen = false;
+    var strength_chosen = false;
+    var passes_chosen = false;
+    var range_chosen = false;
+    var draft = false;
+    var preview = false;
     var angle_chosen = false;
     var temporal_chosen = false;
     // Informational commands exit during parsing. Detect JSON mode first
@@ -245,7 +252,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             json::format_string(line, spec.title);
             format(line, ",\"frames\":", spec.frames, ",\"fps\":", spec.fps, ",\"width\":", r.width,
                    ",\"height\":", r.height, ",\"spp\":", r.spp, ",\"bounces\":", r.bounces,
-                   ",\"shade_block\":", shading_rate(r), "}");
+                   ",\"shade_block\":", shading_rate(r), ",\"balanced_preview\":", balanced_samples(r), "}");
             print(line);
             exit(0);
         }
@@ -260,6 +267,8 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if key == "--qa-strict" { opt.strict = true; qa_option = true; continue; }
         if key == "--scout" { opt.scout = true; continue; }
         if key == "--draft" {
+            if preview { fail("choose --draft or --preview"); }
+            draft = true;
             if !size_chosen {
                 let w, h = draft_size(r.width,r.height);
                 r.width = w;
@@ -267,6 +276,18 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             }
             if !spp_chosen { r.spp = 1; }
             if !bounces_chosen { r.bounces = 1; }
+            continue;
+        }
+        if key == "--preview" {
+            if draft { fail("choose --draft or --preview"); }
+            preview = true;
+            r.balanced_preview = true;
+            if !spp_chosen { r.spp = 4; }
+            if !bounces_chosen { r.bounces = 5; }
+            if !block_chosen { r.shade_block = 4; }
+            if !strength_chosen { spec.grade.denoise = 0.95; }
+            if !range_chosen { spec.grade.denoise_range = 0.65; }
+            if !passes_chosen { spec.grade.denoise_passes = 4; }
             continue;
         }
         if key == "--exact" { r.interpolate = false; continue; }
@@ -334,6 +355,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         }
         else if key == "--shade-block" {
             r.shade_block = integer(value,1,4);
+            block_chosen = true;
             if r.shade_block == 3 { fail("--shade-block expects 1, 2 or 4"); }
         }
         else if key == "--spp" { r.spp = integer(value, 1, 65536); spp_chosen = true; }
@@ -343,9 +365,9 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--depth-range" { r.depth_range = decimal(value, 0.000001, 1.0e15); }
         else if key == "--aperture" { opt.aperture = decimal(value, 0.0, 100000.0); }
         else if key == "--exposure" { spec.grade.exposure = decimal(value, 0.0, 1.0e6); }
-        else if key == "--denoise" { spec.grade.denoise = decimal(value, 0.0, 1.0); }
-        else if key == "--denoise-passes" { spec.grade.denoise_passes = integer(value, 1, 5); }
-        else if key == "--denoise-range" { spec.grade.denoise_range = decimal(value, 0.0, 1.0); }
+        else if key == "--denoise" { spec.grade.denoise = decimal(value, 0.0, 1.0); strength_chosen = true; }
+        else if key == "--denoise-passes" { spec.grade.denoise_passes = integer(value, 1, 5); passes_chosen = true; }
+        else if key == "--denoise-range" { spec.grade.denoise_range = decimal(value, 0.0, 1.0); range_chosen = true; }
         else if key == "--shutter" { opt.shutter = decimal(value, 0.0, 360.0); angle_chosen = true; }
         else if key == "--temporal" { opt.temporal = integer(value, 1, 256); temporal_chosen = true; }
         else if key == "--qa-object" { opt.qa_settings.object = integer(value,0,2147483647); qa_option = true; }

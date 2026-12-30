@@ -40,8 +40,15 @@ fn pixel_sample(i: i64, count: i64, seed: u32) -> float2 {
     float2 { x, y }
 }
 
-fn lens_sample(i: i64, count: i64, seed: u32) -> float2 {
+fn lens_sample(i: i64, count: i64, seed: u32, balanced: bool = false) -> float2 {
     if count == 1 { return float2_0; }
+    if balanced && count == 4 {
+        // Opposite pairs on perpendicular axes reproduce the centroid
+        // and second moments of the unit disk with four camera samples.
+        let a = disk(0.5,uniform(seed+3));
+        let p = if i < 2 { a } else { float2 { -a.y,a.x } };
+        return if i%2 == 0 { p } else { -p };
+    }
     let j: f32 = i;
     // The light sampler stratifies U by i/count. A linear ramp in
     // squared lens radius would lock those two dimensions together.

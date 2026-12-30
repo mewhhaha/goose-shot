@@ -53,16 +53,29 @@ the scene and the grade stay the same. Explicit `--size`, `--spp` and
 
 ## Preview indirect lighting
 
-For a lighting review at delivery resolution, try sharing a light path
-among nearby camera samples. This is most useful on large surfaces lit by
-panels, especially with several bounces. Compare the preview against the
-same shot with `--shade-block 1` before choosing a setting for a film.
+For a lighting review at delivery resolution, `--preview` sets four
+samples per pixel, five bounces, 4×4 shared shading and four denoising
+passes at strength 0.95 and range 0.65. This works best on large surfaces
+lit by panels. For a direct-light shot, the usual one-bounce renderer can
+be faster. Compare the preview with the same shot at full shading rate.
 
 ```sh
-./goose-shot celadon --at f57 --size 1920x1080 --spp 4 --bounces 5 \
-    --shade-block 4 --denoise 0.95 --denoise-range 0.65 --denoise-passes 4 \
-    --still build/lighting.png
+./goose-shot celadon --preview --at f57 --size 1920x1080 --still build/lighting.png
+./goose-shot celadon --preview --at f57 --size 1920x1080 --shade-block 1 --still build/full.png
 ```
+
+Explicit options override the preset in either order. The size, shutter
+and film grade stay as authored apart from the denoiser. Choose one of
+`--draft` and `--preview`. Both work on movies and single frames.
+
+At four samples and 4×4 shading the preset uses opposite pairs of lens
+samples at 71% of the pupil radius. The four projected offsets balance
+around the focus plane for a circular pupil. Shared paths visit different
+parts of each panel as the representative pixel changes. For final shots
+with defocused highlights, raise `--spp` to sample the whole aperture.
+Changing the sample count or block size restores the usual sampling.
+In Goose, opt in with `Render.balanced_preview`. Both `--info` and
+`--measure` report whether the sampling pattern is active.
 
 `--shade-block 2` and `--shade-block 4` group pixels into blocks up to 2×2
 and 4×4 respectively. Each camera sample keeps its own coverage, depth and
