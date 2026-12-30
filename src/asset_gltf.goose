@@ -66,14 +66,14 @@ fn place_parts(s: Scene&, world: float4x4, parts: const Primitive[:]) -> const u
     let transform, simple = decompose(world);
     for part in parts {
         if simple {
-            s.instances.push(Instance { part.mesh, part.material, transform });
+            s.instances.push(Instance { part.mesh, part.material, transform,part.mapping });
         } else {
             var baked = Mesh {};
             let r = s.meshes[part.mesh];
             let err = bake(baked, s, r, world, s.normals[r.first_vertex] == float3_0);
             if err.len != 0 { return err; }
             let id = add_mesh(s, baked);
-            s.instances.push(Instance { id, part.material, Transform {} });
+            s.instances.push(Instance { id, part.material, Transform {},part.mapping });
         }
     }
     return "";
@@ -212,12 +212,12 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
                 for part, i in primitives {
                     let key = SkinKey { skin_id, plan.meshes[id].start+i, part.mesh };
                     skins.jobs.push(SkinJob { key, part.attributes, s.instances.len });
-                    s.instances.push(Instance { -1, part.material, Transform {} });
+                    s.instances.push(Instance { -1, part.material, Transform {},part.mapping });
                 }
             } else if entry.parent == float4x4_identity && !json::member(n, "matrix") {
                 // Preserve signed scales and avoid roundoff from composing
                 // and decomposing the same local TRS on every round trip.
-                for part in primitives { s.instances.push(Instance { part.mesh, part.material, trs }); }
+                for part in primitives { s.instances.push(Instance { part.mesh, part.material, trs,part.mapping }); }
             } else {
                 let err = place_parts(s, world, primitives);
                 if err.len != 0 { return err; }
@@ -291,11 +291,13 @@ fn with_document<Use>(s: Scene&, path: const u8[:], text: const u8[:], bin: cons
     let list = json::member(root, "extensionsRequired");
     if list && array_len(list) < 0 { return "invalid glTF extensionsRequired list"; }
     var required_coat = false;
+    var required_variants = false;
     var ext = array_first(list);
     while ext {
         let key, ok = json::as_string(ext);
         if !ok { return "invalid glTF extensionsRequired entry"; }
         if key == "KHR_materials_clearcoat" { required_coat = true; }
+        else if key == "KHR_materials_variants" { required_variants = true; }
         else if key != "KHR_materials_transmission" && key != "KHR_materials_ior" && key != "KHR_materials_emissive_strength" &&
                 key != "KHR_materials_unlit" && key != "KHR_texture_transform" {
             return "unsupported required glTF extension";
@@ -310,6 +312,8 @@ fn with_document<Use>(s: Scene&, path: const u8[:], text: const u8[:], bin: cons
     if buffer_err.len != 0 { return buffer_err; }
     let view_err = load_views(root, buffers, bin, storage, views);
     if view_err.len != 0 { return view_err; }
+    let names = read_variant_names(s,root,required_variants);
+    if names.len > 0 { return names; }
     let mat_err = read_materials(s, root, path, views, with_maps, required_coat);
     if mat_err.len != 0 { return mat_err; }
     var accessors: json::Node?[>..] = [];

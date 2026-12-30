@@ -21,6 +21,7 @@ MODULES = {
     "events": ("events", "Marker Range Kind Signal Clip bake seconds active poll encode save"),
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
                   "blend photograph orbit CameraMove move_camera pin_subject"),
+    "variants": ("variants", "material_name name_material variant_name add_variant bind_variant select_variant"),
     "types": ("films", "Mesh MeshRange Transform ActionRange PatternKind Pattern Texture UVSets Material Instance "
               "Camera Light Sun Scene SceneNode v at paint_vertex add_mesh add_material instance clear_scene"),
     "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_origin camera_ray project"),
@@ -34,6 +35,9 @@ MODULES = {
     "mesh_parts": ("modeling", "append_transformed extract_mesh"),
     "solidify": ("modeling", "solidify"),
     "cage_shape": ("cage_shape", "region Pull Extrusion extrude Falloff Brush influence proportional Mirror mirror"),
+    "clay": ("clay", "Grid Plan Tool Plane Brush Stroke Session Checkpoint plan field sphere sample stroke undo redo checkpoint restore"),
+    "clay_io": ("clay", "save load replace resample"),
+    "clay_mesh": ("clay", "from_mesh remesh"),
     "sdf": ("modeling", "sphere box cylinder torus capsule union intersect subtract shell "
             "smooth_union smooth_intersect smooth_subtract Grid Stats surface"),
     "daylight": ("daylight", "Cycle Haze Sky Rig evaluate radiance setup transmission composite render save"),
@@ -75,6 +79,9 @@ MODULES = {
     "garment_bind": ("garment", "Fabric Settings Weld Seam Status Report Particle Edge Bend Stitch State reset bind"),
     "garment": ("garment", "step solve surface bytes"),
     "garment_sleeve": ("garment", "Sleeve Pattern sleeve sew"),
+    "garment_motion": ("garment-motion", "Motion key pose seek"),
+    "garment_driver": ("garment-motion", "Driver Attachment attach pin drive intrusion driver_bytes"),
+    "garment_contact": ("garment-motion", "Collider"),
     "garment_detail": ("garment", "Space DetailPin Detail bind_detail restore drape unpose"),
     "body_binding": ("rigid", "bind_body"),
     "rigid": ("rigid", "Shape Body Plane Impact Config Pose State reset solve pose transform"),

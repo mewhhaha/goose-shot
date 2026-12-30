@@ -83,6 +83,14 @@ fn apply_model(scene: Scene&, s: const Scene&) -> const u8[:] {
 fn asset::stage_model(scene: Scene&, s: const Scene&, shared: bool) -> const u8[:] {
     let maps = replace_model_maps(scene,s,shared);
     if maps.len != 0 { return maps; }
+    scene.look_text.clear();
+    scene.look_text.append(s.look_text);
+    scene.material_names.clear();
+    scene.material_names.append(s.material_names);
+    scene.variant_names.clear();
+    scene.variant_names.append(s.variant_names);
+    scene.variant_maps.clear();
+    scene.variant_maps.append(s.variant_maps);
     scene.positions.clear();
     scene.normals.clear();
     scene.uvs.clear();
