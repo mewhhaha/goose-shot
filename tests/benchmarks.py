@@ -164,22 +164,27 @@ def check_motion():
     fields = dict(workers=4, samples_per_pixel=4, bounces=5, goose_seed=191, shutter_degrees=0,
                   executables={}, sources={}, goose_denoise={}, preview_settings={})
     batch = dict(fields, frames=list(range(50, 58)), runs=[], trials=2)
-    single = dict(fields, frame=57, runs=[])
+    single = dict(fields, frame=57, runs=[], trials=1)
     engines = ["bloodshot", "goose_shot", "preview"]
     for i, size in enumerate(("640x360", "1920x1080")):
         row = dict(size=size, order=[engines[j:] + engines[:j] for j in (i, i+1)],
                    speedup=2, preview_speedup_vs_bloodshot=4, preview_speedup_vs_goose_shot=2)
-        still = dict(size=size)
+        still = dict(row, order=row["order"][:1])
         for engine, t in zip(engines, [8, 4, 2]):
             hashes = [hashlib.sha256(f"{engine}-{size}-{f}".encode()).hexdigest() for f in batch["frames"]]
             row[engine] = dict(png_sha256=[hashes, hashes.copy()], wall_s=[t-1, t+1],
                                median_s=t, seconds_per_frame=t/8, identical_repeats=True)
-            still[engine] = dict(png_sha256=[hashes[-1]])
+            still[engine] = dict(png_sha256=[hashes[-1]], wall_s=[t], median_s=t, identical_repeats=True)
         batch["runs"].append(row)
         single["runs"].append(still)
     verify_move(batch, single)
     for obj, key, wrong in ((row, "speedup", 3), (row["preview"], "wall_s", [1]),
-                            (still["bloodshot"], "png_sha256", ["wrong"]),
+                            (still["bloodshot"], "png_sha256", ["0"*64]),
+                            (still["preview"], "wall_s", [7]),
+                            (still["preview"], "identical_repeats", False),
+                            (still, "order", [engines]), (single, "trials", 2),
+                            (still, "preview_speedup_vs_bloodshot", 8),
+                            (row["goose_shot"], "seconds_per_frame", 12),
                             (row["goose_shot"]["png_sha256"][0], 1, "wrong")):
         saved = obj[key]
         obj[key] = wrong

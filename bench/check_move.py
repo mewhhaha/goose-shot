@@ -4,6 +4,7 @@
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 import statistics
 import subprocess
@@ -16,6 +17,43 @@ FRAMES = list(range(50, 58))
 ENGINES = ("bloodshot", "goose_shot", "preview")
 
 
+def check_trials(report, frame_count):
+    trials = report["trials"]
+    if type(trials) is not int or trials < 1:
+        raise ValueError("expected at least one launch of each mode")
+    if [r["size"] for r in report["runs"]] != ["640x360", "1920x1080"]:
+        raise ValueError("expected both Celadon resolutions")
+    for index, row in enumerate(report["runs"]):
+        if len(row["order"]) != trials:
+            raise ValueError("unexpected number of launches")
+        for t in range(trials):
+            i = (t + index) % len(ENGINES)
+            if row["order"][t] != list(ENGINES[i:] + ENGINES[:i]):
+                raise ValueError("unexpected trial order")
+        for engine in ENGINES:
+            data = row[engine]
+            times, hashes = data["wall_s"], data["png_sha256"]
+            if len(times) != trials or not all(t > 0 and math.isfinite(t) for t in times):
+                raise ValueError(f"{engine} has missing or invalid observations")
+            duration = statistics.median(times)
+            if duration != data["median_s"]:
+                raise ValueError(f"{engine} median disagrees with observations")
+            if frame_count > 1 and duration / frame_count != data["seconds_per_frame"]:
+                raise ValueError(f"{engine} per-frame timing disagrees with observations")
+            if (len(hashes) != trials or data["identical_repeats"] is not True or
+                    any(h != hashes[0] for h in hashes)):
+                raise ValueError(f"{engine} produced a different or incomplete repeat")
+            images = hashes[0] if frame_count > 1 else [hashes[0]]
+            if (not isinstance(images, list) or len(images) != frame_count or
+                    not all(isinstance(h, str) and re.fullmatch(r"[a-f0-9]{64}", h) for h in images) or
+                    len(set(images)) != frame_count):
+                raise ValueError(f"{engine} has missing, invalid or duplicated frame hashes")
+        a, b, c = (row[engine]["median_s"] for engine in ENGINES)
+        if (row["speedup"], row["preview_speedup_vs_bloodshot"],
+                row["preview_speedup_vs_goose_shot"]) != (a/b, a/c, b/c):
+            raise ValueError("speed ratios disagree with medians")
+
+
 def verify(report, single):
     if report["frames"] != FRAMES or single["frame"] != FRAMES[-1]:
         raise ValueError("expected frames 50–57 and a separate frame 57")
@@ -23,36 +61,12 @@ def verify(report, single):
                   "goose_seed", "shutter_degrees", "goose_denoise", "preview_settings"):
         if report[field] != single[field]:
             raise ValueError(f"{field} changed between runs")
-    trials = report["trials"]
-    sizes = ("640x360", "1920x1080")
-    for data in report, single:
-        if [r["size"] for r in data["runs"]] != list(sizes):
-            raise ValueError("expected both Celadon resolutions")
-    for index, (row, old) in enumerate(zip(report["runs"], single["runs"])):
-        if len(row["order"]) != trials:
-            raise ValueError("unexpected number of batch launches")
-        for t in range(trials):
-            i = (t + index) % len(ENGINES)
-            if row["order"][t] != list(ENGINES[i:] + ENGINES[:i]):
-                raise ValueError("unexpected batch order")
+    check_trials(report, len(FRAMES))
+    check_trials(single, 1)
+    for row, still in zip(report["runs"], single["runs"]):
         for engine in ENGINES:
-            data = row[engine]
-            times, hashes = data["wall_s"], data["png_sha256"]
-            if len(times) != trials or not times or not all(t > 0 and math.isfinite(t) for t in times):
-                raise ValueError(f"{engine} has missing or invalid observations")
-            duration = statistics.median(times)
-            if duration != data["median_s"] or duration / len(FRAMES) != data["seconds_per_frame"]:
-                raise ValueError(f"{engine} timings disagree with observations")
-            if (len(hashes) != trials or not data["identical_repeats"] or
-                    any(h != hashes[0] for h in hashes) or len(hashes[0]) != len(FRAMES) or
-                    len(set(hashes[0])) != len(FRAMES)):
-                raise ValueError(f"{engine} produced a different or incomplete sequence")
-            if any(h != hashes[0][-1] for h in old[engine]["png_sha256"]) or not old[engine]["png_sha256"]:
+            if row[engine]["png_sha256"][0][-1] != still[engine]["png_sha256"][0]:
                 raise ValueError(f"{engine} frame 57 differs from the standalone still")
-        a, b, c = (row[engine]["median_s"] for engine in ENGINES)
-        if (row["speedup"], row["preview_speedup_vs_bloodshot"],
-                row["preview_speedup_vs_goose_shot"]) != (a/b, a/c, b/c):
-            raise ValueError("speed ratios disagree with medians")
 
 
 def change_error(prev, pixels, prev_ref, reference):

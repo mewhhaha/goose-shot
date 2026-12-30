@@ -489,9 +489,10 @@ with `--save-images` include the frame number, for example
 rendered individually to check repeatability.
 
 [Check the batch](check_move.py) against a frame 57 report from the
-same binaries and settings. This verifies the trial order, raw timing
-medians, speedups, repeatability and the final frame's hash in each
-mode at both sizes. Pass the original single-frame timing report as
+same binaries and settings. The checker verifies the trial order,
+medians, speedups and repeatability in both reports and compares
+the final frame's hash in each mode at both sizes. The reports can
+have different numbers of launches. Pass the original single-frame timing report as
 the second argument.
 
 ```sh
