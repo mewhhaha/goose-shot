@@ -169,6 +169,7 @@ document.querySelectorAll("[data-tall]").forEach(button => {
   button.onclick = () => {
     settings.tall = Number(button.dataset.tall);
     press("tall", settings.tall);
+    updateSettings();
     surface.setAttribute("aria-label", button.textContent + " courier in 3D");
     render();
   };
@@ -286,7 +287,10 @@ function comparison() {
     follow(film.currentTime);
     if (!film.paused) animation = requestAnimationFrame(step);
   }
-  mark(film.readyState ? 48 + Math.min(95, Math.floor(film.currentTime*24)) : 86);
+  // Playback may already be underway when the rig finishes loading.
+  // Show the poster's frame until the video supplies its first sample.
+  if (film.readyState) step();
+  else mark(86);
   film.addEventListener("playing", () => { cancelAnimationFrame(animation); step(); });
   for (const event of ["seeked", "pause", "ended"]) film.addEventListener(event, () => follow(film.currentTime));
   el("trace").hidden = false;

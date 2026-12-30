@@ -209,6 +209,9 @@ def postmark(browser, url):
         "impact": 1, "hit_time": 1.26,
     }
 
+    page.click('[data-tall="0"]')
+    assert "Save all 181 poses" in page.inner_text("#save-note")
+    page.click('[data-tall="1"]')
     page.click("#replay")
     assert page.is_visible("#pause-icon") and not page.is_visible("#play-icon")
     assert page.get_attribute("#slow", "aria-pressed") == "true"
@@ -250,6 +253,21 @@ def postmark(browser, url):
         video.evaluate("v => v.pause()")
     page.locator("#pair").evaluate("v => v.currentTime = 2.5")
     page.locator("#stamp", has_text="f108").wait_for()
+    # The comparison video is available before either the solver or the
+    # chart. Start it while the WASM request is still in flight.
+    pending = []
+    page.route("**/site/postmark.wasm", lambda route: pending.append(route), times=1)
+    page.reload(wait_until="domcontentloaded")
+    pair = page.locator("#pair")
+    pair.evaluate("v => { v.playbackRate = 0.25; return v.play() }")
+    pending.pop().continue_()
+    page.locator("#response").scroll_into_view_if_needed()
+    page.locator("#trace").wait_for(state="visible")
+    stamp = page.inner_text("#stamp")
+    page.wait_for_function("""stamp => !document.querySelector('#pair').paused &&
+        document.querySelector('#stamp').textContent !== stamp""", arg=stamp, timeout=5000)
+    pair.evaluate("v => v.pause()")
+
     page.route("**/site/postmark.wasm", lambda route: route.abort(), times=1)
     page.reload()
     page.locator("#status", has_text="couldn’t start").wait_for()
