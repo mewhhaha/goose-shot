@@ -34,6 +34,7 @@ import .skin;
 import .arm_limb;
 import .viseme;
 import .groom;
+import .groom_fibres;
 import .scatter;
 import .ecology;
 import .chunks;
