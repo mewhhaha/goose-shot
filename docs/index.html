@@ -19,8 +19,8 @@
   <meta property="og:image:alt" content="A white origami goose floating on a dark pool, rendered with Goose Shot">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="site/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site/style.css?v=5">
-  <script defer src="site/site.js?v=3"></script>
+  <link rel="stylesheet" href="site/style.css?v=6">
+  <script defer src="site/site.js?v=4"></script>
   <script defer src="site/wayfinder.js?v=1"></script>
 </head>
 <body id="top">
@@ -312,7 +312,7 @@
       <div class="section-intro">
         <div class="kicker"><span class="stripes" aria-hidden="true"></span>Performance</div>
         <h2 id="perf-title">On the CPU</h2>
-        <p>Goose Shot rendered direct lighting <strong>12.40× to 19.51× faster</strong> than Bloodshot across eight warm 1080p tests. Seven reached 10× with setup included. Indirect lighting takes longer.</p>
+        <p>Goose Shot rendered direct lighting <strong>12.40× to 19.51× faster</strong> than Bloodshot across eight warm 1080p tests. With setup included, 7 of 8 reached 10×. Compare those frames with a five-bounce film render.</p>
         <a class="text-link" href="https://github.com/mewhhaha/goose-shot/blob/main/bench/results/d6961a5.md">Read the benchmarks <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a>
       </div>
       <div class="comparison">
@@ -320,13 +320,72 @@
           <label for="workload">Render time</label>
           <div class="choose enhanced">
             <select id="workload">
-              <option value="warm">Direct light</option>
-              <option value="first">First frame</option>
-              <option value="full">Camera move</option>
-              <option value="preview">Camera move · Preview</option>
+              <option value="warm">Direct · Warm</option>
+              <option value="first">Direct · First frame</option>
+              <option value="full">Film · Full shading</option>
+              <option value="preview">Film · Preview</option>
             </select><svg class="icon" aria-hidden="true"><use href="site/icons.svg#down"></use></svg>
           </div>
         </div>
+        <div class="bench-options enhanced" id="light-options">
+          <label for="scene-choice">Scene
+            <span class="choose">
+              <select id="scene-choice">
+                <option value="skyline">Skyline</option>
+                <option value="pottery">Pottery</option>
+              </select><svg class="icon" aria-hidden="true"><use href="site/icons.svg#down"></use></svg>
+            </span>
+          </label>
+          <label for="cpu-choice">CPUs
+            <span class="choose">
+              <select id="cpu-choice">
+                <option value="4">4</option>
+                <option value="1">1</option>
+              </select><svg class="icon" aria-hidden="true"><use href="site/icons.svg#down"></use></svg>
+            </span>
+          </label>
+          <label for="spp-choice">Samples
+            <span class="choose">
+              <select id="spp-choice">
+                <option value="1">1</option>
+                <option value="4">4</option>
+              </select><svg class="icon" aria-hidden="true"><use href="site/icons.svg#down"></use></svg>
+            </span>
+          </label>
+        </div>
+        <div class="bench-options enhanced" id="film-options" hidden>
+          <label for="frame-choice">Celadon
+            <span class="choose">
+              <select id="frame-choice">
+                <option value="celadon-move">Frames 50–57</option>
+                <option value="celadon">Frame 57</option>
+              </select><svg class="icon" aria-hidden="true"><use href="site/icons.svg#down"></use></svg>
+            </span>
+          </label>
+          <label for="size-choice">Resolution
+            <span class="choose">
+              <select id="size-choice">
+                <option value="1920x1080">1920 × 1080</option>
+                <option value="640x360">640 × 360</option>
+              </select><svg class="icon" aria-hidden="true"><use href="site/icons.svg#down"></use></svg>
+            </span>
+          </label>
+        </div>
+        <!-- CPU measurements -->
+        <script id="timing-data" type="application/json" data-revision="d6961a5">
+          {"skyline":{"1-1":{"warm":[111.109225,1609.289504],"first":[183.168103,2256.6643249999997]},
+          "1-4":{"warm":[407.315343,6279.956733],"first":[481.674932,7067.592739]},
+          "4-1":{"warm":[40.333924,500.254082],"first":[78.345486,759.984881]},
+          "4-4":{"warm":[133.692,1756.565755],"first":[187.67005,2105.3949890000004]}},
+          "pottery":{"1-1":{"warm":[73.068009,1425.220495],"first":[110.529497,2121.25599]},
+          "1-4":{"warm":[269.005734,5225.551759],"first":[306.78476,5975.054634]},
+          "4-1":{"warm":[26.517678,398.643511],"first":[49.558133999999995,626.0921950000001]},
+          "4-4":{"warm":[87.581024,1525.113192],"first":[110.12581700000001,1777.0384450000001]}},
+          "celadon":{"640x360":{"blood":3.447371505,"full":0.727366832,"preview":0.17370224},
+          "1920x1080":{"blood":13.894304488,"full":5.599407665,"preview":1.000596953}},
+          "celadon-move":{"640x360":{"blood":10.572458123,"full":5.368833701,"preview":1.157837421},
+          "1920x1080":{"blood":80.515785526,"full":42.070385757,"preview":6.864048419}}}
+        </script>
         <figure aria-live="polite" aria-atomic="true">
           <figcaption class="stats"><strong id="factor">12.40×</strong> faster<span>1080p · 4 CPUs</span></figcaption>
           <div class="bar ours">

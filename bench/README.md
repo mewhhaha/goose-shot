@@ -217,6 +217,22 @@ python3 bench/check_speed.py --per-launch build/repeated.json
 python3 bench/check_speed.py --per-launch --first-frame build/repeated.json
 ```
 
+### Update the performance chart on GitHub Pages
+
+[Explore the measurements](https://mewhhaha.github.io/goose-shot/#performance)
+or run `python3 bench/page_timings.py` from the repository root to verify
+the chart against the published reports. The direct-light controls select
+a scene, CPU count and samples per pixel. The film controls use the total
+elapsed time for one or eight Celadon frames, including PNG encoding.
+
+To publish a new run, add the Markdown report and `pottery`, `skyline`,
+`celadon` and `celadon-move` JSON files to [results](results) with the
+same revision suffix. Run `python3 bench/page_timings.py --write REVISION`
+to refresh the summary, the 24 comparisons and the Skyline example shown
+when JavaScript is disabled. The generator checks frame counts, sampling
+and trials against the captions. Review any experiment changes before
+updating those captions.
+
 ## Replay pixel checks without a Bloodshot build
 
 Use a saved report to check whether a new compiler or renderer changed
