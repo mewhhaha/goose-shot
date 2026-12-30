@@ -127,6 +127,9 @@ Use `recompute_normals(m)` after editing positions by hand. It averages
 area-weighted face normals at each shared index. Split edges retain
 independent shading.
 
+To reduce a finished static mesh for a game, [build levels of detail](lod.md)
+from triangle budgets or ratios. Level zero keeps the full source.
+
 ## Boolean sculpture
 
 See [digital clay](clay.md) to start with a field and edit it locally with replayable brushes.

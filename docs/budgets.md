@@ -49,7 +49,7 @@ unknown metric, duplicate metric or invalid limit is an error in either
 mode. Specify at least one nonnegative integer limit in the selected
 profile. Unspecified metrics are unrestricted.
 
-Use one output, report and level label for each LOD. In Goose, call
+Use one output, report and level label for each [mesh LOD](lod.md). In Goose, call
 `cost::save` on each scene with the same profile. This example measures
 two levels of the same sphere. To apply a budget, set `profile`, `budgets`
 and `strict` on the check. A nonempty return string indicates an error.

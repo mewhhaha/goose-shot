@@ -1,6 +1,7 @@
 // Public entry point. A film is a Goose function of time and parameters.
 import .mesh;
 import .bevel;
+import .lod_export;
 import .cage_loops;
 import .retopo;
 import .subdivision;
