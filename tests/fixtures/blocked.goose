@@ -18,5 +18,6 @@ fn draw(s: Scene&, f: Frame) {
 }
 
 fn main() {
-    film(Film { title:"Blocked",frames:4,fps:24,render:Render { width:80,height:50,spp:4 } },draw);
+    // Depth reports one sample. Visibility must use all four matte samples.
+    film(Film { title:"Blocked",frames:4,fps:24,render:Render { width:80,height:50,spp:4,pass:Pass.Depth } },draw);
 }
