@@ -2,24 +2,22 @@
 // All color variation is procedural. No images or models are loaded.
 import shot from "../src";
 
-fn walnut(s: Scene&, grain: f32) -> Material {
+fn walnut(s: Scene&, grain: f32) -> i32 {
     let map = pattern_texture(s, Pattern {
         kind: PatternKind.Wood, a: v(0.026, 0.006, 0.002), b: v(0.27, 0.073, 0.019),
         scale: v(grain, 0.75, grain), offset: v(0.58, 0, 0.19), seed: 39, warp: 0.75
     });
-    Material { albedo: float3_1, roughness: 0.39, clearcoat: 0.21, coat_roughness: 0.29, texture: map }
+    add_material(s, Material { albedo: float3_1, roughness: 0.39, clearcoat: 0.21, coat_roughness: 0.29, texture: map })
 }
 
-fn marble(s: Scene&, base: float3, vein: float3, scale: float3, seed: u32) -> Material {
+fn marble(s: Scene&, base: float3, vein: float3, scale: float3, seed: u32) -> i32 {
     let map = pattern_texture(s, Pattern {
         kind: PatternKind.Marble, a: base, b: vein, scale: scale, seed: seed, warp: 0.9
     });
-    Material { albedo: float3_1, roughness: 0.37, clearcoat: 0.16, coat_roughness: 0.29, texture: map }
+    add_material(s, Material { albedo: float3_1, roughness: 0.37, clearcoat: 0.16, coat_roughness: 0.29, texture: map })
 }
 
-fn board(s: Scene&, wood: Material) {
-    let light = marble(s, v(0.32, 0.27, 0.21), v(0.076, 0.059, 0.036), v(0.72, 1, 0.72), 731);
-    let dark = marble(s, v(0.012, 0.028, 0.035), v(0.13, 0.16, 0.15), v(1.0, 1, 1.1), 36);
+fn board(s: Scene&, light: i32, dark: i32, wood: i32) {
     var tile = Mesh {};
     rounded_box(tile, v(0.997, 0.08, 0.997), 0.006, 1);
     let id = add_mesh(s, tile);
@@ -52,7 +50,11 @@ fn foot() -> float2[>..] {
     return profile;
 }
 
-fn king(s: Scene&, position: float3, stone: Material, trim: Material) {
+// Both kings have the same silhouette and gold trim. Build their
+// geometry once and change just the body material on the second king.
+struct King { body: i32, collar: i32, upright: i32, arm: i32 }
+
+fn king_meshes(s: Scene&) -> King {
     var profile = foot();
     profile.append([
         float2 { 0.308, 0.30 }, float2 { 0.326, 0.326 }, float2 { 0.314, 0.354 },
@@ -67,24 +69,26 @@ fn king(s: Scene&, position: float3, stone: Material, trim: Material) {
     ]);
     var body = Mesh {};
     lathe_profile(body, profile, 80, 55.0, true);
-    instance(s, add_mesh(s, body), at(position), stone);
     var collar = Mesh {};
     ring(collar, 0.216, 0.241, 0.036, 0.003, 64);
-    instance(s, add_mesh(s, collar), at(position + v(0, 1.281, 0)), trim);
-
     var upright = Mesh {};
     rounded_box(upright, v(0.096, 0.365, 0.098), 0.013, 2);
-    instance(s, add_mesh(s, upright), at(position + v(0, 1.905, 0)), trim);
     var arm = Mesh {};
     rounded_box(arm, v(0.119, 0.093, 0.093), 0.012, 2);
-    let id = add_mesh(s, arm);
+    King { add_mesh(s, body), add_mesh(s, collar), add_mesh(s, upright), add_mesh(s, arm) }
+}
+
+fn king(s: Scene&, piece: King, position: float3, stone: i32, trim: i32) {
+    instance(s, piece.body, at(position), stone);
+    instance(s, piece.collar, at(position + v(0, 1.281, 0)), trim);
+    instance(s, piece.upright, at(position + v(0, 1.905, 0)), trim);
     for side in 2 {
         let x: f32 = if side == 0 { -0.098 } else { 0.098 };
-        instance(s, id, at(position + v(x, 1.945, 0)), trim);
+        instance(s, piece.arm, at(position + v(x, 1.945, 0)), trim);
     }
 }
 
-fn rook(s: Scene&, position: float3, wood: Material) {
+fn rook(s: Scene&, position: float3, wood: i32) {
     var profile = foot();
     profile.append([
         float2 { 0.28, 0.314 }, float2 { 0.253, 0.43 }, float2 { 0.227, 0.79 },
@@ -108,7 +112,7 @@ fn rook(s: Scene&, position: float3, wood: Material) {
     }
 }
 
-fn pawn(s: Scene&, position: float3, wood: Material) {
+fn pawn(s: Scene&, position: float3, wood: i32) {
     var profile = foot();
     profile.append([
         float2 { 0.235, 0.36 }, float2 { 0.173, 0.52 }, float2 { 0.158, 0.70 },
@@ -128,14 +132,17 @@ fn pawn(s: Scene&, position: float3, wood: Material) {
 }
 
 fn draw(s: Scene&, f: Frame) {
+    let light = marble(s, v(0.32, 0.27, 0.21), v(0.076, 0.059, 0.036), v(0.72, 1, 0.72), 731);
+    let dark = marble(s, v(0.012, 0.028, 0.035), v(0.13, 0.16, 0.15), v(1.0, 1, 1.1), 36);
     let wood = walnut(s, f.param("grain"));
     let stone = marble(s, v(0.71, 0.65, 0.54), v(0.052, 0.062, 0.075), v(1.54, 2.1, 1.7), 27);
-    let gold = Material { albedo: v(0.89, 0.53, 0.14), metallic: 0.83, roughness: 0.28 };
+    let gold = add_material(s, Material { albedo: v(0.89, 0.53, 0.14), metallic: 0.83, roughness: 0.28 });
     let white = v(-0.5, 0, 0.5);
     let black = v(1.5, 0, 0.5);
-    board(s, wood);
-    king(s, white, stone, gold);
-    king(s, v(-2.5, 0, -3.5), wood, gold);
+    board(s, light, dark, wood);
+    let piece = king_meshes(s);
+    king(s, piece, white, stone, gold);
+    king(s, piece, v(-2.5, 0, -3.5), wood, gold);
     rook(s, black, wood);
     pawn(s, v(0.5, 0, -1.5), wood);
 

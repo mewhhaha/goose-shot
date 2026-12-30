@@ -151,10 +151,22 @@ fn add_mesh(s: Scene&, mesh: const Mesh&) -> i32 {
     return id;
 }
 
-fn instance(s: Scene&, mesh: i32, transform: Transform, material: Material) {
+// Store a material once and return its zero-based ID in this scene.
+fn add_material(s: Scene&, material: Material) -> i32 {
     let id = s.materials.len as i32;
     s.materials.push(material);
-    s.instances.push(Instance { mesh, id, transform });
+    return id;
+}
+
+// Place a mesh with an existing material ID. Edits to that slot affect
+// every instance that references it.
+fn instance(s: Scene&, mesh: i32, transform: Transform, material: i32) {
+    s.instances.push(Instance { mesh, material, transform });
+}
+
+// Passing a Material value creates a separate slot for this instance.
+fn instance(s: Scene&, mesh: i32, transform: Transform, material: Material) {
+    instance(s, mesh, transform, add_material(s, material));
 }
 
 fn clear_scene(s: Scene&) {

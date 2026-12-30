@@ -18,14 +18,19 @@ fn check_round_trip() {
         albedo: v(0.5, 0.25, 0.125), roughness: 0.31, metallic: 0.7,
         emission: v(1, 2, 4), ior: 1.43, clearcoat: 0.75, coat_roughness: 0.25, transmission: 0.3,
     };
-    instance(s, id, at(v(1,2,3)), coat);
+    let shared = add_material(s, coat);
+    assert(shared == 0);
+    instance(s, id, at(v(1,2,3)), shared);
     let q = normalize(floatq { 0, 0, 1, 1 });
     instance(s, id, Transform { v(-1.0,0,0), q, v(-2.0,3,1) }, Material {});
-    s.instances.push(Instance { mesh: id, material: 0, transform: at(v(0,1,2)) });
+    instance(s, id, at(v(0,1,2)), shared);
     // The second mesh has nonzero first_vertex and first_face.
     m.positions[1] = v(2,0,0);
     let other = add_mesh(s, m);
     instance(s, other, Transform {}, Material {});
+    // Equal Material values passed by value still receive independent slots.
+    assert(s.materials.len == 3 && s.instances[1].material != s.instances[3].material);
+    s.materials[shared].roughness = 0.62;
     var result = Scene {};
     result.camera.eye = v(12, 13, 14);
     for path in ["build/round.GLb", "build/round.gltf"] {
@@ -34,7 +39,9 @@ fn check_round_trip() {
         assert(result.meshes.len == 2 && result.instances.len == 4 && result.materials.len == 3);
         assert(result.positions == s.positions && result.faces == s.faces);
         assert(result.normals == s.normals && result.uvs == s.uvs);
-        assert(result.materials[0] == coat);
+        assert(result.materials[0] == s.materials[shared]);
+        assert(result.instances[0].material == result.instances[2].material);
+        assert(result.instances[0].mesh == result.instances[2].mesh);
         assert(result.instances[0].mesh == result.instances[1].mesh);
         assert(result.instances[1].material == 1 && result.instances[2].material == 0);
         assert(result.camera.eye == v(12,13,14));
@@ -61,6 +68,8 @@ fn check_round_trip() {
     assert(save_mesh(m, "build/flat.glb") != "");
     assert(load_mesh(m, "build/flat.glb") == "" && m.faces[0].x == 0);
     assert(save_mesh(m, "build/unknown.fbx") != "");
+    instance(s, id, Transform {}, s.materials.len as i32);
+    assert(asset::check_scene(s) != "");
 }
 
 fn check_obj() {

@@ -38,6 +38,10 @@ def check_catalog(tmp):
     assert "src/world.goose:" in panel and "docs/films.md" in panel
     material = lookup("Material.roughness", "--limit", "1")[0]
     assert material["name"] == "Material" and "roughness: f32 =" in material["signature"]
+    assert lookup("add_material")[0]["signature"] == "fn add_material(s: Scene&, material: Material) -> i32"
+    overloads = {row["signature"] for row in lookup("instance", "--kind", "fn") if row["name"] == "instance"}
+    assert "fn instance(s: Scene&, mesh: i32, transform: Transform, material: i32)" in overloads
+    assert "fn instance(s: Scene&, mesh: i32, transform: Transform, material: Material)" in overloads
     cloth = lookup("sim::cloth", "--kind", "fn")
     assert len(cloth) == 2 and len({row["signature"] for row in cloth}) == 2
     assert all(row["name"] == "sim::cloth" and row["namespace"] == "sim" for row in cloth)
@@ -163,6 +167,30 @@ def check_draft(tmp):
     run("--draft", "--at", "f7", "--still", tmp / "draft.png")
     run("--size", "320x180", "--spp", "1", "--bounces", "1", "--at", "f7", "--still", tmp / "manual.png")
     assert (tmp / "draft.png").read_bytes() == (tmp / "manual.png").read_bytes()
+
+
+def check_endgame(tmp):
+    # Mapping slot zero should change all 32 light tiles. Inspect the exported
+    # GLB directly so a reader that merges duplicates cannot mask regressions.
+    tile = tmp / "tile.ppm"
+    tile.write_bytes(b"P6\n1 1\n255\n\xff\0\0")
+    dst = tmp / "endgame.glb"
+    run("--at", "f29", "--map", f"0={tile}", "--export", dst, film="endgame")
+    data = dst.read_bytes()
+    doc = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
+    materials = doc["materials"]
+    assert len(materials) == 6 and "baseColorTexture" in materials[0]["pbrMetallicRoughness"]
+    assert "baseColorTexture" not in materials[1]["pbrMetallicRoughness"]
+    nodes = [node["mesh"] for node in doc["nodes"]]
+    primitives = [mesh["primitives"][0] for mesh in doc["meshes"]]
+    assert len(nodes) == 84 and len(primitives) == 12
+    squares = [primitives[i] for i in nodes[:64]]
+    assert len(set(nodes[:64])) == 2 and len({p["attributes"]["POSITION"] for p in squares}) == 1
+    assert [p["material"] for p in squares] == [(r + c) % 2 for r in range(8) for c in range(8)]
+    # The kings share body geometry but use different finishes and identical trim.
+    white, black = primitives[nodes[66]], primitives[nodes[71]]
+    assert white["attributes"] == black["attributes"] and white["indices"] == black["indices"]
+    assert white["material"] != black["material"] and nodes[67:71] == nodes[72:76]
 
 
 def check_shared_shading(tmp):
@@ -393,6 +421,7 @@ if __name__ == "__main__":
         check_fit(tmp)
         check_draft(tmp)
         check_shared_shading(tmp)
+        check_endgame(tmp)
         check_template(tmp)
         check_build(tmp)
     print("film CLI tests passed")

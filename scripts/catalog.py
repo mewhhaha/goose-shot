@@ -16,7 +16,7 @@ MODULES = {
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
                   "blend photograph orbit"),
     "types": ("films", "Mesh MeshRange Transform PatternKind Pattern Texture Material Instance "
-              "Camera Light Scene v at add_mesh instance clear_scene"),
+              "Camera Light Scene v at add_mesh add_material instance clear_scene"),
     "world": ("films", "unit rgb peak luminance spin point_light area_light View view camera_ray project"),
     "mesh": ("modeling", "rectangle panel plane cyclorama lathe_profile lathe ring uv_sphere sphere "
              "torus cylinder box rounded_box LoftOptions loft SweepPoint sweep spline subdivide "
@@ -114,6 +114,8 @@ def catalog():
                 start -= 1
             notes = " ".join(line[2:].strip() for line in lines[start:row])
             page = "textures" if name in ("PatternKind", "Pattern", "Texture") else guide
+            if name in ("add_mesh", "add_material", "instance"):
+                page = "modeling"
             yield dict(name=name, kind=decl[1], module=module, namespace=prefix,
                        signature=signature(code, decl), source=source,
                        line=row + 1, guide=f"docs/{page}.md", example=examples.get(name),

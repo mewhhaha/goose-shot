@@ -5,7 +5,7 @@ append geometry. Put several shapes in one mesh to move them together, or add
 them separately for different materials. `add_mesh` stores a copy in the scene
 and returns an ID you can instance many times.
 
-Here's a turned vessel and a brass band. The shallow return to the center
+Here's a turned vessel with two brass bands. The shallow return to the center
 creates the inside of the vessel. The profile uses `(radius, height)` pairs.
 
 ```goose
@@ -23,14 +23,29 @@ fn draw(s: Scene&, f: Frame) {
 
     var band = Mesh {};
     ring(band, 0.54, 0.58, 0.051, 0.006, 96);
-    instance(s, add_mesh(s, band), at(v(0, 0.16, 0)), Material {
+    let strip = add_mesh(s, band);
+    let brass = add_material(s, Material {
         albedo: v(0.85, 0.5, 0.14), metallic: 1.0, roughness: 0.17
     });
+    instance(s, strip, at(v(0, 0.16, 0)), brass);
+    instance(s, strip, at(v(0, 0.23, 0)), brass);
     point_light(s, v(-2.0, 3, 3), v(45, 40, 35));
 }
 
 fn main() { film(Film { title: "Turned vessel" }, draw); }
 ```
+
+Passing a `Material` to `instance` creates a fresh material slot for that
+placement. `add_material` stores a copy and returns a zero-based ID for the
+current scene. Here both bands use that ID, so editing
+`s.materials[brass].roughness` changes both. Recreate IDs after clearing
+the scene or loading a replacement.
+
+[Endgame](../examples/endgame.goose) uses slot 0 for all 32 light squares
+and slot 1 for the dark ones. Try `--map 0=tile.png` to change the light
+squares together. Slots 2 through 5 hold walnut, white marble, gold and the
+backdrop. GLB export shares one mesh per combination of mesh and material
+IDs, reusing geometry across different finishes.
 
 All sizes are in scene units. The first and last columns of a closed UV chart
 can refer to the same physical seam through distinct indices. The top of
