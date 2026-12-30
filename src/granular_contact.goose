@@ -4,6 +4,9 @@ import .granular_setup;
 fn stamp(cells: Cell[:], g: const terrain::Grid&, pads: const Pad[:], k: Key) -> Status {
     let c = trig::cos(k.yaw);
     let s = trig::sin(k.yaw);
+    // Keep an inclusive edge on both sides after rounding grid centers
+    // to f32 and rotating them into the pad frame.
+    let tolerance = 0.00001*min(g.spacing.x,g.spacing.y);
     for foot in pads {
         let px = k.origin.x+c*foot.center.x+s*foot.center.y;
         let pz = k.origin.z-s*foot.center.x+c*foot.center.y;
@@ -18,7 +21,7 @@ fn stamp(cells: Cell[:], g: const terrain::Grid&, pads: const Pad[:], k: Key) ->
                 let dx = terrain::coordinate(g.origin.x,g.spacing.x,x)-px;
                 let u = max(0.0,abs(c*dx-s*dz)-foot.half.x+foot.radius);
                 let v0 = max(0.0,abs(s*dx+c*dz)-foot.half.y+foot.radius);
-                if u*u+v0*v0 > foot.radius*foot.radius { continue; }
+                if u*u+v0*v0 > sq(foot.radius+tolerance) { continue; }
                 if bottom < 0 { return Status.Blocked; }
                 let cell .= cells[z*g.columns+x];
                 cell.ceiling = min(cell.ceiling,bottom);

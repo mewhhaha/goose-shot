@@ -39,23 +39,24 @@ fn reset(s: State&, p: const Plan&, c: const Settings&) -> Status {
     status
 }
 
-fn step(s: State&) -> Status {
+fn segment(s: State&, b: Key, start: f64, end: f64, remaining: i64) -> Status {
     let c .= s.settings;
     let g .= c.grid;
     let a = s.pose;
-    let b = pose(s.keys[..],(s.tick+1)*1.0/c.hz);
     let travel = distance(a.origin,b.origin)+s.layout.reach*abs(b.yaw-a.yaw);
     let limit = 0.5*min(g.spacing.x,g.spacing.y);
     let needed = max(1.0,ceil(travel/limit));
-    if !(needed <= c.limits.substeps) || s.steps+needed > c.limits.steps { return Status.StepLimit; }
+    if !(needed <= remaining) || s.steps+needed > c.limits.steps { return Status.StepLimit; }
     let count = needed as i64;
-    let dt: f64 = 1.0/(count*c.hz);
-    s.flow = 0;
+    let dt = (end-start)/(count*c.hz);
+    var previous = start;
     for i in count {
+        let next = if i+1 == count { end } else { start+(end-start)*(i+1)/count };
         for q,j in s.pours {
-            let change = fraction(q,s.tick+1,c.hz)-fraction(q,s.tick,c.hz);
-            if change > 0 { distribute(s.cells[..],g,q,q.volume*change*s.weights[j]/count); }
+            let change = fraction(q,next,c.hz)-fraction(q,previous,c.hz);
+            if change > 0 { distribute(s.cells[..],g,q,q.volume*change*s.weights[j]); }
         }
+        previous = next;
         let u: f32 = (i+1)*1.0/count;
         let k = if i+1 == count { b } else {
             Key { lerp(a.time,b.time,u),lerp(a.origin,b.origin,u),lerp(a.yaw,b.yaw,u) }
@@ -71,8 +72,31 @@ fn step(s: State&) -> Status {
         }
         s.steps++;
     }
-    s.tick++;
     Status.Ok
+}
+
+// Split at authored turns before applying the half-cell motion limit.
+// The endpoints alone can miss a press and lift within a single tick.
+fn step(s: State&) -> Status {
+    let hz = s.settings.hz;
+    let t0: f32 = s.tick*1.0/hz;
+    let t1: f32 = (s.tick+1)*1.0/hz;
+    var begin: f64 = s.tick;
+    var i = first_after(s.keys[..],t0);
+    let stop = s.steps+s.settings.limits.substeps;
+    s.flow = 0;
+    while i < s.keys.len && s.keys[i].time < t1 {
+        let key = s.keys[i];
+        let end = sim::tick_at(key.time,hz);
+        let status = segment(s,key,begin,end,stop-s.steps);
+        if status != Status.Ok { return status; }
+        begin = end;
+        i++;
+    }
+    let target = pose(s.keys[..],t1);
+    let status = segment(s,target,begin,s.tick+1,stop-s.steps);
+    if status == Status.Ok { s.tick++; }
+    status
 }
 
 fn report(s: const State&) -> Report {

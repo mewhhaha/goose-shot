@@ -46,6 +46,14 @@ fn limits() {
 }
 
 fn pulses() {
+    // Adding the two times as f32 can leave a fraction of a grain
+    // missing after an exact number of ticks.
+    for start in 64 {
+        for duration in 1..65 {
+            let q = granular::Pour { float2_0,0.02,0.0001,start*1.0/120,duration*1.0/120 };
+            assert(granular::fraction(q,start+duration,120) == 1);
+        }
+    }
     // Unequal spacing, a nonzero floor and a clipped kernel at a corner.
     let g = terrain::Grid { 11,7,v(1,2,3),float2 { 0.012,0.02 } };
     var c = granular::Settings { grid:g,depth:0 };
@@ -75,6 +83,53 @@ fn pulses() {
     assert(fixed.flow == 0 && fixed.deficit == 0);
     p.depths[38] = 0.03;
     assert(granular::solve(s,p,c,1.0/120).initial == fixed.initial*0.25);
+}
+
+fn off_tick() {
+    let g = terrain::Grid { 5,5,v(-0.02,0,-0.02),float2 { 0.01,0.01 } };
+    var c = granular::Settings { grid:g,depth:0.01,material:granular::snow(),hz:10 };
+    var p = granular::Plan {};
+    var s = granular::State {};
+    p.pads.push(granular::Pad { float2_0,float2 { 0.004,0.004 } });
+    p.keys.push(granular::Key { 0,v(0,0.012,0) });
+    p.keys.push(granular::Key { 0.15,v(0,-0.001,0) });
+    p.keys.push(granular::Key { 0.30,v(0,0.012,0) });
+    assert(granular::solve(s,p,c,0.3).status == granular::Status.Blocked);
+    p.keys[1].origin.y = 0.007;
+    let a = granular::solve(s,p,c,0.3);
+    assert(a.status == granular::Status.Ok && abs(a.depth-0.003) < 1e-8);
+    // Press and lift during a single tick. Honor both the per-tick
+    // budget and the fraction of a concurrent pour at each substep.
+    p.keys[1].time = 0.05;
+    p.keys[2].time = 0.1;
+    p.pours.push(granular::Pour { float2 { -0.02,-0.02 },0.01,1e-7,0.025,0.15 });
+    c.limits.substeps = 1;
+    assert(granular::solve(s,p,c,0.1).status == granular::Status.StepLimit && !s.ready);
+    c.limits.substeps = 2;
+    let b = granular::solve(s,p,c,0.1);
+    assert(b.status == granular::Status.Ok && b.steps == 2 && abs(b.depth-0.003) < 1e-8);
+    assert(abs(b.poured-0.5e-7*c.material.density) < 1e-11 && b.error < 1e-12);
+    let end = granular::solve(s,p,c,0.2);
+    assert(end.error < 1e-12 && abs(end.poured-1e-7*c.material.density) < 1e-12);
+    assert(granular::solve(s,p,c,0.1) == b);
+}
+
+fn pad_boundary() {
+    let c = granular::Settings {};
+    var p = granular::Plan {};
+    var s = granular::State {};
+    p.pads.push(granular::Pad { float2_0,float2 { 0.025,0.045 } });
+    p.keys.push(granular::Key { 0,v(0,0.05,0) });
+    for angle in [0.0 as f32,1.57079633,3.14159265,4.71238898] {
+        p.keys[0].yaw = angle;
+        assert(granular::solve(s,p,c,0).status == granular::Status.Ok);
+        var touched = 0;
+        for &cell,i in s.cells {
+            if cell.layer >= 0 { touched++; }
+            assert(cell.layer == s.cells[s.cells.len-1-i].layer);
+        }
+        assert(touched == 11*19);
+    }
 }
 
 fn pressure() {
@@ -204,6 +259,8 @@ fn trial(snow: bool, heap: bool, fine: bool) -> granular::Report {
 fn main() {
     limits();
     pulses();
+    off_tick();
+    pad_boundary();
     pressure();
     maps();
     for fine in [false,true] {

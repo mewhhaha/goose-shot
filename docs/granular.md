@@ -62,11 +62,14 @@ fn main() {
   radius and an optional upward offset `lift`. The lowest overlapping
   pad determines the ceiling. Sample the footprint with several cells
   across the narrowest groove. Detail between samples can disappear.
+  Contact includes the boundary, with a rounding tolerance of 0.00001
+  times the smaller cell spacing.
 - Set one or more increasing keys for a pad assembly. Keys hold outside
   the range. Translation and unwrapped Y rotation in radians interpolate
-  linearly. Each tick subdivides fast motion to limit travel to half
-  the smaller spacing, including rotation. Keep motion changes at least
-  a tick apart. The collider is kinematic.
+  linearly. Each tick splits at every key, then subdivides fast motion
+  to limit travel to half the smaller spacing, including rotation.
+  Even a press and lift within a single tick count against the substep
+  budget. The collider is kinematic.
 - Add a `granular::Pour` to `p.pours` for direct deposition. Supply a
   world XZ center, radius at least the larger spacing, loose volume in
   cubic units, start and duration in seconds. A radial kernel distributes
@@ -119,10 +122,10 @@ tick. The film shows the trays at 3 s.
 
 | Grid | Material | Pile slope | Pile rise mm | Print deficit mL | Rim volume mL | Rim height mm | Pore loss mL |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 81² | Sand | 32.77° | 72.36 | 395.32 | 354.70 | 21.15 | 40.62 |
-| 81² | Snow | 37.26° | 80.97 | 673.35 | 38.80 | 12.56 | 634.56 |
-| 121² | Sand | 32.60° | 71.63 | 392.61 | 352.32 | 20.98 | 40.28 |
-| 121² | Snow | 37.09° | 80.12 | 672.44 | 39.70 | 13.74 | 632.74 |
+| 81² | Sand | 32.77° | 72.36 | 395.44 | 354.83 | 21.13 | 40.61 |
+| 81² | Snow | 37.26° | 80.97 | 673.56 | 39.00 | 12.76 | 634.55 |
+| 121² | Sand | 32.60° | 71.63 | 392.76 | 352.48 | 20.98 | 40.28 |
+| 121² | Snow | 37.09° | 80.12 | 672.47 | 39.71 | 13.75 | 632.76 |
 
 `Report.error` is the absolute difference in kg between current mass
 and initial mass plus the scheduled pour. The test allows
@@ -133,8 +136,8 @@ rim volume plus pore loss in the absence of a pour. The tests rewind
 from 6 s to 0.375 s and compare every cell and the complete report
 against ordered playback, then advance back to 6 s and compare again.
 
-On an AMD EPYC 9V74, one release wtime run took 0.22–0.35 s per coarse
-trial and 0.50–0.94 s per fine trial, including reports at each tick
+On an AMD EPYC 9V74, one release wtime run took 0.25–0.49 s per coarse
+trial and 0.54–0.96 s per fine trial, including reports at each tick
 and excluding mesh export. The plans used at most 315,312 and 703,152
 bytes of array payload respectively.
 

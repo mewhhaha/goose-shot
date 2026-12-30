@@ -144,7 +144,9 @@ fn layout(p: const Plan&, c: const Settings&) -> Layout {
              q.duration > 0 && q.start+q.duration > q.start && is_finite(q.start+q.duration)) {
             return Layout { Status.BadPour };
         }
-        if sim::tick_at(q.start+q.duration,c.hz) > c.limits.steps { return Layout { Status.StepLimit }; }
+        let start = sim::tick_at(q.start,c.hz);
+        let duration = sim::tick_at(q.duration,c.hz);
+        if start+duration > c.limits.steps { return Layout { Status.StepLimit }; }
     }
     if (p.keys.len == 0) != (p.pads.len == 0) || p.keys.len > 4096 || p.pads.len > 128 {
         return Layout { Status.BadMotion };
@@ -168,16 +170,22 @@ fn layout(p: const Plan&, c: const Settings&) -> Layout {
     Layout { status,n,bytes,reach }
 }
 
+fn first_after(keys: const Key[:], time: f32) -> i64 {
+    var a: i64 = 0;
+    var b = keys.len;
+    while a < b {
+        let i = (a+b)/2;
+        if time < keys[i].time { b = i; } else { a = i+1; }
+    }
+    a
+}
+
 fn pose(keys: const Key[:], time: f32) -> Key {
     if keys.len == 0 { return Key { time,float3_0 }; }
-    if time <= keys[0].time { return keys[0]; }
-    var a: i64 = 0;
-    var b = keys.len-1;
-    if time >= keys[b].time { return keys[b]; }
-    while b-a > 1 {
-        let i = (a+b)/2;
-        if time < keys[i].time { b = i; } else { a = i; }
-    }
+    let b = first_after(keys,time);
+    if b == 0 { return keys[0]; }
+    let a = b-1;
+    if b == keys.len || time == keys[a].time { return keys[a]; }
     let u = ramp(time,keys[a].time,keys[b].time);
     Key { time,lerp(keys[a].origin,keys[b].origin,u),lerp(keys[a].yaw,keys[b].yaw,u) }
 }
@@ -192,10 +200,12 @@ fn bounds(p: f32, radius: f32, start: f32, step: f32, count: i64) -> i64,i64 {
 
 fn area(g: const terrain::Grid&) -> f64 { (g.spacing.x as f64)*g.spacing.y }
 
-fn fraction(q: Pour, tick: i64, hz: i64) -> f64 {
+fn fraction(q: Pour, tick: f64, hz: i64) -> f64 {
+    // Recover exact grid times before adding, so e.g. two integral
+    // intervals cannot put the last grain into the following tick.
     let a = sim::tick_at(q.start,hz);
-    let b = sim::tick_at(q.start+q.duration,hz);
-    clamp((tick-a)/(b-a),0.0,1.0)
+    let duration = sim::tick_at(q.duration,hz);
+    clamp((tick-a)/duration,0.0,1.0)
 }
 
 // Splat a prescribed volume. The normalized kernel is clipped at the
