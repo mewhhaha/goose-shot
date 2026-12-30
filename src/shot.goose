@@ -11,6 +11,7 @@ import .terrain;
 import .soft;
 import .fracture;
 import .foliage;
+import .grass;
 import .options;
 import .inspect;
 import .fit;

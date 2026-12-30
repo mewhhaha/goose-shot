@@ -37,6 +37,7 @@ MODULES = {
     "rigid": ("rigid", "Shape Body Plane Impact Config Pose State reset solve pose transform"),
     "groom": ("groom", "Brush Stroke Style Dynamics Guide Knot State clear reset guide scatter solve point fibres"),
     "foliage": ("foliage", "Tree grow"),
+    "grass": ("grass", "Patch Blade Vertex Clump triangles grow material bloom"),
     "fracture": ("fracture", "Piece Surface Block voronoi mesh"),
     "soft": ("soft", "Config State bind solve center volume surface"),
     "water": ("water", "Drop Barrier Pool State frequency solve height surface"),
