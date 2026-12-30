@@ -176,7 +176,9 @@ fn film<Draw,Read,Shade>(var spec: Film, readers: const importer::Reader[:], eff
     let builtin_input = if project && readers.len > 0 {
         var result = importer::Result {};
         if !importer::decode(model,opt.input,readers,result,opt.custom,false,Read) { fail(result.error); }
-        if opt.input_deps { print("{\"version\":1,\"files\":[",result.related,"]}"); }
+        if opt.input_deps {
+            print("{\"version\":1,\"files\":[",result.related,"],\"observed\":[",result.observed,"]}");
+        }
         ""
     } else { opt.input };
     let issue = with_input(model,builtin_input,opt.clip) { input =>

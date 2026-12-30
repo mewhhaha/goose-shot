@@ -3,6 +3,7 @@
 namespace importer;
 import .inspect;
 import .format_path;
+import .image_png;
 import json;
 
 struct Reader {
@@ -25,6 +26,7 @@ struct File {
 root struct Result {
     error: u8[>..] = [], line: i64 = 0,
     related: u8[>..] = [], // JSON string list, excluding brackets
+    observed: u8[>..] = [], // parallel list of byte counts and checksums, or null
 }
 
 fn native(path: const u8[:]) -> bool {
@@ -106,10 +108,27 @@ fn option(file: const File&, key: const u8[:], fallback: const u8[:] = "") -> co
     fallback
 }
 
-// Report a runtime input, resolving any relative URI at the reader.
-fn dependency(result: Result&, path: const u8[:]) {
-    if result.related.len > 0 { result.related.push(','); }
+fn related_path(result: Result&, path: const u8[:]) {
+    if result.related.len > 0 {
+        result.related.push(',');
+        result.observed.push(',');
+    }
     json::format_string(result.related,path);
+}
+
+// Existing path-only readers can still report files. A manifest build
+// repeats discovery exports once it has a snapshot of these paths.
+fn dependency(result: Result&, path: const u8[:]) {
+    related_path(result,path);
+    result.observed.append("null");
+}
+
+// Fingerprint the borrowed bytes now, before the reader reuses its buffer.
+// Never reopen the path here. It may have changed since read_file.
+fn dependency(result: Result&, path: const u8[:], bytes: const u8[:]) {
+    related_path(result,path);
+    let table = png::crc_table();
+    format(result.observed,"[",bytes.len,",",png::crc32(bytes,table),",",png::adler(bytes),"]");
 }
 
 fn problem(result: Result&, path: const u8[:], reader: const u8[:], reason: const u8[:]) -> bool {
@@ -138,6 +157,7 @@ fn decode<Read>(model: Scene&, path: const u8[:], readers: const Reader[:], resu
                 settings: Settings, geometry_only: bool) -> bool {
     result.error.clear();
     result.related.clear();
+    result.observed.clear();
     result.line = 0;
     let bad = check(readers);
     if bad.len > 0 { return problem(result,path,"registry",bad); }

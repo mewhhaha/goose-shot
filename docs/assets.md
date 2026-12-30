@@ -138,6 +138,14 @@ saves a source after the compiler has read it but before the builder
 records the result, the builder rejects the stale result. Rerun the
 command to compile the updated file.
 
+For [custom readers](readers.md#track-related-files), the builder also
+compares each reported buffer with its file, checks that the same file
+has consistent contents across outputs and checks it again at publication.
+If another editor saves the palette during a model or thumbnail export,
+a mismatch rejects the group and keeps the previous receipt. Rerun after
+the save finishes. Use `--clean` once if an older builder may have
+published a mixed set.
+
 List custom runtime reads in `inputs`. When changing module search paths
 or build plugins outside the recorded compiler dependencies, use
 `--clean`. This ignores the receipts and regenerates the outputs. The

@@ -63,6 +63,28 @@ def rollback(folder):
             assert "test interrupted" in str(error)
     assert [p.read_text() for p in pairs] == ["good-0", "good-1", "good-2"]
 
+    palette = folder / "palette"
+    palette.write_bytes(b"old")
+    inputs = assets.snapshot([palette])
+    stage = folder / "second-stage"
+    stage.mkdir()
+    pairs = {dest:stage / source.name for dest, source in pairs.items()}
+    for source in pairs.values():
+        source.write_bytes(b"new")
+
+    def change_palette(source, dest):
+        if source.name == "next-2":
+            palette.write_bytes(b"changed")
+        return replace(source, dest)
+
+    with patch.object(Path, "replace", change_palette):
+        try:
+            assets.publish(pairs, inputs)
+            raise AssertionError("an edit during publication should trigger rollback")
+        except ValueError as error:
+            assert "changed during publication" in str(error)
+    assert [p.read_text() for p in pairs] == ["good-0", "good-1", "good-2"]
+
 
 def check(project):
     manifest = project/"game.json"

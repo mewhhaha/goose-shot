@@ -87,7 +87,7 @@ fn read(model: Scene&, file: const importer::File&, log: importer::Result&) -> c
     if paint.len > 0 && !file.geometry_only {
         var bytes: u8[>..] = [];
         if !read_file(paint,bytes) { return "cannot read color-file"; }
-        importer::dependency(log,paint);
+        importer::dependency(log,paint,bytes[..]);
         let rgb,ok = triple(trim(bytes));
         if !ok || !nonnegative(rgb) || !nonnegative(float3_1-rgb) { return "expected three linear color values in [0,1]"; }
         color = rgb;
