@@ -49,6 +49,7 @@ MODULES = {
     "rigid": ("rigid", "Shape Body Plane Impact Config Pose State reset solve pose transform"),
     "groom": ("groom", "Brush Stroke Style Dynamics Guide Knot State clear reset guide scatter solve point fibres"),
     "scatter": ("scatter", "Prototype Plan Report place"),
+    "ecology": ("ecology", "Layer Prototype Rule Zone Edit Placement Counts Patch Binding counts generate instantiate"),
     "species": ("species", "Form Stage Detail Profile Branch Leaf Counts Tree oak pine willow estimate socket grow season"),
     "foliage": ("foliage", "Tree grow"),
     "grass": ("grass", "Patch Blade Vertex Clump triangles grow material bloom"),
