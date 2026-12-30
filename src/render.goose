@@ -41,6 +41,7 @@ root struct Shading {
     emission_only: bool = false,
     has_emission: bool = false,
     has_fibers: bool = false,
+    has_diffusion: bool = false,
     plan: EdgeSetup[>..] = [],
     offsets: i32[>..] = [],
     order: i32[>..] = [],
@@ -123,7 +124,9 @@ fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, sha
     let point = s.suns.len == 0 && s.lights.len == 1 && s.lights[0].u == float3_0;
     shaders.has_emission = false;
     shaders.has_fibers = false;
+    shaders.has_diffusion = false;
     for &m in s.materials {
+        if diffusion_enabled(m) { shaders.has_diffusion = true; }
         if m.anisotropy > 0 || m.sheen_color != float3_0 { shaders.has_fibers = true; }
         if m.emission != float3_0 { shaders.has_emission = true; }
         let f = finish(m);
@@ -183,7 +186,7 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
     }
     if !done { camera_setup(s,cfg,w,lut,shaders); }
     if cfg.pass != Pass.Beauty || shaders.emission_only { prepare_masks(tree,w,s); return; }
-    if (grid.size == 0 && (s.lights.len > 0 || s.suns.len > 0)) || cfg.bounces > 1 {
+    if shaders.has_diffusion || (grid.size == 0 && (s.lights.len > 0 || s.suns.len > 0)) || cfg.bounces > 1 {
         build_tree(tree, w);
     }
     prepare_masks(tree,w,s);
@@ -258,7 +261,8 @@ inline fn light_half(wi: float3, wo: float3) -> float3 {
 
 fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&,
                f: const Finish&, view: const ViewTerms&, pt: const SamplePoint&, id: i32, weights: const Lobes&,
-               paired: bool, key: u32, sample: i64, spp: i64, panels: const ShadowPanel[:] = []) -> float3 {
+               paired: bool, key: u32, sample: i64, spp: i64, panels: const ShadowPanel[:] = [],
+               diffuse_only: bool = false) -> float3 {
     var light = float3_0;
     let wo = view.wo;
     // Keep light sampling scalar in the hot loop. Goose's Wasm output
@@ -302,7 +306,7 @@ fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGr
             let pdf = masked_density(weights,f,view.base_gv,view.coat_gv,nl,nh,h);
             scale *= power_heuristic(1.0/(l.area*scale), pdf);
         }
-        let term = evaluate_view(f, view, nl, dot(wo,h), nh,h);
+        let term = evaluate_view(f, view, nl, dot(wo,h), nh,h,diffuse_only);
         light.x += term.x*l.intensity.x*scale;
         light.y += term.y*l.intensity.y*scale;
         light.z += term.z*l.intensity.z*scale;
@@ -410,6 +414,57 @@ fn mapped_point(s: const Scene&, w: const World&, grid: const ShadowGrid&, lut: 
       glow.z + term.z*l.intensity.z*scale)
 }
 
+// Diffuse-only direct lighting at an entry point. Retain the exit tint,
+// view-dependent substrate and layer attenuation. Reuse light samples for
+// entry and exit so a constant planar irradiance gives an exact zero delta.
+fn diffusion::incident(tree: const Tree&, grid: const ShadowGrid&, shaders: const Shading&,
+                       f: const Finish&, view: const ViewTerms&, pt: const SamplePoint&, id: i32,
+                       weights: const Lobes&, paired: bool, key: u32, sample: i64, spp: i64) -> float3 {
+    var light = direct_view(shaders.lights,tree,grid,f,view,pt,id,weights,paired,key,sample,spp,shaders.opaque,true);
+    if shaders.suns.len > 0 {
+        light += direct_suns(shaders.suns,tree,f,view,pt,id,weights,paired,key+0x9b48e621,sample,spp,shaders.opaque,true);
+    }
+    light
+}
+
+// Sample a compact radial kernel proportional to 1-d²/r². Project the
+// tangent disk back onto the real geometry and fall back to the original
+// sample at open boundaries or changes of object, material or facing.
+fn diffusion::gather(w: const World&, tree: const Tree&, grid: const ShadowGrid&, shaders: const Shading&,
+                     m: const Material&, f: const Finish&, view: const ViewTerms&, pt: const SamplePoint&, id: i32,
+                     weights: const Lobes&, paired: bool, key: u32, sample: i64, spp: i64) -> float3 {
+    let source = incident(tree,grid,shaders,f,view,pt,id,weights,paired,key,sample,spp);
+    let frame = basis(pt.g);
+    let taps: i64 = if spp == 1 { 4 } else if spp < 4 { 2 } else { 1 };
+    let r = m.subsurface_radius;
+    let radii = [r.x,r.y,r.z];
+    var delta = float3_0;
+    for i in taps {
+        let j: f32 = sample*taps+i;
+        let u = (j+uniform(key+0xa1229dd3))/(spp*taps);
+        let q = disk(1.0-sqrt(max(0.0,1.0-u)),fract(uniform(key+0x7d1548b9)+j*0.381966011));
+        let dir = frame.x*q.x+frame.y*q.y;
+        for radius,k in radii {
+            if radius == 0 || (k >= 1 && radius == r.x) || (k == 2 && radius == r.y) { continue; }
+            let axis = v(if r.x == radius { 1 } else { 0 },if r.y == radius { 1 } else { 0 },
+                         if r.z == radius { 1 } else { 0 });
+            let lift = max(0.00001,radius*0.5);
+            let start = pt.p+dir*radius+pt.g*lift;
+            if !finite3(start) { continue; }
+            let hit = trace(tree,start,-pt.g,lift*2,-1,false);
+            if hit.id < 0 || w.facets[id].object != w.facets[hit.id].object ||
+               w.facets[id].material != w.facets[hit.id].material { continue; }
+            let p = start-pt.g*hit.t;
+            let donor = surface(w,hit.id,p,-pt.g,hit.u,hit.v);
+            if donor.front != pt.front || dot(donor.g,pt.g) < 0.5 ||
+               length_sq(p-pt.p) > radius*radius { continue; }
+            let light = incident(tree,grid,shaders,f,view,donor,hit.id,weights,paired,key,sample,spp);
+            delta += (light-source)*axis;
+        }
+    }
+    delta*(m.subsurface/taps)
+}
+
 fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
             lut: const Energy&, shaders: const Shading&, cfg: Render, var pt: SamplePoint,
             var id: i32, var wo: float3, key: u32, sample: i64) -> float3 {
@@ -447,6 +502,12 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
             let sun = direct_suns(shaders.suns,tree,look,view,pt,id,weights,more || sharp,
                                   key + (bounce as u32)*0x36ab29d7 + 0x9b48e621,sample,cfg.spp,shaders.opaque);
             result += throughput*sun;
+        }
+        if diffusion_enabled(m) && look.kd != float3_0 && (shaders.lights.len > 0 || shaders.suns.len > 0) {
+            let delta = diffusion::gather(w,tree,grid,shaders,m,look,view,pt,id,weights,more || sharp,
+                                          key+(bounce as u32)*0x36ab29d7,sample,cfg.spp);
+            result += throughput*delta;
+            result = v(max(0.0,result.x),max(0.0,result.y),max(0.0,result.z));
         }
         if !more && !sharp { break; }
         let path = scatter_view(m,look,view,weights,pt.n,pt.front,color,state);
@@ -537,7 +598,7 @@ fn primary_color(s: const Scene&, w: const World&, tree: const Tree&, grid: cons
 }
 
 inline fn smooth_receiver(m: const Material&) -> bool {
-    m.anisotropy == 0 && m.sheen_color == float3_0 && !has_finish_maps(m) && m.emission_texture < 0 && m.normal_texture < 0 && m.transmission <= 0.0 &&
+    !diffusion_enabled(m) && m.anisotropy == 0 && m.sheen_color == float3_0 && !has_finish_maps(m) && m.emission_texture < 0 && m.normal_texture < 0 && m.transmission <= 0.0 &&
     m.roughness >= 0.12 && (m.clearcoat == 0.0 || m.coat_roughness >= 0.12)
 }
 
@@ -619,7 +680,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
         shade_blocks(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,out,weight,area);
         return;
     }
-    if cfg.pass == Pass.Beauty && !shaders.has_fibers && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 && s.wear_layers.len == 0 && s.shader_bindings.len == 0 && s.colors.len == 0 && !cam.orthographic {
+    if cfg.pass == Pass.Beauty && !shaders.has_fibers && !shaders.has_diffusion && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 && s.wear_layers.len == 0 && s.shader_bindings.len == 0 && s.colors.len == 0 && !cam.orthographic {
         point_strip(s, grid, w.facets, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out,
                     weight, cfg.interpolate,area,shaders.has_emission,cfg.transparent);
         return;
@@ -661,7 +722,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
             match pass {
                 Beauty => {
                     let wo = unit_xyz(-dir.x,-dir.y,-dir.z);
-                    if point {
+                    if point && !diffusion_enabled(m) {
                         rgb_out = mapped_point(s,w,grid,lut,shaders,pt,id,wo);
                     } else {
                         let key = (y*cam.width + x) as u32 + cfg.seed;

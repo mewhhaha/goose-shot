@@ -57,7 +57,8 @@ fn solar_sample(l: const SolarDisk&, sample: i64, count: i64, key: u32) -> float
 
 fn direct_suns(disks: const SolarDisk[:], tree: const Tree&, f: const Finish&, view: const ViewTerms&,
                pt: const SamplePoint&, id: i32, weights: const Lobes&, paired: bool,
-               key: u32, sample: i64, spp: i64, panels: const ShadowPanel[:]) -> float3 {
+               key: u32, sample: i64, spp: i64, panels: const ShadowPanel[:],
+               diffuse_only: bool = false) -> float3 {
     var sum = float3_0;
     let origin = pt.p + pt.g*0.00001;
     for &l,i in disks {
@@ -73,7 +74,7 @@ fn direct_suns(disks: const SolarDisk[:], tree: const Tree&, f: const Finish&, v
             let pdf = masked_density(weights,f,view.base_gv,view.coat_gv,nl,nh,h);
             weight = power_heuristic(l.pdf,pdf);
         }
-        sum += evaluate_view(f,view,nl,dot(view.wo,h),nh,h)*l.power*weight;
+        sum += evaluate_view(f,view,nl,dot(view.wo,h),nh,h,diffuse_only)*l.power*weight;
     }
     sum
 }
