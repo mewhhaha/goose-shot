@@ -2,6 +2,8 @@
 // visibility bit between poses. Nothing from the source scene is retained.
 namespace qa;
 import .world;
+import .subjects;
+import json;
 
 struct Settings {
     object: i64 = -1,
@@ -15,7 +17,7 @@ struct Counts {
     near: i64 = 0, offscreen: i64 = 0, edge: i64 = 0, jumps: i64 = 0, visibility: i64 = 0,
 }
 
-enum Reason { Outside, Behind, Missing, Nonfinite, Hidden }
+enum Reason { Outside, Behind, Missing, Nonfinite, Hidden, Ambiguous }
 enum Issue {
     Near { min_depth: f32 },
     Offscreen { reason: Reason },
@@ -40,6 +42,7 @@ root struct State {
     width: i64 = 0, height: i64 = 0, near_plane: f32 = 0.0,
     settings: Settings = Settings {},
     jump_px: f32 = 0.0,
+    selector: u8[>..] = [],
     history: Observation[>..] = [],
     findings: Finding[>..] = [],
 }
@@ -165,10 +168,21 @@ fn inspect(state: State&, s: const Scene&, cam: const View&, id: i64, first: boo
 // Pass a validated scene and its center-sample pinhole view. Changing the
 // selection or resolution, or seeking back, resets history but keeps totals.
 fn check(state: State&, s: const Scene&, cam: const View&, number: i64, settings: Settings = Settings {}) {
+    check_slot(state,s,cam,number,settings,settings.object,"");
+}
+
+// The CLI resolves a name at every pose. Keep its one history entry
+// even when a different instance now precedes the requested subject.
+fn check_slot(state: State&, s: const Scene&, cam: const View&, number: i64,
+              settings: Settings, slot: i64, selector: const u8[:]) {
     let compare = state.frame >= 0 && number > state.frame && cam.width == state.width &&
                   cam.height == state.height && settings.object == state.settings.object &&
-                  settings.include_large == state.settings.include_large;
-    if !compare { state.history.clear(); }
+                  settings.include_large == state.settings.include_large && selector == state.selector[..];
+    if !compare {
+        state.history.clear();
+        state.selector.clear();
+        state.selector.append(selector);
+    }
     state.previous_frame = if compare { state.frame } else { -1 };
     state.frame = number;
     state.width = cam.width;
@@ -180,16 +194,19 @@ fn check(state: State&, s: const Scene&, cam: const View&, number: i64, settings
     state.current = Counts { frames: 1 };
 
     // An explicit ID occupies one slot even when absent from the pose.
-    let selected = settings.object >= 0;
+    let selected = selector.len > 0 || settings.object >= 0;
     let count = if selected { 1 } else { s.instances.len };
     let before = state.history.len;
     state.history.resize(max(before,count), Observation {});
     var refs = FaceReferences {};
     for i in state.history.len {
-        let id = if selected { settings.object } else { i };
+        let id = if selected { slot } else { i };
         let old = state.history[i];
         var now = Observation {};
-        if id >= s.instances.len {
+        if id < 0 {
+            let reason = if id == -2 { Reason.Ambiguous } else { Reason.Missing };
+            report(state,id,Issue.Offscreen { reason });
+        } else if id >= s.instances.len {
             if selected { report(state, id, Issue.Offscreen { Reason.Missing }); }
             else if !old.visible { continue; }
         } else if !s.materials[s.instances[id].material].camera_visible {
@@ -203,7 +220,7 @@ fn check(state: State&, s: const Scene&, cam: const View&, number: i64, settings
             state.current.ignored += 1;
             continue;
         } else {
-            now = inspect(state, s, cam, id, i >= before || old.hidden, refs);
+            now = inspect(state, s, cam, id, !selected && (i >= before || old.hidden), refs);
         }
         state.history[i] = now;
         if now.ignored {
@@ -244,20 +261,44 @@ fn format_counts(dst: u8[>..]&, c: Counts) {
 fn reason_name(reason: Reason) -> const u8[:] {
     match reason {
         Outside => "outside", Behind => "behind", Missing => "missing", Nonfinite => "nonfinite",
-        Hidden => "hidden",
+        Hidden => "hidden", Ambiguous => "ambiguous",
     }
 }
 
 fn format_frame(dst: u8[>..]&, state: const State&) {
+    var empty = Scene {};
+    var subjects = subject::Index {};
+    format_scene_frame(dst,state,empty,subjects,-1,"");
+}
+
+fn format_scene_frame(dst: u8[>..]&, state: const State&, s: const Scene&,
+                      subjects: const subject::Index&, slot: i64, selector: const u8[:]) {
     format(dst, "{\"type\":\"qa_frame\",\"frame\":",state.frame,",\"previous_frame\":");
     if state.previous_frame < 0 { format(dst,"null"); } else { format(dst,state.previous_frame); }
     format(dst, ",\"width\":",state.width,",\"height\":",state.height,",\"near_plane\":",state.near_plane,
            ",\"margin_px\":",state.settings.margin_px,",\"jump_px\":",state.jump_px);
     format_counts(dst, state.current);
+    if slot >= 0 || selector.len > 0 {
+        dst.append(",\"selection\":{");
+        if selector.len > 0 {
+            dst.append("\"query\":");
+            json::format_string(dst,selector);
+            dst.push(',');
+        }
+        dst.append("\"object\":");
+        if slot < 0 { dst.append("null"); } else { format(dst,slot); }
+        subject::fields(dst,subjects,s,slot);
+        dst.push('}');
+    }
     format(dst, ",\"findings\":[");
     for item,i in state.findings {
         if i > 0 { dst.push(','); }
-        format(dst, "{\"object\":",item.object,",\"kind\":");
+        dst.append("{\"object\":");
+        if item.object < 0 { dst.append("null"); } else { format(dst,item.object); }
+        if item.object >= 0 && item.object < s.instances.len {
+            subject::fields(dst,subjects,s,item.object);
+        }
+        dst.append(",\"kind\":");
         match item.issue {
             Near n => { format(dst,"\"near\",\"min_depth\":",n.min_depth); },
             Offscreen o => { format(dst,"\"offscreen\",\"reason\":\"",reason_name(o.reason),"\""); },
@@ -268,6 +309,21 @@ fn format_frame(dst: u8[>..]&, state: const State&) {
         dst.push('}');
     }
     format(dst,"]}");
+}
+
+// Resolve and format while the pose is live. State never borrows scene text.
+fn report_pose(state: State&, s: const Scene&, cam: const View&, number: i64,
+               settings: Settings, selector: const u8[:]) -> const u8[:] {
+    var subjects = subject::Index {};
+    let problem = subject::index_scene(subjects,s);
+    if problem.len > 0 { return problem; }
+    let named = selector.len > 0;
+    let slot = if named { subject::resolve(subjects,s,selector) } else { settings.object };
+    check_slot(state,s,cam,number,settings,slot,selector);
+    var line: u8[>..] = [];
+    format_scene_frame(line,state,s,subjects,slot,selector);
+    print(line);
+    ""
 }
 
 fn format_summary(dst: u8[>..]&, state: const State&) {

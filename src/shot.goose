@@ -604,8 +604,8 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
                 }
                 let cam = view(s.camera, cfg.width, cfg.height);
                 if opt.audit {
-                    qa::check(audit, s, cam, number, opt.qa_settings);
-                    qa::print_frame(audit);
+                    let problem = qa::report_pose(audit,s,cam,number,opt.qa_settings,opt.qa_name);
+                    if problem.len > 0 { fail_pose(problem,number,step,opt.temporal); }
                     continue;
                 }
                 if opt.scout {

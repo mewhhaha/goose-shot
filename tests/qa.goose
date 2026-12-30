@@ -1,5 +1,6 @@
 import qa from "../src";
 import qa.mesh;
+import qa.subjects;
 import json;
 
 fn setup(s: Scene&) {
@@ -201,7 +202,37 @@ fn check_frustum() {
     check_json(q);
 }
 
+fn check_subjects() {
+    var s = Scene {};
+    setup(s);
+    var index = subject::Index {};
+    let group = add_node(s,-1,Transform {},"Group");
+    add_node(s,group,Transform {},"",0);
+    assert(subject::index_scene(index,s) == "");
+    assert(subject::resolve(index,s,"/Group") == 0);
+    instance(s,0,Transform {},Material {});
+    add_node(s,group,Transform {},"",1);
+    assert(subject::index_scene(index,s) == "");
+    assert(subject::resolve(index,s,"/Group") == -2);
+
+    // Rebuilding an index must drop bindings that disappeared.
+    s.nodes.clear();
+    assert(subject::index_scene(index,s) == "");
+    assert(subject::resolve(index,s,"Group") == -1);
+
+    var q = qa::State {};
+    let cam = view(s.camera,100,100);
+    qa::check(q,s,cam,0);
+    qa::check_slot(q,s,cam,1,qa::Settings {},1,"A");
+    assert(q.previous_frame == -1 && q.current.checked == 1);
+    qa::check_slot(q,s,cam,2,qa::Settings {},0,"A");
+    assert(q.previous_frame == 1);
+    qa::check_slot(q,s,cam,3,qa::Settings {},0,"B");
+    assert(q.previous_frame == -1);
+}
+
 fn main() {
+    check_subjects();
     check_motion();
     check_backgrounds();
     check_spawns();

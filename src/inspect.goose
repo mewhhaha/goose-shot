@@ -1,4 +1,5 @@
 import .interchange;
+import .subjects;
 import .render;
 import .pick_lights;
 import binary;
@@ -80,6 +81,11 @@ fn scout(s: const Scene&, cam: const View&, number: i64) {
 }
 
 fn inspect::report_scout(s: const Scene&, cam: const View&, number: i64, as_json: bool) -> const u8[:] {
+    var subjects = subject::Index {};
+    if as_json {
+        let issue = subject::index_scene(subjects,s);
+        if issue.len > 0 { return issue; }
+    }
     var refs = FaceReferences {};
     var line: u8[>..] = [];
     for inst, i in s.instances {
@@ -103,6 +109,8 @@ fn inspect::report_scout(s: const Scene&, cam: const View&, number: i64, as_json
         if as_json {
             line.clear();
             header(line,"scout",number,cam);
+            subject::fields(line,subjects,s,i);
+            vector(line,"world_origin",t.translation);
             format(line,",\"object\":",i,",\"mesh\":",inst.mesh,",\"material\":",inst.material,
                    ",\"behind\":",!visible,",\"clipped\":",clipped);
             if visible {
@@ -197,6 +205,10 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
            !is_finite(color.transmission) || !is_finite(depth) {
             return "non-finite intersection or material in --pick";
         }
+        var subjects = subject::Index {};
+        let issue = subject::index_scene(subjects,s);
+        if issue.len > 0 { return issue; }
+        subject::fields(line,subjects,s,f.object);
         format(line,",\"object\":",f.object,",\"mesh\":",s.instances[f.object].mesh,
                ",\"material\":",f.material,",\"triangle\":",h.id,",\"face\":",faces[h.id],",\"front\":",pt.front,
                ",\"depth\":",depth,",\"distance\":",(depth as f64)*length(ray),
