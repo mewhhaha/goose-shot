@@ -17,7 +17,7 @@ static func _vector(a, size: int) -> bool:
     if not a is Array or a.size() != size:
         return false
     for v in a:
-        if typeof(v) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(v):
+        if typeof(v) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(v) or abs(v) > 3.4e38:
             return false
     return true
 
@@ -26,6 +26,16 @@ static func _vec(a) -> Vector3:
 
 static func _integer(a) -> bool:
     return typeof(a) in [TYPE_INT, TYPE_FLOAT] and is_finite(a) and floor(a) == a
+
+# Reject files larger than the declared allocation before PNG decoding.
+static func _matches_header(path: String, size: Vector2i) -> bool:
+    var file := FileAccess.open(path,FileAccess.READ)
+    if not file or file.get_length() < 33:
+        return false
+    file.big_endian = true
+    if file.get_buffer(8).hex_encode() != "89504e470d0a1a0a" or file.get_32() != 13 or file.get_buffer(4).get_string_from_ascii() != "IHDR":
+        return false
+    return file.get_32() == size.x and file.get_32() == size.y and file.get_8() == 8 and file.get_8() == 6
 
 func load_atlas(path: String, budget: int = 268435456) -> String:
     if not FileAccess.file_exists(path):
@@ -65,6 +75,10 @@ func load_atlas(path: String, budget: int = 268435456) -> String:
     var required := size.x*size.y*4*layers.size()
     if required > budget or (oct and required != data.get("texture_bytes")):
         return "impostor texture budget or byte count mismatch"
+    for key in ["padding","extrude"]:
+        if not _integer(data.get(key)) or data[key] < 0 or data[key] > 8192:
+            return "invalid tile padding or extrusion"
+    var border := int(data.padding+data.extrude)
     var anchor := _vec(data.pivot)
     var axes: Array[Basis] = []
     var rects := PackedVector4Array()
@@ -74,7 +88,7 @@ func load_atlas(path: String, budget: int = 268435456) -> String:
         if not sample is Dictionary or not _vector(sample.get("rect"), 4):
             return "missing view rectangle"
         for component in sample.rect:
-            if not _integer(component):
+            if not _integer(component) or component < 0 or component > 8192:
                 return "non-integral view rectangle"
         var r := Rect2i(sample.rect[0], sample.rect[1], sample.rect[2], sample.rect[3])
         if not Rect2i(Vector2i.ZERO, size).encloses(r) or r.size.x != r.size.y or r.size.x < 1:
@@ -82,26 +96,42 @@ func load_atlas(path: String, budget: int = 268435456) -> String:
         if tile > 0 and r.size.x != tile:
             return "inconsistent tile sizes"
         tile = r.size.x
+        var stride := tile+2*border
+        var columns := size.x/stride
+        var index := rects.size()
+        if columns < 1 or size.x%stride != 0 or size.y%stride != 0 or (oct and columns != int(data.grid)):
+            return "invalid impostor grid dimensions"
+        if r.position != Vector2i(index%columns,index/columns)*stride+Vector2i.ONE*border:
+            return "misplaced impostor tile"
         for key in ["right", "up", "forward", "eye", "direction"]:
             if not _vector(sample.get(key), 3):
                 return "incomplete camera basis"
         var basis := Basis(_vec(sample.right), _vec(sample.up), _vec(sample.direction))
-        if abs(basis.determinant()-1.0) > 0.0001 or (basis.get_scale()-Vector3.ONE).length() > 0.0001 or (_vec(sample.forward)+basis.z).length() > 0.0001:
+        if not basis.is_finite() or not (basis.transposed()*basis).is_equal_approx(Basis.IDENTITY) or basis.determinant() < 0.0 or (_vec(sample.forward)+basis.z).length() > 0.0001:
             return "invalid camera basis"
+        var distance := (_vec(sample.eye)-anchor).dot(basis.z)
+        if not is_finite(distance) or distance <= 0 or (oct and (distance < data.depth_min or distance > data.depth_max)):
+            return "invalid camera distance"
         axes.append(basis)
         rects.append(Vector4(r.position.x, r.position.y, tile, tile))
-        distances.append((_vec(sample.eye)-anchor).dot(basis.z))
+        distances.append(distance)
     for component in data.pivot_px:
         if component < 0 or component > tile:
             return "impostor pivot outside tile"
+    var seen := {}
     var images: Array[Texture2D] = []
     for key in layers:
         var name = data.get(key)
         if not name is String or name.is_empty() or name != name.get_file() or name.get_extension().to_lower() != "png":
             return "expected sibling impostor PNG"
+        if seen.has(name):
+            return "duplicate impostor PNG"
+        seen[name] = true
         var file := path.get_base_dir().path_join(name)
         if not FileAccess.file_exists(file):
             return "missing impostor PNG"
+        if not _matches_header(file,size):
+            return "impostor PNG header mismatch"
         var image := Image.load_from_file(file)
         if image == null or image.get_size() != size or image.get_format() != Image.FORMAT_RGBA8:
             return "impostor PNG dimensions or format mismatch"
@@ -187,8 +217,10 @@ func select(direction: Vector3) -> Array:
 func update(card: MeshInstance3D, camera: Camera3D, mesh: Node3D = null, switch_distance: float = 0) -> String:
     if card == null or camera == null or meta.is_empty() or not card.get_parent() is Node3D:
         return "attach a card to its prop root first"
+    if not camera.is_inside_tree() or not card.is_inside_tree() or not card.material_override is ShaderMaterial or card.material_override.shader != shader:
+        return "card and camera must be active and use this impostor atlas"
     var model: Transform3D = card.get_parent().global_transform
-    if abs(model.basis.determinant()) < 1e-10:
+    if not model.is_finite() or abs(model.basis.determinant()) < 1e-10:
         return "singular prop transform"
     var to_camera := camera.global_position - model*pivot
     if mesh != null:

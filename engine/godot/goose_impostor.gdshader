@@ -122,7 +122,12 @@ void fragment() {
         if (samples[i].a > 0.04) { nearest = max(nearest,z); }
     }
     // One silhouette test after the blend avoids multiple alpha edges.
-    if (coverage < (use_depth ? 0.26 : 0.5)) { discard; }
+    // When the camera sits on a known view, use its 50% contour. Between
+    // captures, a surface may be hidden in some neighbors. Give the
+    // remaining depth-consistent samples more weight at those transitions.
+    float dominant = max(max(weights.x,weights.y),max(weights.z,weights.w));
+    float threshold = use_depth ? mix(0.26,0.5,smoothstep(0.55,0.95,dominant)) : 0.5;
+    if (coverage < threshold) { discard; }
     vec4 mixed = vec4(0.0);
     vec3 normal_sum = vec3(0.0);
     float travel = 0.0;

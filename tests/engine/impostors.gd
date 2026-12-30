@@ -44,7 +44,7 @@ func probe_atlas(name: String):
     if name == "full":
         check(bake.load_atlas("res://full.json",bake.texture_bytes-1) != "", "byte budget ignored")
         for change in [{"depth_encoding":"linear"},{"normal_encoding":"tangent"},{"size":[128,128],"texture_bytes":196608},
-                       {"depth":"ring.png"},{"image":"../full.png"},{"span":"bad"},{"pivot":[0,0]},{"grid":4},{"views":[1]}]:
+                       {"depth":"ring.png"},{"depth":"full.png"},{"bounds":[1,2,-1]},{"image":"../full.png"},{"span":"bad"},{"pivot":[0,0]},{"grid":4},{"views":[1]}]:
             var bad: Dictionary = description.duplicate(true)
             bad.merge(change,true)
             var file := FileAccess.open("res://broken.json", FileAccess.WRITE)
@@ -121,6 +121,9 @@ func orbit(name: String, directions: Array):
         worst = worst.max(Vector2(m.x,m.y))
         print(name, " ", i, " error ", snapped(m.x,0.0001), " centroid ", snapped(m.y,0.01))
         if i == 0:
+            if name in ["full","upper"]:
+                check(reference.get_pixel(177,166).a == 0 and result.get_pixel(177,166).a == 0,
+                      "filled the gap between trunk and fruit")
             reference.save_png("res://"+name+"-mesh.png")
             result.save_png("res://"+name+"-card.png")
             sun.rotation_degrees = Vector3(35,148,0)
@@ -132,8 +135,27 @@ func orbit(name: String, directions: Array):
                 check(change > 0.04, "moving light had no effect on normals")
             print("  lighting delta ", snapped(change,0.001))
     print(name, " worst silhouette error ", worst.x, " centroid displacement ", worst.y, " pivot drift ", max_drift, " px")
-    check(max_drift < 0.01 and worst.x < 0.14 and worst.y < 5.0, "failed orbit for "+name)
+    check(max_drift < 0.01 and worst.x < 0.08 and worst.y < 3.5, "failed orbit for "+name)
     card.free()
+
+func transformed():
+    var bake = atlases.full
+    var card: MeshInstance3D = bake.make_card()
+    prop.add_child(card)
+    prop.transform = Transform3D(Basis(Vector3(0.5,1.0,-0.15).normalized(),0.82).scaled(Vector3(1.3,1.15,0.73)),Vector3(-2,1.5,3))
+    var center: Vector3 = prop.transform*(bake.pivot+Vector3.UP*1.25)
+    camera.look_at_from_position(center+Vector3(0.35,0.12,1.0)*9,center,Vector3.UP)
+    sun.rotation_degrees = Vector3(-35,-25,0)
+    check(bake.update(card,camera,mesh,20) == "", "scaled mesh")
+    var reference := await capture()
+    check(bake.update(card,camera,mesh,5) == "", "scaled card")
+    var result := await capture()
+    var m := compare(reference,result)
+    var expected := compare(reference,reference)
+    print("scaled prop silhouette error ",m.x," brightness error ",absf(m.z-expected.z))
+    check(m.x < 0.08 and absf(m.z-expected.z) < 0.1, "incorrect scaled silhouette or normals")
+    card.free()
+    prop.transform = Transform3D.IDENTITY
 
 func bench():
     var bake = atlases.full
@@ -181,6 +203,11 @@ func run():
     viewport.transparent_bg = true
     viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
     root.add_child(viewport)
+    var sky := Environment.new()
+    sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    sky.ambient_light_color = Color.WHITE
+    sky.ambient_light_energy = 0.12
+    camera.environment = sky
     viewport.add_child(camera)
     camera.current = true
     viewport.add_child(sun)
@@ -198,8 +225,8 @@ func run():
         await orbit("full",overhead+[Vector3(0.3,-0.02,-0.9),Vector3(0.3,0.02,-0.9),
             Vector3(0.65,-0.83,0.41),Vector3.DOWN,Vector3(0.01,-1,-0.02)])
         await orbit("upper",overhead)
-        if "--no-bench" not in OS.get_cmdline_user_args():
-            await bench()
+        await transformed()
+        await bench()
     if not failed:
         print("Godot impostors passed")
     quit(1 if failed else 0)
