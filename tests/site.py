@@ -4,11 +4,12 @@ from fractions import Fraction
 from html.parser import HTMLParser
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess as sp
 import sys
 import zipfile
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree
 
 DOCS = Path("docs")
@@ -62,6 +63,26 @@ def check_links(page):
                 assert parts.fragment in (icons if parts.path else page.ids), url
 
 
+def guide_links():
+    # The pipeline guide and README link to individual workflows across
+    # the repository. Check local inline links against files and headings.
+    for path in [Path("README.md"), *DOCS.rglob("*.md")]:
+        text = path.read_text(encoding="utf-8")
+        for link in re.findall(r"\]\(([^ )\n]+)\)", text):
+            uri = urlsplit(link)
+            if link.startswith(SITE):
+                target = DOCS / unquote(urlsplit(link[len(SITE):]).path)
+            elif uri.netloc or uri.scheme:
+                continue
+            else:
+                target = path.parent / unquote(uri.path) if uri.path else path
+            assert target.exists(), (path, link)
+            if uri.fragment and target.suffix == ".md":
+                headings = re.findall(r"^#+ (.+)$", target.read_text(encoding="utf-8"), re.M)
+                anchors = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
+                assert unquote(uri.fragment) in anchors, (path, link)
+
+
 def game_assets(page):
     # The small WebGL viewer only needs the subset exported by Wayfinder.
     # Catch incompatible geometry before publishing a broken preview.
@@ -86,9 +107,18 @@ def game_assets(page):
         assert {"POSITION", "NORMAL", "TEXCOORD_0"} <= primitive["attributes"].keys()
         faces += model["accessors"][primitive["indices"]]["count"] // 3
     assert faces == 5220
-    with zipfile.ZipFile(DOCS / "gallery/cascade-godot.zip") as archive:
-        assert archive.read("cascade.glb") == (DOCS / "gallery/cascade.glb").read_bytes()
-        assert b"res://cascade.tscn" in archive.read("project.godot")
+    projects = {"cascade": "cascade", "postmark": "postmark", "alder-ford": "valley"}
+    links = [tag for tag in page.tags if "project" in tag.get("class", "").split()]
+    assert len(links) == len(projects)
+    for link, (project, scene) in zip(links, projects.items()):
+        assert link["href"] == f"gallery/{project}-godot.zip" and "download" in link
+        assert project.replace("-", " ") in link["aria-label"].lower()
+        with zipfile.ZipFile(DOCS / link["href"]) as archive:
+            assert archive.testzip() is None
+            assert f'res://{scene}.tscn'.encode() in archive.read("project.godot")
+            assert archive.read(scene + ".tscn")
+            if project == "cascade":
+                assert archive.read("cascade.glb") == (DOCS / "gallery/cascade.glb").read_bytes()
 
 
 def movie(path, frames, fps, aspect):
@@ -141,5 +171,6 @@ if __name__ == "__main__":
     page.feed((DOCS / "index.html").read_text(encoding="utf-8"))
     page.close()
     check_links(page)
+    guide_links()
     game_assets(page)
     check_films(page, Path(sys.argv[1]) if len(sys.argv) > 1 else None)
