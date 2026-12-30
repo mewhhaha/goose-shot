@@ -49,8 +49,11 @@ fn add_spans(cells: Coverage[>..]&, grid: ShadowGrid&, index: i32, near: f32, fa
     let ac = (c.x-a.x) / max(c.y-a.y,1.0e-20);
     let ab = (b.x-a.x) / max(b.y-a.y,1.0e-20);
     let bc = (c.x-b.x) / max(c.y-b.y,1.0e-20);
-    let top = clamp((a.y-0.001) as! i64,0,n-1);
-    let bot = clamp((c.y+0.001) as! i64,0,n-1);
+    // Bound the integral values before small_index. The endpoint
+    // of a half-open interval may itself be n.
+    let limit: f32 = n;
+    let top = small_index(floor(clamp(a.y-0.001,0.0,limit-1.0)));
+    let bot = small_index(floor(clamp(c.y+0.001,0.0,limit-1.0)));
     for row in top..bot+1 {
         let y: f32 = row;
         let y0 = max(y, a.y);
@@ -66,14 +69,14 @@ fn add_spans(cells: Coverage[>..]&, grid: ShadowGrid&, index: i32, near: f32, fa
             l = min(a.x,min(b.x,c.x));
             r = max(a.x,max(b.x,c.x));
         }
-        let start = row*n + clamp((l-0.001) as! i64,0,n-1);
-        let stop = row*n + clamp((r+0.001) as! i64,0,n-1)+1;
+        let start = row*n + small_index(floor(clamp(l-0.001,0.0,limit-1.0)));
+        let stop = row*n + small_index(floor(clamp(r+0.001,0.0,limit-1.0)))+1;
         cells.push(Coverage {start, stop, index, near});
         if y0 <= y && y1 >= y+1.0 {
             let xl = max(min(x0,x2),min(x1,x3));
             let xr = min(max(x0,x2),max(x1,x3));
-            let inner = row*n + clamp(ceil(xl+0.001) as! i64,0,n);
-            let last = row*n + clamp(floor(xr-0.001) as! i64,0,n);
+            let inner = row*n + small_index(clamp(ceil(xl+0.001),0.0,limit));
+            let last = row*n + small_index(clamp(floor(xr-0.001),0.0,limit));
             if inner < last {
                 for &q in grid.far[inner..last] { q = min(q,far); }
             }
@@ -88,7 +91,8 @@ inline fn bin_coord(x: f32, z: f32, n: i64) -> i64 {
     min(n-1, (k * 0.5 * (1.0 + x / max(z + abs(x), 1.0e-30))) as! i64)
 }
 
-fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64) {
+fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64,
+               check_faces: bool = true) {
     assert(n >= 2 && n <= 2048);
     grid.origin = origin;
     grid.local.clear();
@@ -220,7 +224,7 @@ fn shadow_grid(grid: ShadowGrid&, w: const World&, origin: float3, n: i64) {
         }
     }
 
-    if grid.planar { certify(grid,w,cells); }
+    if grid.planar && check_faces { certify(grid,w,cells); }
 }
 
 struct Support { a: float3, b: float3, c: float3 }

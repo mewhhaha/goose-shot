@@ -81,11 +81,15 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
     }
     grid.size = 0;
     if point {
-        // Scale angular bins with geometry density. Cap the table at
-        // 512 squared and avoid paying for a large grid on small scenes.
+        // A sparse preview may shade fewer samples than it has
+        // triangles. In that case the angular grid alone is cheaper
+        // than proving which faces can skip per-sample shadow tests.
         let count: f32 = w.facets.len;
-        let size = clamp((ceil(sqrt(6.0*count)/64.0) as i64)*64,128,512);
-        shadow_grid(grid, w, s.lights[0].center, size);
+        let samples = cfg.width * cfg.height * cfg.spp;
+        let preview = cfg.bounces == 1 && samples < w.facets.len*12;
+        let scale: f32 = if preview { 1.0 } else { 6.0 };
+        let size = clamp((ceil(sqrt(scale*count)/64.0) as i64)*64,128,512);
+        shadow_grid(grid, w, s.lights[0].center, size, !preview);
     }
     if (grid.size == 0 && s.lights.len > 0) || cfg.bounces > 1 {
         build_tree(tree, w);

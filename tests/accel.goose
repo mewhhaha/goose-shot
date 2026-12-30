@@ -156,6 +156,11 @@ fn check_shadows(run: i64) {
     for origin in [v(2.4,4.3,1.3),v(-1.3,-4.7,1.1),v(0,5,0),v(-2,3.8,-1.7)] {
         shadow_grid(grid,w,origin,64);
         assert(grid.planar && grid.size == 64);
+        // A sparse preview skips per-face certification. Its coarser
+        // angular grid must make the same visibility decisions.
+        var preview = ShadowGrid {};
+        shadow_grid(preview,w,origin,32,false);
+        assert(preview.local.len == 0 && preview.size == 32);
         for &face,i in w.facets {
             let a = w.vertices[face.idx.x].p;
             let b = w.vertices[face.idx.y].p;
@@ -167,6 +172,7 @@ fn check_shadows(run: i64) {
                 let h = reference(w,origin,p-origin,0.999999,id);
                 let occluded = !grid.unoccluded[i] && blocked(grid,p,id);
                 assert(occluded == (h.id >= 0));
+                assert((!preview.unoccluded[i] && blocked(preview,p,id)) == occluded);
                 if occluded { shadowed += 1; } else { clear += 1; }
             }
         }
