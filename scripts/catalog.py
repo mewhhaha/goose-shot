@@ -24,6 +24,8 @@ MODULES = {
     "types": ("films", "Mesh MeshRange Transform ActionRange PatternKind Pattern Texture UVSets Material Instance "
               "Camera Light Sun Scene SceneNode v at add_mesh add_material instance clear_scene"),
     "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_origin camera_ray project"),
+    "cage": ("cage", "Model Face Corner Half Edge Pair RenderMap Section point face quad tube copy seal find triangulate from_obj"),
+    "cage_loops": ("cage", "Selection Remap select_loop select_ring cut slide dissolve bridge"),
     "mesh": ("modeling", "rectangle panel plane cyclorama lathe_profile lathe ring uv_sphere sphere "
              "torus cylinder box rounded_box LoftOptions loft SweepPoint sweep spline subdivide "
              "recompute_normals twist"),
@@ -65,6 +67,10 @@ MODULES = {
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
             "sample swing reach Delta Morph capture morph Influence Weights pair skin SurfacePin sample_pin"),
     "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),
+    "garment_bind": ("garment", "Fabric Settings Weld Seam Status Report Particle Edge Bend Stitch State reset bind"),
+    "garment": ("garment", "step solve surface bytes"),
+    "garment_sleeve": ("garment", "Sleeve Pattern sleeve sew"),
+    "garment_detail": ("garment", "Space DetailPin Detail bind_detail restore drape unpose"),
     "body_binding": ("rigid", "bind_body"),
     "rigid": ("rigid", "Shape Body Plane Impact Config Pose State reset solve pose transform"),
     "groom": ("groom", "Brush Stroke Style Dynamics Guide Knot State clear reset guide scatter solve point fibres"),
