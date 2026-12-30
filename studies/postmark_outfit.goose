@@ -198,7 +198,9 @@ fn coat(s: Scene&, actor: const rig::Skeleton&, mat: i32) {
         Row {0.372,0.041,0.041,dark}
     ];
     let rim = mesh_circle(ARM_SIDES);
+    var seam: i64[2] = [0;2];
     for i in 2 {
+        seam[i] = m.positions.len;
         let arm = (11+3*i) as i32;
         let elbow = (STRIDE_BONES+i*HELPERS+1) as i32;
         let yoke = elbow+1;
@@ -245,12 +247,19 @@ fn coat(s: Scene&, actor: const rig::Skeleton&, mat: i32) {
     }
     recompute_normals(m);
     for i in 2 {
+        let side: f32 = 2*i-1;
+        // The narrow rear seam rolls under the sleeve on a full backswing.
+        // Tip its two end normals towards the torso by about two degrees.
+        for j in 7..9 {
+            let k = if i == 0 { j } else { ARM_SIDES-j };
+            let id = seam[i]+k;
+            m.normals[id] = normalize(m.normals[id]+v(-0.04*side,0,0));
+        }
         // At the armpit the wide torso faces dwarf the narrow seam.
         // Set the tangent halfway between the sleeve and side panel.
         for j in 9..16 {
             let a,b = armhole(j,i);
             let id = grid[(a+top)*HOOPS+b];
-            let side: f32 = 2*i-1;
             let turn = smooth(4-abs(12-j),0,3.8);
             let n = v(0.5*side,-0.86,(j-12)*0.25*side);
             m.normals[id] = normalize(lerp(m.normals[id],n,turn));

@@ -204,6 +204,17 @@ fn main() {
     layers();
     for tall in [0 as f32,0.5,1.0] { contacts(line,tall); }
     effort(line);
+    // Without the greeting, the full backswing rolls the rear seam
+    // under the arm. Check the three frames around the deepest bend.
+    for tall in [0 as f32,1] {
+        for frame in 31..34 {
+            var actor = rig::Skeleton {};
+            let take = postmark::perform(actor,line,(frame as f32)/60,tall,0);
+            var s = Scene {};
+            postmark::character(s,actor,postmark::proportions(tall),take,true);
+            folds(s);
+        }
+    }
     // The full reach of the free sleeve and the forward ankle bend
     // exercise small triangles that can fold only on the taller build.
     for frame in [2,11,45,79,141] {
