@@ -113,3 +113,7 @@ use area-weighted smoothing, or polygon normals when the final
 `triangulate` argument is true. The derived mesh splits at differences in
 corner attributes. `RenderMap` links render vertices back to logical IDs
 and triangles back to face IDs and material slots for later grouping.
+
+Use [Catmull–Clark subdivision](subdivision.md) for a smooth preview
+or final mesh with per-edge creases. The original points, polygons
+and selections remain available for the next edit.
