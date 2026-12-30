@@ -7,6 +7,7 @@ import .body_binding;
 import .rig;
 import .rig_export;
 import .ik;
+import .action;
 import .weights;
 import .groom;
 import .scatter;
