@@ -5,6 +5,8 @@ from pathlib import Path
 import struct
 import subprocess
 
+from png_reader import decode_png
+
 out = Path("build/variants")
 out.mkdir(parents=True, exist_ok=True)
 glb = out / "shield.glb"
@@ -37,7 +39,15 @@ def check(doc):
 
 run("--export", glb)
 raw = glb.read_bytes()
-check(json.loads(raw[20:20+struct.unpack_from("<I", raw, 12)[0]]))
+size = struct.unpack_from("<I", raw, 12)[0]
+model = json.loads(raw[20:20+size])
+check(model)
+# The sunburst's first two texels are about 238.63 and 249.65 before
+# conversion. Preserve the same whole bytes in release and checked builds.
+view = model["bufferViews"][model["images"][0]["bufferView"]]
+start = 28 + size + view.get("byteOffset", 0)
+grain = decode_png(raw[start:start+view["byteLength"]], channels=3)
+assert grain[0][:6] == bytes([238]*3 + [249]*3)
 run("--input", glb, "--variant", "Tide", "--export", gltf)
 doc = json.loads(gltf.read_text())
 check(doc)

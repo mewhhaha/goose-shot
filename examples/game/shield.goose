@@ -57,7 +57,7 @@ fn draw(s: Scene&, frame: Frame) {
             let x: f32 = (i+0.5)/side-0.5;
             let y: f32 = (j+0.5)/side-0.5;
             let grain = 224+18*trig::cos(24*trig::atan2(y,x))+8*trig::cos(379*length(float2 { x,y }));
-            let k = grain as u8;
+            let k = floor(grain) as u8;
             texels.append([k,k,k]);
         }
     }
