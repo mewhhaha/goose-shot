@@ -333,12 +333,14 @@ fn terminal_light(tree: const Tree&, shaders: const Shading&, pt: const SamplePo
     reflect_panels(lights,pt.p,path,PanelHit { distance: hit.t })
 }
 
-inline fn map_finish(look: Finish&, m: const Material&, swatch: const Pigment&) {
+inline fn map_finish(look: Finish&, swatch: const Pigment&) {
     look.f0 = lerp(rgb(look.dielectric),swatch.albedo,swatch.metallic);
     look.glossy = look.dielectric > 0.0 || swatch.metallic > 0.0;
-    look.kd = swatch.albedo * ((1.0-swatch.metallic)*(1.0-m.transmission));
+    look.kd = swatch.albedo * ((1.0-swatch.metallic)*(1.0-swatch.transmission));
     look.rough = clamp(swatch.roughness,0.02,1.0);
     look.a2 = sq(sq(look.rough));
+    look.coat = swatch.clearcoat;
+    look.coat_a2 = sq(sq(max(0.02,swatch.coat_roughness)));
 }
 
 // A single point light needs neither lobe sampling nor a continuation
@@ -363,9 +365,10 @@ fn mapped_point(s: const Scene&, w: const World&, grid: const ShadowGrid&, lut: 
     let h = light_half(wi,wo);
     var look = shaders.finishes[mat];
     var glow = m.emission;
-    if m.texture >= 0 || m.metallic_roughness_texture >= 0 || m.emission_texture >= 0 {
+    let mapped = has_finish_maps(m);
+    if mapped || m.emission_texture >= 0 {
         let swatch = sample_material(s,m,pt.uv,pt.p);
-        if m.texture >= 0 || m.metallic_roughness_texture >= 0 { map_finish(look,m,swatch); }
+        if mapped { map_finish(look,swatch); }
         glow = swatch.emission;
     }
     let view = view_terms(look,lut,wo,clamp(dot(n,wo),0.00001,1.0));
@@ -386,17 +389,19 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         let mat = w.facets[id].material;
         let m .= s.materials[mat];
         var look = shaders.finishes[mat];
-        let swatch = sample_material(s, m, pt.uv, pt.p);
+        let mapped = s.textures.len > 0 && has_finish_maps(m);
+        let swatch = if mapped || m.emission_texture >= 0 { sample_material(s,m,pt.uv,pt.p) }
+                     else { texture::factors(m) };
         let color = swatch.albedo;
-        if m.texture >= 0 || m.metallic_roughness_texture >= 0 { map_finish(look,m,swatch); }
+        if mapped { map_finish(look,swatch); }
         if m.normal_texture >= 0 { pt.n = mapped_normal(s,m,w,id,pt.uv,pt.p,pt.n,wo); }
         let more = bounce+1 < cfg.bounces;
         let nv = dot(pt.n,wo);
         let view = view_terms(look,lut,wo,clamp(nv,0.00001,1.0));
-        var weights = lobes(m,look,nv,swatch.metallic);
+        var weights = sampled_lobes(look,nv,swatch.metallic,swatch.transmission);
         let sharp = !more && (shaders.has_panels || shaders.has_disk) &&
                     ((weights.base > 0.0 && look.rough < 0.35) ||
-                     (weights.coat > 0.0 && m.coat_roughness < 0.35));
+                     (weights.coat > 0.0 && swatch.coat_roughness < 0.35));
         if sharp {
             let base = weights.base / (weights.base+weights.coat);
             weights = Lobes { 0.0,base,1.0-base,0.0 };
@@ -497,8 +502,7 @@ fn primary_color(s: const Scene&, w: const World&, tree: const Tree&, grid: cons
 }
 
 inline fn smooth_receiver(m: const Material&) -> bool {
-    m.texture < 0 && m.emission_texture < 0 && m.normal_texture < 0 &&
-    m.metallic_roughness_texture < 0 && m.transmission <= 0.0 &&
+    !has_finish_maps(m) && m.emission_texture < 0 && m.normal_texture < 0 && m.transmission <= 0.0 &&
     m.roughness >= 0.12 && (m.clearcoat == 0.0 || m.coat_roughness >= 0.12)
 }
 

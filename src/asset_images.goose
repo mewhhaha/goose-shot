@@ -98,11 +98,17 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
              images: ImageSource[:], with_maps: bool, unlit: bool) -> i64, const u8[:] {
     var coord = -1;
     var first_coord = -1;
+    let extensions = json::member(item, "extensions");
     for slot in MAP_SLOTS {
         // Unlit uses only base color. Other maps can have unrelated UVs.
         if unlit && slot != MapSlot.BaseColor { continue; }
-        let in_pbr = slot == MapSlot.BaseColor || slot == MapSlot.MetallicRoughness;
-        let info = json::member(if in_pbr { pbr } else { item }, map_key(slot));
+        let container = match slot {
+            BaseColor, MetallicRoughness => pbr,
+            Normal, Emission => item,
+            Clearcoat, CoatRoughness => json::member(extensions, "KHR_materials_clearcoat"),
+            Transmission => json::member(extensions, "KHR_materials_transmission"),
+        };
+        let info = json::member(container, map_key(slot));
         if !info { continue; }
         let transform = json::member(json::member(info, "extensions"), "KHR_texture_transform");
         let base = integer(json::member(info, "texCoord"), 0);
@@ -148,6 +154,9 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
             },
             MetallicRoughness => { m.metallic_roughness_texture = texture; },
             Emission => { m.emission_texture = texture; },
+            Clearcoat => { m.clearcoat_texture = texture; },
+            CoatRoughness => { m.coat_roughness_texture = texture; },
+            Transmission => { m.transmission_texture = texture; },
         }
     }
     return if coord >= 0 { coord } else { max(0, first_coord) }, "";
@@ -187,6 +196,9 @@ fn replace_model_maps(scene: Scene&, model: const Scene&, shared: bool = false) 
         if m.normal_texture >= 0 { m.normal_texture += base; }
         if m.metallic_roughness_texture >= 0 { m.metallic_roughness_texture += base; }
         if m.emission_texture >= 0 { m.emission_texture += base; }
+        if m.clearcoat_texture >= 0 { m.clearcoat_texture += base; }
+        if m.coat_roughness_texture >= 0 { m.coat_roughness_texture += base; }
+        if m.transmission_texture >= 0 { m.transmission_texture += base; }
     }
     return "";
 }

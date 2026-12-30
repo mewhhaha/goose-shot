@@ -284,6 +284,25 @@ def check_inspection(tmp):
     override = json.loads(run(*flags, "--map", "0.metallic-roughness=build/slots.png"))
     assert math.isclose(override["roughness"], 0.4 * 64/255, rel_tol=1e-6)
     assert override["metallic"] == 0.9 and hit["metallic"] != override["metallic"]
+    # The fixture uses a shared packed ramp. Red is one minus green.
+    green = hit["roughness"] / 0.4
+    assert math.isclose(hit["clearcoat"], 0.75 * (1 - green), abs_tol=1e-6)
+    assert math.isclose(hit["coat_roughness"], 0.5 * green, abs_tol=1e-6)
+    layers = ("--map", "0.clearcoat=build/slots.png", "--map", "0.coat-roughness=build/slots.png",
+              "--map", "0.transmission=build/slots.png")
+    changed = json.loads(run(*flags, *layers))
+    for key, value in (("clearcoat", 0.75 * 128/255), ("coat_roughness", 0.5 * 64/255),
+                       ("transmission", 0.375 * 128/255)):
+        assert math.isclose(changed[key], value, rel_tol=1e-6) and changed[key] != hit[key]
+    saved = tmp / "layers.gltf"
+    run("--input", "build/slots.glb", *layers, "--export", saved)
+    extensions = json.loads(saved.read_text())["materials"][0]["extensions"]
+    coat = extensions["KHR_materials_clearcoat"]
+    maps = [coat["clearcoatTexture"], coat["clearcoatRoughnessTexture"],
+            extensions["KHR_materials_transmission"]["transmissionTexture"]]
+    assert all(info["extensions"]["KHR_texture_transform"]["rotation"] == 0.36 for info in maps)
+    restored = json.loads(run(*size, "--input", saved, "--fit", "--pick", "43,53", "--json"))
+    assert all(restored[key] == changed[key] for key in ("clearcoat", "coat_roughness", "transmission"))
 
     # A collapsed face precedes two triangles. Mirroring the second
     # instance moves the ray to the other side of their common edge.

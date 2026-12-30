@@ -249,14 +249,13 @@ fn with_document<Use>(s: Scene&, path: const u8[:], text: const u8[:], bin: cons
     if !valid || version != "2.0" { return "expected a glTF 2.0 asset"; }
     let list = json::member(root, "extensionsRequired");
     if list && array_len(list) < 0 { return "invalid glTF extensionsRequired list"; }
-    var required = RequiredMaterials {};
+    var required_coat = false;
     var ext = array_first(list);
     while ext {
         let key, ok = json::as_string(ext);
         if !ok { return "invalid glTF extensionsRequired entry"; }
-        if key == "KHR_materials_clearcoat" { required.clearcoat = true; }
-        else if key == "KHR_materials_transmission" { required.transmission = true; }
-        else if key != "KHR_materials_ior" && key != "KHR_materials_emissive_strength" &&
+        if key == "KHR_materials_clearcoat" { required_coat = true; }
+        else if key != "KHR_materials_transmission" && key != "KHR_materials_ior" && key != "KHR_materials_emissive_strength" &&
                 key != "KHR_materials_unlit" && key != "KHR_texture_transform" {
             return "unsupported required glTF extension";
         }
@@ -271,7 +270,7 @@ fn with_document<Use>(s: Scene&, path: const u8[:], text: const u8[:], bin: cons
     let view_err = load_views(root, buffers, bin, storage, views);
     if view_err.len != 0 { return view_err; }
     var uv_sets: i64[>..] = [];
-    let mat_err = read_materials(s, root, path, views, with_maps, required, uv_sets);
+    let mat_err = read_materials(s, root, path, views, with_maps, required_coat, uv_sets);
     if mat_err.len != 0 { return mat_err; }
     var accessors: json::Node?[>..] = [];
     var a = array_first(json::member(root, "accessors"));

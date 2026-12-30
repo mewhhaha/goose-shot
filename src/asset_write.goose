@@ -92,10 +92,13 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
         if !write_map(out, m, MapSlot.Normal, indices, transformed) ||
            !write_map(out, m, MapSlot.Emission, indices, transformed) { return false; }
         format(out, ",\"extensions\":{\"KHR_materials_ior\":{\"ior\":", m.ior,
-               "},\"KHR_materials_transmission\":{\"transmissionFactor\":", m.transmission,
-               "},\"KHR_materials_clearcoat\":{\"clearcoatFactor\":", m.clearcoat,
-               ",\"clearcoatRoughnessFactor\":", m.coat_roughness,
-               "},\"KHR_materials_emissive_strength\":{\"emissiveStrength\":", strength, "}}}");
+               "},\"KHR_materials_transmission\":{\"transmissionFactor\":", m.transmission);
+        if !write_map(out, m, MapSlot.Transmission, indices, transformed) { return false; }
+        format(out, "},\"KHR_materials_clearcoat\":{\"clearcoatFactor\":", m.clearcoat,
+               ",\"clearcoatRoughnessFactor\":", m.coat_roughness);
+        if !write_map(out, m, MapSlot.Clearcoat, indices, transformed) ||
+           !write_map(out, m, MapSlot.CoatRoughness, indices, transformed) { return false; }
+        format(out, "},\"KHR_materials_emissive_strength\":{\"emissiveStrength\":", strength, "}}}");
     }
     out.append("],\"extensionsUsed\":[\"KHR_materials_ior\",\"KHR_materials_transmission\",");
     out.append("\"KHR_materials_clearcoat\",\"KHR_materials_emissive_strength\"");

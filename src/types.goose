@@ -57,13 +57,24 @@ struct Material {
     uv_scale: float2 = float2_1,
     uv_offset: float2 = float2_0,
     uv_rotation: f32 = 0.0, // radians around the UV origin
-    // The four slots use one UV set and transform. Normal and
-    // metallic-roughness maps carry data, with no transfer curve.
+    // All slots share one UV set and transform. Only color and emission
+    // use an sRGB transfer curve. Scalar factors multiply linear channels.
     normal_texture: i32 = -1,
     normal_scale: f32 = 1.0,
     metallic_roughness_texture: i32 = -1,
     emission_texture: i32 = -1,
     camera_visible: bool = true, // keep shadows and secondary rays when hidden
+    clearcoat_texture: i32 = -1,       // R
+    coat_roughness_texture: i32 = -1,  // G
+    transmission_texture: i32 = -1,    // R
+}
+
+inline fn has_layer_maps(m: const Material&) -> bool {
+    m.clearcoat_texture >= 0 || m.coat_roughness_texture >= 0 || m.transmission_texture >= 0
+}
+
+inline fn has_finish_maps(m: const Material&) -> bool {
+    m.texture >= 0 || m.metallic_roughness_texture >= 0 || has_layer_maps(m)
 }
 
 struct Instance {

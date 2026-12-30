@@ -138,6 +138,12 @@ fn check_patterns() {
 
 fn check_errors() {
     var s = Scene {};
+    for bad in [Material { clearcoat_texture: 0 }, Material { coat_roughness_texture: -2 },
+                Material { transmission_texture: 1 }] {
+        s.materials.push(bad);
+        assert(validate_textures(s) == "invalid material texture index");
+        s.materials.clear();
+    }
     s.materials.push(Material { texture: 0 });
     assert(validate_textures(s).len > 0);
     let id = pattern_texture(s, Pattern { kind: PatternKind.Wood });
@@ -150,6 +156,45 @@ fn check_errors() {
     clear_scene(s);
     assert(s.texels.len == 0 && s.textures.len == 0 && s.environment_texture == -1);
     assert(validate_textures(s) == "");
+}
+
+// Pin the material UV to a texel center so the mapped and constant BSDFs
+// must match, including the selected continuation and terminal lobes.
+fn check_layers() {
+    var s = Scene {};
+    s.camera = Camera { eye: v(0,0,1), aim: float3_0, fov: 40 };
+    s.environment = v(0.9,0.2,0.15);
+    var quad = Mesh {};
+    panel(quad);
+    let coat, a = texture_linear(s, 2,1, [v(0.75,0.25,1),v(0,1,0)]);
+    let glass, b = texture_linear(s, 1,1, [v(0.5,0,1)]);
+    assert(a == "" && b == "");
+    let mapped = Material {
+        albedo: v(0.7,0.5,0.3), clearcoat: 1.0, coat_roughness: 0.5, transmission: 0.75,
+        uv_scale: float2_0, uv_offset: float2 { 0.25,0.5 },
+        clearcoat_texture: coat, coat_roughness_texture: coat, transmission_texture: glass,
+    };
+    let fixed = Material {
+        albedo: mapped.albedo, clearcoat: 0.75, coat_roughness: 0.125, transmission: 0.375,
+    };
+    instance(s,add_mesh(s,quad),Transform {},mapped);
+    assert(validate(s) == "" && !smooth_receiver(mapped));
+    let mid = sample_material(s,mapped,float2_1,float3_0);
+    assert(mid.clearcoat == fixed.clearcoat && mid.coat_roughness == fixed.coat_roughness);
+    assert(mid.transmission == fixed.transmission);
+    var actual: float3[>..] = [];
+    var expected: float3[>..] = [];
+    for mode in 3 {
+        s.lights.clear();
+        if mode == 0 { point_light(s,v(0.25,0.1,2),rgb(4)); }
+        if mode == 1 { area_light(s,v(0,0,2),float3_0,v(0,1,0),1.2,1.2,rgb(4)); }
+        let cfg = Render { width: 7, height: 7, spp: 8, bounces: if mode == 2 { 3 } else { 1 } };
+        s.materials[0] = mapped;
+        render(s,cfg,actual);
+        s.materials[0] = fixed;
+        render(s,cfg,expected);
+        assert(peak(expected[24]) > 0.0 && actual == expected);
+    }
 }
 
 // A unit panel at Z=0 covers the four central pixels exactly. This also
@@ -199,6 +244,7 @@ fn main() {
     check_panorama();
     check_patterns();
     check_errors();
+    check_layers();
     check_render();
     print("texture sampling tests passed");
 }

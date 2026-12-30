@@ -142,6 +142,11 @@ fn check_shared_transform() {
     let bad, err = bake_texture(s, 0, 4, 4);
     assert(bad == -1 && err != "");
     assert(s.materials[0] == original && s.textures.len == 2 && s.texels.len == 1);
+    s.materials[0].normal_texture = -1;
+    s.materials[0].clearcoat_texture = bump;
+    let conflict, issue = bake_texture(s, 0, 4, 4);
+    assert(conflict == -1 && issue != "" && s.textures.len == 2);
+    s.materials[0] = original;
     s.materials[0].uv_offset = float2_0;
     let id, ok = bake_texture(s, 0, 4, 4);
     assert(id == 2 && ok == "" && s.materials[0].texture == id);

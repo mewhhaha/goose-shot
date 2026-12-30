@@ -213,9 +213,9 @@ light, motion blur and depth of field.
 
 Model exchange supports [animated glTF transforms](docs/interchange.md#sample-a-transform-animation),
 [morph targets](docs/interchange.md#morph-targets), [skinning](docs/interchange.md#skinned-meshes)
-and PNG or JPEG base color, emission, normal and metallic-roughness maps
-on one UV set. Exports capture one static pose. The hardware GPU backends,
-full OpenPBR material set, 2D editor and audio tools in Bloodshot are
-outside this release.
+and [seven texture slots](docs/interchange.md#material-textures) on one UV set,
+including clearcoat, coat roughness and transmission. Exports capture one static pose.
+Bloodshot’s GPU backends, full OpenPBR material set, 2D editor and audio
+tools are outside this release.
 
 [MIT license](LICENSE) · [Attribution](NOTICE)

@@ -11,8 +11,9 @@ fn fits_float(x: f64) -> bool {
 }
 
 // glTF texture roles drive both the transfer curve and the JSON key.
-enum MapSlot { BaseColor, Normal, MetallicRoughness, Emission }
-let MAP_SLOTS = [MapSlot.BaseColor, MapSlot.Normal, MapSlot.MetallicRoughness, MapSlot.Emission];
+enum MapSlot { BaseColor, Normal, MetallicRoughness, Emission, Clearcoat, CoatRoughness, Transmission }
+let MAP_SLOTS = [MapSlot.BaseColor, MapSlot.Normal, MapSlot.MetallicRoughness, MapSlot.Emission,
+                 MapSlot.Clearcoat, MapSlot.CoatRoughness, MapSlot.Transmission];
 
 fn color_map(slot: MapSlot) -> bool { slot == MapSlot.BaseColor || slot == MapSlot.Emission }
 
@@ -22,6 +23,9 @@ fn map_key(slot: MapSlot) -> const u8[:] {
         Normal => "normalTexture",
         MetallicRoughness => "metallicRoughnessTexture",
         Emission => "emissiveTexture",
+        Clearcoat => "clearcoatTexture",
+        CoatRoughness => "clearcoatRoughnessTexture",
+        Transmission => "transmissionTexture",
     }
 }
 
@@ -31,11 +35,14 @@ fn map_texture(m: const Material&, slot: MapSlot) -> i32 {
         Normal => m.normal_texture,
         MetallicRoughness => m.metallic_roughness_texture,
         Emission => m.emission_texture,
+        Clearcoat => m.clearcoat_texture,
+        CoatRoughness => m.coat_roughness_texture,
+        Transmission => m.transmission_texture,
     }
 }
 
 fn has_maps(m: const Material&) -> bool {
-    m.texture >= 0 || m.normal_texture >= 0 || m.metallic_roughness_texture >= 0 || m.emission_texture >= 0
+    has_finish_maps(m) || m.normal_texture >= 0 || m.emission_texture >= 0
 }
 
 fn unit_normal(n: float3) -> float3 {

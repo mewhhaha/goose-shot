@@ -48,7 +48,8 @@ fn validate_pose_textures(s: const Scene&) -> const u8[:] {
         }
     }
     for &m in s.materials {
-        for id in [m.texture, m.normal_texture, m.metallic_roughness_texture, m.emission_texture] {
+        for id in [m.texture, m.normal_texture, m.metallic_roughness_texture, m.emission_texture,
+                   m.clearcoat_texture, m.coat_roughness_texture, m.transmission_texture] {
             if id < -1 || id >= s.textures.len { return "invalid material texture index"; }
         }
         if !is_finite(m.normal_scale) { return "invalid normal map scale"; }
@@ -279,11 +280,16 @@ fn material_color(s: const Scene&, m: const Material&, uv: float2, p: float3) ->
 
 struct Pigment {
     albedo: float3, emission: float3, roughness: f32, metallic: f32,
+    clearcoat: f32, coat_roughness: f32, transmission: f32,
+}
+
+inline fn texture::factors(m: const Material&) -> Pigment {
+    Pigment { m.albedo, m.emission, m.roughness, m.metallic, m.clearcoat, m.coat_roughness, m.transmission }
 }
 
 fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3) -> Pigment {
-    var sample = Pigment { m.albedo, m.emission, m.roughness, m.metallic };
-    if m.texture < 0 && m.emission_texture < 0 && m.metallic_roughness_texture < 0 { return sample; }
+    var sample = texture::factors(m);
+    if m.emission_texture < 0 && !has_finish_maps(m) { return sample; }
     let q = texture::transform_uv(m,uv) + m.uv_offset;
     if !texture::finite2(q) { return sample; }
     if m.texture >= 0 { sample.albedo *= texture::sample(s,m.texture,q,p); }
@@ -293,6 +299,20 @@ fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3) -
         let packed = texture::sample(s,m.metallic_roughness_texture,q,p);
         sample.roughness *= clamp(packed.y,0.0,1.0);
         sample.metallic *= clamp(packed.z,0.0,1.0);
+    }
+    // Both clearcoat channels can share one linear image.
+    if m.clearcoat_texture >= 0 {
+        let coat = texture::sample(s,m.clearcoat_texture,q,p);
+        sample.clearcoat *= clamp(coat.x,0.0,1.0);
+        if m.coat_roughness_texture == m.clearcoat_texture {
+            sample.coat_roughness *= clamp(coat.y,0.0,1.0);
+        }
+    }
+    if m.coat_roughness_texture >= 0 && m.coat_roughness_texture != m.clearcoat_texture {
+        sample.coat_roughness *= clamp(texture::sample(s,m.coat_roughness_texture,q,p).y,0.0,1.0);
+    }
+    if m.transmission_texture >= 0 {
+        sample.transmission *= clamp(texture::sample(s,m.transmission_texture,q,p).x,0.0,1.0);
     }
     sample
 }

@@ -169,7 +169,7 @@ QA and timing commands separately.
 | Surface coordinates | `face` is the zero-based triangle index in the object's own mesh. `weights` contains three barycentric weights in that face's original corner order, even on a mirrored instance. |
 | Scale | `depth` measures along the camera axis. `distance` measures from the eye along the ray. `units_per_pixel` gives the width of one pixel in scene units on a plane parallel to the image at this depth. |
 | Directions | `geometric_normal` is the face normal oriented toward the eye. `normal` includes smooth shading and normal mapping. `view_dir` points from the hit to the eye. `reflect_dir` points from the hit toward a mirror reflection. All are world-space unit vectors. |
-| Texture and material | `uv` is the interpolated mesh UV. `texture_uv` includes the material transform before wrapping. `albedo` and `emission` are linear RGB. `roughness` and `metallic` include map samples. Other factors are `clearcoat`, `coat_roughness`, `transmission`, `ior` and `normal_scale`. |
+| Texture and material | `uv` is the interpolated mesh UV. `texture_uv` includes the material transform before wrapping. `albedo` and `emission` are linear RGB. These colors and `roughness`, `metallic`, `clearcoat`, `coat_roughness` and `transmission` include map samples. The other factors are `ior` and `normal_scale`. |
 
 To follow the same spot as a mesh bends, keep the picked face and weights.
 For corners A, B and C, the local point in a new pose is

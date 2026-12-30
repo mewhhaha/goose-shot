@@ -149,6 +149,9 @@ fn apply_overrides(s: Scene&, images: const Scene&, opt: const Options&) {
             Normal => { m.normal_texture = index; },
             MetallicRoughness => { m.metallic_roughness_texture = index; },
             Emission => { m.emission_texture = index; },
+            Clearcoat => { m.clearcoat_texture = index; },
+            CoatRoughness => { m.coat_roughness_texture = index; },
+            Transmission => { m.transmission_texture = index; },
         }
     }
     if images.environment_texture >= 0 {

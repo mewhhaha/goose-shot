@@ -96,7 +96,7 @@ are rejected.
   factors round-trip. Keep all color and unit factors in the range [0, 1],
   emission nonnegative and IOR at least 1.
 - The importer supports `KHR_materials_ior`, `KHR_materials_emissive_strength`,
-  `KHR_materials_unlit`, `KHR_texture_transform` and the scalar factors of
+  `KHR_materials_unlit`, `KHR_texture_transform` and the factors and [scalar maps](#material-textures) of
   `KHR_materials_transmission` and `KHR_materials_clearcoat`. Other required
   extensions produce an error.
 - The adapter omits vertex colors, alpha, cameras,
@@ -214,7 +214,7 @@ not written.
 `load_scene` and `load_scene_at` read [PNG and JPEG images](images.md#load-a-texture)
 from buffer views, local files or base64 data URIs. Use `image/png` or
 `image/jpeg` as the MIME type. Local filenames ending in `.png`, `.jpg` or
-`.jpeg` can omit the MIME type. Each material can carry four maps.
+`.jpeg` can omit the MIME type. Each material can carry seven maps.
 
 | Goose material field | glTF slot | Pixel values |
 | --- | --- | --- |
@@ -222,6 +222,9 @@ from buffer views, local files or base64 data URIs. Use `image/png` or
 | `emission_texture` | `emissiveTexture` | sRGB color, multiplied by `emission` |
 | `normal_texture` | `normalTexture` | Linear tangent-space XYZ, with signed `normal_scale` applied to X and Y |
 | `metallic_roughness_texture` | `metallicRoughnessTexture` | Linear roughness in green and metallic in blue, multiplied by the corresponding factors |
+| `clearcoat_texture` | `clearcoatTexture` | Linear red multiplied by `clearcoat` |
+| `coat_roughness_texture` | `clearcoatRoughnessTexture` | Linear green multiplied by `coat_roughness` |
+| `transmission_texture` | `transmissionTexture` | Linear red multiplied by `transmission` |
 
 Color maps are decoded to linear light before filtering. Data maps retain
 the normalized channel values. References to the same image share texels
@@ -250,11 +253,11 @@ on export leave the material's constant factors in place. An unreadable PNG
 or JPEG returns an error. To embed procedural base color,
 [bake it to an image](bake_texture.md) before saving. Occlusion maps are omitted.
 
-Optional transmission and clearcoat maps fall back to their scalar factors.
-If the file lists `KHR_materials_transmission` or `KHR_materials_clearcoat`
-in `extensionsRequired`, scene import rejects any texture slot of that
-required extension, including clearcoat roughness and normal maps.
-`load_mesh` still reads the geometry without these maps.
+The last three slots use `KHR_materials_clearcoat` and
+`KHR_materials_transmission`. They work with optional and required extensions.
+The coat shares the base shading normal. If an asset uses a separate
+`clearcoatNormalTexture`, scene import skips it for an optional extension
+and returns an error for required clearcoat. `load_mesh` still reads the geometry.
 
 ## Wavefront OBJ
 

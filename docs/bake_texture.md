@@ -52,8 +52,8 @@ scene unchanged.
   `albedo` multiplier and all surface properties. Scale, rotation and offset
   are folded into the image and reset on the material. If several objects
   share a material, the selected instance receives its own copy.
-- Normal, metallic-roughness and emission maps use the same material UV
-  transform as base color. If any of these maps are present, the bake
+- All other texture slots use the same material UV transform as base
+  color. If any of those maps are present, the bake
   accepts only the identity transform. Put UV scaling and offset on the
   procedural `Pattern` itself when other maps must stay aligned.
 

@@ -155,7 +155,8 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         if !finite3(pt.p) || !finite3(pt.g) || !finite3(normal) || !finite3(reflected) ||
            !texture::finite2(pt.uv) || !texture::finite2(uv) || !finite3(color.albedo) ||
            !finite3(color.emission) || !is_finite(color.roughness) || !is_finite(color.metallic) ||
-           !is_finite(depth) {
+           !is_finite(color.clearcoat) || !is_finite(color.coat_roughness) ||
+           !is_finite(color.transmission) || !is_finite(depth) {
             return "non-finite intersection or material in --pick";
         }
         format(line,",\"object\":",f.object,",\"mesh\":",s.instances[f.object].mesh,
@@ -172,8 +173,8 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         vector(line,"albedo",color.albedo);
         vector(line,"emission",color.emission);
         format(line,",\"roughness\":",color.roughness,",\"metallic\":",color.metallic,
-               ",\"clearcoat\":",m.clearcoat,",\"coat_roughness\":",m.coat_roughness,
-               ",\"transmission\":",m.transmission,",\"ior\":",m.ior,",\"normal_scale\":",m.normal_scale,"}");
+               ",\"clearcoat\":",color.clearcoat,",\"coat_roughness\":",color.coat_roughness,
+               ",\"transmission\":",color.transmission,",\"ior\":",m.ior,",\"normal_scale\":",m.normal_scale,"}");
         print(line);
         return "";
     }

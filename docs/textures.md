@@ -88,7 +88,7 @@ Images are limited to 65,535 pixels per axis and 67,108,864 pixels total.
 
 ## Material maps
 
-The four material texture slots share UVs, scale, rotation and offset.
+The seven material texture slots share UVs, scale, rotation and offset.
 Each slot accepts a scene texture index or `-1` for its constant value.
 Sample PNG, JPEG and PPM data maps with `load_texture(s, path, false)` to
 preserve the numeric values. For normal or roughness maps, a lossless
@@ -101,11 +101,21 @@ always read as linear.
 | `normal_texture` | `--map 0.normal=detail.png` | Raw RGB encodes a tangent-space normal |
 | `metallic_roughness_texture` | `--map 0.metallic-roughness=surface.png` | Raw green multiplies `roughness` and blue multiplies `metallic` |
 | `emission_texture` | `--map 0.emission=glow.png` | Linearized RGB multiplies `emission` |
+| `clearcoat_texture` | `--map 0.clearcoat=glaze.png` | Raw red multiplies `clearcoat` |
+| `coat_roughness_texture` | `--map 0.coat-roughness=glaze.png` | Raw green multiplies `coat_roughness` |
+| `transmission_texture` | `--map 0.transmission=glass.png` | Raw red multiplies `transmission` |
 
 Use `metallic: 1.0, roughness: 1.0` to take both factors directly from a
 packed map. Use a nonzero emission factor to light up the emissive map.
-The red channel of a packed map is unused. You can also generate a pattern
+The metallic-roughness slot ignores red. You can also generate a pattern
 in Goose and pass its index to any of these fields.
+
+For patchy varnish, put coating coverage in red and coating roughness in
+green. Load the image once with `load_texture(s, "glaze.png", false)` and
+use its index for both coat slots. Set `clearcoat: 1.0, coat_roughness: 1.0`
+to use the channels directly. The default `clearcoat` and `transmission`
+are zero, so assigning a map alone leaves those effects off. Transmission
+controls ideal refraction. Give the path enough bounces to leave the object.
 
 The tangent frame uses the triangle's UV derivatives, orthogonalized
 against the interpolated normal. It preserves mirrored UV handedness.
@@ -115,7 +125,7 @@ collapsed UVs or when the mapped normal points away from the viewer,
 shading falls back to the original surface normal.
 
 Inspect the result with `--pass normal`, compare it with `--pass geometric`
-or use `--pick X,Y` to read sampled factors. See [baking](bake_texture.md)
+or use `--pick X,Y --json` to read sampled factors. See [baking](bake_texture.md)
 to turn procedural color into an image for a GLB.
 
 ## Latitude and longitude panoramas

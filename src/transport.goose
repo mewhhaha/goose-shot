@@ -53,12 +53,16 @@ struct Lobes {
 }
 
 fn lobes(m: const Material&, f: const Finish&, nv: f32, metallic: f32 = -1.0) -> Lobes {
-    let edge = fifth(1.0 - cosine(nv));
     let metal = if metallic < 0.0 { m.metallic } else { metallic };
+    sampled_lobes(f,nv,metal,m.transmission)
+}
+
+fn sampled_lobes(f: const Finish&, nv: f32, metal: f32, transmission: f32) -> Lobes {
+    let edge = fifth(1.0 - cosine(nv));
     // The top coat intercepts light before it can enter the glass. Even
     // an index-matched substrate needs a chance of reflecting at the coat.
     let reflection = f.coat*(0.04+0.96*edge);
-    let g = (1.0 - metal)*m.transmission*(1.0 - f.dielectric)*(1.0-f.tail*edge)*(1.0-reflection);
+    let g = (1.0 - metal)*transmission*(1.0 - f.dielectric)*(1.0-f.tail*edge)*(1.0-reflection);
     let d = peak(f.kd);
     let r = peak(f.f0);
     // Give each active glossy lobe a nonzero sampling weight. A floor

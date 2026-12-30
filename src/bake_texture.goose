@@ -181,7 +181,8 @@ fn bake_texture(s: Scene&, instance_id: i64, width: i64, height: i64,
     }
     // The image will be addressed by the original mesh UVs. Resetting the
     // material transform would also move its other three texture slots.
-    let shared_uv = m.normal_texture >= 0 || m.metallic_roughness_texture >= 0 || m.emission_texture >= 0;
+    let shared_uv = m.normal_texture >= 0 || m.metallic_roughness_texture >= 0 ||
+                    m.emission_texture >= 0 || has_layer_maps(m);
     if shared_uv && (m.uv_scale != float2_1 || m.uv_offset != float2_0 || m.uv_rotation != 0.0) {
         return -1, "baking with other material maps requires an identity UV transform";
     }

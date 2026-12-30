@@ -355,11 +355,13 @@ fn check_pbr_maps() {
     let glow, e3 = texture_rgb(s, 1, 1, [207,250,116]);
     assert(e0 == "" && e1 == "" && e2 == "" && e3 == "");
     let paint = Material {
-        texture: base, normal_texture: normal, normal_scale: -0.75,
-        metallic_roughness_texture: packed, emission_texture: glow,
         albedo: v(0.7,0.6,0.5), metallic: 0.9, roughness: 0.4,
-        emission: v(2,1,0.25), uv_scale: float2 { 2,0.5 },
+        emission: v(2,1,0.25), clearcoat: 0.75, coat_roughness: 0.5, transmission: 0.375,
+        texture: base, uv_scale: float2 { 2,0.5 },
         uv_offset: float2 { -0.4,0.2 }, uv_rotation: 0.36,
+        normal_texture: normal, normal_scale: -0.75,
+        metallic_roughness_texture: packed, emission_texture: glow,
+        clearcoat_texture: packed, coat_roughness_texture: packed, transmission_texture: normal,
     };
     instance(s, mesh, at(v(0,0,2)), paint);
     instance(s, mesh, Transform { scale: v(-1.0,2,1) }, paint);
@@ -377,6 +379,9 @@ fn check_pbr_maps() {
         shifted.normal_texture++;
         shifted.metallic_roughness_texture++;
         shifted.emission_texture++;
+        shifted.clearcoat_texture++;
+        shifted.coat_roughness_texture++;
+        shifted.transmission_texture++;
         assert(copy.materials[0] == shifted && copy.materials[1] == shifted);
         assert(copy.instances[0].mesh == copy.instances[1].mesh);
         assert(copy.instances[1].transform.scale == v(-1.0,2,1));
@@ -425,22 +430,40 @@ fn check_required_maps(prefix: const u8[:]) {
             if i > 1 { format(text,",\"",slot,"\":{\"index\":0}"); }
             text.append("}}}]}");
             assert(write_file(path,text));
-            if required && i > 0 { s.instances[0].transform.translation = v(5,6,7); }
+            let unsupported = required && slot == "clearcoatNormalTexture";
+            if unsupported { s.instances[0].transform.translation = v(5,6,7); }
             let err = load_scene(s,path);
-            if required && i > 0 {
-                var expected: u8[>..] = [];
-                format(expected,"unsupported ",slot," in required KHR_materials_",
-                       if i == 1 { "transmission" } else { "clearcoat" });
-                assert(err == expected);
+            if unsupported {
+                assert(err == "unsupported clearcoatNormalTexture in required KHR_materials_clearcoat");
                 assert(s.instances[0].transform.translation == v(5,6,7));
                 var mesh = Mesh {};
                 assert(load_mesh(mesh,path) == "" && mesh.faces.len == 1);
             } else { assert(err == ""); }
-            assert(s.instances.len == 1 && s.textures.len == 0);
+            let mapped = i >= 1 && i <= 3;
+            assert(s.instances.len == 1 && s.textures.len == (if mapped { 1 } else { 0 }));
             let m = s.materials[0];
             assert(m.transmission == 0.5 && m.clearcoat == 0.75 && m.coat_roughness == 0.25);
             assert(m.ior == 1.25 && m.emission == v(2,0,0));
+            let sample = sample_material(s,m,float2_0,float3_0);
+            let red: f32 = 128.0/255.0;
+            let green: f32 = 64.0/255.0;
+            let expected = v(if i == 1 { 0.5*red } else { 0.5 },
+                             if i == 2 { 0.75*red } else { 0.75 },
+                             if i == 3 { 0.25*green } else { 0.25 });
+            assert(close3(v(sample.transmission,sample.clearcoat,sample.coat_roughness),expected));
         }
+    }
+    // Extension textures must agree with one another, even without a base map.
+    for bad in ["{\"index\":1}", "{\"index\":0,\"texCoord\":1}",
+                "{\"index\":0,\"extensions\":{\"KHR_texture_transform\":{\"rotation\":1}}}"] {
+        var text: u8[>..] = [];
+        text.append(prefix);
+        text.append("\"materials\":[{\"extensions\":{\"KHR_materials_clearcoat\":{\"clearcoatTexture\":{\"index\":0}},");
+        format(text,"\"KHR_materials_transmission\":{\"transmissionTexture\":",bad,"}}}]}");
+        assert(write_file(path,text));
+        assert(load_scene(s,path) != "" && s.instances[0].transform.translation == v(5,6,7));
+        var mesh = Mesh {};
+        assert(load_mesh(mesh,path) == "" && mesh.faces.len == 1);
     }
     for list in ["\"KHR_materials_clearcoat\"", "[0]", "[\"EXT_unknown\"]"] {
         var text: u8[>..] = [];
