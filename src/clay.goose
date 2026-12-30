@@ -68,6 +68,24 @@ root struct Checkpoint {
     tag: u64 = 0,
 }
 
+// Subtracting the half extent before scaling gives equal and opposite
+// offsets across a symmetry plane, even for decimal voxel sizes.
+inline fn sample_position(low: f32, high: f32, step: f32, cells: i64, i: i64) -> f32 {
+    if i == 0 { return low; }
+    if i == cells { return high; }
+    (low*0.5+high*0.5)+(2*i-cells)*(0.5*step)
+}
+
+fn distinct(low: f32, high: f32, step: f32, cells: i64) -> bool {
+    var previous = low;
+    for i in 1..cells+1 {
+        let next = sample_position(low,high,step,cells,i);
+        if !(next > previous) { return false; }
+        previous = next;
+    }
+    true
+}
+
 fn plan(g: Grid) -> Plan,bool {
     if !mesh_finite(g.lo) || !mesh_finite(g.hi) || !mesh_positive(g.voxel)
         || !(g.feature >= 0 && is_finite(g.feature)) { return Plan {},false; }
@@ -82,7 +100,8 @@ fn plan(g: Grid) -> Plan,bool {
     let count = (x+1)*(y+1)*(z+1);
     let step = size/v(x,y,z);
     if count > 2147483647 || !mesh_finite(step) || !mesh_positive(length_sq(step))
-        || g.lo.x+step.x == g.lo.x || g.lo.y+step.y == g.lo.y || g.lo.z+step.z == g.lo.z {
+        || !distinct(g.lo.x,g.hi.x,step.x,x) || !distinct(g.lo.y,g.hi.y,step.y,y)
+        || !distinct(g.lo.z,g.hi.z,step.z,z) {
         return Plan {},false;
     }
     let thin = g.feature > 0 && 2*max(step.x,max(step.y,step.z)) > g.feature;
@@ -92,7 +111,9 @@ fn plan(g: Grid) -> Plan,bool {
 inline fn index(p: const Plan&, x: i64, y: i64, z: i64) -> i64 { x+p.nx*(y+p.ny*z) }
 
 inline fn point(p: const Plan&, x: i64, y: i64, z: i64) -> float3 {
-    p.grid.lo+v(x,y,z)*p.step
+    let g = p.grid;
+    v(sample_position(g.lo.x,g.hi.x,p.step.x,p.nx-1,x),sample_position(g.lo.y,g.hi.y,p.step.y,p.ny-1,y),
+      sample_position(g.lo.z,g.hi.z,p.step.z,p.nz-1,z))
 }
 
 inline fn rim(p: const Plan&, x: i64, y: i64, z: i64) -> bool {
@@ -218,7 +239,7 @@ fn target(s: const Session&, b: const Brush&, q: float3, move: float3, i: i64, w
                        +(s.distance[i-plane]+s.distance[i+plane]))/6;
             return lerp(d,mean,a);
         },
-        Pull => interpolate(s.layout,s.distance,q-move*a),
+        Pull => if move == float3_0 || a == 0 { d } else { interpolate(s.layout,s.distance,q-move*a) },
     }
 }
 

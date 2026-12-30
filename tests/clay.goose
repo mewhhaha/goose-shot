@@ -122,6 +122,33 @@ fn sources() {
     check_closed(m);
 }
 
+fn symmetry() {
+    var s = clay::Session {};
+    var same = clay::Session {};
+    let x = clay::Plane { v(1,0,0) };
+    let y = clay::Plane { v(0,1,0) };
+    let z = clay::Plane { v(0,0,1) };
+    // At a hard boundary even a one-ULP difference can unmask one side.
+    for size in [0.05,0.10,0.12] {
+        assert(clay::sphere(s,clay::Grid { voxel:size as f32 },float3_0,0.8) == "");
+        let b = clay::Brush { clay::Tool.Mask,0.2,1,0,0.33,x,y,z };
+        assert(clay::stroke(s,b,[v(0.5,0.5,0.5)]) == "");
+        let p = s.layout;
+        assert(s.strokes[0].changes > 0);
+        for i in p.samples {
+            assert(s.mask[i] == s.mask[p.samples-1-i]);
+            assert(s.distance[i] == s.distance[p.samples-1-i]);
+        }
+        assert(clay::stroke(s,clay::Brush { clay::Tool.Pull,0.5 },[v(0,0,0.72),v(0,0,0.9)]) == "");
+        assert(clay::resample(same,s,p.grid.voxel) == "");
+        assert(s.base == same.base && s.distance == same.distance && s.mask == same.mask);
+        assert(s.changes == same.changes && s.strokes == same.strokes);
+    }
+    // The first step rounds up but two later coordinates coincide.
+    let _,ok = clay::plan(clay::Grid { v(8388608,-1.5,-1.5),v(8388611,1.5,1.5),0.75 });
+    assert(!ok);
+}
+
 fn limits() {
     var s = clay::Session {};
     let grid = clay::Grid { voxel: 0.125 };
@@ -158,5 +185,6 @@ fn limits() {
 fn main() {
     portrait_test();
     sources();
+    symmetry();
     limits();
 }

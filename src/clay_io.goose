@@ -156,8 +156,16 @@ fn resample(dst: Session&, src: const Session&, voxel: f32, max_bytes: i64 = 268
     var g = src.layout.grid;
     g.voxel = voxel;
     var next = Session {};
-    let issue = field(next,g,max_bytes) { q => interpolate(src.layout,src.base,q) };
-    if issue != "" { return issue; }
+    let p,ok = plan(g);
+    if !ok || p.bytes > max_bytes { return "invalid or over-budget clay volume"; }
+    if p.nx == src.layout.nx && p.ny == src.layout.ny && p.nz == src.layout.nz {
+        // Decimal step sizes can map a sampled coordinate just off its
+        // own cell. Keep exact source values on an unchanged lattice.
+        start(next,p,src.base,max_bytes);
+    } else {
+        let issue = field(next,g,max_bytes) { q => interpolate(src.layout,src.base,q) };
+        if issue != "" { return issue; }
+    }
     let err = replay(next,src,-1,Brush { Tool.Add },[]);
     if err != "" { return err; }
     publish(dst,next);
