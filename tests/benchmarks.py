@@ -1,5 +1,6 @@
 """Small input checks for saved benchmark reports. No reference build needed."""
 
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -7,9 +8,12 @@ import struct
 import subprocess as sp
 import sys
 import tempfile
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench"))
 from check_denoise import metrics
+from compare import identify
+from replay import replay
 from time_inputs import FRAME_BYTES, FRAMES, HEADER, check_stream
 
 
@@ -47,6 +51,38 @@ def check_pixels(root):
     assert same["default_sha256"] == same["exact_sha256"] and same["rmse"] == 0
 
 
+def check_replay(record):
+    # Exercise exact shading, file sizes and mismatches without a compiler.
+    src = record["runs"][0]["goose_shot"]
+    payload = bytes(12 * src["width"] * src["height"])
+    src["buffer_sha256"] = hashlib.sha256(payload).hexdigest()
+    record.update(goose_interpolation=False, mesh=identify(Path(__file__)))
+    program = Path("build/renderer")
+    args = [program, "--allow-files", ".", "--allow-fork", "--", "rgb", "input.mesh",
+            "image.f32", "32", "32", "1", "1", "1", "--exact"]
+
+    def fake(cmd, cwd, **kwargs):
+        assert cmd == args and (cwd / "input.mesh").read_bytes() == Path(__file__).read_bytes()
+        (cwd / "image.f32").write_bytes(data)
+        return sp.CompletedProcess(cmd, 0, stdout=json.dumps(dict(src, jobs_requested=1)))
+
+    with patch("replay.subprocess.run", side_effect=fake):
+        data = payload
+        (label, digest, expected), = replay(program, record)
+        assert label.startswith("32x32") and digest == expected
+        data = payload[:-1] + b"\1"
+        assert next(replay(program, record))[1] != expected
+        data = payload[:-1]
+        for message in ("output size", "mesh differs"):
+            try:
+                list(replay(program, record))
+            except ValueError as err:
+                assert message in str(err)
+            else:
+                raise AssertionError(f"missed {message}")
+            record["mesh"]["sha256"] = "changed"
+
+
 def check_speed(root):
     def record(median, setup):
         return dict(width=32, height=32, mode="rgb", spp=1, vertices=3, triangles=1,
@@ -63,6 +99,7 @@ def check_speed(root):
         path.write_text(json.dumps(report))
         return invoke("check_speed", expected, path, *args)
 
+    check_replay(json.loads(json.dumps(report)))
     assert "1/1" in check(0)
     check(1, "--minimum", "10.00001")
     check(1, "--first-frame")

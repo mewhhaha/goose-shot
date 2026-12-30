@@ -204,6 +204,28 @@ it at full precision. It exits with status 0 when all selected cases meet
 the target, 1 when any fall below it, or 2 for an invalid report, failed
 image checks or an absent pass.
 
+## Replay pixel checks without a Bloodshot build
+
+Use a saved report to check whether a new compiler or renderer changed
+any pixels. The [replay script](replay.py) needs the Goose Shot
+executable and the same mesh. This example generates Skyline entirely
+in Goose, then checks the 1080p buffers with and without interpolation.
+
+```sh
+./scripts/build bench/render.goose
+./scripts/build bench/scenes/skyline.goose
+build/skyline --allow-files . -- build/skyline.mesh
+python3 bench/replay.py bench/results/skyline-2b1e303.json bench/results/skyline-exact-2b1e303.json
+```
+
+Pass `--renderer PATH` to check a different build. The script runs only
+the renderer you select. It checks the input mesh hash, requests the
+recorded pass, resolution, sample count and jobs, then compares the
+SHA-256 of every linear float buffer with the recorded Goose Shot hash.
+A mismatch exits with status 1. An invalid report, changed mesh or failed
+render exits with status 2. This tests deterministic output on the same
+platform. To measure speed, use the paired comparison above.
+
 ## Compare first frames across Goose builds
 
 Save two standalone builds of `bench/render.goose` as `build/before` and
