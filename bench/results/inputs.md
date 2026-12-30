@@ -45,7 +45,7 @@ This comparison uses two versions of Goose Shot. [87c6e94](https://github.com/me
 reloaded external assets for every pose. [42d9cab](https://github.com/mewhhaha/goose-shot/tree/42d9cab2ec65d2cc8413c4bd2477c2b48eabc0d1)
 decodes them once per run and evaluates animated transforms, morph weights
 and joint matrices at each sample time. See the [separate comparison with
-Bloodshot](98e2868.md) for renderer and compiler timings.
+Bloodshot](2b1e303.md) for renderer and compiler timings.
 
 | Task | Inputs | Reload per pose | Load once | Speedup |
 | --- | --- | ---: | ---: | ---: |

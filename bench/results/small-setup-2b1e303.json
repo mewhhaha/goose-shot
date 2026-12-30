@@ -1,0 +1,862 @@
+{
+  "timestamp_utc": "2026-12-30T02:44:58.248971+00:00",
+  "host": {
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "system": "Linux",
+    "kernel": "6.18.64",
+    "architecture": "x86_64",
+    "python": "3.12.14",
+    "available_cpus": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "cpu_max": "400000 100000"
+  },
+  "executables": {
+    "before": {
+      "path": "build/render-98e2868",
+      "sha256": "d7e1f209f532de461881e5bb874037a64d7de8fcea8c72c99d9b6e485a5fa54f"
+    },
+    "after": {
+      "path": "build/render-2b1e303",
+      "sha256": "23dc4bf5e2fe7800fbbe3040322169bfd341eb7e46d1b9372d8f0882ef2ba1c3"
+    }
+  },
+  "launches": 12,
+  "runs": [
+    {
+      "mode": "rgb",
+      "spp": 1,
+      "width": 320,
+      "height": 180,
+      "cpus": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "mesh": {
+        "path": "build/bloodshot/pottery.mesh",
+        "sha256": "b026a3673495c97ddf967a5bb7eabd37223e587449f20fcff7ab40b4b7fbb931"
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "observations": {
+        "before": [
+          {
+            "setup_ms": 17.260653,
+            "warmup_ms": 4.743246,
+            "first_frame_ms": 22.003899
+          },
+          {
+            "setup_ms": 14.711181,
+            "warmup_ms": 3.874087,
+            "first_frame_ms": 18.585268
+          },
+          {
+            "setup_ms": 13.950673,
+            "warmup_ms": 6.171013,
+            "first_frame_ms": 20.121686
+          },
+          {
+            "setup_ms": 14.62913,
+            "warmup_ms": 4.014355,
+            "first_frame_ms": 18.643485
+          },
+          {
+            "setup_ms": 15.333994,
+            "warmup_ms": 3.601893,
+            "first_frame_ms": 18.935887
+          },
+          {
+            "setup_ms": 15.716032,
+            "warmup_ms": 3.285904,
+            "first_frame_ms": 19.001936
+          },
+          {
+            "setup_ms": 15.021801,
+            "warmup_ms": 4.076707,
+            "first_frame_ms": 19.098508
+          },
+          {
+            "setup_ms": 13.926107,
+            "warmup_ms": 3.61381,
+            "first_frame_ms": 17.539917
+          },
+          {
+            "setup_ms": 14.641568,
+            "warmup_ms": 3.862399,
+            "first_frame_ms": 18.503967
+          },
+          {
+            "setup_ms": 13.914509,
+            "warmup_ms": 3.38484,
+            "first_frame_ms": 17.299349
+          },
+          {
+            "setup_ms": 13.681234,
+            "warmup_ms": 3.391421,
+            "first_frame_ms": 17.072655
+          },
+          {
+            "setup_ms": 15.449336,
+            "warmup_ms": 3.974726,
+            "first_frame_ms": 19.424062
+          }
+        ],
+        "after": [
+          {
+            "setup_ms": 15.025578,
+            "warmup_ms": 3.582474,
+            "first_frame_ms": 18.608052
+          },
+          {
+            "setup_ms": 16.589708,
+            "warmup_ms": 4.518052,
+            "first_frame_ms": 21.107760000000003
+          },
+          {
+            "setup_ms": 16.313157,
+            "warmup_ms": 3.606099,
+            "first_frame_ms": 19.919256
+          },
+          {
+            "setup_ms": 15.019168,
+            "warmup_ms": 3.441034,
+            "first_frame_ms": 18.460202000000002
+          },
+          {
+            "setup_ms": 15.177252,
+            "warmup_ms": 4.524911,
+            "first_frame_ms": 19.702163
+          },
+          {
+            "setup_ms": 15.913153,
+            "warmup_ms": 3.318873,
+            "first_frame_ms": 19.232025999999998
+          },
+          {
+            "setup_ms": 25.549437,
+            "warmup_ms": 7.311254,
+            "first_frame_ms": 32.860691
+          },
+          {
+            "setup_ms": 17.399904,
+            "warmup_ms": 3.589024,
+            "first_frame_ms": 20.988928
+          },
+          {
+            "setup_ms": 17.512302,
+            "warmup_ms": 3.934586,
+            "first_frame_ms": 21.446887999999998
+          },
+          {
+            "setup_ms": 13.824165,
+            "warmup_ms": 3.318732,
+            "first_frame_ms": 17.142897
+          },
+          {
+            "setup_ms": 14.119474,
+            "warmup_ms": 3.43828,
+            "first_frame_ms": 17.557754
+          },
+          {
+            "setup_ms": 13.641484,
+            "warmup_ms": 5.795592,
+            "first_frame_ms": 19.437076
+          }
+        ]
+      },
+      "triangles": 21026,
+      "vertices": 10522,
+      "buffer_sha256": "c7ce919b4bcc4a1cb4610539357650d6a3961ea95f22b499c95ea652f2ec527c",
+      "medians": {
+        "before": {
+          "setup_ms": 14.6763745,
+          "warmup_ms": 3.8682429999999997,
+          "first_frame_ms": 18.789686
+        },
+        "after": {
+          "setup_ms": 15.545202499999998,
+          "warmup_ms": 3.5975615000000003,
+          "first_frame_ms": 19.5696195
+        }
+      },
+      "first_frame_speedup": 0.9601456993070304
+    },
+    {
+      "mode": "rgb",
+      "spp": 4,
+      "width": 320,
+      "height": 180,
+      "cpus": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "mesh": {
+        "path": "build/bloodshot/pottery.mesh",
+        "sha256": "b026a3673495c97ddf967a5bb7eabd37223e587449f20fcff7ab40b4b7fbb931"
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "observations": {
+        "before": [
+          {
+            "setup_ms": 14.49483,
+            "warmup_ms": 9.974546,
+            "first_frame_ms": 24.469376
+          },
+          {
+            "setup_ms": 14.023291,
+            "warmup_ms": 10.006803,
+            "first_frame_ms": 24.030094
+          },
+          {
+            "setup_ms": 17.922274,
+            "warmup_ms": 13.830625,
+            "first_frame_ms": 31.752899
+          },
+          {
+            "setup_ms": 14.659864,
+            "warmup_ms": 10.277845,
+            "first_frame_ms": 24.937708999999998
+          },
+          {
+            "setup_ms": 15.337681,
+            "warmup_ms": 10.733621,
+            "first_frame_ms": 26.071302
+          },
+          {
+            "setup_ms": 14.336285,
+            "warmup_ms": 10.057217,
+            "first_frame_ms": 24.393501999999998
+          },
+          {
+            "setup_ms": 18.865122,
+            "warmup_ms": 10.631901,
+            "first_frame_ms": 29.497023
+          },
+          {
+            "setup_ms": 14.183258,
+            "warmup_ms": 9.745606,
+            "first_frame_ms": 23.928864
+          },
+          {
+            "setup_ms": 22.422053,
+            "warmup_ms": 11.735678,
+            "first_frame_ms": 34.157731
+          },
+          {
+            "setup_ms": 16.242303,
+            "warmup_ms": 12.682071,
+            "first_frame_ms": 28.924374
+          },
+          {
+            "setup_ms": 17.055498,
+            "warmup_ms": 9.55299,
+            "first_frame_ms": 26.608488
+          },
+          {
+            "setup_ms": 15.942792,
+            "warmup_ms": 9.775014,
+            "first_frame_ms": 25.717806000000003
+          }
+        ],
+        "after": [
+          {
+            "setup_ms": 15.203251,
+            "warmup_ms": 9.69491,
+            "first_frame_ms": 24.898161
+          },
+          {
+            "setup_ms": 14.341763,
+            "warmup_ms": 10.673622,
+            "first_frame_ms": 25.015385000000002
+          },
+          {
+            "setup_ms": 19.342341,
+            "warmup_ms": 10.450661,
+            "first_frame_ms": 29.793002
+          },
+          {
+            "setup_ms": 14.684422,
+            "warmup_ms": 9.952813,
+            "first_frame_ms": 24.637235
+          },
+          {
+            "setup_ms": 21.839284,
+            "warmup_ms": 10.078249,
+            "first_frame_ms": 31.917533
+          },
+          {
+            "setup_ms": 14.658293,
+            "warmup_ms": 9.69437,
+            "first_frame_ms": 24.352663
+          },
+          {
+            "setup_ms": 13.93504,
+            "warmup_ms": 9.260146,
+            "first_frame_ms": 23.195186
+          },
+          {
+            "setup_ms": 14.080606,
+            "warmup_ms": 9.669212,
+            "first_frame_ms": 23.749817999999998
+          },
+          {
+            "setup_ms": 17.605584,
+            "warmup_ms": 9.523306,
+            "first_frame_ms": 27.12889
+          },
+          {
+            "setup_ms": 14.228555,
+            "warmup_ms": 8.794875,
+            "first_frame_ms": 23.023429999999998
+          },
+          {
+            "setup_ms": 15.011236,
+            "warmup_ms": 8.580107,
+            "first_frame_ms": 23.591343000000002
+          },
+          {
+            "setup_ms": 17.344617,
+            "warmup_ms": 11.313522,
+            "first_frame_ms": 28.658139
+          }
+        ]
+      },
+      "triangles": 21026,
+      "vertices": 10522,
+      "buffer_sha256": "8a7cd645b9530921c0538f6908039e9c896f3b50d73eff5d4b805420aba364c5",
+      "medians": {
+        "before": {
+          "setup_ms": 15.6402365,
+          "warmup_ms": 10.167531,
+          "first_frame_ms": 25.894554
+        },
+        "after": {
+          "setup_ms": 14.847829,
+          "warmup_ms": 9.69464,
+          "first_frame_ms": 24.767698000000003
+        }
+      },
+      "first_frame_speedup": 1.0454970017803025
+    },
+    {
+      "mode": "rgb",
+      "spp": 1,
+      "width": 320,
+      "height": 180,
+      "cpus": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "mesh": {
+        "path": "build/skyline.mesh",
+        "sha256": "8ca7d70092d3e3f5db5e528d537d5e207b74eb6a25a33831be5ec54e9140924b"
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "observations": {
+        "before": [
+          {
+            "setup_ms": 40.547114,
+            "warmup_ms": 5.192812,
+            "first_frame_ms": 45.739926
+          },
+          {
+            "setup_ms": 37.620582,
+            "warmup_ms": 5.190524,
+            "first_frame_ms": 42.811105999999995
+          },
+          {
+            "setup_ms": 38.44543,
+            "warmup_ms": 5.685667,
+            "first_frame_ms": 44.131097000000004
+          },
+          {
+            "setup_ms": 37.104866,
+            "warmup_ms": 5.752176,
+            "first_frame_ms": 42.857042
+          },
+          {
+            "setup_ms": 35.061378,
+            "warmup_ms": 5.289219,
+            "first_frame_ms": 40.350597
+          },
+          {
+            "setup_ms": 35.539496,
+            "warmup_ms": 5.15452,
+            "first_frame_ms": 40.694016
+          },
+          {
+            "setup_ms": 45.636607,
+            "warmup_ms": 8.301594,
+            "first_frame_ms": 53.938201
+          },
+          {
+            "setup_ms": 43.201733,
+            "warmup_ms": 7.163168,
+            "first_frame_ms": 50.364900999999996
+          },
+          {
+            "setup_ms": 37.214708,
+            "warmup_ms": 5.677956,
+            "first_frame_ms": 42.892664
+          },
+          {
+            "setup_ms": 43.953797,
+            "warmup_ms": 8.874744,
+            "first_frame_ms": 52.828541
+          },
+          {
+            "setup_ms": 45.961874,
+            "warmup_ms": 6.907188,
+            "first_frame_ms": 52.869062
+          },
+          {
+            "setup_ms": 33.703585,
+            "warmup_ms": 4.502163,
+            "first_frame_ms": 38.205748
+          }
+        ],
+        "after": [
+          {
+            "setup_ms": 42.213154,
+            "warmup_ms": 5.685113,
+            "first_frame_ms": 47.898267000000004
+          },
+          {
+            "setup_ms": 40.113009,
+            "warmup_ms": 5.09328,
+            "first_frame_ms": 45.206289
+          },
+          {
+            "setup_ms": 35.91303,
+            "warmup_ms": 5.792855,
+            "first_frame_ms": 41.705885
+          },
+          {
+            "setup_ms": 35.640837,
+            "warmup_ms": 4.979261,
+            "first_frame_ms": 40.620098
+          },
+          {
+            "setup_ms": 36.694337,
+            "warmup_ms": 6.505162,
+            "first_frame_ms": 43.199498999999996
+          },
+          {
+            "setup_ms": 47.984156,
+            "warmup_ms": 5.64089,
+            "first_frame_ms": 53.625046
+          },
+          {
+            "setup_ms": 35.51489,
+            "warmup_ms": 5.756392,
+            "first_frame_ms": 41.271282
+          },
+          {
+            "setup_ms": 38.249783,
+            "warmup_ms": 4.928164,
+            "first_frame_ms": 43.177947
+          },
+          {
+            "setup_ms": 39.412036,
+            "warmup_ms": 6.159669,
+            "first_frame_ms": 45.571705
+          },
+          {
+            "setup_ms": 34.750566,
+            "warmup_ms": 5.807358,
+            "first_frame_ms": 40.557924
+          },
+          {
+            "setup_ms": 41.889438,
+            "warmup_ms": 6.501376,
+            "first_frame_ms": 48.390814
+          },
+          {
+            "setup_ms": 37.84562,
+            "warmup_ms": 6.469645,
+            "first_frame_ms": 44.315265
+          }
+        ]
+      },
+      "triangles": 59774,
+      "vertices": 46577,
+      "buffer_sha256": "5d98238c43e7b35c30b33028eb68d7a69c9cd5f58b89e4f2101c1eeb8470bfc9",
+      "medians": {
+        "before": {
+          "setup_ms": 38.033006,
+          "warmup_ms": 5.6818115,
+          "first_frame_ms": 43.511880500000004
+        },
+        "after": {
+          "setup_ms": 38.0477015,
+          "warmup_ms": 5.774623500000001,
+          "first_frame_ms": 43.75738199999999
+        }
+      },
+      "first_frame_speedup": 0.9943894838132686
+    },
+    {
+      "mode": "rgb",
+      "spp": 4,
+      "width": 320,
+      "height": 180,
+      "cpus": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "mesh": {
+        "path": "build/skyline.mesh",
+        "sha256": "8ca7d70092d3e3f5db5e528d537d5e207b74eb6a25a33831be5ec54e9140924b"
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "observations": {
+        "before": [
+          {
+            "setup_ms": 33.469909,
+            "warmup_ms": 14.561423,
+            "first_frame_ms": 48.031332
+          },
+          {
+            "setup_ms": 35.841013,
+            "warmup_ms": 15.675844,
+            "first_frame_ms": 51.516856999999995
+          },
+          {
+            "setup_ms": 35.212812,
+            "warmup_ms": 15.681934,
+            "first_frame_ms": 50.894746
+          },
+          {
+            "setup_ms": 34.162365,
+            "warmup_ms": 13.17036,
+            "first_frame_ms": 47.332725
+          },
+          {
+            "setup_ms": 35.814183,
+            "warmup_ms": 15.318009,
+            "first_frame_ms": 51.132192
+          },
+          {
+            "setup_ms": 36.030364,
+            "warmup_ms": 15.942345,
+            "first_frame_ms": 51.972708999999995
+          },
+          {
+            "setup_ms": 35.456924,
+            "warmup_ms": 14.900155,
+            "first_frame_ms": 50.357079
+          },
+          {
+            "setup_ms": 36.423496,
+            "warmup_ms": 15.043778,
+            "first_frame_ms": 51.467274
+          },
+          {
+            "setup_ms": 35.260652,
+            "warmup_ms": 14.715016,
+            "first_frame_ms": 49.975668
+          },
+          {
+            "setup_ms": 34.036629,
+            "warmup_ms": 14.442497,
+            "first_frame_ms": 48.479125999999994
+          },
+          {
+            "setup_ms": 34.540775,
+            "warmup_ms": 15.79448,
+            "first_frame_ms": 50.335255
+          },
+          {
+            "setup_ms": 90.15086,
+            "warmup_ms": 15.98991,
+            "first_frame_ms": 106.14076999999999
+          }
+        ],
+        "after": [
+          {
+            "setup_ms": 34.22673,
+            "warmup_ms": 14.329609,
+            "first_frame_ms": 48.556339
+          },
+          {
+            "setup_ms": 37.893535,
+            "warmup_ms": 13.923226,
+            "first_frame_ms": 51.816761
+          },
+          {
+            "setup_ms": 36.024604,
+            "warmup_ms": 12.220333,
+            "first_frame_ms": 48.24493699999999
+          },
+          {
+            "setup_ms": 34.243515,
+            "warmup_ms": 13.241116,
+            "first_frame_ms": 47.484631
+          },
+          {
+            "setup_ms": 36.728178,
+            "warmup_ms": 14.224944,
+            "first_frame_ms": 50.953122
+          },
+          {
+            "setup_ms": 35.760123,
+            "warmup_ms": 18.022042,
+            "first_frame_ms": 53.782165
+          },
+          {
+            "setup_ms": 36.408804,
+            "warmup_ms": 12.847452,
+            "first_frame_ms": 49.25625600000001
+          },
+          {
+            "setup_ms": 36.769239,
+            "warmup_ms": 13.872101,
+            "first_frame_ms": 50.64134
+          },
+          {
+            "setup_ms": 33.625348,
+            "warmup_ms": 15.104437,
+            "first_frame_ms": 48.72978500000001
+          },
+          {
+            "setup_ms": 34.16587,
+            "warmup_ms": 15.138147,
+            "first_frame_ms": 49.304017
+          },
+          {
+            "setup_ms": 47.522226,
+            "warmup_ms": 15.798366,
+            "first_frame_ms": 63.320592000000005
+          },
+          {
+            "setup_ms": 39.130143,
+            "warmup_ms": 17.321017,
+            "first_frame_ms": 56.45116
+          }
+        ]
+      },
+      "triangles": 59774,
+      "vertices": 46577,
+      "buffer_sha256": "aae109fe45556ca0e1e3338f53cfa2b0f067cf97fc0c27d7c95f0b02923198e9",
+      "medians": {
+        "before": {
+          "setup_ms": 35.358788000000004,
+          "warmup_ms": 15.1808935,
+          "first_frame_ms": 50.6259125
+        },
+        "after": {
+          "setup_ms": 36.216704,
+          "warmup_ms": 14.2772765,
+          "first_frame_ms": 49.9726785
+        }
+      },
+      "first_frame_speedup": 1.0130718228361524
+    }
+  ]
+}

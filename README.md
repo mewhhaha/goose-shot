@@ -39,9 +39,12 @@ Use `--draft` for a quick motion check at up to 320 pixels on the long side. Onl
 To inspect your own GLB, glTF or OBJ, use [`--fit`](docs/interchange.md#frame-an-imported-model)
 to frame it and `--pass normal` to see the surfaces independently of the lights.
 For an animated glTF, add `--clip 0` to sample its first animation.
+To [read the surface under a pixel](docs/films.md#read-picks-and-bounds-as-json-lines)
+or follow projected bounds across frames, add `--json` to a pick or scout.
 
 ```sh
 ./goose-shot orbit --input model.glb --fit --pass normal --at f12 --still build/model.png
+./goose-shot orbit --size 97x65 --at f0,0.5s,f32 --pick 48,32 --json
 ```
 
 With Python 3 installed, [search the local API](docs/catalog.md) for signatures, defaults, source lines and examples. The catalog also works before compiler setup.
@@ -55,24 +58,24 @@ With Python 3 installed, [search the local API](docs/catalog.md) for signatures,
 ## Performance
 
 On two static, direct-light scenes at 1920 × 1080, the
-[measured build](bench/results/98e2868.md) rendered shaded frames
-**10.75× to 16.40× faster** than Bloodshot’s Linux CPU renderer after
+[measured build](bench/results/2b1e303.md) rendered shaded frames
+**11.54× to 19.51× faster** than Bloodshot’s Linux CPU renderer after
 warm-up. All eight cases reached 10× at steady state. With setup included,
 seven reached it. The first frame of one-sample Skyline on four CPUs
-reached 8.54×. The table shows medians of 15 warm frames over five
+reached 8.70×. The table shows medians of 15 warm frames over five
 launches per case on an AMD EPYC 9V74. Each scene uses one point
 light and hard shadows.
 
 | Scene | CPUs | Samples per pixel | Bloodshot | Goose Shot | Speedup |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Pottery | 1 | 1 | 1,349.19 ms | 82.62 ms | 16.33× |
-| Pottery | 1 | 4 | 5,261.24 ms | 320.87 ms | 16.40× |
-| Pottery | 4 | 1 | 416.94 ms | 30.31 ms | 13.76× |
-| Pottery | 4 | 4 | 1,526.04 ms | 98.04 ms | 15.56× |
-| Skyline | 1 | 1 | 1,582.65 ms | 121.79 ms | 12.99× |
-| Skyline | 1 | 4 | 6,114.61 ms | 493.52 ms | 12.39× |
-| Skyline | 4 | 1 | 470.49 ms | 43.75 ms | 10.75× |
-| Skyline | 4 | 4 | 1,776.41 ms | 144.77 ms | 12.27× |
+| Pottery | 1 | 1 | 1,463.78 ms | 75.04 ms | 19.51× |
+| Pottery | 1 | 4 | 5,284.49 ms | 305.44 ms | 17.30× |
+| Pottery | 4 | 1 | 356.25 ms | 26.24 ms | 13.58× |
+| Pottery | 4 | 4 | 1,436.08 ms | 92.21 ms | 15.57× |
+| Skyline | 1 | 1 | 1,612.69 ms | 125.08 ms | 12.89× |
+| Skyline | 1 | 4 | 6,171.22 ms | 453.35 ms | 13.61× |
+| Skyline | 4 | 1 | 473.48 ms | 41.03 ms | 11.54× |
+| Skyline | 4 | 4 | 1,771.83 ms | 146.77 ms | 12.07× |
 
 Goose Shot rasterizes primary visibility. On flat, rough, untextured
 surfaces it can interpolate smooth lighting. It resolves shadow edges at
@@ -88,18 +91,18 @@ A [check with matched sample positions](bench/bloodshot/center.md)
 raised one-sample agreement from 32.58 to 56.46 dB. The speed tests
 use the usual sample positions of each engine.
 
-In the [build benchmark](bench/results/98e2868.md#build-and-delivery), the
-Goose film built in 0.549 seconds with an empty compiler cache,
-0.070 seconds with no change and 0.558 seconds after changing roughness.
-The [paired first-frame test](bench/results/98e2868.md#first-frames-across-goose-builds)
-compares the adaptive shadow grid and camera setup with the previous build.
+In the [build benchmark](bench/results/2b1e303.md#build-and-delivery), the
+Goose film built in 0.517 seconds with an empty compiler cache,
+0.052 seconds with no change and 0.614 seconds after changing roughness.
+The [paired first-frame test](bench/results/2b1e303.md#first-frames-across-goose-builds)
+compares two Goose Shot builds at 320 × 180 and 1920 × 1080.
 
-The [Celadon film test](bench/results/98e2868.md#five-bounces-and-two-area-lights)
+The [Celadon film test](bench/results/2b1e303.md#five-bounces-and-two-area-lights)
 measures process launch through a finished PNG with two area lights,
 four camera samples per pixel and five bounces. Full-rate rendering was
-4.37× faster at 640 × 360 and 2.26× at 1920 × 1080.
+4.11× faster at 640 × 360 and 2.19× at 1920 × 1080.
 The optional [shared lighting preview](docs/films.md#preview-indirect-lighting)
-reached 14.99× and 12.27×, respectively. It traces fewer independent
+reached 17.82× and 12.03×, respectively. It traces fewer independent
 light paths. [Compare both images](bench/results/celadon.md#1080p-image-agreement)
 for the effect on noise and fine detail.
 
@@ -178,8 +181,8 @@ Run `./goose-shot test` with Python 3 installed. The test runner builds and exec
 
 ## Scope
 
-This is a CPU implementation of the 3D film workflow. It supports point
-and area lights, GGX reflection, clearcoat, ideal refraction, indirect
+This is a CPU implementation of the 3D film workflow. It supports point, area
+and directional lights, GGX reflection, clearcoat, ideal refraction, indirect
 light, motion blur and depth of field.
 
 Model exchange supports [animated glTF transforms](docs/interchange.md#sample-a-transform-animation),

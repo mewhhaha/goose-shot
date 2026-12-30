@@ -1,12 +1,14 @@
 # Goose Shot and Bloodshot on one Linux host
 
-**[Latest measurements for 98e2868](98e2868.md)** cover five independent launches
+**[Latest measurements for 2b1e303](2b1e303.md)** cover five independent launches
 per case, two resolutions, the five-bounce Celadon film and complete builds.
 All eight 1080p direct-light cases reached 10× after warm-up, spanning
-10.75× to 16.40×. Seven reached it on the first frame with setup included.
-One-sample Skyline on four CPUs reached 8.54× on the first frame.
+11.54× to 19.51×. Seven reached it on the first frame with setup included.
+One-sample Skyline on four CPUs reached 8.70× on the first frame.
 
-[The previous run](4c8902f.md) used one process and seven warm frames per case.
+[The previous five-launch comparison](98e2868.md) tested the adaptive
+shadow grid. [The earlier run](4c8902f.md) used one process and seven warm
+frames per case.
 
 The [input reuse study](inputs.md) compares Goose Shot builds on 48-frame
 sequences. Sharing the decoded images reduced the textured preview
