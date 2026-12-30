@@ -1,23 +1,11 @@
 import shot from "../src";
+import jade_impact from "../studies";
 
 var stone = fracture::Block {};
 var motion = rigid::State {};
 
-fn draw(s: Scene&, f: Frame) {
-    if stone.pieces.len == 0 {
-        let size = v(2.05, 2.2, 1.45);
-        var sites: float3[>..] = [];
-        var r = rng { 9162 };
-        for i in 26 {
-            let p = v(rand_f32(r), rand_f32(r), rand_f32(r));
-            sites.push((p - rgb(0.5)) * size);
-        }
-        let err = fracture::voronoi(stone, size, sites);
-        if err.len > 0 { fail(err); }
-    }
-
+fn burst(center: float3, t: f32) {
     var bodies: rigid::Body[>..] = [];
-    let center = v(0, 1.72, 0);
     for p, i in stone.pieces {
         let dir = unit(p.center);
         bodies.push(rigid::Body {
@@ -26,9 +14,44 @@ fn draw(s: Scene&, f: Frame) {
             angular_velocity: cross(dir, v(1.4,1.8,-1.1)), mass: p.volume
         });
     }
-    let t = 0.56 * ease(ramp(f.time, 0.25, 1.9), Ease.Smooth);
     let cfg = rigid::Config { gravity: v(0,-4,0), planes: [] };
     if !rigid::solve(motion, bodies, cfg, t) { fail("invalid shard motion"); }
+}
+
+// Build debris from the visible history so a still or a shutter sample
+// can be rendered independently. Each face has its own random stream.
+fn chips(s: Scene&, t: f32) {
+    if motion.visible == 0 { return; }
+    var chip = Mesh {};
+    sphere(chip,1,0);
+    let model = add_mesh(s,chip);
+    let glow = Material { albedo:v(0.83,0.27,0.006),emission:v(4.4,1.35,0.08),metallic:0.66 };
+    for &e in motion.history[..motion.visible] {
+        let age = t-e.time;
+        var r = rng { (97+e.bond) as u64 };
+        let bias = mesh_unit(e.impulse,v(1,0,0));
+        let scale = 1.05+min(2.0,e.load*8.0);
+        for i in 9 {
+            let jitter = v(rand_f32(r),rand_f32(r),rand_f32(r))-rgb(0.5);
+            let dir = mesh_unit(jitter+v(0.35,0.17,0.29)+bias*0.15,v(1,0,0));
+            let speed = scale*(1.0+1.2*rand_f32(r));
+            let p = e.position+dir*(speed*age)+v(0,-5*age*age,0);
+            let size = (0.008+rand_f32(r)*0.018)*(1-ramp(age,0.22,0.41));
+            if size > 0 {
+                instance(s,model,Transform { p,spin(dir,age*19),v(size,size*1.72,size*0.7) },glow);
+            }
+        }
+    }
+}
+
+fn draw(s: Scene&, f: Frame) {
+    if stone.pieces.len == 0 { jade_impact::cut(stone); }
+    let center = v(0, 1.72, 0);
+    let t = 0.56 * ease(ramp(f.time, 0.25, 1.9), Ease.Smooth);
+    if f.param("impact") > 0.5 {
+        assert(jade_impact::strike(motion,stone,center,t,f.param("strength"),f.param("power")));
+        chips(s,t);
+    } else { burst(center,t); }
 
     let veins = pattern_texture(s, Pattern {
         kind: PatternKind.Marble, a: v(0.005,0.105,0.107), b: v(0.43,0.76,0.61),
@@ -62,6 +85,7 @@ fn draw(s: Scene&, f: Frame) {
 fn main() {
     film(Film {
         title: "Jade", frames: 60, fps: 30,
+        params:[Param { "impact",0,0,1 },Param { "strength",jade_impact::STRENGTH,0.01,2 },Param { "power",1,0,1.4 }],
         grade: Grade { vignette: 0.3, bloom: 0.05, denoise: 0.88, denoise_range: 0.36 }
     }, draw);
 }
