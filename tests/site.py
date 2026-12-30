@@ -88,6 +88,41 @@ def guide_links(page):
                 assert unquote(uri.fragment) in anchors, (path, link)
 
 
+def agent_workflows():
+    page = Page()
+    page.feed((DOCS / "agents.html").read_text(encoding="utf-8"))
+    page.close()
+    check_links(page)
+    for url in re.findall(r"\]\(([^ )\n]+)\)", (DOCS / "llms.txt").read_text()):
+        raw = "https://raw.githubusercontent.com/mewhhaha/goose-shot/main/"
+        assert url.startswith((raw, SITE)), url
+        target = Path(url[len(raw):]) if url.startswith(raw) else DOCS / url[len(SITE):]
+        assert target.is_file(), url
+
+    data = DOCS / "site/agents"
+    rows = json.loads((data / "samples.json").read_text())
+    assert [r["degrees"] for r in rows] == list(range(0, 181, 15))
+    assert (rows[0]["visible"], rows[0]["isolated"]) == (47343, 51935)
+    assert (rows[-1]["visible"], rows[-1]["isolated"]) == (0, 49814)
+    # At one sample per pixel the coverage counts can be recovered exactly
+    # from the saved red/green occlusion image and grayscale mask.
+    sys.path.insert(0, str(Path("scripts").resolve()))
+    from review_image import read
+    sys.path.pop(0)
+    for row in rows:
+        images = {k: read(data / v) for k, v in row["images"].items()}
+        assert set(images) == {"beauty", "occlusion", "masks"}
+        assert all(im.size == (320, 320) for im in images.values())
+        mask = images["masks"].pixels[0::4]
+        red = images["occlusion"].pixels[0::4]
+        assert images["occlusion"].pixels[1::4] == mask
+        assert sum(mask) == row["visible"] * 255
+        assert sum(red) == (row["isolated"] - row["visible"]) * 255
+        assert sum(b["pixels"] for b in row["blockers"]) == row["isolated"] - row["visible"]
+        assert abs(float(row["turn"]) - row["degrees"] * 3.14159265 / 180) <= 0.005
+    print(f"Checked {len(rows)} measured visibility examples")
+
+
 def game_assets(page):
     # The small WebGL viewer only needs the subset exported by Wayfinder.
     # Catch incompatible geometry before publishing a broken preview.
@@ -178,5 +213,6 @@ if __name__ == "__main__":
     check_links(page)
     sp.run([sys.executable, "bench/page_timings.py"], check=True)
     guide_links(page)
+    agent_workflows()
     game_assets(page)
     check_films(page, Path(sys.argv[1]) if len(sys.argv) > 1 else None)

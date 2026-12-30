@@ -363,7 +363,7 @@ dialog video { display: block; width: 100%; aspect-ratio: 16/9; background: #000
   nav { gap: 20px }
   nav a, .github { font-size: 14px }
   .github { min-height: 36px }
-  .github .icon:last-child { display: none }
+  .github .icon:last-child, nav .icon { display: none }
   h1 { font-size: 8vw }
   .hero-inner { min-height: 414px }
   .intro p { font-size: 17px; max-width: 21em }
@@ -578,9 +578,11 @@ dialog video { display: block; width: 100%; aspect-ratio: 16/9; background: #000
 .asset-examples p { font-size: 15px; flex-grow: 1 }
 .asset-examples .project { padding-block: 10px; min-height: 44px }
 .asset-examples .project .icon { color: var(--accent) }
+@media (min-width: 721px) and (max-width: 1140px) {
+  .mast { grid-template-columns: auto 1fr auto; gap: 12px }
+  nav { justify-content: center; gap: clamp(10px, 5vw - 26px, 24px) }
+}
 @media (min-width: 721px) and (max-width: 1010px) {
-  .mast { grid-template-columns: auto 1fr auto; gap: 20px }
-  nav { justify-content: center; gap: clamp(13px, 1.95vw, 20px) }
   .github span { display: none }
   .github { padding-inline: 10px }
 }
