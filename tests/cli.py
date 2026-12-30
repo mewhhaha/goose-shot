@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import re
 from pathlib import Path
 import shutil
 import statistics
@@ -92,6 +93,73 @@ def check_template(tmp):
     for path, name in [(tmp / "missing.goose", "unknown"), (tmp / "wrong.ext", "orbit")]:
         result = sp.run(["./goose-shot", "new", path, name], capture_output=True)
         assert result.returncode == 2 and not path.exists()
+
+
+def check_examples(tmp):
+    launcher = Path("goose-shot").resolve()
+    examples = Path("examples").resolve()
+    names = sp.check_output([launcher, "list"], cwd=tmp, text=True).splitlines()
+    assert names == sorted(p.relative_to(examples).with_suffix("").as_posix()
+                           for p in examples.rglob("*.goose") if p.is_file() and not p.is_symlink())
+    assert {"orbit", "bonbon", "jade", "game/wayfinder", "game/ply", "rig/postmark",
+            "cloth/scarf", "fluid/pour"} <= set(names)
+    pattern = re.compile(r'^(import \w+ from ")([^"]+)";', re.MULTILINE)
+    for name in names:
+        source = examples / (name + ".goose")
+        relative = "films/banner.goose" if name == "game/wayfinder" else f"my films/{name}.goose"
+        dest = tmp / relative
+        sp.run([launcher, "new", relative, name], cwd=tmp, check=True, capture_output=True)
+
+        def rebase(match):
+            path = os.path.relpath(source.parent / match[2], dest.parent)
+            return f'{match[1]}{path}";'
+
+        expected, count = pattern.subn(rebase, source.read_text())
+        assert count and dest.read_text() == expected, name
+    info = sp.check_output([launcher, "films/banner.goose", "--info"], cwd=tmp)
+    assert json.loads(info)["title"] == "Wayfinder"
+
+
+def check_example_imports(tmp):
+    # A miniature checkout lets us change a transitive dependency without
+    # editing real example files or invalidating an existing user build.
+    project = (tmp / "example checkout").resolve()
+    for folder in ("scripts", "src", "studies", "examples/game"):
+        (project / folder).mkdir(parents=True)
+    for file in ("goose-shot", "scripts/build", "scripts/new", "scripts/examples"):
+        shutil.copy2(file, project / file)
+    (project / ".tools").symlink_to(Path(".tools").resolve(), target_is_directory=True)
+    (project / "src/shot.goose").write_text('fn title() -> const u8[:] { "Film" }\n')
+    (project / "studies/preset.goose").write_text('import .values;\n')
+    values = project / "studies/values.goose"
+    values.write_text('fn value() -> const u8[:] { "one" }\n')
+    examples = project / "examples"
+    (examples / "simple.goose").write_text('import shot from "../src";\nfn main() { print(title()); }\n')
+    for name, prefix in [("game/scene", "../.."), ("shared", "..")]:
+        (examples / (name + ".goose")).write_text(
+            f'import shot from "{prefix}/src";\nimport preset from "{prefix}/studies";\n'
+            'fn main() { print(title(),value()); }\n')
+    (examples / "outside.goose").symlink_to(values)
+    (examples / "link").symlink_to(project / "studies", target_is_directory=True)
+
+    def launch(*args, **kwargs):
+        return sp.run(["./goose-shot", *args], cwd=project, capture_output=True, **kwargs)
+
+    assert launch("list", check=True).stdout.splitlines() == [b"game/scene", b"shared", b"simple"]
+    for bad in ("", "../studies/values", "game/../simple", "game//scene", "game/./scene",
+                "game/scene/", "/simple", "outside", "link/values", "game/*"):
+        assert launch("run", bad).returncode == 2, bad
+        assert launch("new", "out.goose", bad).returncode == 2, bad
+        assert not (project / "out.goose").exists()
+    assert launch("simple", check=True).stdout.strip() == b"Film"
+    assert launch("simple", env=dict(os.environ, GOOSEW="no-compiler"), check=True).stdout.strip() == b"Film"
+    for name in ("game/scene", "shared"):
+        assert launch(name, check=True).stdout.strip() == b"Filmone"
+    values.write_text('fn value() -> const u8[:] { "two" }\n')
+    for name in ("game/scene", "shared"):
+        assert launch(name, check=True).stdout.strip() == b"Filmtwo"
+    values.unlink()
+    assert launch("game/scene").returncode != 0
 
 
 def check_build(tmp):
@@ -1001,6 +1069,8 @@ if __name__ == "__main__":
         check_shared_shading(tmp)
         check_endgame(tmp)
         check_template(tmp)
+        check_examples(tmp)
+        check_example_imports(tmp)
         check_build(tmp)
         check_cpu(tmp)
     print("film CLI tests passed")

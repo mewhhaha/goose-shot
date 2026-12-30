@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Launcher for locally built, standalone Goose films.
 set -euo pipefail
-root=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$(dirname "$0")" && pwd -P)
+source "$root/scripts/examples"
 usage() {
     cat <<'HELP'
 Goose Shot    Code-first 3D films in Goose
@@ -18,7 +19,8 @@ Goose Shot    Code-first 3D films in Goose
   ./goose-shot movie FILM FILE [options] Encode .mp4 (H.264) or .mov (ProRes)
   ./goose-shot test [--full]             Run tests and check example films
 
-FILM is an example name or a .goose path. Run from your project directory.
+FILM is a name from list (orbit, game/wayfinder, etc.) or a .goose path.
+Run from your project directory.
 Build for this CPU by default. Use SHOT_CPU=generic for x86-64-v2 machines.
   ./goose-shot orbit --at f12 --still build/orbit.png
   ./goose-shot orbit --at f12 --measure 5 --spp 1
@@ -32,7 +34,7 @@ action=run
 case "${1:-}" in
     ""|-h|--help|help) usage; exit 0 ;;
     setup) exec "$root/scripts/setup" ;;
-    list) for f in "$root"/examples/*.goose; do basename "$f" .goose; done; exit 0 ;;
+    list) list_examples "$root"; exit 0 ;;
     assets)
         command -v python3 >/dev/null || fail "Install Python 3 to build an asset manifest."
         shift
@@ -58,18 +60,23 @@ esac
 (( $# )) || fail "Choose an example from ./goose-shot list or pass a .goose file."
 name=$1
 shift
-custom=0
+check_imports=1
 case "$name" in
-    *.goose) src=$name; custom=1 ;;
-    *) src="$root/examples/$name.goose" ;;
+    *.goose) src=$name ;;
+    *)
+        src=$(example_source "$root" "$name") || fail "No such example. See ./goose-shot list"
+        # Only the original single-package films can use the src/ timestamp
+        # shortcut. Let Goose check nested examples and shared study modules.
+        if [[ $name != */* && $(grep -E '^[[:space:]]*import[[:space:]]' "$src") == 'import shot from "../src";' ]]; then
+            check_imports=0
+        fi
+        ;;
 esac
 if [[ $src == -* ]]; then src="./$src"; fi
 [[ -f $src ]] || fail "No such film: $src"
 stem=$(basename -- "$src" .goose)
 exe="build/$stem"
-# Built-in examples import only the local shot package. For user films,
-# let goosew check all package dependencies through its own build cache.
-if [[ $action == build || $custom == 1 || ! -x "$exe" || $src -nt $exe.src ||
+if [[ $action == build || $check_imports == 1 || ! -x "$exe" || $src -nt $exe.src ||
       ! -f "$exe.src" || $(< "$exe.src") != "${SHOT_DEBUG:-0} ${SHOT_CPU:-native} $(realpath -- "$src")" ||
       "$root/scripts/build" -nt $exe.src || "$root/scripts/setup" -nt $exe.src ]] ||
       [[ -n $(find "$root/src" -type f -newer "$exe.src" -print -quit) ]]; then
