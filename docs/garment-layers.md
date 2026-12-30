@@ -104,7 +104,7 @@ Read `contacts.stats` after each step.
 | `crossings` | Constraints whose proposed end positions passed through the entry plane |
 | `residual` | Largest remaining gap deficit in metres along the recorded contact normals |
 | `overflow`, `truncated` | Contacts beyond capacity or a candidate scan stopped at its cap |
-| `exhausted` | Pairs that reached the conservative advancement limit |
+| `exhausted` | Pairs that reached the 256-step conservative advancement limit or stalled at floating-point precision |
 
 The defaults allow 65,536 contacts and 524,288 candidates per tick.
 A candidate overflow stops scanning and counts the first unprocessed
@@ -142,3 +142,5 @@ grid produced identical position digests. Additional checks cover free
 sliding, friction, masks, a pressure-loaded seam, a stationary flat sheet,
 a moving lower panel and two-metre crossings in 10 ms. The edge crossing
 uses two narrow triangles whose vertices miss the opposite surface.
+The tests also construct 2,048 known intersections inside a tick with
+independently moving endpoints, including nearly tangential approaches.

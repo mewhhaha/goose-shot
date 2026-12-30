@@ -77,7 +77,9 @@ fn swept(old: const float3[4]&, target: const float3[4]&, vertex: bool, thicknes
     var x = old;
     var time: f32 = 0;
     var previous = float3_0;
-    for iteration in 32 {
+    // Rapid rotations with nearly tangential contact can need many small
+    // advances. Ordinary separated pairs exit on the first plane test.
+    for iteration in 256 {
         let weights = if vertex { point_face(x) } else { segment_pair(x) };
         let delta = separation(x,weights);
         let size = length(delta);
@@ -104,11 +106,12 @@ fn swept(old: const float3[4]&, target: const float3[4]&, vertex: bool, thicknes
             }
         }
         if time >= 1 { return Approach {}; }
-        let a = dot(target[0],normal);
-        let b = dot(target[1],normal);
-        let c = dot(target[2],normal);
-        let d = dot(target[3],normal);
-        let future = if vertex { a-max(b,max(c,d)) } else { min(a,b)-max(c,d) };
+        // Keep the plane relative to one endpoint. Subtracting two large
+        // world-space dot products can lose a millimetre-scale gap.
+        let a = dot(target[0]-target[3],normal);
+        let b = dot(target[1]-target[3],normal);
+        let c = dot(target[2]-target[3],normal);
+        let future = if vertex { a-max(b,max(c,0.0)) } else { min(a,b)-max(c,0.0) };
         if future >= thickness { return Approach {}; }
         let margin = min(size,thickness)*0.5;
         let fraction: f32 = if future >= margin { 1.0 } else { clamp((size-margin)/(size-future),0.0,1.0) };

@@ -159,6 +159,39 @@ fn driven() {
     assert(hit.touching && hit.crossed && hit.normal.y > 0.9);
 }
 
+fn offset(r: rng&) -> float3 {
+    v(rand_f32(r),rand_f32(r),rand_f32(r))*2.0-float3_1
+}
+
+// Construct a known intersection at an interior time, then move all
+// four particles independently both backwards and forwards from it.
+fn turning(vertex: bool) {
+    var r = rng { 271923 };
+    for i in 1024 {
+        let t = rand_f32(r)*0.98+0.01;
+        var q = [offset(r),offset(r),offset(r),offset(r)];
+        let a = rand_f32(r);
+        let b = rand_f32(r);
+        if vertex {
+            q[0] = lerp(q[1],lerp(q[2],q[3],a),b);
+        } else {
+            let p = lerp(q[0],q[1],a);
+            let d = q[3]-q[2];
+            q[2] = p-d*b;
+            q[3] = p+d*(1-b);
+        }
+        var old = q;
+        var target = q;
+        for j in 4 {
+            let d = offset(r)*1.5;
+            old[j] = q[j]-d*t;
+            target[j] = q[j]+d*(1-t);
+        }
+        let hit = garment::swept(old,target,vertex,0.003);
+        assert(hit.touching && !hit.exhausted);
+    }
+}
+
 fn scarf(rows: i64, width: i64) -> u64 {
     var s = garment::State {};
     var c = garment::Contacts {};
@@ -201,6 +234,8 @@ fn main() {
     assert(free > 0.2 && rough < free*0.5 && slide(0.42,true) > 0.2);
     fast(true);
     fast(false);
+    turning(true);
+    turning(false);
     driven();
     assert(scarf(16,5) == scarf(16,5));
     assert(scarf(32,10) == scarf(32,10));
