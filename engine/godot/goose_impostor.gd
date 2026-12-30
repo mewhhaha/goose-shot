@@ -104,7 +104,7 @@ func load_atlas(path: String, budget: int = 268435456) -> String:
         if image == null or image.get_size() != size or image.get_format() != Image.FORMAT_RGBA8:
             return "impostor PNG dimensions or format mismatch"
         images.append(ImageTexture.create_from_image(image))
-    var file := get_script().resource_path.get_base_dir().path_join("goose_impostor.gdshader")
+    var file: String = get_script().resource_path.get_base_dir().path_join("goose_impostor.gdshader")
     if not FileAccess.file_exists(file):
         return "missing impostor shader"
     shader = Shader.new()
@@ -150,7 +150,7 @@ static func oct_uv(direction: Vector3, hemi: bool) -> Vector2:
         d.y = 0
         if d == Vector3.ZERO:
             d = Vector3.BACK
-    var v := Vector2(d.x, d.z)/(abs(d.x)+abs(d.y)+abs(d.z))
+    var v: Vector2 = Vector2(d.x, d.z)/(abs(d.x)+abs(d.y)+abs(d.z))
     if hemi:
         v = Vector2(v.x+v.y, v.y-v.x)
     elif d.y < 0:
