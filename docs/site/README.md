@@ -36,6 +36,19 @@ is outside your PATH. With the local server running, use
 `python3 tests/site_browser.py` or pass the deployed URL as an argument
 to test GitHub Pages directly.
 
+## Reproduce the agent walkthrough
+
+[Agent workflows](../agents.html) uses 13 poses rendered with the
+[visibility command](../visibility.md). Run `python3 scripts/site_agents.py`
+from the repository root to regenerate its color, occlusion and mask
+images and [pixel counts](agents/samples.json). Add `--check` to compare
+a fresh render with the committed files. The rotation steps are 15 degrees,
+rounded to two decimal places in radians to match the editable film control.
+
+The static site test checks the masks against the measurements. The browser
+test changes the pass threshold, views every angle, checks the command
+on the clipboard and exercises the fallback without JavaScript.
+
 ## Update the CPU comparisons
 
 The [performance chart](https://mewhhaha.github.io/goose-shot/#performance)

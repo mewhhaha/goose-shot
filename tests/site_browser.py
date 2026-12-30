@@ -136,6 +136,45 @@ def performance(page):
     assert page.input_value("#scene-choice") == "skyline" and page.input_value("#spp-choice") == "4"
 
 
+def agents(browser, url):
+    permissions = ["clipboard-read", "clipboard-write"]
+    page = browser.new_page(permissions=permissions, reduced_motion="reduce")
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
+    page.goto(urljoin(url, "agents.html"), wait_until="networkidle")
+    page.locator("#angle").wait_for(state="visible")
+    for width in (320, 375, 640, 841, 1024, 1440):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), width
+    assert page.inner_text("#percent") == "91.2%" and page.text_content("#verdict") == "Pass"
+    page.locator("#minimum").press("End")
+    assert page.text_content("#verdict") == "Fail"
+    assert "--min-visible 1.00" in page.text_content("#command")
+    page.locator("#minimum").press("Home")
+    page.locator("#angle").press("End")
+    assert "49,814" in page.text_content("#pixels") and page.text_content("#verdict") == "Fail"
+    assert "Grip" in page.text_content("#blockers") and "Rim" in page.text_content("#blockers")
+    page.click("#copy-check")
+    page.wait_for_function("document.querySelector('#copy-check span').textContent === 'Copied'")
+    assert page.evaluate("navigator.clipboard.readText()") == page.text_content("#command")
+    assert "--set turn=3.14" in page.text_content("#command")
+    page.locator("#angle").press("Home")
+    for degree in range(0, 181, 15):
+        for mode in ("occlusion", "masks", "beauty"):
+            page.locator(f"[data-view={mode}]").press("Enter")
+            assert page.locator("#sample").get_attribute("src").endswith(f"{mode}-{degree}.png")
+            page.wait_for_function("document.querySelector('#sample').naturalWidth === 320")
+        page.locator("#angle").press("ArrowRight")
+    assert not errors, errors
+    page.close()
+    page = browser.new_page(java_script_enabled=False)
+    page.goto(urljoin(url, "agents.html"))
+    assert page.is_visible("#fallback") and not page.is_visible("#angle")
+    assert "47,343" in page.text_content("#pixels")
+    page.close()
+
+
 def check(browser, url):
     errors = []
     context = browser.new_context(viewport={"width": 1280, "height": 720}, reduced_motion="reduce",
@@ -241,5 +280,6 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=chromium)
         check(browser, target)
+        agents(browser, target)
         browser.close()
     print("Browser checks passed for", target)
