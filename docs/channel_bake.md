@@ -12,6 +12,9 @@ fn main() {
     var scene = Scene {};
     var plate = Mesh {};
     panel(plate);
+    var layout = unwrap::Layout {};
+    let atlas = unwrap::Settings { width:128,height:128,density:120,gutter:4,target:1 };
+    assert(unwrap::pack(plate,layout,atlas) == "");
     let checker = pattern_texture(scene,Pattern {
         kind:PatternKind.Checker,a:v(0.08,0.25,0.7),b:v(0.84,0.54,0.16),
         scale:v(3,3,1),
@@ -23,12 +26,31 @@ fn main() {
     let surface = Material { roughness:0.87,metallic:0.9,
                              texture:checker,metallic_roughness_texture:metal };
     instance(scene,add_mesh(scene,plate),Transform {},surface);
-    let config = baker::Settings { width:128,height:128,padding:4,
+    let config = baker::Settings { width:atlas.width,height:atlas.height,padding:2,uv_set:atlas.target,
                                    channels:baker::Channels { emission:false } };
     let issue = baker::save(scene,0,"build/painted-plate.glb",config);
     assert(issue == "");
 }
 ```
+
+## Bake into a packed atlas
+
+[Pack the mesh](unwrap.md) before calling `add_mesh`. The packer defaults to
+UV1 and the baker defaults to UV0. Pass `uv_set:atlas.target` to write the
+new maps into the packed layout. The plate still reads its checkers from
+UV0. If you leave the destination at UV0, overlapping faces can fail the
+bake and a valid UV0 layout can silently receive the bake instead.
+
+Use the same width and height for both steps. The gutter spans the gap
+between two islands, while padding grows from each edge. Reserve
+`gutter >= 2 * padding`, including at the texture's repeat boundary.
+With the default four-pixel gutter, set `padding:2` as above. To keep the
+baker's default `padding:4`, pack with at least `gutter:8`.
+
+The [round-trip test](../tests/unwrap_bake.goose) splits a shared edge,
+rejects overlapping UV0 and bakes a mirrored instance into UV1.
+The [export check](../tests/unwrap_bake_export.py) verifies both rings
+of padding and the color and data channels in the embedded PNGs.
 
 ## Inputs and outputs
 

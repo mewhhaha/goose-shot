@@ -34,6 +34,13 @@ fn main() {
 
 By default, `unwrap::pack` writes `mesh.uvs1` and keeps `mesh.uvs` unchanged. The [color baker](bake_texture.md) uses the base-color slot's selected set. Set `target: 0,replace: true` to replace the first layout or `target: 1,replace: true` to regenerate the second. Changing a used set moves every map that samples it.
 
+For [multi-channel baking](channel_bake.md#bake-into-a-packed-atlas), pass
+`uv_set:cfg.target` to `baker::Settings` so the baker writes to the packed
+UV1 layout. Its default destination is UV0. Reuse `cfg.width` and
+`cfg.height` and set `padding:2` for the four-pixel gutter above.
+If you need four rings on each side, reserve at least eight pixels between
+islands and check that the charts still fit.
+
 ## Make the cuts
 
 The default angle is 60 degrees. Neighboring triangles split when the angle between their geometric normals exceeds this value. Set 180 to rely on explicit seams and open boundaries. Coincident positions across existing normal and texture splits are joined for adjacency. The mesh must have consistent winding and manifold connections.
