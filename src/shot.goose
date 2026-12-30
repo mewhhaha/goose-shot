@@ -23,8 +23,16 @@ fn linear_plate(path: const u8[:]) -> bool {
 }
 
 fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], pipe: bool = false) -> const u8[:] {
+    let frame = Window { 0,0,cfg.width,cfg.height };
+    save_window(path,cfg,grade,pixels,pipe,frame,frame)
+}
+
+// Develop the filter margin with the image, then emit only the request.
+fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], pipe: bool,
+               area: Window, target: Window) -> const u8[:] {
     if linear_plate(path) {
-        return save_linear(path, cfg.width, cfg.height, pixels);
+        assert(area == target);
+        return save_linear(path, target.width, target.height, pixels);
     }
     let display = display_grade(cfg.pass,grade);
     if cfg.pass == Pass.Depth {
@@ -33,16 +41,27 @@ fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], p
         }
     }
     var bytes: u8[>..] = [];
-    develop(pixels, cfg.width, cfg.height, display, bytes, cfg.jobs, shading_rate(cfg));
+    develop(pixels,area.width,area.height,display,bytes,cfg.jobs,shading_rate(cfg),area,cfg.width,cfg.height);
+    if area != target {
+        // The destination is never ahead of the source. Compact rows in
+        // place so a large request needs just one display byte buffer.
+        let length = target.width*3;
+        for y in target.height {
+            let first = ((target.y-area.y+y)*area.width+target.x-area.x)*3;
+            let out = y*length;
+            for i in length { bytes[out+i] = bytes[first+i]; }
+        }
+        bytes.resize(length*target.height);
+    }
     if pipe {
         var header: u8[>..] = [];
-        format(header, "P6\n", cfg.width, " ", cfg.height, "\n255\n");
+        format(header, "P6\n", target.width, " ", target.height, "\n255\n");
         write_stdout(header);
         write_stdout(bytes);
         flush_stdout();
         return "";
     }
-    return save_rgb(path, cfg.width, cfg.height, bytes, display.curve != Curve.Linear);
+    return save_rgb(path, target.width, target.height, bytes, display.curve != Curve.Linear);
 }
 
 // Directional albedo depends only on roughness and viewing angle. Reuse
@@ -51,21 +70,32 @@ var film_energy = Energy {};
 
 // Render a validated scene without the CLI. Result is camera-linear RGB.
 // The depth pass stores positive axial distances in all three channels.
-fn render(s: const Scene&, cfg: Render, dst: float3[>..]&) {
+// A window keeps the projection, sample pattern and coordinates of the
+// full image, returning just its requested rectangle in row-major order.
+fn render(s: const Scene&, cfg: Render, dst: float3[>..]&, crop: Window = Window {}) {
+    let area = frame_window(crop,cfg.width,cfg.height);
     var w = World {};
     var tree = Tree {};
     var grid = ShadowGrid {};
     var shaders = Shading {};
     prepare(s, cfg, w, tree, grid, film_energy, shaders);
-    let count = cfg.width * cfg.height;
+    let rows = if area.width == cfg.width { 1 } else { area.height };
+    let length = area.width*(area.height/rows);
+    let base = GUARD + area.y*cfg.width + area.x;
     dst.clear();
     if cfg.pass == Pass.Depth {
         let cam = view(s.camera, cfg.width, cfg.height);
-        render_depth(shaders.plan, shaders.offsets, shaders.order, cam, cfg.jobs);
-        for d in depth_pages.storage[GUARD..GUARD+count] { dst.push(rgb(d)); }
+        render_depth(shaders.plan, shaders.offsets, shaders.order, cam, cfg.jobs,area);
+        for i in rows {
+            let offset = base+i*cfg.width;
+            for d in depth_pages.storage[offset..offset+length] { dst.push(rgb(d)); }
+        }
     } else {
-        expose(s, w, tree, grid, film_energy, shaders, cfg);
-        dst.append(color_pages.storage[GUARD..GUARD+count]);
+        expose(s, w, tree, grid, film_energy, shaders, cfg,area);
+        for i in rows {
+            let offset = base+i*cfg.width;
+            dst.append(color_pages.storage[offset..offset+length]);
+        }
     }
 }
 
@@ -153,6 +183,12 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
         // image output. Lint visits every pose a render would use.
         let passes = if write || opt.lint { opt.temporal } else { 1 };
         let display = spec.render.pass == Pass.Beauty && !linear_plate(path);
+        let target = frame_window(opt.crop,spec.render.width,spec.render.height);
+        var area = target;
+        if display && opt.crop.width > 0 {
+            let margin = grade_margin(spec.grade,shading_rate(spec.render),spec.render.width,spec.render.height);
+            area = expand_window(target,spec.render.width,spec.render.height,margin);
+        }
         var pixels: float3[>..] = [];
         var sum: float3[>..] = [];
         var first_exposure: f32 = 1.0;
@@ -194,8 +230,8 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                 if display { first_exposure = s.exposure; }
                 if opt.trials > 0 {
                     var timings = Timings {};
-                    measure(s,cfg,opt.trials,timings);
-                    print_timings(timings,cfg,number,pass_name(cfg.pass));
+                    measure(s,cfg,opt.trials,timings,opt.crop);
+                    print_timings(timings,cfg,number,pass_name(cfg.pass),opt.crop);
                     continue;
                 }
                 let cam = view(s.camera, cfg.width, cfg.height);
@@ -218,7 +254,7 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                 }
             }
             if write {
-                render(s, cfg, pixels);
+                render(s, cfg, pixels,area);
                 if passes > 1 {
                     if step == 0 { sum.resize(pixels.len, float3_0); }
                     // Keep a constant exposure in the grade, preserving
@@ -243,7 +279,7 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             }
             var grade = spec.grade;
             if !varying { grade.exposure *= first_exposure; }
-            let err = save_frame(path, spec.render, grade, pixels, opt.pipe);
+            let err = save_window(path,spec.render,grade,pixels,opt.pipe,area,target);
             if err.len > 0 { fail(err); }
             if opt.pipe && opt.progress && !opt.quiet {
                 var line: u8[>..] = [];

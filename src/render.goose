@@ -516,7 +516,7 @@ inline fn same_receiver(w: const World&, anchor: Visible, candidate: Visible) ->
 
 fn shade_blocks(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
                 lut: const Energy&, shaders: const Shading&, cfg: Render, cam: const View&,
-                band: Band, sample: i64, hits: const Visible[:], out: float3[:], weight: f32) {
+                band: Band, sample: i64, hits: const Visible[:], out: float3[:], weight: f32, area: Window) {
     let n = cfg.shade_block;
     let balanced = balanced_samples(cfg);
     let width = cam.width;
@@ -524,10 +524,16 @@ fn shade_blocks(s: const Scene&, w: const World&, tree: const Tree&, grid: const
     // Clip to the worker's strip, including partial strips at the bottom.
     let y_shift = (sample*3) % n;
     let x_shift = sample % n;
-    for by in (height+n-1+y_shift)/n {
+    // Include whole blocks that touch the window. Their representatives
+    // and sample keys must be identical to those in a full-frame render.
+    let left = (area.x+x_shift)/n;
+    let right = (area.x+area.width+n-1+x_shift)/n;
+    let top = (max(0,area.y-band.top)+y_shift)/n;
+    let bottom = (min(height,area.y+area.height-band.top)+n-1+y_shift)/n;
+    for by in top..bottom {
         let y0 = max(0,by*n-y_shift);
         let y1 = min(height,(by+1)*n-y_shift);
-        for bx in (width+n-1+x_shift)/n {
+        for bx in left..right {
             let x0 = max(0,bx*n-x_shift);
             let x1 = min(width,(bx+1)*n-x_shift);
             let first = (y0+band.top)*width+x0;
@@ -569,20 +575,23 @@ fn shade_blocks(s: const Scene&, w: const World&, tree: const Tree&, grid: const
 
 fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
                lut: const Energy&, shaders: const Shading&, cfg: Render, cam: const View&,
-               band: Band, sample: i64, hits: const Visible[:], out: float3[:]) {
+               band: Band, sample: i64, hits: const Visible[:], out: float3[:], area: Window) {
     let spp: f32 = cfg.spp;
     let weight = 1.0 / spp;
     let pass = if shaders.emission_only { Pass.Emission } else { cfg.pass };
     if !shaders.emission_only && shading_rate(cfg) > 1 {
-        shade_blocks(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,out,weight);
+        shade_blocks(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,out,weight,area);
         return;
     }
     if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 {
-        point_strip(s, grid, w.facets, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out, weight, cfg.interpolate);
+        point_strip(s, grid, w.facets, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out,
+                    weight, cfg.interpolate,area);
         return;
     }
     let point = pass == Pass.Beauty && cfg.bounces == 1 && grid.size > 0;
-    for index in band.end-band.top {
+    let top = max(0,area.y-band.top);
+    let bottom = min(band.end,area.y+area.height)-band.top;
+    for index in top..bottom {
         let y = band.top + index;
         let row = index * cam.width;
         let output = out[y*cam.width..(y+1)*cam.width];
@@ -590,7 +599,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
         let ux = cam.up.x * sy;
         let uy = cam.up.y * sy;
         let uz = cam.up.z * sy;
-        for x in cam.width {
+        for x in area.x..area.x+area.width {
             let i = row + x;
             if hits[i].q == 0.0 {
                 if cfg.pass == Pass.Beauty {
@@ -678,17 +687,19 @@ fn reserve_color(cfg: Render) -> i64 {
 }
 
 fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
-          lut: const Energy&, shaders: const Shading&, cfg: Render) {
-    let n = reserve_color(cfg);
+          lut: const Energy&, shaders: const Shading&, cfg: Render, crop: Window = Window {}) {
+    let area = frame_window(crop,cfg.width,cfg.height);
+    let first = area.y/TILE_H;
+    let tiles = (area.y+area.height+TILE_H-1)/TILE_H;
+    let n = min(tiles-first,reserve_color(cfg));
     let dst .= color_pages;
     let count = cfg.width * cfg.height;
-    let tiles = (cfg.height+TILE_H-1) / TILE_H;
     let blank = dst.blank;
     let pixels = dst.storage[GUARD..GUARD+count];
     let fixed = shaders.offsets.len != 0;
     // A black upper margin can stay untouched between exposures.
     let black = cfg.pass != Pass.Beauty || (s.environment_texture < 0 && s.environment == float3_0);
-    dst.blank = if fixed && black { empty_prefix(shaders.offsets,cfg.width,cfg.height) } else { 0 };
+    dst.blank = if fixed && black && cfg.height == area.height { empty_prefix(shaders.offsets,cfg.width,cfg.height) } else { 0 };
     let dynamic = fixed && n > 1 && reset_worklist();
     workers(n) { lane, total =>
         var storage: Visible[>..] = [];
@@ -698,7 +709,7 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
         var offsets: i32[>..] = [];
         var order: i32[>..] = [];
         if fixed {
-            var tile = if dynamic { take_tile() } else { lane };
+            var tile = first + (if dynamic { take_tile() } else { lane });
             while tile < tiles {
                 let top = tile*TILE_H;
                 let end = min(top+TILE_H,cfg.height);
@@ -718,7 +729,7 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                     if end*cfg.width > blank || solid != float3_0 {
                         for &p in targets { p = solid; }
                     }
-                    tile = if dynamic { take_tile() } else { tile+total };
+                    tile = if dynamic { first+take_tile() } else { tile+total };
                     continue;
                 }
                 if end*cfg.width > blank { clear_blank(targets,blank_rgb); }
@@ -727,9 +738,9 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                     let cam = view(s.camera,cfg.width,cfg.height,pixel);
                     let jitter = float2 { cam.cx-0.5*(cfg.width-1), cam.cy-0.5*(cfg.height-1) };
                     rasterize_tile(cam,band,jitter,hits,none,shaders.plan,span);
-                    shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels);
+                    shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels,area);
                 }
-                tile = if dynamic { take_tile() } else { tile+total };
+                tile = if dynamic { first+take_tile() } else { tile+total };
             }
         } else {
             for sample in cfg.spp {
@@ -739,7 +750,7 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                 // Changing the lens moves the origin. Reproject for this sample
                 // so the perspective and the physical focus plane agree.
                 plan_tiles(w,cam,edges,offsets,order);
-                var tile = lane;
+                var tile = first+lane;
                 while tile < tiles {
                     let top = tile*TILE_H;
                     let end = min(top+TILE_H,cfg.height);
@@ -749,7 +760,7 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                         clear_blank(pixels[top*cfg.width..end*cfg.width],blank_rgb);
                     }
                     rasterize_tile(cam,band,float2_0,hits,none,edges,order[offsets[tile]..offsets[tile+1]]);
-                    shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels);
+                    shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels,area);
                     tile += total;
                 }
             }

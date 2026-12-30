@@ -39,6 +39,7 @@ MODULES = {
     "soft": ("soft", "Config State bind solve center volume surface"),
     "water": ("water", "Drop Barrier Pool State frequency solve height surface"),
     "render": ("films", "Pass Render"),
+    "window": ("films", "Window valid_window"),
     "grade": ("grade", "Curve Grade develop"),
     "image": ("images", "save_rgb save_linear"),
     "texture_io": ("images", "load_rgb load_hdr"),

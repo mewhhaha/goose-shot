@@ -315,6 +315,43 @@ fn main() { film(Film { title: "Coordinates", frames: 2 },draw); }
         assert not run("--json", *size, "--pick", xy, ok=False)
 
 
+def check_crop(tmp):
+    size = ("--size", "251x151")
+    crop = ("--crop", "87,63,51,29")
+    for opts in [(*size, *crop), (*crop, *size)]:
+        info = json.loads(run(*opts, "--info"))
+        assert info["crop"] == [87, 63, 51, 29] and (info["width"], info["height"]) == (251, 151)
+    stats = json.loads(run(*size, *crop, "--measure", "1"))
+    assert stats["crop"] == info["crop"] and stats["width"] == 251
+    for value in ["-1,0,1,1", "1,2,3", "1,,3,4", "1,2,3,", "1,2,3,4,5", "1,2,3,0",
+                  "0,0,0,3", "0,0,252,1", "0,150,1,2", "0,1,1.5,2"]:
+        run(*size, "--crop", value, "--info", ok=False)
+    run(*size, *crop, "--scout", ok=False)
+
+    def frame(name, ext, *flags, **kwargs):
+        dst = tmp / f"detail.{ext}"
+        run(*size, *flags, "--still", dst, film=name, **kwargs)
+        return dst.read_bytes()
+
+    # Include the spatial grade's footprint around an unaligned interior
+    # crop. Linear plates are bottom-up and bypass the display transform.
+    for film, ext, flags in [
+        ("celadon", "ppm", ["--preview", "--at", "f57"]),
+        ("orbit", "pfm", ["--map", "1=build/slots.png", "--shutter", "180", "--temporal", "2"]),
+        ("orbit", "ppm", ["--pass", "depth"]),
+    ]:
+        full = frame(film, ext, *flags).split(b"\n", 3)[-1]
+        part = frame(film, ext, *flags, *crop, allow_fork=False).split(b"\n", 3)
+        assert part[1] == b"51 29"
+        top, stride = (63, 3) if ext == "ppm" else (151 - 63 - 29, 12)
+        assert part[-1] == b"".join(full[(y*251+87)*stride:(y*251+138)*stride] for y in range(top, top+29))
+    flags = (*size, "--at", "f12", *crop)
+    stream = sp.check_output(["build/tests/orbit", "--allow-fork", "--", *flags, "--pipe"])
+    assert stream == frame("orbit", "ppm", "--at", "f12", *crop)
+    pixel = frame("orbit", "png", "--crop", "250,150,1,1")
+    assert struct.unpack_from(">II", pixel, 16) == (1, 1)
+
+
 def check_draft(tmp):
     info = json.loads(run("--info"))
     draft = json.loads(run("--draft", "--info"))
@@ -734,6 +771,7 @@ if __name__ == "__main__":
         check_unlit(tmp)
         check_inspection(tmp)
         check_draft(tmp)
+        check_crop(tmp)
         check_preview(tmp)
         check_shared_shading(tmp)
         check_endgame(tmp)

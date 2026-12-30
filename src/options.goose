@@ -30,6 +30,7 @@ struct Options {
     input: const u8[:] = "",
     clip: i64 = -1,
     fit: bool = false,
+    crop: Window = Window {},
     first: i64 = 0, last: i64 = -1,
     trials: i64 = 0,
     audit: bool = false, strict: bool = false,
@@ -81,6 +82,7 @@ fn help(spec: const Film&) {
     print("  --at fN | Ns        Frame, seconds or an ordered list like f0,0.5s,f32");
     print("  --range A:B         Inclusive frame range for a sequence or inspection");
     print("  --size WxH          Output resolution");
+    print("  --crop X,Y,W,H      Render a rectangle in full-frame pixels from the top left");
     print("  --draft             Preview at up to 320 pixels on the long side, 1 spp, 1 bounce");
     print("  --preview           Full-size lighting review, 4 spp, 5 bounces, shared shading and denoising");
     print("  --shade-block N     Share lighting within 2x2 or 4x4 blocks for previews (default 1)");
@@ -142,6 +144,27 @@ fn pair(s: u8[:], sep: u8) -> i64, i64 {
     let k = position(s, sep);
     if k <= 0 || k + 1 >= s.len { fail("expected two separated integers"); }
     return integer(s[..k], 0, 100000000), integer(s[k+1..], 0, 100000000);
+}
+
+fn crop_rect(s: u8[:]) -> Window {
+    var xywh: i64[4] = [0; 4];
+    var start = 0;
+    for i in 4 {
+        let next = position(s[start..],',');
+        if (i < 3 && next <= 0) || (i == 3 && (next >= 0 || start == s.len)) {
+            fail("--crop expects X,Y,W,H in full-frame pixels");
+        }
+        let end = if next < 0 { s.len } else { start+next };
+        xywh[i] = integer(s[start..end],if i < 2 { 0 } else { 1 },32768);
+        start = end+1;
+    }
+    Window { xywh[0],xywh[1],xywh[2],xywh[3] }
+}
+
+fn check_crop(crop: Window, width: i64, height: i64) {
+    if crop.width > 0 && !valid_window(crop,width,height) {
+        fail(str("--crop lies outside the ",width,"x",height," image"));
+    }
 }
 
 fn pick_pixel(s: u8[:]) -> i64, i64 {
@@ -254,12 +277,15 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         }
         if key == "--help" || key == "-h" { help(spec); exit(0); }
         if key == "--info" {
+            check_crop(opt.crop,r.width,r.height);
             var line: u8[>..] = [];
             format(line, "{\"title\":");
             json::format_string(line, spec.title);
             format(line, ",\"frames\":", spec.frames, ",\"fps\":", spec.fps, ",\"width\":", r.width,
                    ",\"height\":", r.height, ",\"spp\":", r.spp, ",\"bounces\":", r.bounces,
-                   ",\"shade_block\":", shading_rate(r), ",\"balanced_preview\":", balanced_samples(r), "}");
+                   ",\"shade_block\":", shading_rate(r), ",\"balanced_preview\":", balanced_samples(r));
+            format_window(line,opt.crop);
+            line.push('}');
             print(line);
             exit(0);
         }
@@ -309,6 +335,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if value.len == 0 { fail("empty option value"); }
         i += 1;
         if key == "--still" { opt.still = value; }
+        else if key == "--crop" { opt.crop = crop_rect(value); }
         else if key == "--stills" { opt.directory = value; }
         else if key == "--export" { opt.model = value; }
         else if key == "--input" { opt.input = value; }
@@ -413,6 +440,11 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     if format_chosen && opt.directory.len == 0 { fail("--format requires --stills DIR. For a still, use the file extension"); }
     if r.width <= 0 || r.height <= 0 || r.width > 32768 || r.height > 32768 || r.width*r.height > 33554432 {
         fail("invalid size, maximum 33554432 pixels");
+    }
+    check_crop(opt.crop,r.width,r.height);
+    if opt.crop.width > 0 && opt.still.len == 0 && opt.directory.len == 0 && !opt.pipe &&
+       (opt.audit || opt.picked || opt.scout || opt.model.len > 0 || opt.lint) {
+        fail("--crop needs image output or --measure");
     }
     if r.spp < 1 || r.spp > 65536 || r.bounces < 1 || r.bounces > 64 || r.jobs < 1 || r.jobs > 64 {
         fail("invalid film defaults for samples, bounces or workers");

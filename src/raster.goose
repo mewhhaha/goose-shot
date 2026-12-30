@@ -3,6 +3,7 @@
 // affine on a projected plane, so the inner loop is a multiply-add and max.
 import .world;
 import .jobs;
+import .window;
 import binary;
 
 // Work in compact horizontal strips. Keeping the surface ID and depth
@@ -215,11 +216,13 @@ var depth_pages = DepthBuffer {};
 let blank_depth: f32[2048] = [0.0; 2048];
 
 fn render_depth(edges: const EdgeSetup[:], offsets: const i32[:], order: const i32[:],
-                cam: const View&, jobs: i64) {
+                cam: const View&, jobs: i64, crop: Window = Window {}) {
     let dst .= depth_pages;
+    let area = frame_window(crop,cam.width,cam.height);
     let count = cam.width*cam.height;
-    let tiles = offsets.len-1;
-    var n = min(jobs,tiles);
+    let first = area.y/TILE_H;
+    let tiles = (area.y+area.height+TILE_H-1)/TILE_H;
+    var n = min(jobs,tiles-first);
     if dst.storage.len < count + 2*GUARD {
         if dst.storage.len == 0 { dst.blank = count; }
         grow_blank(dst.storage,count + 2*GUARD,blank_depth);
@@ -232,12 +235,13 @@ fn render_depth(edges: const EdgeSetup[:], offsets: const i32[:], order: const i
         } else { n = 1; }
     }
     let blank = dst.blank;
-    dst.blank = empty_prefix(offsets,cam.width,cam.height);
+    // Skipped strips may still contain pixels from an earlier pose.
+    dst.blank = if area.height == cam.height { empty_prefix(offsets,cam.width,cam.height) } else { 0 };
     let pixels = dst.storage[GUARD..GUARD+count];
     let dynamic = n > 1 && reset_worklist();
     workers(n) { lane,total =>
         var none: Visible[0] = [];
-        var tile = if dynamic { take_tile() } else { lane };
+        var tile = first + (if dynamic { take_tile() } else { lane });
         while tile < tiles {
             let top = tile*TILE_H;
             let end = min(top+TILE_H,cam.height);
@@ -248,7 +252,7 @@ fn render_depth(edges: const EdgeSetup[:], offsets: const i32[:], order: const i
                 rasterize_tile(cam,Band { top,end },float2_0,none,tile_depth,edges,span,true);
                 for &q in tile_depth { if q > 0.0 { q = 1.0/q; } }
             }
-            tile = if dynamic { take_tile() } else { tile+total };
+            tile = if dynamic { first+take_tile() } else { tile+total };
         }
     };
 }

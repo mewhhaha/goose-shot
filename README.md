@@ -27,6 +27,7 @@ Ask a film for its parameters and adjust them without recompiling. Frames are ze
 
 ```sh
 ./goose-shot celadon --params
+./goose-shot celadon --size 1920x1080 --at f57 --crop 820,358,256,144 --still build/rim.png
 ./goose-shot bonbon --draft --stills build/contact --at f14,f19,f33
 ./goose-shot orbit --qa --qa-object 1 --qa-margin 12 --qa-strict
 ./goose-shot celadon --at f57 --set glaze=0.16 --export build/cup.glb
@@ -39,6 +40,8 @@ Use `--draft` for a quick motion check at up to 320 pixels on the long side.
 Use [`--preview`](docs/films.md#preview-indirect-lighting) to review indirect
 lighting at full size. It shares light paths between nearby pixels and
 can soften detail.
+Use [`--crop X,Y,W,H`](docs/films.md#render-a-detail) to check a small
+region with the full camera, lighting and grade.
 
 Only movie encoding requires FFmpeg. For the full film, `./goose-shot render orbit` writes `build/orbit.mp4`. Use `movie` to choose another output path, with `.mp4` for H.264 and `.mov` for ProRes. The launcher grants a film access to the current directory and permission to start rendering workers. Run trusted films from your project directory.
 

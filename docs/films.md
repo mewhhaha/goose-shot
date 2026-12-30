@@ -93,6 +93,38 @@ independent shading and the fast single-point-light path. Diagnostic
 passes always use 1. In Goose, set `Render.shade_block`. Use `--exact` or
 `Render { interpolate: false }` to disable both sharing and interpolation.
 
+## Render a detail
+
+Use `--crop X,Y,W,H` to check a surface or a reflection in the finished
+shot. The first two numbers locate the upper-left pixel, starting from
+zero. The last two give the width and height in pixels. The rectangle
+must fit inside the image specified by `--size` or the film's defaults.
+
+```sh
+./goose-shot celadon --at f57 --size 1920x1080 --crop 820,358,256,144 \
+    --spp 4 --bounces 5 --denoise 0.95 --still build/rim.png
+./goose-shot orbit --size 3840x2160 --crop 1800,950,320,240 --pass depth --still build/depth.exr
+```
+
+The first command writes a 256 × 144 PNG. The camera, random samples,
+light paths and display effects match those pixels in the full frame.
+Cropping works with stills, sequences, movies and `--measure`. Cropped
+EXR and PFM files contain just the linear rectangle with a local origin.
+Inspection coordinates, camera fitting, `--info` and timing dimensions
+still refer to the full frame. The JSON reports include `crop` when set.
+
+The renderer skips strips above and below the region and limits shading
+within it. It keeps complete shared-lighting blocks and reserves space for
+neighboring samples used by denoising and bloom. Wide filters can reach
+the whole frame. Scene preparation, projection, the output buffer and
+the image size limit still use the full dimensions. Timing with
+`--measure` covers the linear rectangle before any display filtering.
+
+In Goose, `render(scene, settings, pixels, Window { 820,358,256,144 })`
+returns a compact row-major array of linear RGB values. Check user-supplied
+rectangles with `valid_window(area, settings.width, settings.height)`
+before rendering. Omit the window to render the full frame.
+
 ## Select and inspect a pose
 
 ```sh

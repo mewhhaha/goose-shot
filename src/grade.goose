@@ -1,6 +1,7 @@
 // Display transform for scene-linear RGB. Keep the original plate available
 // for compositing, EXR output and trying different grades on a still.
 import .trig;
+import .window;
 import .jobs;
 import vec;
 import binary;
@@ -215,12 +216,36 @@ fn refine_rows(src: const float3[:], dst: float3[:], width: i64, height: i64,
     }
 }
 
+fn refine_stride(stride: i64, i: i64) -> i64 {
+    if stride == 1 { 1<<i } else if i < 2 { stride<<i } else { 1<<(i-2) }
+}
+
+// Every denoising pass reads the previous pass. Bloom then projects
+// through one bilinear footprint, blurs and reconstructs through another.
+// Each lattice cell spans at most pitch pixels. Allow one further cell
+// for rounding the kernel radius up to the nearest whole tap.
+fn grade_margin(grade: Grade, stride: i64, frame_width: i64, frame_height: i64) -> i64 {
+    var margin = 0;
+    if grade.denoise > 0.0 && grade.denoise_range > 0.0 {
+        margin = stride;
+        for i in clamp(grade.denoise_passes,1,5)-1 { margin += refine_stride(stride,i); }
+    }
+    let size = max(frame_width,frame_height);
+    if grade.bloom > 0.0 && grade.bloom_radius > 0.0 && grade.exposure > 0.0 {
+        let radius = min(grade.bloom_radius,2.0*size);
+        let pitch = max(1,(radius/3.0) as! i64);
+        margin += (ceil(1.5*radius) as! i64) + 3*pitch + 1;
+    }
+    min(size,margin)
+}
+
 // Keep shared pages on their own data stack. A pass joins its workers
 // before the next one reads across the strip boundaries.
 var filter_pages: float3[>..] = [];
 var filter_shared = false;
 
-fn filter_display(src: const float3[:], width: i64, height: i64, grade: Grade, out: u8[:], jobs: i64, stride: i64 = 1) {
+fn filter_display(src: const float3[:], width: i64, height: i64, grade: Grade, out: u8[:], jobs: i64, stride: i64 = 1,
+                  area: Window = Window {}, frame_width: i64 = 0, frame_height: i64 = 0) {
     let passes = clamp(grade.denoise_passes,1,5);
     let size = src.len;
     let needed = (if passes == 1 { size } else { 2*size }) + 2*GUARD;
@@ -247,7 +272,7 @@ fn filter_display(src: const float3[:], width: i64, height: i64, grade: Grade, o
             tolerance *= 0.66666667;
             // Nearby pixels can carry the same path. Sample other blocks
             // first, then return to pixel spacing to soften grid boundaries.
-            let step = if stride == 1 { 1<<i } else if i < 2 { stride<<i } else { 1<<(i-2) };
+            let step = refine_stride(stride,i);
             let check = grade.despeckle && (i == 0 || stride > 1);
             workers(n) { lane, total =>
                 refine_rows(result,target,width,height,height*lane/total,height*(lane+1)/total,
@@ -256,7 +281,7 @@ fn filter_display(src: const float3[:], width: i64, height: i64, grade: Grade, o
             swap(result,target);
         }
     }
-    grade_display(result,width,height,grade,out);
+    grade_display(result,width,height,grade,out,area,frame_width,frame_height);
 }
 
 struct BloomTap { a: i64, b: i64, t: f32 }
@@ -266,23 +291,36 @@ root struct BloomGrid {
     light: float3[>..] = [],
 }
 
+// Only allocate lattice cells touched by this window. Evaluate coordinates
+// with the full frame scale before translating to local array indices.
+struct BloomAxis { origin: i64, first: i64, count: i64, scale: f32 }
+
+fn bloom_span(origin: i64, pixels: i64, frame: i64, cells: i64) -> BloomAxis {
+    let scale: f32 = cells / (frame as f32);
+    let first = min(cells-1,max(0.0,(origin+0.5)*scale-0.5) as! i64);
+    let last = min(cells-1,1+(max(0.0,(origin+pixels-0.5)*scale-0.5) as! i64));
+    BloomAxis { origin,first,last-first+1,scale }
+}
+
 // Linear weights for both projecting highlights onto the blur lattice
 // and reconstructing the halo. Track total weight per cell so a uniform
 // field stays uniform at the borders and on odd-sized frames.
-fn bloom_axis(src: i64, count: i64, stride: i64, taps: BloomTap[>..]&, norm: f32[>..]&) {
+fn bloom_axis(src: i64, count: i64, stride: i64, taps: BloomTap[>..]&, norm: f32[>..]&,
+              axis: BloomAxis = BloomAxis { 0,0,0,0 }) {
     norm.resize(count, 0.0);
     taps.resize(src, BloomTap { 0, 0, 0.0 });
-    let scale: f32 = count / (src as f32);
+    let scale: f32 = if axis.count > 0 { axis.scale } else { count / (src as f32) };
     for i in src {
-        let pos = max(0.0, (i + 0.5)*scale - 0.5);
-        let a = min(count-1, pos as! i64);
+        let pos = max(0.0, (axis.origin+i + 0.5)*scale - 0.5);
+        let a = min(count-1, (pos as! i64)-axis.first);
         let b = min(count-1, a+1);
-        let t: f32 = pos-a;
+        let t: f32 = pos-(a+axis.first);
         norm[a] += 1.0-t;
         norm[b] += t;
         taps[i] = BloomTap { a*stride, b*stride, t };
     }
-    for &w in norm { w = 1.0 / w; }
+    // A boundary tap can have zero weight when the pitch is one.
+    for &w in norm { if w > 0.0 { w = 1.0 / w; } }
 }
 
 // Sample a Gaussian out to three standard deviations. The lattice pitch
@@ -314,15 +352,22 @@ fn bloom_blur(src: const float3[:], dst: float3[:], count: i64, lines: i64,
     }
 }
 
-fn bloom_prepare(src: const float3[:], width: i64, height: i64, grade: Grade, grid: BloomGrid&) {
-    let radius = min(grade.bloom_radius, 2.0*max(width, height));
+fn bloom_prepare(src: const float3[:], width: i64, height: i64, grade: Grade, grid: BloomGrid&,
+                 area: Window = Window {}, frame_width: i64 = 0, frame_height: i64 = 0) {
+    let fw = if frame_width > 0 { frame_width } else { width };
+    let fh = if frame_width > 0 { frame_height } else { height };
+    let radius = min(grade.bloom_radius, 2.0*max(fw, fh));
     let pitch = max(1, (radius / 3.0) as! i64);
-    let w = (width + pitch - 1) / pitch;
-    let h = (height + pitch - 1) / pitch;
+    let cols = (fw + pitch - 1) / pitch;
+    let rows = (fh + pitch - 1) / pitch;
+    let ax = bloom_span(area.x,width,fw,cols);
+    let ay = bloom_span(area.y,height,fh,rows);
+    let w = ax.count;
+    let h = ay.count;
     var nx: f32[>..] = [];
     var ny: f32[>..] = [];
-    bloom_axis(width, w, 1, grid.x, nx);
-    bloom_axis(height, h, w, grid.y, ny);
+    bloom_axis(width, w, 1, grid.x, nx, ax);
+    bloom_axis(height, h, w, grid.y, ny, ay);
     grid.light.resize(w*h, float3_0);
     // Threshold in exposed light, with one gain per pixel to retain hue.
     let cutoff = max(0.0, grade.threshold) / grade.exposure;
@@ -350,18 +395,19 @@ fn bloom_prepare(src: const float3[:], width: i64, height: i64, grade: Grade, gr
     }
     var tmp: float3[>..] = [];
     tmp.resize(w*h, float3_0);
-    bloom_blur(grid.light, tmp, w, h, 1, w, radius*w/width);
-    bloom_blur(tmp, grid.light, h, w, w, 1, radius*h/height);
+    bloom_blur(grid.light, tmp, w, h, 1, w, radius*cols/fw);
+    bloom_blur(tmp, grid.light, h, w, w, 1, radius*rows/fh);
 }
 
-fn grade_display(src: const float3[:], width: i64, height: i64, grade: Grade, dst: u8[:]) {
+fn grade_display(src: const float3[:], width: i64, height: i64, grade: Grade, dst: u8[:],
+                 area: Window = Window {}, frame_width: i64 = 0, frame_height: i64 = 0) {
     var table: GradeStep[2048] = [GradeStep { 0.0, 0 }; 2048];
     grade_table(grade.curve, table);
     let exposure = max(0.0, grade.exposure);
     let vignette = clamp(grade.vignette, 0.0, 1.0);
     var grid = BloomGrid {};
     if grade.bloom > 0.0 && grade.bloom_radius > 0.0 && exposure > 0.0 {
-        bloom_prepare(src, width, height, grade, grid);
+        bloom_prepare(src,width,height,grade,grid,area,frame_width,frame_height);
     }
     let glow = grid.light.len > 0;
     if !glow && vignette == 0.0 {
@@ -372,19 +418,19 @@ fn grade_display(src: const float3[:], width: i64, height: i64, grade: Grade, ds
         }
         return;
     }
-    let cx: f32 = width-1;
-    let cy: f32 = height-1;
+    let cx: f32 = (if frame_width > 0 { frame_width } else { width })-1;
+    let cy: f32 = (if frame_width > 0 { frame_height } else { height })-1;
     let inv = 1.0 / max(1.0, cx*cx + cy*cy);
     let loss = vignette*inv*inv;
     for y in height {
-        let dy = 2*y - cy;
+        let dy = 2*(y+area.y) - cy;
         let row = y*width;
         let input = src[row..row+width];
         let output = dst[row*3..(row+width)*3];
         let zero = BloomTap { 0, 0, 0.0 };
         let v = if glow { grid.y[y] } else { zero };
         for &p, x in input {
-            let dx = 2*x - cx;
+            let dx = 2*(x+area.x) - cx;
             let r2 = dx*dx + dy*dy;
             let gain = exposure * (1.0 - loss*r2*r2);
             var r = p.x;
@@ -407,13 +453,19 @@ fn grade_display(src: const float3[:], width: i64, height: i64, grade: Grade, ds
 }
 
 fn develop(src: const float3[:], width: i64, height: i64, grade: Grade,
-           out: u8[>..]&, jobs: i64 = 1, shade_block: i64 = 1) {
+           out: u8[>..]&, jobs: i64 = 1, shade_block: i64 = 1,
+           area: Window = Window {}, frame_width: i64 = 0, frame_height: i64 = 0) {
     assert(width > 0 && height > 0 && src.len/width == height && src.len%width == 0);
+    if frame_width > 0 {
+        assert(area.width == width && area.height == height && area.x >= 0 && area.y >= 0 &&
+               area.x+width <= frame_width && area.y+height <= frame_height);
+    }
+    let region = if frame_width > 0 { area } else { Window {} };
     out.resize(3*src.len, 0);
     if grade.denoise > 0.0 && grade.denoise_range > 0.0 {
         assert(shade_block == 1 || shade_block == 2 || shade_block == 4);
-        filter_display(src,width,height,grade,out,jobs,shade_block);
+        filter_display(src,width,height,grade,out,jobs,shade_block,region,frame_width,frame_height);
     } else {
-        grade_display(src, width, height, grade, out);
+        grade_display(src,width,height,grade,out,region,frame_width,frame_height);
     }
 }

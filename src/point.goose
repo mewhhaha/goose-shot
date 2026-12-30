@@ -92,16 +92,16 @@ fn point_color(data: const PointData&, material: i32, dx: f32, dy: f32, dz: f32,
 
 fn point_strip(s: const Scene&, grid: const ShadowGrid&, facets: const Facet[:], patches: const Patch[:],
                finishes: const Finish[:], terms: const Term[:], cam: const View&, band: Band,
-               hits: const Visible[:], out: float3[:], weight: f32, interpolate: bool) {
+               hits: const Visible[:], out: float3[:], weight: f32, interpolate: bool, area: Window) {
     let data = PointData { s.lights[0], weight, facets, patches, finishes, terms };
     let probe = shadow_probe(grid);
-    point_rows(s, probe, data, cam, band, hits, out, interpolate);
+    point_rows(s, probe, data, cam, band, hits, out, interpolate,area);
 }
 
 // Use scalar expressions inside the loop. The standalone Wasm ABI would
 // otherwise materialize each intermediate vector in linear memory.
 fn point_rows(s: const Scene&, grid: const ShadowProbe&, data: const PointData&, cam: const View&, band: Band,
-              hits: const Visible[:], out: float3[:], interpolate: bool) {
+              hits: const Visible[:], out: float3[:], interpolate: bool, area: Window) {
     let weight = data.weight;
     let facets = data.facets;
     let patches = data.patches;
@@ -120,7 +120,13 @@ fn point_rows(s: const Scene&, grid: const ShadowProbe&, data: const PointData&,
     let ex = cam.eye.x;
     let ey = cam.eye.y;
     let ez = cam.eye.z;
-    for index in band.end-band.top {
+    // Interpolated spans advance from the start of the row. Preserve
+    // that alignment when rendering a detail close to a span boundary.
+    let left = if spans { 0 } else { area.x };
+    let right = area.x+area.width;
+    let top = max(0,area.y-band.top);
+    let bottom = min(band.end,area.y+area.height)-band.top;
+    for index in top..bottom {
         let y = band.top + index;
         let row = index * cam.width;
         let output = out[y*cam.width..(y+1)*cam.width];
@@ -128,8 +134,8 @@ fn point_rows(s: const Scene&, grid: const ShadowProbe&, data: const PointData&,
         let ax = cam.forward.x + cam.up.x * sy;
         let ay = cam.forward.y + cam.up.y * sy;
         let az = cam.forward.z + cam.up.z * sy;
-        var x = -1;
-        while x < cam.width-1 {
+        var x = left-1;
+        while x < right-1 {
             x += 1;
             let i = row + x;
             let dst .= output[x];
