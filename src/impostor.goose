@@ -142,6 +142,12 @@ fn bake_ring(dst: RingBake&, src: const Scene&, group: const i32[:], options: Ri
     let span = extent*size/(size-2*options.margin);
     if !(span > 1e-8) || !is_finite(span) { return "empty or invalid impostor extent"; }
     let center = options.pivot+up*mid;
+    // At large coordinates a whole texel can round away even when the
+    // camera and pivot still project to the same center.
+    let offset = center+rgb(0.5*span/size);
+    if offset.x == center.x || offset.y == center.y || offset.z == center.z {
+        return "impostor loses subpixel precision at this location";
+    }
     let pivot = float2 { 0.5*size,(0.5+mid/span)*size };
     let settings = sprite::Settings { options.columns,options.padding,options.extrude,pivot,options.limit };
     let issue = sprite::begin(dst.sheet,size,size,options.views,settings);
@@ -170,7 +176,7 @@ fn bake_ring(dst: RingBake&, src: const Scene&, group: const i32[:], options: Ri
         s.camera = Camera { eye: center+dir*(radius+max(span,0.01)),aim: center,up: up,ortho_height: span };
         let cam = view(s.camera,size,size);
         let anchor = project(cam,options.pivot);
-        if !finite3(s.camera.eye) || !(length_sq(cam.forward) > 0.99) || !finite3(anchor) ||
+        if !finite3(s.camera.eye) || !(length_sq(cam.forward+dir) < 1e-8) || !finite3(anchor) ||
            abs(anchor.x+0.5-pivot.x) > 0.01 || abs(anchor.y+0.5-pivot.y) > 0.01 {
             return "impostor pivot loses precision at this location";
         }
@@ -193,8 +199,20 @@ fn ring_index(bake: const RingBake&, direction: float3) -> i64 {
     let z = dot(direction,base.direction);
     if count == 1 || x*x+z*z <= 1e-12*length_sq(direction) { return 0; }
     let turns = trig::atan2(x,z)/6.28318530718;
-    let index = floor(fract(if bake.step < 0 { -turns } else { turns })*count+0.5) as i64;
-    index%count
+    let phase = fract(if bake.step < 0 { -turns } else { turns })*count;
+    let index = (floor(phase) as i64)%count;
+    let next = (index+1)%count;
+    let epsilon = 1e-6*sqrt(x*x+z*z);
+    if count == 2 {
+        if abs(z) <= epsilon { return next; }
+        return if z > 0 { 0 } else { 1 };
+    }
+    // Use the actual captured bisector. Rounding the ideal angle alone
+    // can choose the previous view at a tie, especially across 360°.
+    let middle = bake.views[index].direction+bake.views[next].direction;
+    let side = dot(middle,base.direction)*x-dot(middle,base.right)*z;
+    if (if bake.step < 0 { -side } else { side }) >= -epsilon { return next; }
+    index
 }
 
 fn xyz(out: u8[>..]&, key: const u8[:], p: float3) {

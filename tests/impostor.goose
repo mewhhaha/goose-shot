@@ -43,6 +43,7 @@ fn check_views(b: const impostor::RingBake&, count: i64) {
         if count > 1 {
             let neighbor = b.views[(i+1)%count].direction;
             assert(impostor::ring_index(b,f.direction*0.51+neighbor*0.49) == i);
+            assert(impostor::ring_index(b,f.direction+neighbor) == (i+1)%count);
             assert(impostor::ring_index(b,f.direction*0.49+neighbor*0.51) == (i+1)%count);
         }
     }
@@ -79,8 +80,26 @@ fn main() {
     check_views(bake,8);
     assert(impostor::bake_ring(bake,s,[0,0],config) != "");
     assert(impostor::bake_ring(bake,s,[3],config) != "");
+    config.views = 2;
+    config.columns = 2;
+    config.origin_deg = -375;
+    config.up = v(2,3,1);
+    config.front = v(1,0,2);
+    assert(impostor::bake_ring(bake,s,group,config) == "");
+    assert(impostor::ring_index(bake,bake.views[0].right) == 0);
+    assert(impostor::ring_index(bake,-bake.views[0].right) == 1);
+    assert(impostor::ring_index(bake,bake.views[1].direction) == 1);
     config.front = config.up;
     assert(impostor::bake_ring(bake,s,group,config) != "");
     assert(s.instances.len == 3 && s.instances[0].transform.translation == pivot);
+    // A mathematically centered anchor can still lose the whole asset
+    // when the width of one float exceeds the width of a pixel.
+    var far = Scene {};
+    var cube = Mesh {};
+    box(cube,v(4,4,4));
+    let remote = v(1e8,0,1e8);
+    instance(far,add_mesh(far,cube),at(remote),Material {});
+    let tiny = impostor::Ring { size: 16,views: 16,origin_deg: 15,pivot: remote };
+    assert(impostor::bake_ring(bake,far,[],tiny) != "");
     print("impostor ring checks passed");
 }

@@ -58,6 +58,9 @@ vertical bounds of all referenced vertices. A single cylinder encloses
 the rotating asset. Every view uses the same square orthographic span
 and vertical center. A leaning tree can leave empty space on one side
 of the image. This keeps the root stationary at turns.
+If the group is so far from the origin that the camera cannot represent
+the requested angle or pixel spacing, move the group and its pivot
+closer to the origin before baking.
 
 `size` is the inner square in pixels. `margin` keeps the silhouette away
 from its edges. `extrude` repeats the outer texels and `padding` adds a
