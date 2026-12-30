@@ -98,6 +98,8 @@ destination meshes so the next sample starts in the same pose.
 
 ## Add a shape target
 
+See [Drive a face from dialogue cues](dialogue.md) for a reusable mouth track.
+
 A `rig::Delta` holds a vertex index, position offset and optional normal
 offset. Write a sparse list directly, or capture one from a sculpted mesh
 with identical vertex order, normal count and face indices. A topology

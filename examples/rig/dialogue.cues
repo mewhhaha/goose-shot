@@ -1,0 +1,9 @@
+# Synthetic dialogue. Times are seconds.
+# start  end    cue  strength
+0.00     0.20   M    1.0
+0.20     0.50   A    0.8
+0.50     0.90   SIL
+0.90     1.15   O    1.0
+1.15     1.50   A    1.0
+1.50     1.75   M    0.9
+1.75     2.00   SIL
