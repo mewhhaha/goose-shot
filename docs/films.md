@@ -387,7 +387,7 @@ Set `sunlight=0` to restore the studio lighting.
 
 ### Choose a material and bounce count
 
-`Material` exposes albedo, metallic, roughness, emission, IOR, clearcoat, coat roughness and transmission. Use `ior: 1.0` on a matte dielectric for pure diffuse reflection. Transmission is ideal refraction with an air boundary and entry tint. Use consistent outward winding on closed volumes and allow enough bounces to leave them. Shadow rays treat geometry as opaque. Nested media, rough transmission and refractive caustics are unsupported.
+`Material` exposes albedo, metallic, roughness, emission, IOR, clearcoat, coat roughness and transmission. Use `ior: 1.0` on a matte dielectric for pure diffuse reflection. Transmission defaults to ideal refraction with an air boundary and entry tint. Turn on [rough transmission](frost.md) to frost or etch the glass. Use consistent outward winding on closed volumes and allow enough bounces to leave them. Shadow rays treat geometry as opaque. Nested media and refractive caustics are unsupported.
 
 At one bounce, the renderer counts visible emission and direct light from points, panels and suns. The environment is visible on a miss. Select two or more bounces for indirect illumination, reflected geometry and light from the environment. The path pass samples diffuse and visible GGX normals. It combines light and material samples with multiple importance sampling, then uses Russian roulette on long paths. Sharp surfaces also sample reflected panels and sun disks on the final bounce so a tiny highlight can be resolved without tracing another full path. Increase samples for small sources, glossy highlights and deep paths.
 

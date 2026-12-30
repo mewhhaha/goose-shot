@@ -403,6 +403,7 @@ inline fn map_finish(look: Finish&, swatch: const Pigment&) {
     look.anisotropy = swatch.anisotropy;
     look.sheen = swatch.sheen_color;
     look.sheen_roughness = swatch.sheen_roughness;
+    if look.glass_roughness >= 0 { look.glass_roughness = swatch.roughness; }
     look.coat = swatch.clearcoat;
     look.coat_a2 = sq(sq(max(0.02,swatch.coat_roughness)));
 }

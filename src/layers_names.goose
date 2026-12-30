@@ -138,6 +138,7 @@ fn material_names(names: Names&, manifest: u8[>..]&, s: const Scene&) -> const u
             key = hash_combine(key,hash(bytes_of([m.uv_scale,m.uv_offset])));
             key = hash_combine(key,hash(bytes_of([m.uv_sets])));
             key = hash_combine(key,hash(bytes_of([m.alpha_mask,m.unlit_base])));
+            if m.rough_transmission { key = hash_combine(key,hash("gooseShotRoughTransmission")); }
             if m.subsurface != 0 || m.subsurface_radius != float3_0 {
                 key = hash_combine(key,hash(bytes_of([m.subsurface,m.subsurface_radius.x,
                     m.subsurface_radius.y,m.subsurface_radius.z])));

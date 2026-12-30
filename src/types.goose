@@ -107,6 +107,7 @@ struct Material {
     subsurface: f32 = 0, // share of diffuse direct lighting that travels laterally
     subsurface_radius: float3 = float3_0, // maximum RGB travel in scene units
     projection: triplanar::Mapping = triplanar::Mapping {},
+    rough_transmission: bool = false, // use visible GGX microfacets for refraction
 }
 
 inline fn diffusion_enabled(m: const Material&) -> bool {
