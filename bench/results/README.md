@@ -1,10 +1,15 @@
 # Goose Shot and Bloodshot on one Linux host
 
-**[Latest measurements for 2b1e303](2b1e303.md)** cover five independent launches
-per case, two resolutions, the five-bounce Celadon film and complete builds.
+**[Latest measurements for 2b1e303](2b1e303.md)** cover 1080p and 4K
+direct light, the five-bounce Celadon film and complete builds.
 All eight 1080p direct-light cases reached 10× after warm-up, spanning
 11.54× to 19.51×. Seven reached it on the first frame with setup included.
 One-sample Skyline on four CPUs reached 8.70× on the first frame.
+
+[At 4K](2b1e303.md#4k-on-four-cpus), all four shaded cases passed the
+10× target both warm and with setup. With [per-sample shading at 1080p](2b1e303.md#per-sample-shading-at-1080p)
+seven of eight warm cases reached 10×. Both of these follow-ups use
+three launches per case.
 
 [The previous five-launch comparison](98e2868.md) tested the adaptive
 shadow grid. [The earlier run](4c8902f.md) used one process and seven warm

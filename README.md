@@ -79,10 +79,17 @@ light and hard shadows.
 
 Goose Shot rasterizes primary visibility. On flat, rough, untextured
 surfaces it can interpolate smooth lighting. It resolves shadow edges at
-each sample. An [earlier run without interpolation](bench/results/README.md#per-sample-shading-and-small-previews)
-reached 10× in six of eight cases. The engines use different subpixel
+each sample. [With interpolation disabled](bench/results/2b1e303.md#per-sample-shading-at-1080p),
+seven of eight warm cases reached 10×. The eighth measured 9.93×.
+The engines use different subpixel
 patterns. At four samples, the 1080p linear images agreed to 56.32 dB
 PSNR on Pottery and 51.00 dB on Skyline.
+
+At [4K on four CPUs](bench/results/2b1e303.md#4k-on-four-cpus), all four
+shaded cases reached 10× with setup included. First-frame speedups ranged
+from 11.98× to 17.42× and warm speedups from 14.48× to 20.33×. The depth
+passes differed on one hit out of 8,294,400 pixels in Pottery and none
+in Skyline.
 
 Small images fall short of those speedups. The [320 × 180 tests](bench/results/122a022.md#preview-setup)
 show the effect of optimizing scene setup. At that size Skyline missed
