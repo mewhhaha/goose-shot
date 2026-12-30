@@ -28,7 +28,7 @@ fn test_sample(r: LightReport&, p: const Probe&, tree: const Tree&, wi: float3,
     let nl = dot(p.normal,wi);
     if nl <= 0.0 { return; }
     let h = light_half(wi,p.view.wo);
-    let response = evaluate_view(p.look,p.view,nl,dot(p.view.wo,h),cosine(dot(p.normal,h)));
+    let response = evaluate_view(p.look,p.view,nl,dot(p.view.wo,h),cosine(dot(p.normal,h)),h);
     let value = response * power * scale / (r.samples as f32);
     r.tested++;
     r.unoccluded += value;
@@ -86,7 +86,7 @@ fn probe_sun(p: const Probe&, tree: const Tree&, disk: const SolarDisk&, slot: i
     r
 }
 
-fn probe_lights(out: LightReport[>..]&, s: const Scene&, tree: const Tree&,
+fn probe_lights(out: LightReport[>..]&, s: const Scene&, w: const World&, tree: const Tree&,
                 m: const Material&, swatch: const Pigment&, pt: const SamplePoint&, id: i32,
                 normal: float3, wo: float3, mirror: float3, key: u32) -> const u8[:] {
     out.clear();
@@ -108,6 +108,7 @@ fn probe_lights(out: LightReport[>..]&, s: const Scene&, tree: const Tree&,
     prepare_energy(lut);
     var look = finish(m);
     if s.colors.len > 0 || has_finish_maps(m) { map_finish(look,swatch); }
+    if look.anisotropy > 0 { brush_frame(look,m,w,id,normal,swatch.direction); }
     let view = view_terms(look,lut,wo,clamp(dot(normal,wo),0.00001,1.0));
     let p = Probe { pt.p,origin,normal,id,look,view,mirror,stop,panels[..] };
     for &lamp,i in s.lights {
