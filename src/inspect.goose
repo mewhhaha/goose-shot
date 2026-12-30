@@ -24,6 +24,9 @@ fn validate_pose(s: const Scene&) -> const u8[:] {
         !is_finite(c.aperture) || c.aperture < 0.0 || !is_finite(c.focus) || c.focus <= 0.0 {
         return "invalid camera or lens";
     }
+    if !is_finite(c.ortho_height) || c.ortho_height < 0 || (c.ortho_height > 0 && c.ortho_height < 1e-12) {
+        return "orthographic height must be zero or at least 1e-12";
+    }
     if c.blades != 0 && (c.blades < 3 || c.blades > 64) || !is_finite(c.blade_angle_deg) ||
        !is_finite(c.anamorphic_squeeze) || c.anamorphic_squeeze < 1.0 || c.anamorphic_squeeze > 4.0 {
         return "expected 0 or 3–64 blades, a finite blade angle and anamorphic squeeze in [1,4]";
@@ -116,8 +119,9 @@ fn pick(s: const Scene&, cam: const View&, x: i64, y: i64) {
 fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
                         number: i64, as_json: bool, lights: bool = false,
                         seed: u32 = 0) -> const u8[:] {
+    let origin = camera_origin(cam,x,y);
     let ray = camera_ray(cam,x,y);
-    if as_json && (!is_finite(cam.focal) || cam.focal <= 0.0 ||
+    if as_json && (!finite3(origin) || !is_finite(cam.focal) || cam.focal <= 0.0 ||
                    !is_finite(length_sq(ray)) || length_sq(ray) < 0.5) {
         return "invalid camera ray in --pick";
     }
@@ -127,7 +131,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     var tree = Tree {};
     build_tree(tree,w,s.materials);
     prepare_masks(tree,w,s);
-    let h = trace(tree, cam.eye + ray*cam.near, ray, 1.0e30, -1, false);
+    let h = trace(tree, origin + ray*cam.near, ray, 1.0e30, -1, false);
     var line: u8[>..] = [];
     if as_json {
         header(line,"pick",number,cam);
@@ -147,7 +151,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     // coordinates belong to the authored mesh, before that swap.
     var weights = v(1.0-(h.u+h.v),h.u,h.v);
     if scale.x*scale.y*scale.z < 0.0 { swap(weights.y,weights.z); }
-    let pt = surface(w, h.id, cam.eye + ray*(h.t+cam.near), ray, h.u, h.v);
+    let pt = surface(w, h.id, origin + ray*(h.t+cam.near), ray, h.u, h.v);
     let m .= s.materials[f.material];
     let color = sample_material(s,m,pt.uv,pt.p,pt.uv1);
     let normal = mapped_normal(s,m,w,h.id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,-ray);
@@ -162,8 +166,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         if problem.len > 0 { return problem; }
     }
     if as_json {
-        // camera_ray has unit axial depth. Off-axis distances are longer
-        // than depth, while a pixel at that depth spans depth/focal.
+        // Parallel rays measure distance from their own sensor position.
         let depth = h.t+cam.near;
         let set = if m.texture < 0 && m.emission_texture >= 0 { m.uv_sets.emission } else { m.uv_sets.base_color };
         let uv = texture::transform_uv(m,if set == 1 { pt.uv1 } else { pt.uv }) + m.uv_offset;
@@ -178,7 +181,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         format(line,",\"object\":",f.object,",\"mesh\":",s.instances[f.object].mesh,
                ",\"material\":",f.material,",\"triangle\":",h.id,",\"face\":",faces[h.id],",\"front\":",pt.front,
                ",\"depth\":",depth,",\"distance\":",(depth as f64)*length(ray),
-               ",\"units_per_pixel\":",(depth as f64)/cam.focal);
+               ",\"units_per_pixel\":",(if cam.orthographic { 1.0 } else { depth as f64 })/cam.focal);
         vector(line,"weights",weights);
         vector(line,"position",pt.p);
         vector(line,"geometric_normal",pt.g);

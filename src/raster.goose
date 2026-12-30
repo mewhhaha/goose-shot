@@ -1,6 +1,6 @@
-// Perspective scan conversion for primary visibility. All triangle edges
-// use the same half-open sample rule. The reciprocal of camera depth is
-// affine on a projected plane, so the inner loop is a multiply-add and max.
+// All triangle edges use the same half-open sample rule. Interpolate
+// reciprocal depth in perspective and linear depth in parallel projection.
+// Both leave reciprocal depth in Visible for shading and comparison.
 import .accel;
 import .jobs;
 import .window;
@@ -12,6 +12,7 @@ struct Visible { q: f32, id: i32 }
 struct Band { top: i64, end: i64 }
 
 inline fn screen(cam: const View&, p: double3) -> double3 {
+    if cam.orthographic { return double3 { cam.cx+p.x,cam.cy-p.y,p.z }; }
     let q = 1.0 / p.z;
     double3 { cam.cx + p.x * q, cam.cy - p.y * q, q }
 }
@@ -186,11 +187,12 @@ fn rasterize_tile(cam: const View&, band: Band, offset: float2, hits: Visible[:]
                 if l >= r { continue; }
                 let base = (y-band.top)*cam.width;
                 let q0 = (e.az+(l-ax)*e.dx+(y-ay)*e.dy) as f32;
-                if mask >= 0 {
+                if mask >= 0 || cam.orthographic {
                     for x in l..r {
-                        let q = q0+step*(x-l);
+                        let plane = q0+step*(x-l);
+                        let q = if cam.orthographic { 1.0/plane } else { plane };
                         let old = if hits.len == 0 { depth[base+x] } else { hits[base+x].q };
-                        if q > old && mask_pixel(cam,masks,mask,x,y,q) {
+                        if q > old && (mask < 0 || mask_pixel(cam,masks,mask,x,y,q)) {
                             if hits.len == 0 { depth[base+x] = q; }
                             else { hits[base+x] = Visible { q,e.id }; }
                         }
