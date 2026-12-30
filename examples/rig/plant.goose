@@ -49,6 +49,7 @@ fn walker(scene: Scene&, source: const rig::Skeleton&, t: f32,
     var boot = Mesh {};
     rounded_box(boot,v(0.202,0.16,0.32)*size,0.058*size,4);
     let shoe = add_mesh(scene,boot);
+    let root = add_node(scene,-1,Transform {},if x < 0 { "Amber" } else { "Teal" });
     for i in 2 {
         let side: f32 = (i-0.5)*0.32*size;
         let foot = (3+3*i) as i32;
@@ -71,7 +72,9 @@ fn walker(scene: Scene&, source: const rig::Skeleton&, t: f32,
             instance(scene,ball,at(place.translation+from),dark);
         }
         let sole = place.translation+actor.joints[foot].world.translation;
-        instance(scene,shoe,at(sole+v(0,0,0.04*size)),paint);
+        let boot_pose = at(sole+v(0,0,0.04*size));
+        instance(scene,shoe,boot_pose,paint);
+        add_node(scene,root,boot_pose,names[foot],scene.instances.len-1);
     }
 }
 

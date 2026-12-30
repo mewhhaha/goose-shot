@@ -94,11 +94,19 @@ fn inspect::report_scout(s: const Scene&, cam: const View&, number: i64, as_json
         let t = inst.transform;
         let r = s.meshes[inst.mesh];
         var box = Bounds {};
+        var world = Bounds {};
+        var bounded = false;
         var behind = false;
         var visible = false;
         for local,j in s.positions[r.first_vertex..r.first_vertex+r.vertex_count] {
             if !referenced(refs,j) { continue; }
-            let p = project(cam, rotate(t.rotation, local*t.scale) + t.translation);
+            let point = rotate(t.rotation, local*t.scale) + t.translation;
+            if as_json {
+                if !finite3(point) { return "non-finite world point in --scout"; }
+                if !bounded { world.lo = point; world.hi = point; bounded = true; }
+                else { world.lo = min3(world.lo,point); world.hi = max3(world.hi,point); }
+            }
+            let p = project(cam,point);
             if as_json && !finite3(p) { return "non-finite projection in --scout"; }
             if p.z < cam.near || (cam.far > 0 && p.z > cam.far) { behind = true; continue; }
             if !visible { box.lo = p; box.hi = p; visible = true; }
@@ -111,6 +119,10 @@ fn inspect::report_scout(s: const Scene&, cam: const View&, number: i64, as_json
             header(line,"scout",number,cam);
             subject::fields(line,subjects,s,i);
             vector(line,"world_origin",t.translation);
+            if bounded {
+                format(line,",\"world_bounds\":[[",world.lo.x,",",world.lo.y,",",world.lo.z,"],[",
+                       world.hi.x,",",world.hi.y,",",world.hi.z,"]]");
+            } else { line.append(",\"world_bounds\":null"); }
             format(line,",\"object\":",i,",\"mesh\":",inst.mesh,",\"material\":",inst.material,
                    ",\"behind\":",!visible,",\"clipped\":",clipped);
             if visible {
