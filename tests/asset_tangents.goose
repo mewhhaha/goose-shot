@@ -101,5 +101,18 @@ fn main() {
     assert(load_scene(copy, path) == "" && copy.meshes.len == 2);
     assert(copy.instances[1].mesh == copy.instances[2].mesh);
     assert(copy.instances[1].transform.scale == v(-1.0,2,1));
+    // A non-uniform parent and a rotated child need a baked render mesh.
+    // Export must still write tangents for the shared, local mesh.
+    let root = add_node(s,-1,Transform { scale: v(2,1,1) });
+    add_node(s,root,Transform {},"Plain",0);
+    add_node(s,root,Transform { rotation: spin(z,0.6) },"Mapped",1);
+    add_node(s,root,at(v(0,0,2)),"Shared",2);
+    assert(save_scene(s,path) == "");
+    assert(load_scene(copy,path) == "");
+    let mapped = find_node(copy,"Mapped");
+    assert(mapped >= 0 && copy.nodes[mapped].source_mesh == copy.instances[2].mesh);
+    assert(copy.instances[1].mesh != copy.instances[2].mesh);
+    assert(save_scene(copy,path) == "");
+    inspect_glb(path);
     print("glTF tangent tests passed");
 }

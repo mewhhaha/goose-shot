@@ -18,8 +18,8 @@ fn save_scene(scene: const Scene&, path: const u8[:]) -> const u8[:] {
     return "";
 }
 
-// A transform clip is frame-major. Each row has one entry for each
-// instance, in scene order, starting at the base pose at time zero.
+// Frame-major local transforms, starting at the base pose at time zero.
+// Explicit nodes first, followed by any unbound instances in scene order.
 fn save_animation(scene: const Scene&, path: const u8[:], times: const f32[:],
                   poses: const Transform[:]) -> const u8[:] {
     let glb = file_format::has_suffix(path, ".glb");
@@ -89,6 +89,10 @@ fn asset::stage_model(scene: Scene&, s: const Scene&, shared: bool) -> const u8[
     scene.faces.clear();
     scene.meshes.clear();
     scene.instances.clear();
+    scene.nodes.clear();
+    scene.node_text.clear();
+    scene.nodes.append(s.nodes);
+    scene.node_text.append(s.node_text);
     scene.positions.append(s.positions);
     scene.normals.append(s.normals);
     scene.uvs.append(s.uvs);
@@ -141,4 +145,30 @@ fn with_input<Run>(model: Scene&, path: const u8[:], clip: i64) -> const u8[:] {
         Run(source);
         ""
     };
+}
+
+// Recompute the render transforms after editing local poses. Validate the
+// complete hierarchy before changing any instances. Baked shear is static.
+fn evaluate_nodes(scene: Scene&) -> const u8[:] {
+    var nodes: SceneNode[>..] = [];
+    let err = asset::node_table(scene,nodes);
+    if err.len != 0 { return err; }
+    var world: float4x4[>..] = [];
+    for &node in nodes {
+        let local = asset::matrix(node.local);
+        world.push(if node.parent < 0 { local } else { mul(world[node.parent],local) });
+    }
+    for &node,i in nodes {
+        if node.instance_id < 0 { continue; }
+        if node.source_mesh >= 0 { return "cannot animate a baked shear"; }
+        if node.parent >= 0 {
+            let pose, ok = asset::decompose(world[i]);
+            if !ok { return "node hierarchy produces a shear or singular transform"; }
+            node.local = pose;
+        }
+    }
+    for &node in nodes {
+        if node.instance_id >= 0 { scene.instances[node.instance_id].transform = node.local; }
+    }
+    return "";
 }

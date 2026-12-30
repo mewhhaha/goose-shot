@@ -30,6 +30,7 @@ MODULES = {
     "bake_texture": ("bake_texture", "bake_texture"),
     "fit": ("interchange", "fit_camera"),
     "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_animation save_mesh"),
+    "ik": ("rigging", "Limit Status Result solve"),
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
             "sample swing reach Delta Morph capture morph Influence Weights pair skin SurfacePin sample_pin"),
     "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),
@@ -40,6 +41,7 @@ MODULES = {
     "rock": ("rock", "Profile Mask Info triangles build seat collider"),
     "soft": ("soft", "Config State bind solve center volume surface"),
     "water": ("water", "Drop Barrier Pool State frequency solve height surface"),
+    "terrain": ("terrain", "Grid Relief Field Ground field_bytes tile_bytes build height_range sample tile"),
     "render": ("films", "Pass Render"),
     "window": ("films", "Window valid_window"),
     "grade": ("grade", "Curve Grade develop"),
