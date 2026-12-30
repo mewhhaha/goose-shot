@@ -44,7 +44,8 @@ and libx264.
 
 - [Paper](../flight.goose) and [Porcelain](../glide.goose) are Goose scenes.
   Run `./scripts/site-stills --covers` to re-render frame zero at 1440 × 960
-  with 64 samples per pixel and refresh the film posters.
+  with 64 samples per pixel, encode both cover sizes and refresh the film posters.
+  The same command renders the wider [link preview](goose-shot.png) at 1200 × 630.
 - `./scripts/site-stills` alone converts the full-size [gallery stills](../gallery/README.md)
   into 640 × 360 WebP posters in [posters/](posters/).
 - `./scripts/gallery-clips` renders ten complete films into `build/clips/`
@@ -54,6 +55,19 @@ and libx264.
   and the [reel](../gallery/reel.mp4).
 - The [quickstart result](orbit.png) comes from
   `./goose-shot orbit --at f12 --still build/orbit.png` with the film defaults.
+
+The play button beside the model switcher loads the selected loop. The
+[paper goose](clips/flight.mp4) takes four seconds at 24 fps and the
+[porcelain goose](clips/glide.mp4) takes three at 30 fps. To reproduce them,
+run the following from the repository root and review the results in
+`build/` before copying them into `docs/site/clips/`.
+
+```sh
+for model in flight glide; do
+    ./goose-shot movie "docs/$model.goose" "build/$model.mp4" \
+        --size 960x640 --spp 16 --jobs 4 --denoise 0.97
+done
+```
 
 ## Publish an update
 
