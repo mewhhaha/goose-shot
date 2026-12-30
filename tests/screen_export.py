@@ -78,9 +78,15 @@ def clock(tmp):
         # shutter samples at frame 3 average 0.35 seconds at ten fps.
         assert abs(p[0]-5.5/32) < 1e-6 and abs(p[1]-4.5/18) < 1e-6 and abs(p[2]-0.35) < 1e-6, p
         saved = path.read_bytes()
-        for mode, message in [(1, "missing is not registered"), (2, "wrong type for gain"), (3, "has no implementation")]:
-            invoke("--still", path, "--set", f"mode={mode}", error=message)
-            assert path.read_bytes() == saved
+        model = tmp / "model.glb"
+        model.write_bytes(b"existing")
+        for mode, message in [(1, "missing is not registered"), (2, "wrong type for gain"),
+                              (3, "has no implementation"), (4, "shutter sample 3/4")]:
+            invoke("--still", path, "--export", model, "--set", f"mode={mode}",
+                   "--temporal", "4", "--shutter", "360", error=message)
+            assert path.read_bytes() == saved and model.read_bytes() == b"existing"
+        invoke("--still", path, "--export", model, "--temporal", "4", "--shutter", "360")
+        assert model.read_bytes()[:4] == b"glTF"
         invoke("--lint", "--set", "mode=2", error="wrong type for gain")
         files = ("--stills", tmp / "sequence", "--resume")
         invoke(*files, "--jobs", "1")

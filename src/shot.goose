@@ -539,8 +539,15 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
         var alpha: f32[>..] = [];
         var first_exposure: f32 = 1.0;
         var varying = false;
+        // Preserve the model's first shutter pose until every sample has
+        // bound and run its screen passes. A late failure must not
+        // replace a companion model while rendering the still.
+        var first_pose = Scene {};
+        var current = Scene {};
         for step in passes {
-            var s = Scene {};
+            var s .= current;
+            if step == 0 && opt.model.len > 0 { s .= first_pose; }
+            if step > 0 { clear_scene(s); }
             let seconds = draw_pose(s,spec,opt,model,input,overrides,number,step,Draw);
             var plan = screen::Plan {};
             if s.screen_passes.len > 0 {
@@ -577,18 +584,6 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
                                                        opt.pick_lights,cfg.seed);
                     if problem.len > 0 { fail(problem); }
                 }
-                if opt.model.len > 0 {
-                    if opt.godot_bundle {
-                        let prefix = opt.model[..opt.model.len-4];
-                        check_output(opt,str(prefix,".shaders.json"));
-                        for i in s.textures.len { check_output(opt,str(prefix,".tex-",i,".png")); }
-                        for i in s.instances.len+s.nodes.len { check_output(opt,str(prefix,".node-",i,".gdshader")); }
-                    }
-                    let failure = if opt.godot_bundle { godot::save(s,opt.model[..opt.model.len-4]) }
-                                  else if opt.report.len > 0 { cost::save(s,opt.model,opt.report,opt.costs) }
-                                  else { save_scene(s,opt.model) };
-                    if failure.len > 0 { fail(failure); }
-                }
             }
             if write {
                 let active = plan.stages.len > 0 && cfg.pass == Pass.Beauty;
@@ -616,6 +611,19 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
                     }
                 }
             }
+        }
+        if opt.model.len > 0 {
+            let s .= first_pose;
+            if opt.godot_bundle {
+                let prefix = opt.model[..opt.model.len-4];
+                check_output(opt,str(prefix,".shaders.json"));
+                for i in s.textures.len { check_output(opt,str(prefix,".tex-",i,".png")); }
+                for i in s.instances.len+s.nodes.len { check_output(opt,str(prefix,".node-",i,".gdshader")); }
+            }
+            let failure = if opt.godot_bundle { godot::save(s,opt.model[..opt.model.len-4]) }
+                          else if opt.report.len > 0 { cost::save(s,opt.model,opt.report,opt.costs) }
+                          else { save_scene(s,opt.model) };
+            if failure.len > 0 { fail(failure); }
         }
         if receipt.present {
             resume::verify(path,receipt,signature,target,opt.pipe);

@@ -86,7 +86,8 @@ The registry allows up to eight named inputs per pass and 64 stages per
 sample. A disabled stage is checked and then skipped. Missing names,
 duplicate inputs, incorrect types and invalid radii fail during binding.
 A callback returning false or a nonfinite color stops the render before
-the image is replaced. `--lint` checks the bindings without shading pixels.
+the image or a companion model export is replaced. `--lint` checks the
+bindings without shading pixels.
 
 The resume receipt includes the compiled film, effect order, read
 requirements, radii and resolved values. `tests/screen_export.py` changes
