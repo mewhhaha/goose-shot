@@ -61,10 +61,11 @@ further sideways, so the film allows extra room for that entire take.
    an A-pose with a jaw and tail. The default 17 joints are the
    [retargeting](retarget.md) contract.
 2. **Plant the feet and attach the prop.** Each foot stays put for
-   0.55 s and swings for 0.45 s. The pelvis shifts over the support
-   side, the chest counter-rotates and the heel rises ahead of the toe.
-   `body::reach` limits knee flexion and corrects the ankle after
-   retargeting. Another solve holds `Grip` relative to the moving chest.
+   0.55 s in the source motion and swings for 0.45 s. The pelvis shifts
+   over the support side, the chest counter-rotates and the heel rises
+   ahead of the toe. `body::reach` limits knee flexion and corrects
+   the ankle after retargeting. Another solve holds `Grip` relative
+   to the moving chest.
    Replace the children of `Grip/MailSocket/Letter` to change the prop.
 3. **Layer a gesture.** The eyes turn before the lift. The wrist follows
    the forearm with a delay. `action::overlay` masks the greeting to
@@ -146,11 +147,17 @@ Compatibility renderer.
 ## Measure foot slide
 
 [The native regression](../tests/postmark.goose) samples every 1/120 s.
-Raw drift is the greatest distance from the ankle's first uncorrected
-position in the same half-second interval. Planted error compares the
-solved ankle to its fixed target. The last column also checks halfway
-between consecutive baked keys in Godot, including all four corners of
-each sole's bounds.
+Each step lasts 0.5 s. The source rig holds the foot still for another
+25 ms on either side of that step, so both feet support the courier
+for 50 ms at each transfer. Contact starts and ends between baked
+keys at 60 Hz. Interpolation can lift the boot slightly early or
+finish the landing slightly late.
+
+The table covers the central 0.5 s of each contact. Raw drift is the
+greatest distance from the ankle's first uncorrected position in that
+step. Planted error compares the solved ankle to its fixed target.
+The last column checks the ankle and all four corners of each sole's
+bounds halfway between consecutive baked keys in Godot.
 
 | Build | Thigh / shin | Raw drift | Planted error | Godot between keys |
 | --- | ---: | ---: | ---: | ---: |
