@@ -67,7 +67,10 @@ Both functions also dispatch the standard model extensions.
    `importer::option(file,key,fallback)`. Update `log.line` while parsing.
    Construct the model in the supplied scratch scene. The loader
    validates geometry, material references, textures and hierarchy
-   before committing to the destination. `file.geometry_only` allows a
+   before committing to the destination. For a hierarchy built with
+   `add_node`, the loader composes the local poses into world transforms
+   once, before fitting, rendering or flattening. A new shear that cannot
+   fit an instance transform fails the import. `file.geometry_only` allows a
    reader to skip external material files on mesh-only requests.
 3. Register the table and callback in the film's entry point with
    `film(spec,readers,draw,read)`. The callback is specialized by the

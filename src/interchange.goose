@@ -156,6 +156,12 @@ fn with_input<Run>(model: Scene&, path: const u8[:], clip: i64) -> const u8[:] {
 // Recompute the render transforms after editing local poses. Validate the
 // complete hierarchy before changing any instances. Baked shear is static.
 fn evaluate_nodes(scene: Scene&) -> const u8[:] {
+    asset::resolve_nodes(scene,false)
+}
+
+// A static reader can include meshes with a previously baked world shear.
+// Those vertices are already in world space. Keep their instance poses.
+fn asset::resolve_nodes(scene: Scene&, retain_baked: bool) -> const u8[:] {
     var nodes: SceneNode[>..] = [];
     let err = asset::node_table(scene,nodes);
     if err.len != 0 { return err; }
@@ -166,7 +172,10 @@ fn evaluate_nodes(scene: Scene&) -> const u8[:] {
     }
     for &node,i in nodes {
         if node.instance_id < 0 { continue; }
-        if node.source_mesh >= 0 { return "cannot animate a baked shear"; }
+        if node.source_mesh >= 0 {
+            if !retain_baked { return "cannot animate a baked shear"; }
+            continue;
+        }
         if node.parent >= 0 {
             let pose, ok = asset::decompose(world[i]);
             if !ok { return "node hierarchy produces a shear or singular transform"; }
@@ -174,7 +183,9 @@ fn evaluate_nodes(scene: Scene&) -> const u8[:] {
         }
     }
     for &node in nodes {
-        if node.instance_id >= 0 { scene.instances[node.instance_id].transform = node.local; }
+        if node.instance_id >= 0 && node.source_mesh < 0 {
+            scene.instances[node.instance_id].transform = node.local;
+        }
     }
     return "";
 }

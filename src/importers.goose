@@ -161,13 +161,25 @@ fn decode<Read>(model: Scene&, path: const u8[:], readers: const Reader[:], resu
             if issue.len > 0 { return problem(result,path,reader.name,issue); }
             let invalid = ::validate(model);
             if invalid.len > 0 { return problem(result,path,reader.name,invalid); }
-            var nodes: SceneNode[>..] = [];
-            let hierarchy = asset::node_table(model,nodes);
-            if hierarchy.len > 0 { return problem(result,path,reader.name,hierarchy); }
+            if model.nodes.len > 0 {
+                let hierarchy = asset::resolve_nodes(model,true);
+                if hierarchy.len > 0 { return problem(result,path,reader.name,hierarchy); }
+            }
             return true;
         }
     }
     return problem(result,path,"registry","unregistered input suffix");
+}
+
+// Preserve the reader name even for failures after a successful decode,
+// such as a singular transform encountered while flattening a mesh.
+fn source_name(path: const u8[:], readers: const Reader[:]) -> const u8[:] {
+    for &reader in readers {
+        for ext in reader.suffixes {
+            if file_format::has_suffix(path,ext) { return reader.name; }
+        }
+    }
+    "built-in"
 }
 
 fn load_scene<Read>(scene: Scene&, path: const u8[:], readers: const Reader[:],
@@ -175,7 +187,7 @@ fn load_scene<Read>(scene: Scene&, path: const u8[:], readers: const Reader[:],
     var model = Scene {};
     if !decode(model,path,readers,result,settings,false,Read) { return false; }
     let issue = ::apply_model(scene,model);
-    if issue.len > 0 { return problem(result,path,"scene",issue); }
+    if issue.len > 0 { return problem(result,path,source_name(path,readers),issue); }
     true
 }
 
@@ -184,7 +196,7 @@ fn load_mesh<Read>(mesh: Mesh&, path: const u8[:], readers: const Reader[:],
     var model = Scene {};
     if !decode(model,path,readers,result,settings,true,Read) { return false; }
     let issue = ::flatten_model(mesh,model);
-    if issue.len > 0 { return problem(result,path,"mesh",issue); }
+    if issue.len > 0 { return problem(result,path,source_name(path,readers),issue); }
     true
 }
 
