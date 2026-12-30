@@ -31,6 +31,7 @@ MODULES = {
     "fit": ("interchange", "fit_camera"),
     "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_animation save_mesh"),
     "ik": ("rigging", "Limit Status Result solve"),
+    "weights": ("rigging", "Correction Settings Status Report Binding transfer"),
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
             "sample swing reach Delta Morph capture morph Influence Weights pair skin SurfacePin sample_pin"),
     "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),
