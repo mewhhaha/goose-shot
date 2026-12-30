@@ -103,6 +103,11 @@ if __name__ == "__main__":
     glb = Path("build/signal.glb")
     verify(glb)
     invalid(verify(Path("build/signal.gltf")))
+    dark = Path("build/signal-dark.glb")
+    run("--at", "f0,f12,f24", *select, "--export-animation", dark)
+    for frame, value in [(0, 0), (12, 4), (24, 0)]:
+        pick = json.loads(run("--input", dark, "--clip", "0", "--at", f"f{frame}", "--pick", "110,90", "--json"))
+        assert pick["emission"][0] == value
     original = glb.read_bytes()
     for options, message in [([], "animation changed material or texture data"),
                              (select[:2], "animation changed material or texture data"),

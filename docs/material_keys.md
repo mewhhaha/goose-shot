@@ -43,7 +43,7 @@ fn main() {
     var scene = Scene {};
     var lens = Mesh {};
     sphere(lens,0.2,2);
-    instance(scene,add_mesh(scene,lens),Transform {},Material {});
+    instance(scene,add_mesh(scene,lens),Transform {},Material { emission:v(0.2,0.042,0.004) });
     let targets = [MaterialTarget { 0,MaterialProperty.Emission }];
     var values: float4[>..] = [];
     assert(append_material_pose(values,scene,targets) == "");
@@ -66,6 +66,11 @@ For HDR emission the exporter divides every key and the initial value
 by the same peak strength (at least 1), stored as
 `KHR_materials_emissive_strength`. This preserves linear interpolation.
 The alpha mode is fixed throughout the track.
+
+A lamp may start completely dark. For a black first key followed by
+HDR emission, Khronos Validator 2.0.0-dev.3.10 reports
+`KHR_MATERIALS_EMISSIVE_STRENGTH_ZERO_FACTOR` for the static fallback.
+The strength is needed at later keys. The first key remains exactly black.
 
 ## Check playback in another engine
 
