@@ -59,8 +59,12 @@ motion() {
 }
 
 encode() {
+    # All twelve studies render display RGB with the sRGB transfer.
+    local filters='scale=in_range=full:out_range=tv:out_color_matrix=bt709'
+    filters+=',setparams=range=limited:color_primaries=bt709:colorspace=bt709:color_trc=iec61966-2-1'
     ffmpeg -hide_banner -loglevel error -nostdin -n -f image2pipe -framerate 24 -vcodec ppm \
-        -i pipe:0 -an -vf scale=out_color_matrix=bt709 -colorspace bt709 \
+        -i pipe:0 -an -vf "$filters" -color_range tv -colorspace bt709 \
+        -color_primaries bt709 -color_trc iec61966-2-1 \
         -c:v libx264 -threads 2 -crf 15 -pix_fmt yuv420p -movflags +faststart "file:$stage/$1.mp4"
 }
 
