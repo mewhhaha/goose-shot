@@ -81,7 +81,7 @@ fn oct_plan(layout: sprite::Layout&, options: Octahedral) -> i64, const u8[:] {
 fn oct_camera(pivot: float3, direction: float3, span: f32, distance: f32) -> Camera {
     var up = v(0,1,0);
     if abs(direction.y) > 0.999999 { up = v(0,0,-sign_nonzero(direction.y)); }
-    Camera { eye: pivot+direction*distance,aim: pivot,up: up,ortho_height: span }
+    Camera { eye: pivot+direction*distance,aim: pivot,up: up,ortho_height: span,near: min(0.001,distance*0.25) }
 }
 
 // Decode a covered texel into scene units using the inner pixel center.
@@ -93,7 +93,7 @@ inline fn unorm(value: f32) -> u8 { floor(clamp(value,0.0,1.0)*255.0+0.5) as u8 
 
 struct Pixel {
     color: float3 = float3_0, normal: float3 = float3_0,
-    depth: f32 = 0, count: f32 = 0,
+    depth: f64 = 0, count: f32 = 0,
 }
 
 root struct Tile {
@@ -177,12 +177,36 @@ fn bake_oct(dst: OctBake&, src: const Scene&, group: const i32[:], options: Octa
     if problem.len > 0 { return problem; }
     let vertical = max(abs(bottom),abs(top));
     let radius = sqrt(vertical*vertical+radial*radial);
-    let distance = max(0.01,2*radius);
+    // Scale the camera distance with the subject. A fixed minimum can
+    // consume most of a tiny prop's depth precision before quantization.
+    let distance = 2*radius;
     let size = options.size;
     let side = options.grid;
     let span = 2*radius*size/(size-2*options.margin);
     if !is_finite(span) || !(span > 1e-8) || !(distance+radius > distance-radius) {
         return "empty or invalid octahedral bounds";
+    }
+    // Check before replacing the output. A centered projection alone
+    // cannot detect vertices rounded onto the same plane far from zero.
+    let delta = 2*radius/65535.0;
+    let offset = options.pivot+rgb(delta);
+    if offset.x == options.pivot.x || offset.y == options.pivot.y || offset.z == options.pivot.z {
+        return "octahedral pivot loses depth precision at this location";
+    }
+    var cameras: Camera[>..] = [];
+    let denom: f32 = side-1;
+    for i in layout.count {
+        let uv = float2 { (i%side)/denom,(i/side)/denom };
+        let direction = oct_decode(uv,options.hemisphere);
+        let c = oct_camera(options.pivot,direction,span,distance);
+        let cam = view(c,size,size);
+        let projected = project(cam,options.pivot);
+        if !finite3(projected) || dot(-cam.forward,direction) < 0.99999 ||
+           abs(projected.z-distance) > span*0.00001 ||
+           abs(projected.x+0.5-size*0.5) > 0.01 || abs(projected.y+0.5-size*0.5) > 0.01 {
+            return "octahedral pivot loses precision at this location";
+        }
+        cameras.push(c);
     }
     let settings = sprite::Settings { side,options.padding,options.extrude,layout.pivot,options.limit };
     let a = sprite::begin(dst.color,size,size,layout.count,settings);
@@ -207,18 +231,9 @@ fn bake_oct(dst: OctBake&, src: const Scene&, group: const i32[:], options: Octa
     var tile = Tile {};
     var table: GradeStep[2048] = [GradeStep { 0,0 }; 2048];
     grade_table(Curve.SRGB,table);
-    let denom: f32 = side-1;
-    for i in layout.count {
-        let uv = float2 { (i%side)/denom,(i/side)/denom };
-        let direction = oct_decode(uv,options.hemisphere);
-        s.camera = oct_camera(options.pivot,direction,span,distance);
+    for camera,i in cameras {
+        s.camera = camera;
         let cam = view(s.camera,size,size);
-        let projected = project(cam,options.pivot);
-        if !finite3(projected) || dot(-cam.forward,direction) < 0.99999 ||
-           abs(projected.z-distance) > span*0.00001 ||
-           abs(projected.x+0.5-size*0.5) > 0.01 || abs(projected.y+0.5-size*0.5) > 0.01 {
-            return "octahedral pivot loses precision at this location";
-        }
         if i == 0 { prepare(s,cfg,world,tree,grid,lut,shaders); }
         else { plan_camera(s,cfg,world,shaders); }
         oct_tile(tile,s,cfg,world,shaders,mask_probe(tree),table,dst.depth_min,dst.depth_max);

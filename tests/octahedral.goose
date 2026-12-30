@@ -69,6 +69,31 @@ fn end_to_end() {
     assert(partial > 100);
 }
 
+fn precision() {
+    var s = Scene {};
+    var m = Mesh {};
+    box(m,float3_1);
+    instance(s,add_mesh(s,m),Transform { scale:rgb(1e-5) },Material {});
+    var color = sprite::Sheet {};
+    var normal = sprite::Sheet {};
+    var depth = sprite::Sheet {};
+    var bake = impostor::OctBake { color,normal,depth };
+    var config = impostor::Octahedral { size:15,grid:3,spp:256 };
+    assert(impostor::bake_oct(bake,s,[],config) == "");
+    let cell = sprite::rect(depth.layout,4);
+    let j = ((cell.y+7)*depth.layout.width+cell.x+7)*4;
+    let step = (bake.depth_max-bake.depth_min)/65535.0;
+    let code = (depth.pixels[j] as i64)*256+depth.pixels[j+1];
+    let y = bake.views[4].eye.y-(bake.depth_min+step*code);
+    assert(depth.pixels[j+3] == 255 && abs(y-5e-6) <= step*0.51);
+    // At 10^8 the eight-unit eye offset still projects onto the pivot,
+    // even though the entire cube rounds onto a single YZ plane.
+    config.pivot = v(1e8,0,0);
+    s.instances[0].transform = Transform { translation:config.pivot,scale:rgb(4.618802) };
+    assert(impostor::bake_oct(bake,s,[],config) != "");
+    assert(bake.pivot == float3_0 && depth.frames.len == 9 && depth.pixels[j+3] == 255);
+}
+
 fn main() {
     for hemi in [false,true] {
         for j in 71 {
@@ -90,5 +115,6 @@ fn main() {
     assert(impostor::oct_encode(float3_0) == (float2 { -1,-1 }));
     assert(impostor::oct_decode(float2 { -1,0 }) == float3_0);
     end_to_end();
+    precision();
     print("octahedral mapping and reconstruction tests passed");
 }

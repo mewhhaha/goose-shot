@@ -135,6 +135,9 @@ distances. The sensor is square and all tiles have one span and depth range.
 The `bounds` array gives the minimum Y, maximum Y and maximum XZ radius
 relative to the pivot, including the pivot itself. A player can skip rays
 outside that cylinder and start depth reconstruction near its center.
+Keep the group and pivot near the origin. The baker checks that the
+coordinates can represent one depth step and validates every camera
+before allocating the texture sheets.
 
 ### Direction mapping
 
