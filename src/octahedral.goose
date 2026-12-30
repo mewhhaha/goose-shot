@@ -236,11 +236,12 @@ fn save_oct(bake: const OctBake&, path: const u8[:]) -> const u8[:] {
         return "incomplete octahedral bake";
     }
     var sidecar: u8[>..] = [];
-    let problem = sprite::sidecar(sidecar,path);
+    let problem = sprite::check_paths(sidecar,path);
     if problem.len != 0 { return problem; }
     let base = path[..path.len-4];
     let normals = str(base,"-normal.png");
     let depths = str(base,"-depth.png");
+    if !regular_or_missing(normals) || !regular_or_missing(depths) { return "impostor data maps need regular files"; }
     var start = 0;
     for ch,i in path { if ch == '/' { start = i+1; } }
     var out: u8[>..] = [];
