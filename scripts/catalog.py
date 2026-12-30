@@ -62,6 +62,7 @@ MODULES = {
     "groom": ("groom", "Brush Stroke Style Dynamics Guide Knot State clear reset guide scatter solve point fibres"),
     "scatter": ("scatter", "Prototype Plan Report place"),
     "ecology": ("ecology", "Layer Prototype Rule Zone Edit Placement Counts Patch Binding counts generate instantiate"),
+    "chunks": ("chunks", "Layout Prototype origin build height capture save"),
     "species": ("species", "Form Stage Detail Profile Branch Leaf Counts Tree oak pine willow estimate socket grow season"),
     "foliage": ("foliage", "Tree grow"),
     "grass": ("grass", "Patch Blade Vertex Clump triangles grow material bloom"),
