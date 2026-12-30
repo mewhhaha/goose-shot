@@ -110,6 +110,15 @@ fn project(stack: const multires::Stack&, base: const cage::Model&, high: const 
     var bytes: u8[>..] = [];
     var copy: u8[>..] = [];
     assert(read_file(path,bytes) && read_file("build/tests/rebuilt.mres",copy) && bytes == copy);
+    // A valid low preview can conceal an inverted fine layer. Saving
+    // must not replace the artist's previous, reloadable project.
+    assert(multires::gain(reload,3,36));
+    assert(multires::evaluate(shape,model,reload,1) == "");
+    assert(multires::evaluate(shape,model,reload,3) != "");
+    assert(multires::save(reload,model,path) != "");
+    var retained: u8[>..] = [];
+    assert(read_file(path,retained) && retained == bytes);
+    assert(multires::load(reload,model,path) == "" && reload.layers == stack.layers);
     copy[52] = copy[52]^1;
     assert(write_file_atomic("build/tests/damaged.mres",copy));
     assert(multires::load(reload,model,"build/tests/damaged.mres") != "");

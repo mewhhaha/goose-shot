@@ -14,10 +14,12 @@ fn vec(out: u8[>..]&, p: float3) {
 }
 
 fn save(s: const Stack&, base: const cage::Model&, path: const u8[:]) -> const u8[:] {
-    var sharp: f32[>..] = [];
-    if !valid(s,base) || !subdivision::weights(sharp,base,s.creases) || s.details.len > 4294967295 {
-        return "invalid cage or detail project";
-    }
+    if s.details.len > 4294967295 { return "too many detail samples to save"; }
+    // A gain or cage edit may fold detail above the current preview level.
+    // Apply the same reconstruction check as load before replacing a file.
+    var check = cage::Model {};
+    let issue = evaluate(check,base,s,s.config.level);
+    if issue != "" { return issue; }
     var out: u8[>..] = [];
     out.append(FORMAT);
     var flags: i64 = 0;

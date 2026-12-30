@@ -49,7 +49,9 @@ Level zero is the editable [control cage](cage.md). Set the highest working leve
 
 `multires::matches` compares the sealed control cage's point count, ordered face degrees and every corner's logical vertex ID. Move points and edit surface attributes freely. Preserve point identity and face order. Cutting a ring, deleting a face or changing the corner order requires reprojection. Keep the prior detailed mesh as a reference and start a separate stack on the revised topology. The tool detects incompatible topology and leaves existing samples intact.
 
-`save(stack,base,path)` writes a versioned little-endian file with the cage, both UV sets, colors, corner normals, materials, crease and boundary rules, gains and sparse detail. A checksum covers the records. `load(stack,base,path)` validates sizes, seals the cage and reconstructs the full stack before replacing either output. An optional fourth `subdivision::Settings` supplies the point, face, triangle and byte limits for loading. The stored project supplies the level and boundary policy.
+`save(stack,base,path)` checks the highest level before replacing the file. If a gain or cage edit folds a hidden detail layer, the previous project remains intact. The versioned little-endian file holds the cage, both UV sets, colors, corner normals, materials, crease and boundary rules, gains and sparse detail. A checksum covers the records.
+
+`load(stack,base,path)` validates sizes, seals the cage and reconstructs the full stack before replacing either output. An optional fourth `subdivision::Settings` supplies the point, face, triangle and byte limits for loading. The stored project supplies the level and boundary policy.
 
 ## Verify the game version
 
