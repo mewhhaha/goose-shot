@@ -10,7 +10,11 @@ Goose Shot takes its code-first workflow from [Bloodshot](https://github.com/ano
 
 ## First frame
 
-Build on Linux x86-64 with glibc 2.38 or newer, such as Ubuntu 24.04 or Debian 13. The compiler requires glibc. A compiled film is statically linked. From the repository root, setup uses Bash, curl, tar and sha256sum to download and verify two pinned releases under `.tools/`.
+Use Linux on an [x86-64-v2 or newer CPU](https://github.com/mewhhaha/wtime/blob/v0.18.59/docs/wtime-aot/x64-abi.md#1-target-platform--isa-policy).
+The goose-to-wasm compiler needs glibc 2.38 or newer, available on Ubuntu 24.04 and
+Debian 13. Compiled films are statically linked. Run setup from the
+repository root to download and verify both pinned releases under
+`.tools/` using Bash, curl, tar and sha256sum.
 
 ```sh
 ./goose-shot setup
@@ -165,8 +169,15 @@ Run `./goose-shot test` with Python 3 installed. The test runner builds and exec
 
 ## Scope
 
-This is a CPU implementation of the 3D film workflow. It supports point and area lights, GGX reflection, clearcoat, ideal refraction, indirect light, motion blur and depth of field. The initial release targets Linux x86-64.
+This is a CPU implementation of the 3D film workflow. It supports point
+and area lights, GGX reflection, clearcoat, ideal refraction, indirect
+light, motion blur and depth of field.
 
-Model exchange supports [animated glTF transforms](docs/interchange.md#sample-a-transform-animation), [morph targets](docs/interchange.md#morph-targets), [skinning](docs/interchange.md#skinned-meshes) and PNG or JPEG base color, emission, normal and metallic-roughness maps on one UV set. Exports capture one static pose. The hardware GPU backends, full OpenPBR material set, 2D editor and audio tools in Bloodshot are outside this release.
+Model exchange supports [animated glTF transforms](docs/interchange.md#sample-a-transform-animation),
+[morph targets](docs/interchange.md#morph-targets), [skinning](docs/interchange.md#skinned-meshes)
+and PNG or JPEG base color, emission, normal and metallic-roughness maps
+on one UV set. Exports capture one static pose. The hardware GPU backends,
+full OpenPBR material set, 2D editor and audio tools in Bloodshot are
+outside this release.
 
 [MIT license](LICENSE) · [Attribution](NOTICE)
