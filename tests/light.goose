@@ -255,7 +255,38 @@ fn grazing_metal() {
     assert(fast > 9.0 && abs(fast-out[4].x) < 0.0001);
 }
 
+// A black conductor still has grazing reflection, even with no base
+// color. Near a head-on view the sampling proxy can be tiny. The lobe
+// probabilities and the density used by the estimator must agree.
+fn black_metal_weights() {
+    let m = Material { albedo: float3_0, metallic: 1.0, roughness: 0.3 };
+    let look = finish(m);
+    for nv in [1.0 as f32,0.99,0.95,0.6,0.01] {
+        let w = lobes(m,look,nv);
+        assert(w.glass == 0.0 && w.diffuse == 0.0 && w.coat == 0.0);
+        assert(abs(w.base-1.0) < 0.000001);
+        let full = visible_pdf(nv,0.75,look.a2);
+        assert(abs(density(w,look,nv,0.5,0.75)-full) < 0.000001);
+    }
+    let dark = Material { albedo: float3_0, ior: 1.0 };
+    let matte = finish(dark);
+    let d = lobes(dark,matte,1.0);
+    assert(d.diffuse == 1.0 && d.base == 0.0 && d.coat == 0.0);
+    let glass = Material { albedo: float3_1, ior: 1.0, transmission: 1.0 };
+    let clear = finish(glass);
+    let g = lobes(glass,clear,1.0);
+    assert(g.glass == 1.0 && g.base + g.diffuse + g.coat == 0.0);
+    // An index-matched substrate can still reflect through a top coat.
+    var coated = glass;
+    coated.clearcoat = 0.5;
+    let film = finish(coated);
+    let mix = lobes(coated,film,1.0);
+    assert(abs(mix.glass-0.98) < 0.000001 && abs(mix.coat-0.02) < 0.000001);
+    assert(mix.base == 0.0 && mix.diffuse == 0.0);
+}
+
 fn main() {
+    black_metal_weights();
     grazing_metal();
     partial_normals();
     terminal(unit(v(0.5,0,0.8660254)),0.24);
