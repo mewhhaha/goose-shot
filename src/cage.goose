@@ -275,12 +275,18 @@ fn from_obj(m: Model&, data: const u8[:]) -> const u8[:] {
                 else { normals.push(v(x as f32,y as f32,z as f32)); }
             }
         } else if tag == "usemtl" {
-            let name = asset::token(line,at);
+            // Material names may contain spaces. Reading only the first
+            // word can silently remove a seam between distinct slots.
+            while at < line.len && is_space(line[at]) { at++; }
+            let first = at;
+            while at < line.len && line[at] != '#' { at++; }
+            while at > first && is_space(line[at-1]) { at--; }
+            let name = line[first..at];
             if name.len == 0 { return "expected OBJ material name"; }
             slot = -1;
             for r,i in names { if data[r.a..r.b] == name { slot = i+1; break; } }
             if slot == -1 {
-                names.push(Pair { begin+at-name.len,begin+at });
+                names.push(Pair { begin+first,begin+at });
                 slot = names.len;
             }
         } else if tag == "f" {

@@ -34,6 +34,22 @@ fn imported() {
     assert(abs(sum-2.5) < 0.00001);
 }
 
+fn material_seam() {
+    var m = cage::Model {};
+    let obj = "v 0 0 0\nv 1 0 0\nv 2 0 0\nv 3 0 0\nv 0 1 0\nv 1 1 0\nv 2 1 0\nv 3 1 0\nusemtl  sleeve blue  # front\nf 1 2 6 5\nusemtl sleeve orange\nf 2 3 7 6\nusemtl sleeve blue\nf 3 4 8 7\n";
+    assert(cage::from_obj(m,obj) == "");
+    var out = Mesh {};
+    var map = cage::RenderMap {};
+    assert(cage::triangulate(out,map,m) == "");
+    assert(map.materials == [1,1,2,2,1,1]);
+    var seam = cage::Selection {};
+    var changes = cage::Remap {};
+    assert(cage::select_loop(seam,m,cage::Pair { 1,5 }) == "");
+    var before = cage::Model {};
+    cage::copy(before,m);
+    assert(cage::dissolve(m,seam,changes) != "" && same(m,before));
+}
+
 fn arm() {
     var m = cage::Model {};
     let sections = [cage::Section { v(0,0,0),0.38 },cage::Section { v(0,1,0),0.49 },
@@ -149,6 +165,7 @@ fn boundary() {
 
 fn main() {
     imported();
+    material_seam();
     arm();
     cuffs();
     boundary();

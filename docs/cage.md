@@ -105,7 +105,8 @@ and does not test distant faces for self-intersection.
 `from_obj` reads geometry from OBJ bytes, including independent and
 negative position, UV and normal indices. It preserves polygon boundaries,
 flips OBJ V into image space and assigns numeric slots to `usemtl` names
-in order of appearance. Slot 0 is unassigned. OBJ groups, smoothing
+in order of appearance. Multiword material names keep their spaces.
+Slot 0 is unassigned. OBJ groups, smoothing
 directives and external material libraries are outside this geometry
 reader. Explicit normals survive on the owning corners. Missing normals
 use area-weighted smoothing, or polygon normals when the final
