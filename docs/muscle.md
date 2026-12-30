@@ -19,6 +19,9 @@ Set `effort=0` to watch passive changes in length. The triceps lengthens as
 the biceps shortens. The example uses stylized proportions in metres and
 short flared collars connecting the end landmarks to the bone shafts.
 
+In [Catch](catch.md), a weighted elbow motor supplies the pose and effort.
+Use the controls to compare impact direction, muscle strength and load.
+
 ## Direct a contraction
 
 Build the [bones and landmarks](bones.md) first. Keep one binding for each
