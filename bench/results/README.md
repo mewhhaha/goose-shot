@@ -1,5 +1,13 @@
 # Goose Shot and Bloodshot on one Linux host
 
+**[Latest measurements for 4c8902f](4c8902f.md)** include parallel shadow
+setup, the first frame at two resolutions, the five-bounce Celadon film
+and complete builds. 8 of 8 shaded cases reached 10× at steady state, spanning 11.53× to 16.46×.
+Including setup and the first exposure, 7 of 8 reached the target, spanning
+7.98× to 16.67×.
+
+## Earlier measurements for c2af749
+
 On two 1080p CPU studies, Goose Shot reached **11.94× to 16.64×** the
 shaded frame rate of Bloodshot on the pottery scene and
 **10.13× to 13.42×** on Skyline. These are steady-state measurements of

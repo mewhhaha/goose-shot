@@ -43,22 +43,23 @@ With Python 3 installed, [search the local API](docs/catalog.md) for signatures,
 ## Performance
 
 On two static, direct-light scenes at 1920 × 1080, the
-[measured build](bench/results/122a022.md) rendered shaded frames
-**11.50× to 17.07× faster** than Bloodshot’s Linux CPU renderer after
-warm-up. All eight tests reached 10× at steady state. Five reached it
-including setup. The numbers below are medians of seven renders per
-case on an AMD EPYC 9V74, with a single point light and hard shadows.
+[measured build](bench/results/4c8902f.md) rendered shaded frames
+**11.53× to 16.46× faster** than Bloodshot’s Linux CPU renderer after
+warm-up. All eight tests reached 10× at steady state.
+Seven reached it including setup. The numbers below are
+medians of seven renders per case on an AMD EPYC 9V74, with a single
+point light and hard shadows.
 
 | Scene | CPUs | Samples per pixel | Bloodshot | Goose Shot | Speedup |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Pottery | 1 | 1 | 1,401.02 ms | 88.89 ms | 15.76× |
-| Pottery | 1 | 4 | 5,573.94 ms | 326.48 ms | 17.07× |
-| Pottery | 4 | 1 | 430.29 ms | 32.18 ms | 13.37× |
-| Pottery | 4 | 4 | 1,698.36 ms | 111.46 ms | 15.24× |
-| Skyline | 1 | 1 | 1,653.42 ms | 143.73 ms | 11.50× |
-| Skyline | 1 | 4 | 6,385.70 ms | 508.41 ms | 12.56× |
-| Skyline | 4 | 1 | 513.57 ms | 43.14 ms | 11.90× |
-| Skyline | 4 | 4 | 1,926.57 ms | 158.67 ms | 12.14× |
+| Pottery | 1 | 1 | 1,383.18 ms | 101.12 ms | 13.68× |
+| Pottery | 1 | 4 | 5,267.83 ms | 320.12 ms | 16.46× |
+| Pottery | 4 | 1 | 401.43 ms | 26.80 ms | 14.98× |
+| Pottery | 4 | 4 | 1,386.56 ms | 110.15 ms | 12.59× |
+| Skyline | 1 | 1 | 1,603.06 ms | 134.08 ms | 11.96× |
+| Skyline | 1 | 4 | 6,225.26 ms | 473.66 ms | 13.14× |
+| Skyline | 4 | 1 | 482.77 ms | 41.88 ms | 11.53× |
+| Skyline | 4 | 4 | 1,751.55 ms | 139.96 ms | 12.51× |
 
 Goose Shot rasterizes primary visibility. On flat, rough, untextured
 surfaces it can interpolate smooth lighting. It resolves shadow edges at
@@ -74,13 +75,18 @@ A [check with matched sample positions](bench/bloodshot/center.md)
 raised one-sample agreement from 32.58 to 56.46 dB. The speed tests
 use the usual sample positions of each engine.
 
-In the [build benchmark](bench/results/README.md#editing-and-delivery), the Goose film built in 0.554 seconds with an empty compiler cache, 0.067 seconds with no change and 0.530 seconds after changing roughness. See [measurements and limitations](bench/results/README.md) for first frames, smaller previews, software versions and raw trials.
+In the [build benchmark](bench/results/4c8902f.md#build-and-delivery), the
+Goose film built in 0.495 seconds with an empty compiler cache,
+0.052 seconds with no change and 0.465 seconds after changing roughness.
+The [paired first-frame test](bench/results/4c8902f.md#first-frames-across-goose-builds)
+compares the new parallel shadow setup with the previous build.
 
-The [Celadon film test](bench/results/celadon.md) measures process launch
-through a finished PNG with two area lights, four camera samples per pixel
-and five bounces. Full-rate rendering was 4.07× faster at 640 × 360 and
-1.97× at 1920 × 1080. The optional [shared lighting preview](docs/films.md#preview-indirect-lighting)
-reached 16.62× and 11.73×, respectively. It traces fewer independent
+The [Celadon film test](bench/results/4c8902f.md#five-bounces-and-two-area-lights)
+measures process launch through a finished PNG with two area lights,
+four camera samples per pixel and five bounces. Full-rate rendering was
+4.47× faster at 640 × 360 and 2.11× at 1920 × 1080.
+The optional [shared lighting preview](docs/films.md#preview-indirect-lighting)
+reached 16.63× and 11.36×, respectively. It traces fewer independent
 light paths. [Compare both images](bench/results/celadon.md#1080p-image-agreement)
 for the effect on noise and fine detail.
 

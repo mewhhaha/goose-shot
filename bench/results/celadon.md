@@ -1,5 +1,10 @@
 # Celadon with full and shared lighting
 
+The [repeat with 4c8902f](4c8902f.md#five-bounces-and-two-area-lights)
+reproduced the same images with the revised renderer. At 1080p the
+full-rate render was 2.11× faster than Bloodshot and the optional preview
+was 11.36× faster.
+
 [Goose Shot 1ed5419](https://github.com/mewhhaha/goose-shot/tree/1ed54194c1538d403750a2d6abdf2352ea2be5e8)
 renders the [Celadon port](../../docs/from-bloodshot.md) at two shading rates.
 Both modes trace the same camera samples, including depth of field.
