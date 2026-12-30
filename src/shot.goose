@@ -58,6 +58,33 @@ fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], p
     save_window(path,cfg,grade,pixels,pipe,frame,frame,"",0,alpha)
 }
 
+// Develop the exact same bytes for loose frames and atlas cells.
+fn frame_bytes(bytes: u8[>..]&, cfg: Render, grade: Grade, pixels: float3[:],
+               area: Window, target: Window, alpha: const f32[:]) -> bool {
+    let display = display_grade(cfg.pass,grade);
+    if cfg.pass == Pass.Depth {
+        for &p,i in pixels {
+            let a = if alpha.len == 0 { 1.0 } else { alpha[i] };
+            if p.x > 0.0 { p = rgb(max(0.0, a - p.x / cfg.depth_range)); }
+        }
+    }
+    develop(pixels,area.width,area.height,display,bytes,cfg.jobs,shading_rate(cfg),area,cfg.width,cfg.height,alpha);
+    let channels = if alpha.len == 0 { 3 } else { 4 };
+    if channels == 4 { coverage::pack(bytes,alpha); }
+    if area != target {
+        // The destination is never ahead of the source. Compact rows in
+        // place so a large request needs just one display byte buffer.
+        let length = target.width*channels;
+        for y in target.height {
+            let first = ((target.y-area.y+y)*area.width+target.x-area.x)*channels;
+            let out = y*length;
+            for i in length { bytes[out+i] = bytes[first+i]; }
+        }
+        bytes.resize(length*target.height);
+    }
+    return display.curve != Curve.Linear;
+}
+
 // Develop the filter margin with the image, then emit only the request.
 fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], pipe: bool,
                area: Window, target: Window, stamp: const u8[:] = "", signature: u64 = 0,
@@ -73,30 +100,10 @@ fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], 
         if err.len > 0 { return err; }
         return resume::publish(path,encoded,stamp,signature);
     }
-    let display = display_grade(cfg.pass,grade);
-    if cfg.pass == Pass.Depth {
-        for &p,i in pixels {
-            let a = if alpha.len == 0 { 1.0 } else { alpha[i] };
-            if p.x > 0.0 { p = rgb(max(0.0, a - p.x / cfg.depth_range)); }
-        }
-    }
     var bytes: u8[>..] = [];
-    develop(pixels,area.width,area.height,display,bytes,cfg.jobs,shading_rate(cfg),area,cfg.width,cfg.height,alpha);
-    let channels = if alpha.len == 0 { 3 } else { 4 };
-    if channels == 4 { coverage::pack(bytes,alpha); }
-    if area != target {
-        // The destination is never ahead of the source. Compact rows in
-        // place so a large request needs just one display byte buffer.
-        let length = target.width*channels;
-        for y in target.height {
-            let first = ((target.y-area.y+y)*area.width+target.x-area.x)*channels;
-            let out = y*length;
-            for i in length { bytes[out+i] = bytes[first+i]; }
-        }
-        bytes.resize(length*target.height);
-    }
-    if channels == 4 {
-        png::encode(encoded,target.width,target.height,bytes,display.curve != Curve.Linear,true);
+    let srgb = frame_bytes(bytes,cfg,grade,pixels,area,target,alpha);
+    if alpha.len > 0 {
+        png::encode(encoded,target.width,target.height,bytes,srgb,true);
         return resume::publish(path,encoded,stamp,signature);
     }
     if pipe && stamp.len == 0 {
@@ -107,7 +114,7 @@ fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], 
         flush_stdout();
         return "";
     }
-    let err = image::encode_rgb(encoded,path,target.width,target.height,bytes,display.curve != Curve.Linear);
+    let err = image::encode_rgb(encoded,path,target.width,target.height,bytes,srgb);
     if err.len > 0 { return err; }
     let problem = resume::publish(path,encoded,stamp,signature);
     if problem.len == 0 && pipe {
@@ -350,7 +357,7 @@ fn export_animation<Draw>(spec: const Film&, opt: const Options&, model: const S
 
 fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                input: const asset::Document&, start: i64) {
-    let write = opt.still.len > 0 || opt.directory.len > 0 || opt.pipe;
+    let write = opt.atlas.len > 0 || opt.still.len > 0 || opt.directory.len > 0 || opt.pipe;
     var overrides = Scene {};
     read_overrides(overrides,opt);
     // These arrays remain immutable for the entire frame sequence.
@@ -364,6 +371,12 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
     if opt.animation.len > 0 {
         export_animation(spec,opt,model,input,overrides,frames,Draw);
         return;
+    }
+    var sheet = sprite::Sheet {};
+    if opt.atlas.len > 0 {
+        let area = frame_window(opt.crop,spec.render.width,spec.render.height);
+        let problem = sprite::begin(sheet,area.width,area.height,frames,opt.sheet);
+        if problem.len > 0 { fail(problem); }
     }
     var world = World {};
     var tree = Tree {};
@@ -379,7 +392,8 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             format_int(path, number, 10, 6, '0');
             format(path, ".", opt.extension);
             check_output(opt,path);
-        } else { path.append(opt.still); }
+        } else if opt.atlas.len > 0 { path.append(opt.atlas); }
+        else { path.append(opt.still); }
         let tick = clock_ns();
         var receipt = resume::Receipt {};
         var stamp: u8[>..] = [];
@@ -478,8 +492,15 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             var grade = spec.grade;
             if !varying { grade.exposure *= first_exposure; }
             if spec.render.transparent { coverage::resolve(alpha,spec.render,passes); }
-            let err = save_window(path,spec.render,grade,pixels,opt.pipe,area,target,stamp,signature,alpha);
-            if err.len > 0 { fail(err); }
+            if opt.atlas.len > 0 {
+                var cell: u8[>..] = [];
+                frame_bytes(cell,spec.render,grade,pixels,area,target,alpha);
+                let error = sprite::push(sheet,number,cell);
+                if error.len != 0 { fail(error); }
+            } else {
+                let err = save_window(path,spec.render,grade,pixels,opt.pipe,area,target,stamp,signature,alpha);
+                if err.len > 0 { fail(err); }
+            }
             if opt.pipe && opt.progress && !opt.quiet {
                 var line: u8[>..] = [];
                 format(line, index+1,"/",frames,"  f",number,
@@ -489,6 +510,11 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                 print("f",number, "  ",path,"  ", (clock_ns()-tick)/1000000.0," ms");
             }
         }
+    }
+    if opt.atlas.len > 0 {
+        let display = display_grade(spec.render.pass,spec.grade);
+        let problem = sprite::save(sheet,opt.atlas,spec.fps,display.curve != Curve.Linear);
+        if problem.len > 0 { fail(problem); }
     }
     if opt.audit {
         qa::print_summary(audit);

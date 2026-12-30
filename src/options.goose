@@ -1,8 +1,10 @@
 import .animation;
+import .sprites;
 import .qa;
 import .render;
 import .grade;
 import .format_path;
+import .file_info;
 import os;
 import json;
 
@@ -25,6 +27,8 @@ struct Options {
     maps: MapOption[..32] = [],
     still: const u8[:] = "",
     directory: const u8[:] = "",
+    atlas: const u8[:] = "",
+    sheet: sprite::Settings = sprite::Settings {},
     resuming: bool = false,
     extension: const u8[:] = "png",
     model: const u8[:] = "",
@@ -54,11 +58,8 @@ fn fail(msg: const u8[:]) {
     exit(2);
 }
 
-// wtime writes mode, size, mtime, ctime, inode and device for a path
-// within the current file grant. Compare identities so a different
-// spelling of the same name cannot turn a posed export into a lost rig.
-extern fn wt_stat(path: const u8[:], out: i64[6]&) -> i32;
-
+// Compare identities so a different spelling of the same name cannot
+// turn a posed export into a lost rig.
 fn same_file(path: const u8[:], destination: const i64[6]&) -> bool {
     if path.len == 0 { return false; }
     var info: i64[6] = [0; 6];
@@ -80,6 +81,12 @@ fn help(spec: const Film&) {
     print(spec.title, "   ", spec.frames, " frames at ", spec.fps, " fps");
     print("  --still FILE        PNG or PPM display image, EXR or PFM linear image");
     print("  --stills DIR        Render f000000.png, f000001.png, ...");
+    print("  --atlas FILE        RGBA sprite atlas PNG and JSON playback metadata");
+    print("  --columns N         Atlas columns (default auto)");
+    print("  --padding N         Clear pixels outside each extrusion (default 1)");
+    print("  --extrude N         Duplicate this many edge pixels (default 1)");
+    print("  --pivot X,Y         Anchor in source pixels from top left (default center)");
+    print("  --atlas-limit N     Maximum atlas edge (default 8192)");
     print("  --transparent       RGBA PNG with transparent camera misses");
     print("  --resume            Reuse verified frames from --stills DIR (PPM with --pipe or movie)");
     print("  --pipe              Stream binary PPM frames to stdout");
@@ -264,6 +271,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     var movie_info = false;
     var qa_option = false;
     var format_chosen = false;
+    var sheet_option = false;
     var size_chosen = false;
     var spp_chosen = false;
     var bounces_chosen = false;
@@ -351,6 +359,21 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if key == "--still" { opt.still = value; }
         else if key == "--crop" { opt.crop = crop_rect(value); }
         else if key == "--stills" { opt.directory = value; }
+        else if key == "--atlas" {
+            if opt.atlas.len > 0 { fail("choose one sprite atlas"); }
+            opt.atlas = value;
+            r.transparent = true;
+        }
+        else if key == "--columns" { opt.sheet.columns = integer(value,1,8192); sheet_option = true; }
+        else if key == "--padding" { opt.sheet.padding = integer(value,0,8192); sheet_option = true; }
+        else if key == "--extrude" { opt.sheet.extrude = integer(value,0,8192); sheet_option = true; }
+        else if key == "--atlas-limit" { opt.sheet.limit = integer(value,1,8192); sheet_option = true; }
+        else if key == "--pivot" {
+            let at = position(value,',');
+            if at < 1 || at+1 == value.len { fail("--pivot needs X,Y in source pixels"); }
+            opt.sheet.pivot = float2 { decimal(value[..at],0,8192),decimal(value[at+1..],0,8192) };
+            sheet_option = true;
+        }
         else if key == "--export" { opt.model = value; }
         else if key == "--export-animation" {
             if opt.animation.len > 0 { fail("choose one animation file"); }
@@ -448,10 +471,25 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             fail("--json inspections cannot be combined with rendering, export, lint, QA or timings");
         }
     }
+    if sheet_option && opt.atlas.len == 0 { fail("sprite layout options require --atlas FILE"); }
+    if opt.atlas.len > 0 {
+        if opt.still.len > 0 || opt.directory.len > 0 || opt.resuming || opt.pipe || opt.lint ||
+           opt.scout || opt.picked || opt.audit || opt.trials > 0 || opt.model.len > 0 || opt.animation.len > 0 {
+            fail("--atlas is a separate image sequence output");
+        }
+        var sidecar: u8[>..] = [];
+        let issue = sprite::check_paths(sidecar,opt.atlas);
+        if issue.len != 0 { fail(issue); }
+        check_output(opt,opt.atlas);
+        check_output(opt,sidecar);
+    }
     if !selected {
-        opt.last = if opt.directory.len > 0 || opt.lint || opt.pipe || opt.audit || opt.animation.len > 0 { spec.frames - 1 } else { opt.first };
+        opt.last = if opt.atlas.len > 0 || opt.directory.len > 0 || opt.lint || opt.pipe || opt.audit || opt.animation.len > 0 { spec.frames - 1 } else { opt.first };
     }
     if opt.first < 0 || opt.first > opt.last || opt.last >= spec.frames { fail("invalid frame range"); }
+    if opt.atlas.len > 0 && (spec.fps > 2147483647 || opt.last > 2147483647) {
+        fail("atlas frame numbers and rate must fit signed 32-bit integers");
+    }
     if opt.last != opt.first && (opt.still.len > 0 || opt.model.len > 0) {
         fail("a still or model export requires one frame");
     }
@@ -536,7 +574,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         }
         return;
     }
-    if !opt.pipe && opt.still.len == 0 && opt.directory.len == 0 && opt.model.len == 0 && !opt.scout && !opt.picked && !opt.lint {
+    if opt.atlas.len == 0 && !opt.pipe && opt.still.len == 0 && opt.directory.len == 0 && opt.model.len == 0 && !opt.scout && !opt.picked && !opt.lint {
         if opt.first != opt.last { fail("a range of images requires --stills DIR or --pipe"); }
         opt.still = "still.png";
     }
