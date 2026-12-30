@@ -306,7 +306,10 @@ fn filter_display(src: const float3[:], width: i64, height: i64, grade: Grade, o
     let passes = clamp(grade.denoise_passes,1,5);
     let size = src.len;
     let needed = (if passes == 1 { size } else { 2*size }) + 2*GUARD;
-    var n = min(clamp(jobs,1,64),min(height,max(1,size/65536)));
+    // Even a 320x180 review can split the bilateral taps across two
+    // workers. Keep the larger per-worker budget when scaling beyond four.
+    let lanes = max(size/65536,min(4,size/24576));
+    var n = min(clamp(jobs,1,64),min(height,max(1,lanes)));
     if filter_pages.len < needed {
         filter_pages.resize(needed,float3_0);
         filter_shared = false;

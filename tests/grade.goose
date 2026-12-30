@@ -167,6 +167,20 @@ fn check_multiscale() {
     develop(src,w,h,look,a,4);
     develop(src,w,h,look,b);
     assert(a == b);
+    // Odd-height strips cross the sparse 4x4 filter lattice. Include
+    // isolated bright pixels along the boundaries to exercise every pass.
+    for &p,i in src {
+        let v: f32 = ((i*271)%113)*0.004;
+        p = float3 { v,0.5*v,1.0-v };
+        if (i%287) == 0 { p.y = 3.0; }
+    }
+    let small = src[..331*177];
+    for passes in [4,5] {
+        look.denoise_passes = passes;
+        develop(small,331,177,look,a,1,4);
+        develop(small,331,177,look,b,4,4);
+        assert(a == b);
+    }
 }
 
 fn check_display_workers() {
