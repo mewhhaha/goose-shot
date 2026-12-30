@@ -15,6 +15,7 @@ fn read_weights(value: json::Node?, count: i64, dst: MorphWeights&) -> bool {
 
 fn uv_accessor(attributes: json::Node?, coord: i64) -> i64 {
     if coord == 0 { return integer(json::member(attributes, "TEXCOORD_0")); }
+    if coord == 1 { return integer(json::member(attributes, "TEXCOORD_1")); }
     var name: u8[>..] = [];
     format(name, "TEXCOORD_", coord);
     return integer(json::member(attributes, name));

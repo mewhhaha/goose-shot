@@ -72,12 +72,14 @@ def check(path):
     assert row[1:] == bytes([51, 102, 153, 204, 153, 102])
 
     if path.suffix == ".gltf":
-        del a["TEXCOORD_1"]
         invalid = path.with_name("missing-lightmap.gltf")
-        invalid.write_text(json.dumps(doc))
-        result = subprocess.run(["build/tests/orbit", "--allow-files", ".", "--", "--input", invalid,
-                                 "--at", "f0", "--lint"], capture_output=True, text=True)
-        assert result.returncode and "material 0 primitive 0 missing TEXCOORD_1" in result.stdout + result.stderr, result
+        for key in ("TEXCOORD_0", "TEXCOORD_1"):
+            index = a.pop(key)
+            invalid.write_text(json.dumps(doc))
+            result = subprocess.run(["build/tests/orbit", "--allow-files", ".", "--", "--input", invalid,
+                                     "--at", "f0", "--lint"], capture_output=True, text=True)
+            assert result.returncode and f"material 0 primitive 0 missing {key}" in result.stdout + result.stderr, result
+            a[key] = index
 
 
 if __name__ == "__main__":

@@ -53,8 +53,51 @@ fn check(path: const u8[:]) {
     assert(load_scene(copy,path) == "" && copy.instances.len == 2);
 }
 
+fn mixed() {
+    var plain = Mesh {};
+    var mapped = Mesh {};
+    panel(plain);
+    panel(mapped);
+    mapped.uvs1.append(mapped.uvs);
+    for &uv in mapped.uvs { uv = float2 { 0.25,0.5 }; }
+    var s = Scene {};
+    let plain_id = add_mesh(s,plain);
+    instance(s,plain_id,at(v(-2,0,0)),Material {});
+    // No map is bound here. The UV selector must not affect a factor-only mask.
+    s.materials[0].alpha_mask = true;
+    s.materials[0].uv_sets.base_color = 1;
+    assert(validate(s) == "");
+    var pixels: float3[>..] = [];
+    let cfg = Render { width:33,height:33,pass:Pass.Albedo,spp:1 };
+    s.camera = Camera { eye:v(0,0,1),aim:float3_0,fov:90 };
+    render(s,cfg,pixels);
+
+    let mask,err = texture_rgba(s,2,1,[255,255,255,255,255,255,255,0]);
+    assert(err == "");
+    let card = Material { albedo:v(1,0,0),texture:mask,alpha_mask:true,
+                          uv_sets:UVSets { base_color:1 } };
+    instance(s,add_mesh(s,mapped),Transform {},card);
+    instance(s,add_mesh(s,plain),at(v(0,0,-0.5)),Material { albedo:v(0,1,0) });
+    assert(save_scene(s,"build/mixed-uv.glb") == "");
+    var other = Scene {};
+    assert(load_scene(other,"build/mixed-uv.glb") == "");
+    assert(other.uvs1.len == 12 && !other.meshes[0].has_uv1 &&
+           other.meshes[1].has_uv1 && !other.meshes[2].has_uv1);
+    assert(other.uvs1[4..8] == mapped.uvs1);
+    other.camera = s.camera;
+    render(other,cfg,pixels);
+    assert(pixels[33*16+12].x == 1 && pixels[33*16+20].y == 1);
+    var combined = Mesh {};
+    assert(load_mesh(combined,"build/mixed-uv.glb") == "");
+    assert(combined.uvs1 == other.uvs1);
+    subdivide(mapped,1);
+    assert(mapped.uvs1.len == mapped.positions.len);
+    assert(mapped.uvs1[4] == float2 { 0.5,1.0 });
+}
+
 fn main() {
     check("build/lightmap.glb");
     check("build/lightmap.gltf");
+    mixed();
     print("multiple UV and occlusion tests passed");
 }

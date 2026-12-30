@@ -545,10 +545,23 @@ indices, including the index of the retained environment.
 Use `mesh.uvs` for `TEXCOORD_0` and `mesh.uvs1` for `TEXCOORD_1`.
 Leave the second array empty or supply one coordinate per vertex. Split a
 vertex at each chart seam. Both `load_mesh` and `load_scene` keep the second
-set even if no texture uses it. In Godot 4 it becomes UV2
-(`Mesh.ARRAY_TEX_UV2`), the lightmap channel. Leave automatic UV2 generation
-off when importing an authored layout. Goose Shot preserves existing islands
-and padding. It does not unwrap new ones.
+set even if no texture uses it. Goose Shot preserves existing islands and
+padding. It does not unwrap new ones.
+
+Godot uses UV2 (`Mesh.ARRAY_TEX_UV2`) for lightmaps. Leave automatic UV2
+generation off when importing authored charts. Godot 4.7.2 imported an
+unreferenced `TEXCOORD_1` into UV2. A base color texture on set 0 with
+ambient occlusion on set 1 also kept the charts in UV2 and enabled
+`ao_on_uv2`. Without a base color texture the importer can swap the sets.
+For the packed box below it put the charts in `Mesh.ARRAY_TEX_UV` and
+the tiled coordinates in UV2. Inspect both arrays before baking lighting.
+
+Subdivision interpolates both UV sets along each indexed edge. Skinning,
+morphing and soft-body deformation keep both layouts. When combining
+meshes with and without a second set, the missing coordinates in a
+flattened mesh are zero. Newly appended primitives and solidify's boundary
+walls also get zeros in an existing second set. Author charts for those
+new surfaces before baking lighting.
 
 Material slots default to set 0. For a tiled base and unique ambient
 occlusion, use `uv_sets: UVSets { occlusion: 1 }`. Each slot can select

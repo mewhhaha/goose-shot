@@ -7,7 +7,8 @@ fn asset::whole_mesh(m: const Mesh&) -> MeshRange {
 
 // Add a transformed copy of a part. Preserve UVs and reverse mirrored faces.
 fn append_transformed(dst: Mesh&, src: const Mesh&, transform: Transform) -> const u8[:] {
-    if dst.positions.len != dst.normals.len || dst.positions.len != dst.uvs.len {
+    if dst.positions.len != dst.normals.len || dst.positions.len != dst.uvs.len ||
+       (dst.uvs1.len != 0 && dst.uvs1.len != dst.positions.len) {
         return "each destination vertex needs a normal and a UV";
     }
     if !asset::valid_transform(transform) { return "invalid mesh transform"; }

@@ -168,7 +168,8 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         let set = if m.texture < 0 && m.emission_texture >= 0 { m.uv_sets.emission } else { m.uv_sets.base_color };
         let uv = texture::transform_uv(m,if set == 1 { pt.uv1 } else { pt.uv }) + m.uv_offset;
         if !finite3(pt.p) || !finite3(pt.g) || !finite3(normal) || !finite3(reflected) ||
-           !texture::finite2(pt.uv) || !texture::finite2(uv) || !finite3(color.albedo) ||
+           !texture::finite2(pt.uv) || !texture::finite2(pt.uv1) || !texture::finite2(uv) ||
+           !finite3(color.albedo) || !is_finite(color.occlusion) || !is_finite(color.alpha) ||
            !finite3(color.emission) || !is_finite(color.roughness) || !is_finite(color.metallic) ||
            !is_finite(color.clearcoat) || !is_finite(color.coat_roughness) ||
            !is_finite(color.transmission) || !is_finite(depth) {

@@ -393,7 +393,7 @@ fn prepare_masks(tree: Tree&, w: const World&, s: const Scene&) {
         let ac = c.p-a.p;
         let n = cross(ab,ac);
         let normal = n/length_sq(n);
-        let second = m.uv_sets.base_color == 1;
+        let second = m.texture >= 0 && m.uv_sets.base_color == 1;
         let ua = if second { w.uvs1[f.idx.x] } else { a.uv };
         let ub = if second { w.uvs1[f.idx.y] } else { b.uv };
         let uc = if second { w.uvs1[f.idx.z] } else { c.uv };
