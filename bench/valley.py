@@ -14,13 +14,18 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / "tests" / "engine"
 sys.path.insert(0, str(ENGINE))
+sys.path.insert(0, str(ROOT / "scripts"))
 from check import VALIDATOR
+from godot_zip import write_project
 
 GODOT = os.environ.get("GODOT", "godot")
 BASE = ROOT / "build" / "valley"
 GAME = BASE / "game"
 EXE = ROOT / "build" / "engine" / "valley"
 FRAMES = BASE / "frames"
+RUNTIME = ("project.godot", "valley.tscn", "play.gd", "valley.gd", "river.gdshader", "README.txt")
+SHARED = ("goose_wind.gd", "goose_wind.gdshader", "goose_daylight.gd",
+          "goose_daylight.gdshader", "goose_chunks.gd")
 
 
 def run(*args, timeout=120):
@@ -122,7 +127,27 @@ def publish(source, target):
     return True
 
 
-def build(edit):
+def game_files(data):
+    """Include just the runtime dependencies from the current chunk manifest."""
+    names = {"chunks.json", "route.json", "bridge.glb", "water.glb", "valley.exr", "valley.sky.json"}
+    chunks = document(data / "chunks.json")
+    for item in chunks["prototypes"]:
+        names.add(item["model"])
+        if item["wind"]:
+            stem = Path(item["model"]).stem
+            names.update((stem + ".wind.bin", stem + ".wind.json"))
+        if "card" in item:
+            names.add(item["card"]["image"])
+    for tile in chunks["tiles"]:
+        names.add(tile["instances"])
+        names.add(tile["collision"]["file"])
+        names.update(lod["file"] for lod in tile["lod"])
+    result = {name: GAME / name for name in (*RUNTIME, *SHARED, "LICENSE")}
+    result.update({f"data/{name}": data / name for name in names})
+    return result
+
+
+def build(edit, archive=None):
     EXE.parent.mkdir(parents=True, exist_ok=True)
     data = GAME / "data"
     data.mkdir(parents=True, exist_ok=True)
@@ -140,14 +165,15 @@ def build(edit):
         if publish(active / "chunks.json", data / "chunks.json"):
             written.append("chunks.json")
         print(f"Published {len(written)} changed assets to {data}", ", ".join(written))
-    for src in (ROOT / "bench/valley").iterdir():
-        if src.is_file() and src.suffix in (".gd", ".godot", ".gdshader", ".tscn"):
-            publish(src, GAME / src.name)
-    for name in ("goose_wind.gd", "goose_wind.gdshader", "goose_daylight.gd",
-                 "goose_daylight.gdshader", "goose_chunks.gd"):
+    for name in (*RUNTIME, "walk.gd", "profile.gd", "compare.gd"):
+        publish(ROOT / "bench/valley" / name, GAME / name)
+    for name in SHARED:
         publish(ROOT / "engine/godot" / name, GAME / name)
+    publish(ROOT / "LICENSE", GAME / "LICENSE")
     run(GODOT, "--headless", "--fixed-fps", "60", "--path", GAME, "--quit-after", "12")
     run(GODOT, "--headless", "--fixed-fps", "60", "--path", GAME, "--script", "res://walk.gd")
+    if archive:
+        write_project(archive, game_files(data))
 
 
 def profile(frames):
@@ -178,10 +204,11 @@ if __name__ == "__main__":
     parser.add_argument("--edit", action="store_true", help="publish the local trail edit")
     parser.add_argument("--render", action="store_true", help="measure matching frames with a display")
     parser.add_argument("--frames", type=int, default=12, help="timed frames per view after six warmups")
+    parser.add_argument("--zip", type=Path, metavar="PATH", help="write the playable Godot source project")
     options = parser.parse_args()
     if options.frames < 1:
         parser.error("--frames must be positive")
-    build(options.edit)
+    build(options.edit, options.zip)
     if options.render:
         profile(options.frames)
     print("Play with", GODOT, "--path", GAME)

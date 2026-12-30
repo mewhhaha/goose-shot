@@ -1,5 +1,7 @@
 # Postmark
 
+[Download the interactive Godot replay](gallery/postmark-godot.zip) · [Edit the film in Goose](../examples/rig/postmark.goose)
+
 A red panda courier walks six steps along a pier, waves with one paw and
 calls “Mail for you!” while carrying a sealed envelope in the other.
 [Watch both builds side by side](gallery/postmark.mp4) for three seconds.
@@ -8,6 +10,37 @@ The animation is silent. The mouth follows a small [cue sheet](../examples/rig/p
 | Compact, frame 76 | Tall, frame 43 |
 | --- | --- |
 | ![Short red panda in a teal cap holding a letter and waving mid-step](gallery/postmark.png) | ![The same greeting on longer legs with the opposite foot planted](gallery/postmark-tall.png) |
+
+## Play and inspect the animation
+
+Extract the [526 KiB Godot project](gallery/postmark-godot.zip) into its
+own folder. Import `project.godot` in **Godot 4.7.2 stable** and press
+**F5**, or run `godot --path .` in the extracted folder. Keep both GLBs
+beside the scripts. The project includes the play guide and MIT license.
+
+![The compact and tall couriers paused on frame 76 in the Godot replay](gallery/postmark-game.png)
+
+Press **Space** to pause or resume and **R** to replay. Press **V** to
+cycle between both couriers, the compact rig and the tall rig. Drag the
+slider to scrub, or use **Left** and **Right** to pause and step one
+frame at a time. Switching views keeps the same frame. Each dock tracks
+with its courier. Watch the boot against a board edge to check for sliding.
+
+The [replay project](../examples/game/postmark/replay.gd) reads the two
+clips at runtime. To regenerate it after changing the film or cue sheet,
+run the builder from the repository root. Omit `--zip` for local play
+only.
+
+```sh
+python3 scripts/postmark_game.py --zip build/postmark-godot.zip
+godot --path build/postmark-game
+```
+
+The [download check](../tests/engine/downloads.py) rebuilds this archive
+and [Alder Ford](valley.md), compares them with the gallery and opens the
+extracted projects in Godot. It tests the clock, keyboard controls, slider,
+view switching and loop. See [the build instructions](valley.md#rebuild-from-source)
+for the optional graphical check.
 
 ## Try a different performance
 
