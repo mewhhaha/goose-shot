@@ -103,6 +103,12 @@ struct Material {
     anisotropy_texture: i32 = -1, // linear tangent direction RG, strength B
     sheen_color: float3 = float3_0, sheen_roughness: f32 = 0,
     sheen_color_texture: i32 = -1, sheen_roughness_texture: i32 = -1, // sRGB, linear alpha
+    subsurface: f32 = 0, // share of diffuse direct lighting that travels laterally
+    subsurface_radius: float3 = float3_0, // maximum RGB travel in scene units
+}
+
+inline fn diffusion_enabled(m: const Material&) -> bool {
+    m.subsurface > 0 && m.subsurface_radius != float3_0
 }
 
 fn valid_fibers(m: const Material&) -> bool {

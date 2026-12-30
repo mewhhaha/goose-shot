@@ -41,6 +41,7 @@ fn validate_pose(s: const Scene&) -> const u8[:] {
     for &m in s.materials {
         if !nonnegative(m.albedo) || !nonnegative(m.emission) || !normalized(m.roughness) ||
             !normalized(m.metallic) || !normalized(m.clearcoat) || !normalized(m.coat_roughness) ||
+            !normalized(m.subsurface) || !nonnegative(m.subsurface_radius) ||
             !normalized(m.transmission) || !is_finite(m.ior) || m.ior < 1.0 {
             return "invalid material color, IOR or lobe weight";
         }
@@ -206,6 +207,10 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         format(line,",\"uv1\":[",pt.uv1.x,",",pt.uv1.y,"],\"occlusion\":",color.occlusion);
         format(line,",\"alpha\":",color.alpha);
         vector(line,"emission",color.emission);
+        if diffusion_enabled(m) {
+            format(line,",\"subsurface\":",m.subsurface);
+            vector(line,"subsurface_radius",m.subsurface_radius);
+        }
         if m.anisotropy > 0 || m.anisotropy_texture >= 0 {
             format(line,",\"anisotropy\":",color.anisotropy,",\"anisotropy_rotation\":",m.anisotropy_rotation,
                    ",\"anisotropy_direction\":[",color.direction.x,",",color.direction.y,"]");
