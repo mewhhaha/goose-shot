@@ -57,6 +57,7 @@ import .impostor;
 import .octahedral;
 import .texture_io;
 import .bake_texture;
+import .baker;
 import .vat;
 
 fn linear_plate(path: const u8[:]) -> bool {
