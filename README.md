@@ -73,6 +73,10 @@ With Python 3 installed, [search the local API](docs/catalog.md) for signatures,
 
 ## Take a scene into a game
 
+Search [the procedural prop library](docs/library.md) with
+`./goose-shot library plant --json`. Combine a cairn, lantern and succulent
+in Goose or build the set with `./goose-shot assets library-assets.json`.
+
 [Rotate the Wayfinder shield](https://mewhhaha.github.io/goose-shot/#game-assets)
 in your browser or try one of these Godot projects. Unzip the download,
 open `project.godot` with Godot 4.7.2 stable and press **F5**.

@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "targets": {
+    "prop": {"budgets": "library/budgets.json", "profile": "prop", "strict": true}
+  },
+  "assets": [
+    {
+      "id": "cairn",
+      "film": "examples/library/cairn.goose",
+      "target": "prop",
+      "params": {"seed": 31},
+      "outputs": [
+        {"kind": "model", "path": "build/library/cairn.glb", "report": "build/library/cairn-cost.json"},
+        {"kind": "still", "path": "build/library/cairn.png", "options": {"at": "f0", "size": "320x320", "spp": 4}}
+      ]
+    },
+    {
+      "id": "lantern",
+      "film": "examples/library/lantern.goose",
+      "target": "prop",
+      "params": {"seed": 59},
+      "outputs": [
+        {"kind": "model", "path": "build/library/lantern.glb", "report": "build/library/lantern-cost.json"},
+        {"kind": "still", "path": "build/library/lantern.png", "options": {"at": "f0", "size": "320x320", "spp": 4}}
+      ]
+    },
+    {
+      "id": "rosette",
+      "film": "examples/library/rosette.goose",
+      "target": "prop",
+      "params": {"seed": 17},
+      "outputs": [
+        {"kind": "model", "path": "build/library/rosette.glb", "report": "build/library/rosette-cost.json"},
+        {"kind": "still", "path": "build/library/rosette.png", "options": {"at": "f0", "size": "320x320", "spp": 4}}
+      ]
+    }
+  ]
+}

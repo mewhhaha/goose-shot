@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "profiles": {
+    "prop": {"instance_triangles": 4096, "instances": 20, "materials": 4, "encoded_bytes": 500000}
+  }
+}
