@@ -5,6 +5,7 @@ import .sim;
 import .events;
 import .body_binding;
 import .rig;
+import .arm;
 import .rig_export;
 import .character;
 import .retarget;

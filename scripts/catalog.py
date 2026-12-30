@@ -30,6 +30,8 @@ MODULES = {
                  "environment_color material_color Pigment sample_material"),
     "bake_texture": ("bake_texture", "bake_texture"),
     "fit": ("interchange", "fit_camera"),
+    "bone": ("bones", "Bone Landmark Model Frame Capsule add find attach point local_frame frame capsule closest clearance surface draw inspect"),
+    "arm": ("bones", "Shape Rig build pose"),
     "character_model": ("characters", "Diagnostic Text Node Span Part Change Property Track Sample Clip Model label names target_names find instantiate"),
     "character": ("characters", "load"),
     "character_tracks": ("characters", "sample"),
