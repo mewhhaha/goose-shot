@@ -119,8 +119,9 @@ columns and returns at Z = −6 with near and far radii of 3 and 14.
 Results are written under `build/engine/chunks-*.json`.
 
 This run used Godot 4.7.2 Compatibility at 640×360 with software OpenGL
-(Mesa llvmpipe). Peak Godot static memory was 39.82 MiB, excluding GPU
-memory. The first six warmup frames precede the timed interval. Frame
+(Mesa llvmpipe). Peak Godot static memory through the last route frame
+was 39.32 MiB, excluding GPU memory. The first six warmup frames precede
+the timed interval. Frame
 time includes streaming through the end of drawing. Hardware results vary.
 
 | Resident or elapsed | Minimum | Median | 95th percentile | Maximum |
@@ -130,5 +131,5 @@ time includes streaming through the end of drawing. Hardware results vary.
 | Instances | 9 | 13 | 18 | 18 |
 | Tree cards | 3 | 5 | 6 | 6 |
 | Collider shapes | 3 | 3 | 6 | 6 |
-| Stream and wind update, ms | 0.056 | 0.424 | 3.431 | 17.216 |
-| Frame, ms | 7.196 | 11.337 | 16.662 | 30.927 |
+| Stream and wind update, ms | 0.061 | 0.217 | 2.819 | 2.901 |
+| Frame, ms | 8.274 | 13.101 | 21.369 | 25.277 |

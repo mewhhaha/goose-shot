@@ -110,12 +110,19 @@ func run() -> void:
                 return fail("Missing terrain on the camera route")
     if level.stats() != first:
         return fail("Counts drifted during revisit")
+    var route_peak := OS.get_static_memory_peak_usage()
     if level.stream(Vector3(100, 4, 100), 3, 14) != OK or not level.assets.is_empty() or level.get_child_count() != 0:
         return fail("Unused resources were retained")
     if level.stream(begin, 3, 14) != OK or level.stats() != first:
         return fail("Cannot reload evicted assets")
+    if level.stream(begin, 3, NAN) != ERR_INVALID_PARAMETER or level.stats() != first:
+        return fail("Invalid stream radius changed resident tiles")
+    if level.stream(Vector3(INF, 0, 0), 3, 14) != ERR_INVALID_PARAMETER or level.stats() != first:
+        return fail("Invalid camera changed resident tiles")
+    if level.stream(begin, 3, 1.0e12) != OK or level.loaded.size() != 10 or not check_ids(level):
+        return fail("Large radius lost tiles to index overflow")
     var output := FileAccess.open("res://route.json", FileAccess.WRITE)
-    output.store_string(JSON.stringify({"samples": samples, "peak_bytes": OS.get_static_memory_peak_usage()}))
+    output.store_string(JSON.stringify({"samples": samples, "peak_bytes": route_peak}))
     output.close()
     print("Ground, colliders, IDs, wind, cards, missing tiles and cache eviction passed")
     level.clear()

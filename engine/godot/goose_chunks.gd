@@ -249,7 +249,7 @@ func _populate(tile: Dictionary, records: Array) -> bool:
 func _load(info: Dictionary, lod: int) -> Dictionary:
     problem = folder.path_join(info.instances)
     var data := read(problem)
-    if data.is_empty() or data.instances.size() != int(info.count):
+    if not data.get("instances") is Array or data.instances.size() != int(info.count):
         return {}
     problem = folder.path_join(info.lod[lod].file)
     var ground := model(problem)
@@ -283,11 +283,15 @@ func _load(info: Dictionary, lod: int) -> Dictionary:
 # Choose by distance to tile bounds. Retry failed coordinates on the next
 # call and keep any previous level resident until replacement succeeds.
 func stream(camera: Vector3, near_radius: float, far_radius: float) -> Error:
-    if tiles.is_empty() or near_radius < 0 or far_radius < near_radius:
+    if tiles.is_empty() or not camera.is_finite() or not is_finite(near_radius) or not is_finite(far_radius) \
+            or near_radius < 0 or far_radius < near_radius:
         return ERR_INVALID_PARAMETER
     var point := Vector2(camera.x, camera.z)
-    var first := Vector2i(((point - start - Vector2.ONE * far_radius) / step).floor()) - Vector2i.ONE
-    var last := Vector2i(((point - start + Vector2.ONE * far_radius) / step).floor()) + Vector2i.ONE
+    # Limit the search in float space before conversion to 32-bit tile indices.
+    var low := (point - start - Vector2.ONE * far_radius) / step
+    var high := (point - start + Vector2.ONE * far_radius) / step
+    var first := Vector2i(low.clamp(Vector2.ZERO, Vector2(grid_size)).floor()) - Vector2i.ONE
+    var last := Vector2i(high.clamp(Vector2.ZERO, Vector2(grid_size)).floor()) + Vector2i.ONE
     var keep := {}
     var failures := {}
     for z in range(maxi(first.y, 0), mini(last.y + 1, grid_size.y)):
