@@ -16,6 +16,7 @@ root struct OctBake {
     views: ViewData[>..] = [],
     pivot: float3 = float3_0, span: f32 = 0,
     depth_min: f32 = 0, depth_max: f32 = 0,
+    bottom: f32 = 0, top: f32 = 0, radial: f32 = 0,
     hemisphere: bool = false,
 }
 
@@ -194,6 +195,9 @@ fn bake_oct(dst: OctBake&, src: const Scene&, group: const i32[:], options: Octa
     dst.span = span;
     dst.depth_min = distance-radius;
     dst.depth_max = distance+radius;
+    dst.bottom = bottom;
+    dst.top = top;
+    dst.radial = radial;
     let cfg = Render { width: size,height: size,spp: options.spp,pass: Pass.Albedo };
     var world = World {};
     var tree = Tree {};
@@ -256,7 +260,7 @@ fn save_oct(bake: const OctBake&, path: const u8[:]) -> const u8[:] {
     format(out,",\"grid\":",grid.columns,",\"hemisphere\":",bake.hemisphere,
            ",\"size\":[",grid.width,",",grid.height,"],\"pivot_px\":[",grid.pivot.x,",",grid.pivot.y,
            "],\"span\":",bake.span,",\"depth_min\":",bake.depth_min,",\"depth_max\":",bake.depth_max,
-           ",\"padding\":",grid.padding,",\"extrude\":",grid.extrude,",\"texture_bytes\":",grid.width*grid.height*12);
+           ",\"bounds\":[",bake.bottom,",",bake.top,",",bake.radial,"],\"padding\":",grid.padding,",\"extrude\":",grid.extrude,",\"texture_bytes\":",grid.width*grid.height*12);
     xyz(out,"pivot",bake.pivot);
     out.append(",\"views\":[");
     for frame,i in bake.views {

@@ -24,6 +24,7 @@ def check(name, hemi):
     assert doc["normal_encoding"] == "object-xyz-unorm8" and doc["depth_encoding"] == "axial-rg16be"
     assert doc["depth_units"] == "scene" and doc["lighting"] == "albedo"
     assert doc["up"] == [0, 1, 0] and doc["pivot"] == [2, -1, 3]
+    assert math.dist(doc["bounds"], [-0.70,0.98,math.hypot(1.12,0.125)]) < 1e-5
     assert doc["size"] == [345, 345] and doc["texture_bytes"] == 345*345*12
     images = [read_png(root / doc[channel]) for channel in ("image", "normal", "depth")]
     assert all(len(rows) == 345 and len(rows[0]) == 345*4 for rows in images)

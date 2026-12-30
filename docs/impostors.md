@@ -132,6 +132,9 @@ hemisphere for terrain props. An odd grid from 3 to 65 cells per side
 includes the central pole. Each tile covers a sphere centered on the same
 pivot. Its radius comes from the group's largest horizontal and vertical
 distances. The sensor is square and all tiles have one span and depth range.
+The `bounds` array gives the minimum Y, maximum Y and maximum XZ radius
+relative to the pivot, including the pivot itself. A player can skip rays
+outside that cylinder and start depth reconstruction near its center.
 
 ### Direction mapping
 
