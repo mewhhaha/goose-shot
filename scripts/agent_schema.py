@@ -19,6 +19,8 @@ def validate(schema, value, path="arguments"):
              "object": (dict,), "boolean": (bool,)}
     if type(value) not in types[kind]:
         raise ValueError(f"{path}: expected {kind}")
+    if "enum" in schema and value not in schema["enum"]:
+        raise ValueError(f"{path}: choose one of {schema['enum']}")
     if kind == "object":
         props = schema.get("properties", {})
         missing = [key for key in schema.get("required", []) if key not in value]
@@ -113,8 +115,22 @@ def tools(allow_edits, searches):
         ["film", "reference", "vary"])
     add("export", "Export one pose to a new GLB, or a transform animation from frame to end inclusive.",
         {**frame, "end": index, "output": output}, ["film", "output"])
-    add("plan", "Inspect a manifest, dependencies and rebuild reasons without writing assets.",
-        {"manifest": string("Project-relative manifest JSON"), "only": array(string("Asset ID"), 128)}, ["manifest"])
-    add("verify", "Verify a relocated bundle's inventory and file hashes without rebuilding.",
-        {"bundle": string("Project-relative bundle directory")}, ["bundle"])
+    manifest = string("Project-relative manifest JSON")
+    selection = {"manifest": manifest, "only": array(string("Asset ID"), 128)}
+    asset = {"type": "object", "additionalProperties": False, "required": ["id", "film", "kind", "output"],
+             "properties": {**frame, "film": path, "id": string("Stable asset identifier", 96),
+                            "inputs": array(string("Runtime input path"), 64),
+                            "kind": {**string("Use godot for live shaders"),
+                                     "enum": ["model", "godot", "decals", "animation", "still"]},
+                            "output": output, "end": index}}
+    add("manifest", "Create a version 1 manifest of project films. Put all files under its directory.",
+        {"manifest": manifest, "assets": array(asset, 64)}, ["manifest", "assets"])
+    add("plan", "Inspect dependencies, outputs, rebuild reasons and the manifest SHA-256 without a build.",
+        selection, ["manifest"])
+    add("package", "Build assets and prerequisites from a trusted manifest into a new portable directory.",
+        {**selection, "output": output, "manifest_sha256": string("Hash from shot_plan", 64, 64),
+         "update": {"type": "boolean", "description": "Allow rebuilding existing declared outputs, default false"}},
+        ["manifest", "output"])
+    add("verify", "Verify bundle integrity. Request godot only for trusted bundles to run headless engine checks.",
+        {"bundle": string("Project-relative bundle directory"), "godot": {"type": "boolean"}}, ["bundle"])
     return result

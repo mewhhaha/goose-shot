@@ -171,14 +171,54 @@ def workflow(tmp):
         plan = "plant.contacts.json"
         shutil.copyfile(ROOT / "examples/rig" / plan, tmp / plan)
         assert c.call("contacts", film="rig/plant", plan=plan)["status"] == "pass"
-        manifest = {"version": 1, "assets": [{"id": "shield", "film": film, "params": {"glow": 0},
-                    "outputs": [{"kind": "model", "path": "deliver/shield.glb"}]}]}
-        (tmp / "kit.json").write_text(json.dumps(manifest))
-        assert c.call("plan", manifest="kit.json")["plan"][0]["id"] == "shield"
-        assert not (tmp / "deliver").exists()
-        sp.run([SHOT, "assets", "kit.json", "--package", "kit"], cwd=tmp, check=True, stdout=sp.DEVNULL)
+        # A fresh project can now publish the full handoff without a shell command.
+        job = {"id": "shield", "film": film, "kind": "model", "settings": {"glow": 0},
+               "output": "deliver/shield.glb"}
+        for bad in ({"output": "../escape.glb"}, {"output": "out/shield.glb"}, {"output": "wrong.png"},
+                    {"film": "../outside.goose"}, {"end": 7}, {"kind": "unknown"}, {"kind": "animation", "end": 0}):
+            c.call("manifest", manifest="invalid.json", assets=[{**job, **bad}], error=True)
+            assert not (tmp / "invalid.json").exists()
+        c.call("manifest", manifest="invalid.json", assets=[job, job], error=True)
+        assert not list(tmp.glob("shot_plan_*")) and not (tmp / "invalid.json").exists()
+        created = c.call("manifest", manifest="kit.json", assets=[job])
+        c.call("manifest", manifest="kit.json", assets=[job], error=True)
+        result = c.call("plan", manifest="kit.json", only=["shield"])
+        assert result["plan"][0]["id"] == "shield"
+        assert result["manifest_sha256"] == created["manifest_sha256"]
+        old = (tmp / "kit.json").read_bytes()
+        (tmp / "kit.json").write_bytes(old + b"\n")
+        package = {"manifest": "kit.json", "output": "kit", "manifest_sha256": result["manifest_sha256"]}
+        stale = c.call("package", **package, error=True)
+        assert "manifest changed" in stale["message"] and not (tmp / "deliver").exists()
+        (tmp / "kit.json").write_bytes(old)
+        checked = c.call("package", **package)
+        assert checked["bundle"]["assets"] == ["shield"]
+        c.call("package", **package, error=True)
         (tmp / "kit").rename(tmp / "relocated")
         assert c.call("verify", bundle="relocated")["verified"]["bytes"] > 0
+        # A changed intermediate must survive until an explicit rebuild.
+        target = tmp / job["output"]
+        good = target.read_bytes()
+        target.write_bytes(b"edited")
+        c.call("package", **package, error=True)
+        assert target.read_bytes() == b"edited" and not (tmp / "kit").exists()
+        c.call("package", **package, update=True)
+        assert target.read_bytes() == good
+        assert c.call("verify", bundle="kit", godot=False)["verified"]["files"] >= 1
+        (tmp / "kit/files" / job["output"]).unlink()
+        c.call("verify", bundle="kit", error=True)
+        c.call("verify", bundle="kit", godot="true", error=True)
+
+        # Nested manifest paths must resolve consistently for both clients.
+        guard = "nested/guard.goose"
+        c.call("new", path=guard, example="game/aegis")
+        shader = {"id": "guard", "film": guard, "kind": "godot", "output": "nested/out/guard.glb", "frame": 12}
+        c.call("manifest", manifest="nested/game.json", assets=[shader])
+        c.call("package", manifest="nested/game.json", output="outside", error=True)
+        kit = c.call("package", manifest="nested/game.json", output="nested/bundle")
+        assert kit["output"] == "nested/bundle"
+        assert (tmp / "nested/bundle/files/out/guard.shaders.json").is_file()
+        assert c.call("verify", bundle=kit["output"])["verified"]["assets"] == ["guard"]
     finally:
         c.close()
     assert not list((tmp / "build/workers").glob("mcp-*"))

@@ -69,9 +69,46 @@ does not establish that the consumer supports every extension.
   composition and try a bounded parameter grid against a reference. Supply
   PNG or P6 PPM files inside the project. `shot_match` uses draft rendering.
 - Use `shot_plan` to inspect an [asset manifest](assets.md) without a build.
-  After packaging with the launcher, run `shot_verify` on the relocated
-  directory. This tool verifies inventory and hashes. Engine checks are
-  explicit on the CLI with `assets --verify DIR --godot`.
+  `shot_package` builds the selected assets and collects their required
+  files. `shot_verify` can also test the relocated bundle in headless Godot.
+
+## Deliver live shaders from the client
+
+A standard GLB cannot carry a live Shot shader on its own. Start with
+Aegis in a fresh project. Each row is a call with a JSON arguments object.
+
+| Tool | Arguments |
+| --- | --- |
+| `shot_new` | `{"path":"props/guard.goose","example":"game/aegis"}` |
+| `shot_manifest` | `{"manifest":"delivery.json","assets":[{"id":"guard","film":"props/guard.goose","kind":"godot","frame":12,"output":"out/guard.glb"}]}` |
+| `shot_plan` | `{"manifest":"delivery.json","only":["guard"]}` |
+| `shot_package` | `{"manifest":"delivery.json","only":["guard"],"output":"kit"}` |
+| `shot_verify` | `{"bundle":"kit"}` |
+| `shot_verify` | `{"bundle":"kit","godot":true}` |
+
+The default check verifies inventory and file hashes. Use `godot: true`
+only with a trusted package and a working Godot installation. Inspect
+`verified.godot.checked` for engine evidence and `file_only` for files
+verified without loading them in the engine. Copy the entire kit to
+the consumer and repeat the last check there using the new bundle path.
+
+`shot_manifest` creates a new file from one or more assets. Supply a
+project `.goose` path, a unique `id`, a `kind` and an `output` for each.
+For a `model`, `godot`, `decals` or `still` use `frame` (default 0).
+For `animation` supply both `frame` and `end` or omit both to include
+the whole film. Optional `settings`, `variant` and `inputs` set numeric
+controls, select a material variant and declare other runtime files.
+Keep paths beneath the manifest directory. All tool arguments are
+relative to the project root even for nested manifests. The stored JSON
+uses the manifest directory as its working directory.
+
+For an existing manifest, skip creation. Use `only` to select jobs
+and their prerequisites. Pass `manifest_sha256` from `shot_plan` to
+`shot_package` to reject stale plans if the manifest bytes change.
+Review the plan before passing `update: true` to replace changed
+intermediate outputs. A package directory must always be new.
+The hash guards the manifest itself. Source and data files are read
+by the builder at build time.
 
 ## Revise source deliberately
 
@@ -114,4 +151,5 @@ The child output read limit is 8 MiB. Draft previews are limited to
 python3 tests/mcp_session.py
 # Optional interoperability check in a Python environment with the official mcp client installed
 python3 tests/mcp_sdk.py
+python3 tests/mcp_sdk.py --godot
 ```
