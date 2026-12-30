@@ -2,6 +2,7 @@ namespace asset;
 import .asset_image_write;
 import .asset_tangents;
 import .asset_rig_write;
+import .asset_curves;
 import dictionary;
 import base64;
 
@@ -204,7 +205,8 @@ fn write_animation(out: u8[>..]&, s: const Scene&, glb: bool,
 }
 
 fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip,
-                  skin: SkinData = SkinData {}, actions: const ActionRange[:] = []) -> const u8[:] {
+                  skin: SkinData = SkinData {}, actions: const ActionRange[:] = [],
+                  curves: const CurveTrack[:] = []) -> const u8[:] {
     var nodes: SceneNode[>..] = [];
     let issue = node_table(s,nodes);
     if issue.len != 0 { return issue; }
@@ -229,7 +231,11 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
         pairs = skin.sets.len/skin.count;
     }
     write_instances(text,s,tangents,nodes,first_pair,pairs);
-    if actions.len != 0 {
+    if curves.len != 0 {
+        if !write_curves(text,bin,views,acc,curves,clip.name,s.meshes.len,first_view) {
+            return "glTF curves exceed the buffer limit";
+        }
+    } else if actions.len != 0 {
         let problem = write_actions(text,bin,views,acc,s,clip,actions,first_view);
         if problem.len != 0 { return problem; }
     } else if clip.targets.len != 0 {
