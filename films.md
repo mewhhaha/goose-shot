@@ -1,6 +1,25 @@
 # Directing a film
 
-Run `./goose-shot list` for examples and `./goose-shot orbit --help` for the complete film CLI. The launcher rebuilds an example when its source, the library, `SHOT_CPU` or `SHOT_DEBUG` changes. For custom paths it invokes Goose on each run so external modules stay current. Goose has its own incremental cache. If the Wasm bytes, wtime compiler, flags and last executable still match, `scripts/build` reuses that executable. Delete its `.aot` sidecar and run `./goose-shot build FILM` to force a fresh native compilation.
+Run `./goose-shot list` to see every example. Each line is a film name
+you can pass to the launcher. Use `orbit` for `examples/orbit.goose` or
+`game/wayfinder` for `examples/game/wayfinder.goose`. Use a file path with
+the `.goose` suffix for a film in your own project.
+
+```sh
+./goose-shot orbit --help
+./goose-shot rig/postmark --info
+./goose-shot game/wayfinder --at f5 --set glow=1 --still build/banner.png
+```
+
+Builds use the final part of the name, so `./goose-shot build game/wayfinder`
+produces `build/wayfinder` and `build/wayfinder.wasm`. The launcher checks
+the source, `src/`, `SHOT_CPU` and `SHOT_DEBUG` for top-level examples
+that import only Shot. For nested examples, films with more imports and
+explicit file paths, Goose checks dependencies on each run using its
+incremental cache. This picks up edits even to modules imported by a
+shared study. If the Wasm bytes, wtime compiler, flags and last executable
+still match, `scripts/build` reuses that executable. Delete its `.aot`
+sidecar and run `./goose-shot build FILM` to force a fresh native compilation.
 
 ## Build for another CPU
 
@@ -35,7 +54,25 @@ and find a film that uses it.
 ./goose-shot films/river.goose --at f20 --size 480x270 --spp 2 --still build/river.png
 ```
 
-This copies Tide and sets its import relative to `films/`. Choose any name from `./goose-shot list` as the second argument or omit it to start from Orbit. The copy keeps the title, parameters and defaults of the example. Change them in `main` and edit the geometry, lights and camera in `draw`. Keeping the film in the same relative location as `src/` lets the import travel with the project.
+Choose any name from `./goose-shot list` as the second argument or omit
+it to start from Orbit. The copy keeps the title, parameters and defaults
+of the example. Change them in `main` and edit the geometry, lights and
+camera in `draw`.
+
+```sh
+./goose-shot new films/banner.goose game/wayfinder
+./goose-shot films/banner.goose --info
+```
+
+This copies the Wayfinder film and rewrites its imports relative to
+`films/`. It still uses this checkout's `src/` and `studies/` packages,
+so edits to shared modules reach the copy too. Only the film source is
+copied. Runtime asset paths stay relative to your working directory.
+Run `rig/dialogue`, `rig/mocap`, `rig/postmark` and their copies from
+the checkout root to read the cue and motion files under `examples/rig/`.
+For `game/breakwater`, the camera and lights come from
+`examples/game/breakwater.glb`. When running from another directory,
+keep the required inputs at these same relative paths.
 
 ## Review motion quickly
 
