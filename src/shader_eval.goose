@@ -7,6 +7,13 @@ fn limit(v0: float3) -> float3 {
     v(clamp(v0.x,0.0,1.0),clamp(v0.y,0.0,1.0),clamp(v0.z,0.0,1.0))
 }
 
+// Keep the squared length in [1,3] for every nonzero finite vector.
+fn direction(a: float3) -> float3 {
+    let scale = max(abs(a.x),max(abs(a.y),abs(a.z)));
+    if scale == 0 { return float3_0; }
+    unit(v(a.x/scale,a.y/scale,a.z/scale))
+}
+
 // A surface hit has no heap allocation or graph traversal. Compiled
 // operations use registers in evaluation order and explicit output slots.
 fn shade(s: const Scene&, index: i32, pt: const SamplePoint&, wo: float3,
@@ -35,7 +42,7 @@ fn interpret(s: const Scene&, p: Program, b: Binding, pt: const SamplePoint&,
             UV => v(pt.uv.x,pt.uv.y,0),
             UV1 => v(pt.uv1.x,pt.uv1.y,0),
             Position => pt.p,
-            Normal => pt.n,
+            Normal => if pt.normal_flipped { -pt.n } else { pt.n },
             View => wo,
             Time => rgb(b.seconds),
             Image => {
@@ -45,7 +52,7 @@ fn interpret(s: const Scene&, p: Program, b: Binding, pt: const SamplePoint&,
             Add => reg[n.a]+reg[n.b],
             Multiply => reg[n.a]*reg[n.b],
             Dot => rgb(dot(reg[n.a],reg[n.b])),
-            Unit => unit(reg[n.a]),
+            Unit => direction(reg[n.a]),
             Invert => float3_1-reg[n.a],
             Saturate => limit(reg[n.a]),
             Mix => lerp(reg[n.a],reg[n.b],reg[n.c].x),

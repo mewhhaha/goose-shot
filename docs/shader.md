@@ -13,7 +13,7 @@ see the luminous rim move across the surface.
 
 ```sh
 ./goose-shot examples/game/aegis.goose --at f12 --spp 64 --still build/aegis.png
-./goose-shot examples/game/aegis.goose --at f0 --pass emission --set width=0.85 --still build/glow.png
+./goose-shot examples/game/aegis.goose --at f0,f24 --pass emission --spp 4 --stills build/aegis-rims
 ./goose-shot examples/game/aegis.goose --at f12 --set baked=1 --export build/aegis.glb
 ```
 
@@ -74,7 +74,7 @@ the program and values. The authoring graph can then go out of scope.
 | --- | --- |
 | `scalar`, `vector`, `color`, `input` | Typed literal or named input with a default |
 | `UV`, `UV1` | Vector (U, V, 0) in the selected mesh layout, before material UV transforms |
-| `Position`, `Normal`, `View` | World position, interpolated world normal before normal mapping, or unit direction toward the ray origin |
+| `Position`, `Normal`, `View` | World position, interpolated world normal before facing the camera or applying normal maps, or unit direction toward the ray origin |
 | `Time` | Per-binding seconds, default 0 |
 | `image(g,id,coords)` | RGB from the scene texture. Uses XY as UV, or the world hit point for a spatial pattern |
 | `Add`, `Multiply` | Componentwise on like types. Multiply also accepts scalar × vector or color in either order |

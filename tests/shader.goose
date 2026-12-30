@@ -42,6 +42,40 @@ fn invalid() {
     uv.outputs.color = shader::image(uv,5,coords);
     let _,bad = shader::compile(s,uv);
     assert(bad == "shader operation 1 unknown texture");
+
+    // The last blocked node consumes a cycle without being part of it.
+    var tail = shader::Graph {};
+    let cycle_node = shader::op(tail,shader::Op.Invert,0);
+    tail.outputs.roughness = shader::op(tail,shader::Op.Invert,cycle_node);
+    let _,blocked = shader::compile(s,tail);
+    assert(blocked == "shader operation 0 cycle in shader inputs");
+}
+
+fn test_directions() {
+    var s = Scene {};
+    var mesh = Mesh {};
+    panel(mesh);
+    for &n in mesh.normals { n = v(0.6,0,0.8); }
+    instance(s,add_mesh(s,mesh),Transform {},Material {});
+    var g = shader::Graph {};
+    let n = shader::op(g,shader::Op.Normal);
+    g.outputs.metallic = shader::op(g,shader::Op.Z,n);
+    let arg = shader::input(g,shader::Parameter { "dir",shader::Kind.Vector,float3_0 });
+    let axis = shader::op(g,shader::Op.Unit,arg);
+    g.outputs.roughness = shader::op(g,shader::Op.X,axis);
+    let program,err = shader::compile(s,g);
+    assert(err == "" && shader::bind(s,0,program) == "");
+    for z in [2,-2] {
+        s.camera = Camera { eye:v(0,0,z),aim:float3_0,fov:36 };
+        assert(abs(center(s,Pass.Metallic).x-0.8) < 1e-6);
+    }
+    assert(center(s,Pass.Roughness).x == 0);
+    for scale in [1.0 as f32,1e-26,1e26] {
+        assert(shader::set(s,0,shader::Parameter { "dir",shader::Kind.Vector,v(3,4,0)*scale }) == "");
+        assert(abs(center(s,Pass.Roughness).x-0.6) < 1e-6);
+    }
+    assert(shader::bake(s,0,baker::Settings { width:8,height:8 }) == "");
+    assert(abs(center(s,Pass.Metallic).x-0.8) < 1e-6);
 }
 
 fn test_eye() {
@@ -74,7 +108,7 @@ fn test_eye() {
     assert(err == "");
     let teal = shader::Parameter { "paint",shader::Kind.Color,v(0.5,0.5,0.7) };
     let bad = shader::Parameter { "paint",shader::Kind.Vector,float3_0 };
-    assert(shader::bind(s,0,program,[bad]) != "");
+    assert(shader::bind(s,0,program,[bad]) == "shader parameter 0 wrong type");
     assert(s.shader_bindings.len == 0 && s.materials.len == 1);
     assert(shader::bind(s,0,program) == "");
     assert(shader::bind(s,1,program,[teal],PI*0.5) == "");
@@ -118,6 +152,7 @@ fn test_eye() {
 
 fn main() {
     invalid();
+    test_directions();
     test_eye();
     print("typed graph checks, view response, instance inputs, clock, bake selection and fallback passed");
 }

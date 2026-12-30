@@ -7,8 +7,8 @@ let EYE: u8 = 1;
 let CLOCK: u8 = 2;
 let SECOND: u8 = 4;
 var message: u8[256] = [0;256];
-fn issue(index: i64, problem: const u8[:]) -> const u8[:] {
-    let text = str("shader operation ",index," ",problem);
+fn issue(index: i64, problem: const u8[:], subject: const u8[:] = "operation") -> const u8[:] {
+    let text = str("shader ",subject," ",index," ",problem);
     let count = min(text.len,message.len);
     message[..count].move_from(text[..count]);
     message[..count]
@@ -75,9 +75,9 @@ fn finite(p: float3) -> bool { is_finite(p.x) && is_finite(p.y) && is_finite(p.z
 
 fn check_inputs(params: const Parameter[:]) -> const u8[:] {
     for &p,i in params {
-        if !valid_name(p.name) || !finite(p.value) { return issue(i,"invalid shader parameter name or value"); }
+        if !valid_name(p.name) || !finite(p.value) { return issue(i,"invalid name or value","parameter"); }
         for &earlier in params[..i] {
-            if earlier.name == p.name { return issue(i,"duplicate shader parameter"); }
+            if earlier.name == p.name { return issue(i,"duplicate name","parameter"); }
         }
     }
     ""
@@ -221,7 +221,19 @@ fn compile(s: Scene&, g: const Graph&) -> i32,const u8[:] {
             flags = flags | n.flags;
             code.push(n);
         }
-        if code.len == start { return -1,issue(pending,"cycle in shader inputs"); }
+        if code.len == start {
+            // A blocked consumer may be downstream of a cycle. Follow
+            // unresolved inputs until an actual cycle member repeats.
+            var seen: bool[MAX_NODES] = [false;MAX_NODES];
+            while !seen[pending] {
+                seen[pending] = true;
+                let n = g.nodes[pending];
+                for id in [n.a,n.b,n.c] {
+                    if id >= 0 && order[id] < 0 { pending = id; break; }
+                }
+            }
+            return -1,issue(pending,"cycle in shader inputs");
+        }
     }
     let o = g.outputs;
     var ids = [o.color,o.roughness,o.metallic,o.emission];
@@ -297,8 +309,8 @@ fn copy(dst: Scene&, src: const Scene&, base: i32) {
 fn lookup(params: const Parameter[:], arg: const Parameter&) -> i64,const u8[:] {
     for &param,i in params {
         if param.name != arg.name { continue; }
-        if param.kind != arg.kind { return -1,issue(i,"wrong parameter type"); }
-        if !finite(arg.value) { return -1,issue(i,"non-finite parameter"); }
+        if param.kind != arg.kind { return -1,issue(i,"wrong type","parameter"); }
+        if !finite(arg.value) { return -1,issue(i,"non-finite value","parameter"); }
         return i,"";
     }
     return -1,"unknown shader parameter";
