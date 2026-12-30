@@ -109,22 +109,39 @@ silhouettes and shadow boundaries.
 
 ## Timing and checks
 
-Each case starts a fresh process for each renderer, sequentially. The launch
+By default each case starts one process per renderer, sequentially. The launch
 order alternates across cases and reverses for the next CPU count. The two
 harnesses measure elapsed time internally, after loading the mesh. The JSON
 records setup, the first frame and every subsequent timed frame separately.
 
-- `median_ms` is the median of `times_ms`, after one separately measured
-  warm-up in the same process. `speedup` divides Bloodshot's median by Goose Shot's.
-- `first_frame_ms` adds setup and warm-up. `first_frame_speedup` compares
-  these sums. Scene preparation can matter more on small frames.
+For a more stable first-frame estimate, run several pairs of fresh processes.
+Each pair reverses the order of the previous pair within that case.
+
+```sh
+python3 bench/compare.py --size 1920x1080 --cores 1 4 --launches 5 --trials 3 \
+    --modes depth rgb --spp 1 4 --json build/repeated.json
+python3 bench/check_speed.py --first-frame build/repeated.json
+```
+
+With more than one launch, the script writes a version 2 report. It checks
+that each renderer's output is identical across launches. The `starts` list
+records setup, warm-up and an image digest for each process in launch order.
+`first_frame_ms` is the median of the individual setup plus warm-up times.
+`times_ms` lists the subsequent frames in order, grouped by process. In the
+example above, each renderer has five first frames and 15 warm observations
+per case. Both versions use the same quality and speed checks.
+
+- `median_ms` is the median of `times_ms`, after a separately measured
+  warm-up in each process. `speedup` divides Bloodshot's median by Goose Shot's.
+- `first_frame_speedup` divides Bloodshot's `first_frame_ms` by Goose Shot's.
+  Scene preparation can matter more on small frames.
 - The depth test uses Bloodshot's `pt_primary` and `pt_hit`. Color uses
   its full CPU `pt_render` path, including per-frame setup, variance
   calculation and copying its four-channel plate. Goose produces RGB.
   Both reuse static scene data and render the whole frame each time.
   Goose's setup includes its angular light index, surface coefficients,
   directional energy lookup and projection of the indexed geometry.
-  Its warm-up includes allocation and mapping of the shared output.
+  Allocating and mapping the shared output happens during setup or warm-up.
   A warm frame rebuilds all pixel coverage, shading and visibility.
   No final colors, hit buffers or sample results survive into the next frame.
 - Mesh generation, reads, disk writes, removal of Bloodshot's extra channel

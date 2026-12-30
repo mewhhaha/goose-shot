@@ -77,9 +77,35 @@ def check_speed(root):
     run["goose_shot"] = record(1, 1)
     report["passed"] = False
     check(2)
+    report.update(passed=True, format_version=2, launches=3)
+    order = ["bloodshot", "goose_shot"]
+    run.update(order=order, launch_orders=[order, order[::-1], order])
+    for engine in order:
+        row = run[engine]
+        setup, warmup = row.pop("setup_ms"), row.pop("warmup_ms")
+        row["buffer_sha256"] = engine
+        # Median of sums differs from the sum of the two medians.
+        row["starts"] = [dict(setup_ms=x, warmup_ms=y, buffer_sha256=engine)
+                         for x, y in [(setup, warmup), (0, warmup / 2), (setup + warmup, warmup / 2)]]
+        row["times_ms"] *= 3
+    check(0)
+    check(0, "--first-frame", "--minimum", "6")
+    check(1, "--first-frame")
+    run["launch_orders"][1] = order
+    check(2)
+    run["launch_orders"][1] = order[::-1]
+    starts = run["goose_shot"]["starts"]
+    starts[0]["buffer_sha256"] = "changed"
+    check(2)
+    starts[0]["buffer_sha256"] = "goose_shot"
+    starts[1]["setup_ms"] = -1
+    check(2)
+    starts.pop()
+    check(2)
 
 
 def check_setup():
+    invoke("compare", 2, "--launches", "0")
     for value in ("0x200", "1280", "800x", "2x3x4", "32769x1", "8192x8192"):
         invoke("compare_setup", 2, "before", "after", "test.mesh", "--size", value)
 

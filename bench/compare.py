@@ -26,6 +26,7 @@ def arguments():
                         help="shared binary mesh (default %(default)s)")
     parser.add_argument("--size", default="1920x1080", metavar="WIDTHxHEIGHT", help="image size (default %(default)s)")
     parser.add_argument("--trials", default=5, type=int, help="timed frames per process (default %(default)s)")
+    parser.add_argument("--launches", default=1, type=int, help="fresh processes per engine per case (default 1)")
     parser.add_argument("--modes", nargs="+", choices=["depth", "rgb", "lambert"],
                         default=["depth", "rgb"], help="passes to compare (default depth rgb)")
     parser.add_argument("--spp", type=int, nargs="+", default=[1, 4], help="color samples per pixel (default 1 4)")
@@ -57,6 +58,8 @@ def arguments():
         parser.error("each core count must fit the selected CPU set, image height and 32-worker limit")
     if not (1 <= a.trials <= 1000 and all(1 <= n <= 1024 for n in a.spp)):
         parser.error("expected 1–1000 trials and 1–1024 spp")
+    if not 1 <= a.launches <= 1000:
+        parser.error("expected 1–1000 launches")
     if not all(math.isfinite(x) and x >= 0 for x in
                (a.max_depth_mae, a.max_miss_rate, a.max_rgb_mae, a.min_psnr)):
         parser.error("error limits must be finite and nonnegative")
@@ -206,6 +209,34 @@ def failures(a, metrics):
             yield "PSNR below threshold"
 
 
+def paired_runs(a, directory, cpus, expected, order):
+    """Alternate process order and check each launch before recycling its output file."""
+    if a.launches == 1:
+        return {name: render(a, name, directory, cpus, expected) for name in order}
+    pairs = {name: [] for name in order}
+    for i in range(a.launches):
+        for name in (order if i % 2 == 0 else order[::-1]):
+            record = render(a, name, directory, cpus, expected)
+            digest = identify(directory / (name + ".f32"))["sha256"]
+            if pairs[name] and digest != pairs[name][0]["buffer_sha256"]:
+                raise ValueError(f"{name} produced different pixels on launch {i+1}")
+            record["buffer_sha256"] = digest
+            pairs[name].append(record)
+    result = {}
+    for name, records in pairs.items():
+        timings = ("setup_ms", "warmup_ms", "times_ms", "first_frame_ms", "median_ms")
+        settings = {k: v for k, v in records[0].items() if k not in timings}
+        if any(any(row.get(k) != v for k, v in settings.items()) for row in records):
+            raise ValueError(f"{name} changed settings between launches")
+        result[name] = {**settings,
+                        "starts": [{k: row[k] for k in ("setup_ms", "warmup_ms", "buffer_sha256")}
+                                   for row in records],
+                        "times_ms": [t for row in records for t in row["times_ms"]],
+                        "first_frame_ms": statistics.median(row["first_frame_ms"] for row in records)}
+        result[name]["median_ms"] = statistics.median(result[name]["times_ms"])
+    return result
+
+
 def benchmark(a, directory):
     shutil.copyfile(a.mesh, directory / "input.mesh")
     with a.mesh.open("rb") as stream:
@@ -225,8 +256,11 @@ def benchmark(a, directory):
         },
         "runs": [], "passed": True,
     }
+    if a.launches > 1:
+        report.update(format_version=2, launches=a.launches)
     log = sys.stderr if a.json == "-" else sys.stdout
-    print(f"{vertices:,} vertices, {indices//3:,} triangles, {a.size}, {a.trials} timed frames per case", file=log)
+    print(f"{vertices:,} vertices, {indices//3:,} triangles, {a.size}, "
+          f"{a.launches} launches × {a.trials} timed frames per case", file=log)
     print(" CPU  pass     spp  Bloodshot ms   Goose ms  speedup        MAE    max abs  PSNR dB  mask diff", file=log)
     names = ["bloodshot", "goose_shot"]
     first = {}
@@ -237,8 +271,9 @@ def benchmark(a, directory):
             expected = {"mode": mode, "spp": spp, "width": a.width, "height": a.height, **geometry}
             order = names if (j + group) % 2 == 0 else names[::-1]
             run = {"mode": mode, "spp": spp, "cores": n, "cpus": cpus, "order": order}
-            for name in order:
-                run[name] = render(a, name, directory, cpus, expected)
+            run.update(paired_runs(a, directory, cpus, expected, order))
+            if a.launches > 1:
+                run["launch_orders"] = [order if i % 2 == 0 else order[::-1] for i in range(a.launches)]
             metrics, left, right = compare_pixels(directory, a.width*a.height, mode == "depth")
             for name, digest in zip(names, (left, right)):
                 run[name]["buffer_sha256"] = digest

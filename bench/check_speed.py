@@ -9,24 +9,37 @@ import statistics
 import sys
 
 
-def times(record, trials):
+def times(record, trials, launches):
     samples = record["times_ms"]
-    if not isinstance(samples, list) or not samples or len(samples) != trials:
+    if not isinstance(samples, list) or not samples or len(samples) != trials * launches:
         raise ValueError("invalid number of trials")
     if any(not math.isfinite(t) or t <= 0 for t in samples):
         raise ValueError("invalid trial timings")
-    setup, warmup = record["setup_ms"], record["warmup_ms"]
-    if min(setup, warmup) < 0 or not math.isfinite(setup + warmup) or setup + warmup <= 0:
-        raise ValueError("invalid first frame time")
+    starts = record["starts"] if launches > 1 else [record]
+    if not isinstance(starts, list) or len(starts) != launches:
+        raise ValueError("invalid number of first frames")
+    first_frames = []
+    for row in starts:
+        if launches > 1 and row["buffer_sha256"] != record["buffer_sha256"]:
+            raise ValueError("different output between launches")
+        setup, warmup = row["setup_ms"], row["warmup_ms"]
+        if min(setup, warmup) < 0 or not math.isfinite(setup + warmup) or setup + warmup <= 0:
+            raise ValueError("invalid first frame time")
+        first_frames.append(setup + warmup)
     median = statistics.median(samples)
-    if not math.isclose(median, record["median_ms"]) or not math.isclose(setup + warmup, record["first_frame_ms"]):
+    first = statistics.median(first_frames)
+    if not math.isclose(median, record["median_ms"]) or not math.isclose(first, record["first_frame_ms"]):
         raise ValueError("recorded times disagree with raw observations")
-    return median, setup + warmup
+    return median, first
 
 
 def cases(report, mode):
-    if report["format_version"] != 1 or report["passed"] is not True:
-        raise ValueError("expected a passing compare.py v1 report")
+    version = report["format_version"]
+    if version not in (1, 2) or report["passed"] is not True:
+        raise ValueError("expected a passing compare.py report")
+    launches = report["launches"] if version == 2 else 1
+    if not isinstance(launches, int) or (version == 2 and not 2 <= launches <= 1000):
+        raise ValueError("invalid launch count for report version")
     seen = False
     for run in report["runs"]:
         if run["mode"] != mode:
@@ -42,8 +55,13 @@ def cases(report, mode):
         n = len(set(run["cpus"]))
         if mode != b["mode"] or run["spp"] != b["spp"] or run["cores"] != n or b.get("jobs_requested", n) != n:
             raise ValueError("mismatched case label")
-        a_warm, a_first = times(a, report["trials"])
-        b_warm, b_first = times(b, report["trials"])
+        if version == 2:
+            order = run["order"]
+            if sorted(order) != ["bloodshot", "goose_shot"] or run["launch_orders"] != [
+                    order if i % 2 == 0 else order[::-1] for i in range(launches)]:
+                raise ValueError("expected alternating launch order")
+        a_warm, a_first = times(a, report["trials"], launches)
+        b_warm, b_first = times(b, report["trials"], launches)
         warm, first = a_warm / b_warm, a_first / b_first
         if not math.isclose(warm, run["speedup"]) or not math.isclose(first, run["first_frame_speedup"]):
             raise ValueError("recorded speedup disagrees with raw observations")
