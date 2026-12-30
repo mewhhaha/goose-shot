@@ -4,7 +4,6 @@ import shot from "../../src";
 import flare from "../../studies";
 
 var medium = volume::Field {};
-var camera0 = Camera {};
 
 fn burner(s: Scene&, heat: f32) {
     let paint = add_material(s,Material { albedo:v(0.011,0.28,0.32),roughness:0.3,clearcoat:0.49 });
@@ -70,8 +69,7 @@ fn draw(s: Scene&, f: Frame) {
     var stage = Mesh {};
     cyclorama(stage,6,2,-1.34,0.49,4);
     instance(s,add_mesh(s,stage),Transform {},Material { albedo:v(0.028,0.059,0.10),roughness:0.56 });
-    camera0 = flare::camera();
-    s.camera = camera0;
+    s.camera = flare::camera();
     area_light(s,v(-1.3,2.1,0.87),v(0,0.15,0),v(0,1,0),0.94,1.2,v(23,18,14));
     area_light(s,v(1.3,0.91,0.24),v(0,0.12,0),v(0,1,0),0.39,1.24,v(7,11,14));
     area_light(s,v(0.32,1.32,-0.69),v(0,0.43,0),v(0,1,0),0.62,0.67,v(2.8,5.5,6.1));
@@ -81,8 +79,7 @@ fn draw(s: Scene&, f: Frame) {
 
 fn shade(p: const screen::Pixel&, e: const screen::Effect&) -> float3,bool {
     if e.name != "atmosphere" { return float3_0,false; }
-    let cam = view(camera0,p.width,p.height);
-    let result = volume::pixel(medium,cam,p.x,p.y,screen::depth(p));
+    let result = volume::pixel(medium,p.view,p.x,p.y,screen::depth(p));
     return volume::over(result,screen::color(p)),result.status == volume::Status.Ok;
 }
 

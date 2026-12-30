@@ -55,6 +55,41 @@ def verify(tmp):
         assert png("--pass", name) == png("--pass", name, "--set", "flash=0", "--set", "outline=0")
 
 
+def plume(tmp):
+    # The emitter and the opaque guard must use the same camera. Compare
+    # their linear result with and without the medium to isolate its width.
+    film = "examples/game/flare"
+    dest = tmp / "flame.pfm"
+    base = ["--at", "f13", "--set", "kind=2", "--size", "120x150",
+            "--spp", "1", "--denoise", "0"]
+
+    def render(active, *flags):
+        run(*base, "--set", f"volume={active}", *flags, "--still", dest, film=film)
+        return read_linear(dest)
+
+    def span(*flags):
+        off = render(0, *flags)
+        on = render(1, *flags)
+        x = [i//3 % 120 for i, (a, b) in enumerate(zip(off, on)) if abs(a - b) > 5e-5]
+        return max(x) - min(x) + 1
+
+    heights = ("1.04", "2.08", "4.16", "8.32")
+    widths = [span("--ortho", h) for h in heights]
+    assert all(abs(w - 2*next_w) <= 3 for w, next_w in zip(widths, widths[1:])), widths
+    model = tmp / "burner.glb"
+    run(*base, "--ortho", heights[2], "--export-camera", "--export", model, film=film)
+    imported = ["--input", model, "--input-camera", "0"]
+    assert span(*imported) == widths[2]
+    assert span(*imported, "--fit") < widths[2]
+    full = render(1, *imported)
+    region = render(1, *imported, "--crop", "35,57,45,38")
+    # PFM orders scanlines bottom first.
+    expected = tuple(v for y in range(150-57-38, 150-57)
+                     for v in full[3*(120*y+35):3*(120*y+35+45)])
+    assert region == expected
+    print("plume widths", widths, "plus imported, fitted and cropped views")
+
+
 def clock(tmp):
     source = Path("tests/fixtures/screen_probe.goose")
     probe = tmp / "probe"
@@ -111,4 +146,5 @@ def clock(tmp):
 with tempfile.TemporaryDirectory(dir="build") as directory:
     tmp = Path(os.path.relpath(directory))
     verify(tmp)
+    plume(tmp)
     clock(tmp)
