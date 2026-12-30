@@ -1,4 +1,5 @@
 """Check an ordered post chain, odd crops, sample timing and cache invalidation."""
+import json
 import os
 from pathlib import Path
 import struct
@@ -87,7 +88,19 @@ def plume(tmp):
     expected = tuple(v for y in range(150-57-38, 150-57)
                      for v in full[3*(120*y+35):3*(120*y+35+45)])
     assert region == expected
-    print("plume widths", widths, "plus imported, fitted and cropped views")
+
+    # Keep the burner fixed and clip the entire plume in front of or
+    # behind a perspective camera's visible interval.
+    model = tmp / "burner.gltf"
+    run(*base, "--export-camera", "--export", model, film=film)
+    scene = json.loads(model.read_bytes())
+    imported = ["--input", model, "--input-camera", "0"]
+    for near, far, visible in [(0.01, 100, True), (0.01, 1, False), (6, 100, False)]:
+        lens = dict(aspectRatio=0.8, yfov=0.6, znear=near, zfar=far)
+        scene["cameras"] = [dict(type="perspective", perspective=lens)]
+        model.write_text(json.dumps(scene))
+        assert (render(0, *imported) != render(1, *imported)) == visible
+    print("plume widths", widths, "plus imported, fitted, cropped and perspective clip checks")
 
 
 def clock(tmp):
