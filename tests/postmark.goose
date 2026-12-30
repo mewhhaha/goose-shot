@@ -118,8 +118,17 @@ fn effort(line: const viseme::Performance&) {
             let grip = rig::Pose { v(-0.217,0.105,0.242),postmark::z(0.095) };
             same(hit.joints[13].world,rig::combine(hit.joints[1].world,grip));
             let paw = hit.joints[postmark::PAW].world;
-            let hand = paw.translation+rotate(paw.rotation,v(0,-0.046,0));
-            assert(distance(hand,hit.joints[postmark::HEAD].world.translation) >= 0.40699);
+            // Check every probe, then verify the clearance correction
+            // also kept the final shoulder inside its bind-relative cone.
+            let head = hit.joints[postmark::HEAD].world.translation;
+            let down = v(0,-1,0);
+            let dir = rotate(paw.rotation,down);
+            assert(distance(paw.translation,head) >= 0.39199);
+            assert(distance(paw.translation+dir*0.046,head) >= 0.40699);
+            assert(distance(paw.translation+dir*0.1,head) >= 0.39599);
+            let q = hit.joints[postmark::PAW-2].delta.rotation;
+            assert(dot(rotate(q,down),down) >= trig::cos(0.94 as f32)-0.00001);
+            assert(2*trig::atan2(abs(q.y),abs(q.w)) <= 0.23001);
             avoided = max(avoided,take.deflection);
             if e.strength == 1 {
                 let displacement = distance(paw.translation,base.joints[postmark::PAW].world.translation);

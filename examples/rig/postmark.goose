@@ -28,16 +28,18 @@ fn draw(s: Scene&, f: Frame) {
     var actor = rig::Skeleton {};
     let tall = f.param("tall");
     let mail = f.param("mail") > 0.5;
+    let wave = f.param("wave");
     let effort = postmark::Effort { f.param("strength"),f.param("brace"),f.param("load"),
                                     f.param("impact"),f.param("hit_time") };
-    let take = postmark::perform(actor,line,f.time,tall,f.param("wave"),mail,f.param("talk") > 0.5,effort);
+    let take = postmark::perform(actor,line,f.time,tall,wave,mail,f.param("talk") > 0.5,effort);
     postmark::character(s,actor,postmark::proportions(tall),take,mail);
     if f.param("stage") > 0.5 { stage(s); }
     let follow = actor.joints[0].world.translation.z;
     let focus = v(0,0.62+0.085*tall,follow);
     // A fully extended arm needs more room than the unloaded greeting.
     // Frame the entire take once, so a sudden blow never moves the lens.
-    let room = max(ramp(effort.load,0,0.12),ramp(abs(effort.impact),0,0.4));
+    let extra = max(ramp(effort.load,0,0.12),ramp(abs(effort.impact),0,0.4));
+    let room = if wave > 0 { extra } else { 0.0 };
     let aim = focus+v(0.037*room,0,0);
     let eye = aim+v(-1.28,0.52,3.8);
     let height = 1.55+0.15*tall+(0.24-0.09*tall)*room;

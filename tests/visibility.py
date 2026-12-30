@@ -71,6 +71,12 @@ def courier(tmp):
     still = run(*args, "--set", "wave=0", expected=3)
     assert still["motion"]["move_px"] < 1 and still["motion"]["rise_px"] < 1
     assert still["frames"][1]["findings"][0]["from_frame"] == 0
+    # A disabled wave keeps its framing even with effort controls set.
+    loaded = run(*args, "--set", "wave=0", "--set", "load=0.5", "--set", "impact=-1",
+                 "--out", tmp/"loaded", expected=3)
+    for plain, heavy in zip(still["frames"], loaded["frames"]):
+        assert plain["center_px"] == heavy["center_px"]
+        assert plain["visible_pixels"] == heavy["visible_pixels"]
     out = Path(still["out"])
     assert out.parent == Path("build") and out.name.startswith("visibility-")
     assert all((out/r["images"]["beauty"]).exists() for r in still["frames"])
