@@ -293,7 +293,8 @@ class Project:
             return {"examples": [r for r in rows if word in r["name"].casefold()]}
         if name in ("library", "recipes"):
             words = args.get("query", "").split()
-            return json.loads(self.run(name, "--json", "--", *words))
+            result = json.loads(self.run(name, "--json", "--", *words))
+            return {name: result} if isinstance(result, list) else result
         if name == "catalog":
             raw = self.run("catalog", "--json", "--limit", str(args.get("limit", 5)), "--", args["query"])
             return {"declarations": json.loads(raw)}

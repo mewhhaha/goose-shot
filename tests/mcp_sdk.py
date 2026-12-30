@@ -47,7 +47,7 @@ async def exercise(project):
             assert (await tool("inspect", film=film, subject="Enamel"))["total"] == 1
             await tool("preview", film=film, size=[128, 128], output="preview.png")
             assert (await tool("visibility", film=film, object="Enamel", frames=[0], output="qa"))["status"] == "pass"
-            glb = await tool("export", film=film, output="sign.glb")
+            glb = await tool("export", film=film, settings={"glow": 0}, output="sign.glb")
             assert (project / glb["path"]).read_bytes().startswith(b"glTF")
             print(f"MCP {hello.protocolVersion}: {len(listed.tools)} tools. Exported {glb['bytes']} bytes.")
 

@@ -50,7 +50,7 @@ session. Start in a project without the output files shown.
 | `shot_qa` | `{"film":"props/shield.goose","frames":[0,12],"subject":"/Wayfinder/Enamel"}` |
 | `shot_preview` | `{"film":"props/shield.goose","settings":{"glow":1},"output":"review/lit.png"}` |
 | `shot_visibility` | `{"film":"props/shield.goose","frames":[0],"object":"Enamel","min_visible":0.9,"output":"review/mattes"}` |
-| `shot_export` | `{"film":"props/shield.goose","output":"out/shield.glb"}` |
+| `shot_export` | `{"film":"props/shield.goose","settings":{"glow":0},"output":"out/shield.glb"}` |
 
 `shot_new` copies declared runtime inputs with the template. The project
 directory is the base for all paths. Output destinations must be new.
@@ -89,7 +89,10 @@ to the server arguments and restart the session. This enables `shot_edit`.
    A stale hash, ambiguous match, failed compile or failed lint leaves
    the original film intact. Re-read before revising a stale edit.
 4. Call `shot_describe` again to confirm the new default. Review a new
-   preview and check the exported result in its target engine.
+   preview. The live rim shader requires `"glow":0` in the export
+   `settings` for standard GLB output. Set it in the manifest's `params`
+   too when packaging the edited film as a model. Check the exported
+   result in its target engine.
 
 ## Protocol and limits
 

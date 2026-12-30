@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 import shutil
 import subprocess as sp
+import sys
 import tempfile
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SHOT = ROOT / "goose-shot"
@@ -45,7 +47,7 @@ class Client:
     def call(self, operation, *, error=False, **args):
         reply = self.request("tools/call", {"name": "shot_" + operation, "arguments": args})
         data = json.loads(reply["content"][0]["text"])
-        assert data == reply["structuredContent"]
+        assert isinstance(data, dict) and data == reply["structuredContent"]
         assert reply["isError"] == error, (operation, args, str(data)[:1600])
         if operation == "preview" and not error:
             png = reply["content"][1]
@@ -58,6 +60,16 @@ class Client:
         assert self.proc.wait(timeout=30) == 0
         assert self.proc.stdout.read() == ""
         self.proc.stdout.close()
+
+
+def search_results():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from agent_tools import Project
+    project = Project(allow_edits=False, timeout=1)
+    with patch.object(project, "run", return_value='[{"id":"shield"}]'):
+        assert project.report("recipes", {}) == {"recipes": [{"id": "shield"}]}
+    with patch.object(project, "run", return_value='{"assets":[]}'):
+        assert project.report("library", {}) == {"assets": []}
 
 
 def protocol(tmp):
@@ -134,7 +146,9 @@ def workflow(tmp):
         visibility = c.call("visibility", film=film, frames=[0], object="Enamel", min_pixels=100,
                             output="review/visibility")
         assert visibility["status"] == "pass"
-        glb = c.call("export", film=film, output="out/shield.glb")
+        live = c.call("export", film=film, output="out/shield.glb", error=True)
+        assert "bake the shader" in live["message"] and not (tmp / "out/shield.glb").exists()
+        glb = c.call("export", film=film, settings={"glow": 0}, output="out/shield.glb")
         model = (tmp / glb["path"]).read_bytes()
         assert model.startswith(b"glTF") and digest_matches(glb, model)
         c.call("export", film=film, output="out/shield.glb", error=True)
@@ -143,7 +157,7 @@ def workflow(tmp):
         plan = "plant.contacts.json"
         shutil.copyfile(ROOT / "examples/rig" / plan, tmp / plan)
         assert c.call("contacts", film="rig/plant", plan=plan)["status"] == "pass"
-        manifest = {"version": 1, "assets": [{"id": "shield", "film": film,
+        manifest = {"version": 1, "assets": [{"id": "shield", "film": film, "params": {"glow": 0},
                     "outputs": [{"kind": "model", "path": "deliver/shield.glb"}]}]}
         (tmp / "kit.json").write_text(json.dumps(manifest))
         assert c.call("plan", manifest="kit.json")["plan"][0]["id"] == "shield"
@@ -161,6 +175,7 @@ def digest_matches(report, data):
 
 
 if __name__ == "__main__":
+    search_results()
     with tempfile.TemporaryDirectory(prefix="shot mcp ") as folder:
         protocol(Path(folder))
         workflow(Path(folder))
