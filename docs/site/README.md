@@ -1,12 +1,21 @@
 # Goose Shot on GitHub Pages
 
 [The homepage](https://mewhhaha.github.io/goose-shot/) lives in
-[docs/index.html](../index.html). All its paths are relative to the project,
-so it also works under a local server. Run this from the repository root
-and visit <http://127.0.0.1:4173/>.
+[docs/index.html](../index.html). Asset paths are relative to the project,
+so it also works under a local server. For a quick layout check, run this
+from the repository root and visit <http://127.0.0.1:4173/>.
 
 ```sh
 python3 -m http.server 4173 --directory docs --bind 127.0.0.1
+```
+
+For video testing, use a server that supports HTTP byte ranges like
+GitHub Pages does. WebKit requests ranges when seeking or looping and
+can stop playback if the server responds with the entire file. If you
+have Node.js, the following command serves the site at the same address.
+
+```sh
+npx --yes http-server@14.1.1 docs -a 127.0.0.1 -p 4173 -c-1
 ```
 
 The page uses plain HTML, CSS and JavaScript. It loads the silent MP4 files
