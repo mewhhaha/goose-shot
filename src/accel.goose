@@ -1,7 +1,7 @@
 // Nodes follow depth-first order. A miss jumps over an entire subtree
 // through skip. A leaf skips exactly one node and owns a contiguous
 // range of triangles. Rays need neither recursion nor a stack.
-import .world;
+import .cutouts;
 
 struct Bounds {
     lo: float3 = float3 { 1.0e30, 1.0e30, 1.0e30 },
@@ -15,6 +15,9 @@ struct Triangle { p: float3, e1: float3, e2: float3, id: i32 }
 struct Node { lo: float3, hi: float3, skip: i32, range: u32 }
 
 root struct Tree {
+    masks: i32[>..] = [],
+    filters: MaskFace[>..] = [],
+    opacity: float3[>..] = [],
     nodes: Node[>..] = [],
     triangles: Triangle[>..] = [],
     parents: i32[>..] = [], // Parent of the leaf containing each original facet.
@@ -177,6 +180,9 @@ fn build_tree(tree: Tree&, w: const World&, camera_materials: const Material[:] 
     tree.parents.resize(faces.len,-1);
     tree.nodes.clear();
     tree.triangles.clear();
+    tree.masks.clear();
+    tree.filters.clear();
+    tree.opacity.clear();
     if faces.len == 0 { return; }
     var parts: Primitive[>..] = [];
     for &f, i in faces {
@@ -348,6 +354,10 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
                 (bary_v < 0.0) as i32 | (bary_v + u > 1.0) as i32) != 0 { continue; }
             let t = (tri.e2.x * qx + tri.e2.y * qy + tri.e2.z * qz) * inv;
             if t > 1.0e-6 && t < max_t {
+                if tree.masks.len != 0 {
+                    let mask = tree.masks[tri.id];
+                    if mask >= 0 && !mask_visible(tree.filters[mask],tree.opacity,u,bary_v) { continue; }
+                }
                 id = tri.id;
                 max_t = t;
                 hu = u;
@@ -357,4 +367,54 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
         }
     }
     return Hit { id, max_t, hu, hv };
+}
+
+fn mask_probe(tree: const Tree&) -> MaskProbe {
+    MaskProbe { tree.masks[..],tree.filters[..],tree.opacity[..] }
+}
+
+// Borrowing the scene's pixels across frame-cache calls is unsafe. Copy
+// each used alpha plane once, regardless of material or instance count.
+fn prepare_masks(tree: Tree&, w: const World&, s: const Scene&) {
+    tree.masks.clear();
+    tree.filters.clear();
+    tree.opacity.clear();
+    if !masked_scene(s) { return; }
+    var offsets: i64[>..] = [];
+    offsets.resize(s.textures.len,-1);
+    tree.masks.resize(w.facets.len,-1);
+    for &f,i in w.facets {
+        let m .= s.materials[f.material];
+        if !m.alpha_mask { continue; }
+        let a .= w.vertices[f.idx.x];
+        let b .= w.vertices[f.idx.y];
+        let c .= w.vertices[f.idx.z];
+        let ab = b.p-a.p;
+        let ac = c.p-a.p;
+        let n = cross(ab,ac);
+        let normal = n/length_sq(n);
+        let uv = texture::transform_uv(m,a.uv)+m.uv_offset;
+        var face = MaskFace { a.p,cross(ac,normal),cross(normal,ab),uv,
+                              texture::transform_uv(m,b.uv-a.uv),texture::transform_uv(m,c.uv-a.uv),
+                              m.alpha,m.alpha_cutoff };
+        if m.texture >= 0 {
+            match s.textures[m.texture] {
+                Image img => {
+                    if img.alpha {
+                        let count = img.width*img.height;
+                        if offsets[m.texture] < 0 {
+                            offsets[m.texture] = tree.opacity.len;
+                            tree.opacity.append(image_pixels(s,m.texture)[img.first+count..img.first+2*count]);
+                        }
+                        face.first = offsets[m.texture];
+                        face.width = img.width;
+                        face.height = img.height;
+                    }
+                },
+                Procedural _ => {},
+            }
+        }
+        tree.masks[i] = tree.filters.len as i32;
+        tree.filters.push(face);
+    }
 }

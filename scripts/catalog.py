@@ -26,12 +26,13 @@ MODULES = {
     "solidify": ("modeling", "solidify"),
     "sdf": ("modeling", "sphere box cylinder torus capsule union intersect subtract shell "
             "smooth_union smooth_intersect smooth_subtract Grid Stats surface"),
-    "textures": ("textures", "pattern_texture texture_linear texture_rgb load_texture load_environment "
+    "textures": ("textures", "pattern_texture texture_linear texture_rgb texture_rgba load_texture load_environment "
                  "environment_color material_color Pigment sample_material"),
     "bake_texture": ("bake_texture", "bake_texture"),
     "fit": ("interchange", "fit_camera"),
     "ik": ("rigging", "Limit Status Result solve"),
     "action": ("actions", "Channel Track Clip Pose add sample crossfade overlay additive apply"),
+    "bvh": ("bvh", "Channel Joint Space Take Diagnostic parse load"),
     "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_animation save_mesh evaluate_nodes save_actions action_index load_action save_tracks capture_morph save_morphs"),
     "asset_morph_write": ("interchange", "MorphTarget MorphOverride"),
     "asset_curves": ("interchange", "Interpolation CurveTrack"),

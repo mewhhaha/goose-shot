@@ -8,6 +8,7 @@ import .rig;
 import .rig_export;
 import .ik;
 import .action;
+import .bvh;
 import .weights;
 import .viseme;
 import .groom;
@@ -116,7 +117,7 @@ fn render_sample(state: frame_cache::State&, s: const Scene&, cfg: Render, dst: 
     dst.clear();
     if cfg.pass == Pass.Depth {
         let cam = view(s.camera, cfg.width, cfg.height);
-        render_depth(shaders.plan, shaders.offsets, shaders.order, cam, cfg.jobs,area);
+        render_depth(shaders.plan, shaders.offsets, shaders.order, cam, cfg.jobs,area,state.tree);
         for i in rows {
             let offset = base+i*cfg.width;
             for d in depth_pages.storage[offset..offset+length] { dst.push(rgb(d)); }

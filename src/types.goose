@@ -40,7 +40,7 @@ struct Pattern {
 }
 
 enum Texture {
-    Image { first: i64, width: i64, height: i64 },
+    Image { first: i64, width: i64, height: i64, alpha: bool = false },
     Procedural { pattern: Pattern },
 }
 
@@ -67,6 +67,9 @@ struct Material {
     clearcoat_texture: i32 = -1,       // R
     coat_roughness_texture: i32 = -1,  // G
     transmission_texture: i32 = -1,    // R
+    alpha: f32 = 1.0,                 // linear baseColorFactor.a
+    alpha_mask: bool = false,          // opaque unless MASK is requested
+    alpha_cutoff: f32 = 0.5,
 }
 
 inline fn has_layer_maps(m: const Material&) -> bool {

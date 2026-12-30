@@ -47,6 +47,10 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
            !numbers(json::member(item, "emissiveFactor"), rgb) {
             return "invalid glTF material colors";
         }
+        let mode = json::member(item,"alphaMode");
+        let alpha, found = json::as_string(mode);
+        if alpha == "BLEND" { return "unsupported glTF alphaMode BLEND. Use MASK or OPAQUE"; }
+        if mode && (!found || (alpha != "MASK" && alpha != "OPAQUE")) { return "invalid glTF alphaMode"; }
         var m = Material {
             albedo: v(rgba[0], rgba[1], rgba[2]),
             roughness: scalar(json::member(pbr, "roughnessFactor"), 1.0),
@@ -56,13 +60,16 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             clearcoat: scalar(json::member(coat, "clearcoatFactor"), 0.0),
             coat_roughness: scalar(json::member(coat, "clearcoatRoughnessFactor"), 0.0),
             transmission: scalar(json::member(transmission, "transmissionFactor"), 0.0),
+            alpha: rgba[3], alpha_mask: alpha == "MASK",
+            alpha_cutoff: scalar(json::member(item,"alphaCutoff"),0.5),
         };
         if !valid_material(m) { return "invalid glTF material factors"; }
         // Validate the base color as a unit factor before using it as
         // emission. Zero albedo and IOR 1 remove diffuse and Fresnel terms.
         if unlit {
             let base = m.albedo;
-            m = Material { albedo: float3_0, roughness: 1.0, emission: base, ior: 1.0, coat_roughness: 0.0 };
+            m = Material { albedo: float3_0, roughness: 1.0, emission: base, ior: 1.0, coat_roughness: 0.0,
+                           alpha: m.alpha, alpha_mask: m.alpha_mask, alpha_cutoff: m.alpha_cutoff };
         }
         let coord, err = read_maps(m, s, item, pbr, path, views, sources, images, with_maps, object(unlit));
         if err.len != 0 { return err; }

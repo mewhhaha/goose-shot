@@ -1,7 +1,7 @@
 // Perspective scan conversion for primary visibility. All triangle edges
 // use the same half-open sample rule. The reciprocal of camera depth is
 // affine on a projected plane, so the inner loop is a multiply-add and max.
-import .world;
+import .accel;
 import .jobs;
 import .window;
 import binary;
@@ -151,7 +151,8 @@ fn plan_tiles(w: const World&, cam: const View&, plan: EdgeSetup[>..]&, offsets:
 // The depth renderer can supply an already cleared strip. Other callers
 // get fresh visibility even when they reuse scratch across samples.
 fn rasterize_tile(cam: const View&, band: Band, offset: float2, hits: Visible[:], depth: f32[:],
-                  edges: const EdgeSetup[:], order: const i32[:], depth_ready: bool = false) {
+                  edges: const EdgeSetup[:], order: const i32[:], depth_ready: bool = false,
+                  masks: MaskProbe = MaskProbe {}) {
     assert(max(depth.len,hits.len) == (band.end-band.top)*cam.width);
     if !depth_ready && depth.len != 0 { clear_blank(depth,blank_depth); }
     for &h in hits { h.q = 0.0; }
@@ -159,6 +160,7 @@ fn rasterize_tile(cam: const View&, band: Band, offset: float2, hits: Visible[:]
     let oy: f64 = offset.y;
     for k in order {
         let e .= edges[k];
+        let mask: i32 = if masks.indices.len > 0 { masks.indices[e.id] } else { -1 };
         let ay = e.ay+oy;
         let cy = e.cy+oy;
         let first = max(band.top,span_limit(ay,band.end));
@@ -184,7 +186,16 @@ fn rasterize_tile(cam: const View&, band: Band, offset: float2, hits: Visible[:]
                 if l >= r { continue; }
                 let base = (y-band.top)*cam.width;
                 let q0 = (e.az+(l-ax)*e.dx+(y-ay)*e.dy) as f32;
-                if hits.len == 0 {
+                if mask >= 0 {
+                    for x in l..r {
+                        let q = q0+step*(x-l);
+                        let old = if hits.len == 0 { depth[base+x] } else { hits[base+x].q };
+                        if q > old && mask_pixel(cam,masks,mask,x,y,q) {
+                            if hits.len == 0 { depth[base+x] = q; }
+                            else { hits[base+x] = Visible { q,e.id }; }
+                        }
+                    }
+                } else if hits.len == 0 {
                     for &d,x in depth[base+l..base+r] {
                         let q = q0+step*x;
                         if q > d { d = q; }
@@ -220,7 +231,7 @@ var depth_pages = DepthBuffer {};
 let blank_depth: f32[2048] = [0.0; 2048];
 
 fn render_depth(edges: const EdgeSetup[:], offsets: const i32[:], order: const i32[:],
-                cam: const View&, jobs: i64, crop: Window = Window {}) {
+                cam: const View&, jobs: i64, crop: Window, tree: const Tree&) {
     let dst .= depth_pages;
     let area = frame_window(crop,cam.width,cam.height);
     let count = cam.width*cam.height;
@@ -253,7 +264,7 @@ fn render_depth(edges: const EdgeSetup[:], offsets: const i32[:], order: const i
             if end*cam.width > blank { clear_blank(tile_depth,blank_depth); }
             let span = order[offsets[tile]..offsets[tile+1]];
             if span.len > 0 {
-                rasterize_tile(cam,Band { top,end },float2_0,none,tile_depth,edges,span,true);
+                rasterize_tile(cam,Band { top,end },float2_0,none,tile_depth,edges,span,true,mask_probe(tree));
                 for &q in tile_depth { if q > 0.0 { q = 1.0/q; } }
             }
             tile = if dynamic { first+take_tile() } else { tile+total };
