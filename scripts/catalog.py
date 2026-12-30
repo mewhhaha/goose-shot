@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # Goose modules also contain renderer internals. Select the author-facing names
 # here and read every overload, field and default from the actual source.
 MODULES = {
-    "shot": ("films", "film render render_covered save_frame append_pose"),
+    "shot": ("films", "film save_frame append_pose"),
+    "frame_render": ("films", "render render_covered"),
+    "impostor": ("impostors", "Ring ViewData RingBake bake_ring save_ring ring_index"),
     "sprites": ("sprites", "Settings Layout Sheet plan rect begin push metadata sidecar save"),
     "options": ("films", "Film fail"),
     "events": ("events", "Marker Range Kind Signal Clip bake seconds active poll encode save"),
@@ -27,6 +29,7 @@ MODULES = {
     "solidify": ("modeling", "solidify"),
     "sdf": ("modeling", "sphere box cylinder torus capsule union intersect subtract shell "
             "smooth_union smooth_intersect smooth_subtract Grid Stats surface"),
+    "daylight": ("daylight", "Cycle Haze Sky Rig evaluate radiance setup transmission composite render save"),
     "textures": ("textures", "pattern_texture texture_linear texture_rgb texture_rgba load_texture load_environment "
                  "environment_color material_color Pigment sample_material"),
     "bake_texture": ("bake_texture", "bake_texture"),
