@@ -16,6 +16,8 @@ build/shield --allow-files . -- --at f0 --spp 48 --input build/shield.glb --vari
 build/shield --allow-files . -- --at f0 --spp 48 --input build/shield.glb --variant Tide --still build/tide.png
 ```
 
+For a runtime team switch with chipped paint and a baked relief, see [Wayfinder in Godot](wayfinder.md).
+
 ## Name and bind a look
 
 ```goose
