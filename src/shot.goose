@@ -47,6 +47,7 @@ import .erosion;
 import .soft;
 import .solid;
 import .fracture;
+import .fracture_bonds;
 import .rock;
 import .species;
 import .foliage;

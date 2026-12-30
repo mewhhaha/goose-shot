@@ -53,6 +53,10 @@ fn draw(s: Scene&, f: Frame) {
 fn main() { film(Film { title: "Stack", frames: 54, fps: 30 }, draw); }
 ```
 
+A fractured prop can start with [breakable bonds](bonds.md) between
+pieces. An impulse or an ordinary collision can release a shared face
+and emit a debris event.
+
 ## Bodies and contacts
 
 `rigid::Body` takes a `shape` plus the initial pose and surface properties.
