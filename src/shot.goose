@@ -15,6 +15,7 @@ import .groom;
 import .scatter;
 import .water;
 import .corridor;
+import .biome;
 import .terrain;
 import .erosion;
 import .soft;
