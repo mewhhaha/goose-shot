@@ -82,7 +82,48 @@ fn check_focus() {
     }
 }
 
+fn check_lens_order() {
+    var s = Scene {};
+    var model = Mesh {};
+    torus(model,0.78,0.15,64,16);
+    instance(s,add_mesh(s,model),Transform {}, Material {
+        albedo: v(0.52,0.24,0.10), emission: v(0.013,0.024,0.038)
+    });
+    s.environment = v(0.02,0.04,0.08);
+    s.camera = Camera { eye: v(0.5,2.1,3.8), aim: float3_0, focus: 4, aperture: 0.1, blades: 5 };
+    area_light(s,v(0,3,2),float3_0,v(0,1,0),1.2,0.9,v(21,17,13));
+    var reference: float3[>..] = [];
+    var actual: float3[>..] = [];
+    let area = Window { 9,13,71,55 };
+    for samples in [2,3,4] {
+        var cfg = Render { width: 97, height: 83, spp: samples, bounces: 2, seed: 479 };
+        for pass in [Pass.Beauty, Pass.Position] {
+            cfg.pass = pass;
+            cfg.jobs = 1;
+            render(s,cfg,reference);
+            cfg.jobs = samples;
+            render(s,cfg,actual);
+            assert(bytes_of(reference[..]) == bytes_of(actual[..]));
+            render(s,cfg,actual,area);
+            for y in area.height {
+                let i = (area.y+y)*cfg.width+area.x;
+                assert(bytes_of(reference[i..i+area.width]) == bytes_of(actual[area.width*y..area.width*(y+1)]));
+            }
+        }
+    }
+    // The point shader adds emitted and reflected light separately.
+    // Preserve the accumulation order across samples on the same pixel.
+    s.lights.clear();
+    point_light(s,v(0,3,2),v(10,9,7));
+    var cfg = Render { width: 97, height: 83, spp: 4 };
+    render(s,cfg,reference);
+    cfg.jobs = 4;
+    render(s,cfg,actual);
+    assert(bytes_of(reference[..]) == bytes_of(actual[..]));
+}
+
 fn main() {
+    check_lens_order();
     check_limits();
     check_pupil();
     check_area();

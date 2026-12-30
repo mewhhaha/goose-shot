@@ -670,9 +670,9 @@ var color_pages = ColorBuffer {};
 let blank_rgb = [float3 { 0.0,0.0,0.0 }; 2048];
 let blank_hit = [Visible { 0.0,0 }; 2048];
 
-fn reserve_color(cfg: Render) -> i64 {
+fn reserve_color(cfg: Render, copies: i64 = 1) -> i64 {
     let dst .= color_pages;
-    let count = cfg.width * cfg.height;
+    let count = cfg.width * cfg.height * copies;
     let tiles = (cfg.height+TILE_H-1) / TILE_H;
     var n = min(tiles, cfg.jobs);
     if dst.storage.len < count + 2*GUARD {
@@ -696,12 +696,22 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
     let area = frame_window(crop,cfg.width,cfg.height);
     let first = area.y/TILE_H;
     let tiles = (area.y+area.height+TILE_H-1)/TILE_H;
-    let n = min(tiles-first,reserve_color(cfg));
-    let dst .= color_pages;
+    let fixed = shaders.offsets.len != 0;
     let count = cfg.width * cfg.height;
+    // For dense models at small sizes, repeating every lens projection
+    // in every worker costs more than summing the separate color plates.
+    // Cap the extra storage at 9 MiB. Keep large images divided by row.
+    // The direct point shader can add emission and reflection separately.
+    // Combining those terms per sample would change the summation order.
+    let point = grid.size > 0 && cfg.bounces == 1;
+    let by_lens = !fixed && !point && cfg.spp == cfg.jobs && cfg.spp > 1 && cfg.spp <= 4 &&
+                  tiles-first >= cfg.spp && count <= 262144 && count <= 6*w.facets.len;
+    let copies = if by_lens { cfg.spp } else { 1 };
+    let n = min(tiles-first,reserve_color(cfg,copies));
+    let split = by_lens && n > 1;
+    let dst .= color_pages;
     let blank = dst.blank;
     let pixels = dst.storage[GUARD..GUARD+count];
-    let fixed = shaders.offsets.len != 0;
     // A black upper margin can stay untouched between exposures.
     let black = cfg.pass != Pass.Beauty || (s.environment_texture < 0 && s.environment == float3_0);
     dst.blank = if fixed && black && cfg.height == area.height { empty_prefix(shaders.offsets,cfg.width,cfg.height) } else { 0 };
@@ -748,27 +758,52 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                 tile = if dynamic { first+take_tile() } else { tile+total };
             }
         } else {
-            for sample in cfg.spp {
+            // With a separate plate, a worker owns the entire lens
+            // sample. Otherwise it owns the same rows at every sample.
+            let step = if split { 1 } else { total };
+            var sample = if split { lane } else { 0 };
+            while sample < cfg.spp {
                 let pixel = pixel_sample(sample,cfg.spp,cfg.seed);
                 let lens = lens_sample(sample,cfg.spp,cfg.seed,balanced_samples(cfg));
                 let cam = view(s.camera,cfg.width,cfg.height,pixel,lens);
                 // Changing the lens moves the origin. Reproject for this sample
                 // so the perspective and the physical focus plane agree.
                 plan_tiles(w,cam,edges,offsets,order,s.materials);
-                var tile = first+lane;
+                let start = GUARD + (if split { sample*count } else { 0 });
+                let plate = dst.storage[start..start+count];
+                var tile = if split { first } else { first+lane };
                 while tile < tiles {
                     let top = tile*TILE_H;
                     let end = min(top+TILE_H,cfg.height);
                     let band = Band { top, end };
                     let hits = storage[..cfg.width*(end-top)];
-                    if sample == 0 && end*cfg.width > blank {
-                        clear_blank(pixels[top*cfg.width..end*cfg.width],blank_rgb);
+                    if (split || sample == 0) && start-GUARD+end*cfg.width > blank {
+                        clear_blank(plate[top*cfg.width..end*cfg.width],blank_rgb);
                     }
                     rasterize_tile(cam,band,float2_0,hits,none,edges,order[offsets[tile]..offsets[tile+1]]);
-                    shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels,area);
-                    tile += total;
+                    shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,plate,area);
+                    tile += step;
                 }
+                sample += if split { total } else { 1 };
             }
         }
     };
+    if split {
+        // Preserve the sample order and f32 rounding of the serial loop.
+        // Cropped exposures only initialized the strips touching the window.
+        let start = first*TILE_H*cfg.width;
+        let end = min(cfg.height,tiles*TILE_H)*cfg.width;
+        let source = dst.storage[GUARD..GUARD+copies*count];
+        for i in start..end {
+            let p .= pixels[i];
+            const for <k> in [1,2,3] {
+                if k < copies {
+                    let v .= source[k*count+i];
+                    p.x += v.x;
+                    p.y += v.y;
+                    p.z += v.z;
+                }
+            }
+        }
+    }
 }
