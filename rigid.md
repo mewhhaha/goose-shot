@@ -53,6 +53,10 @@ fn draw(s: Scene&, f: Frame) {
 fn main() { film(Film { title: "Stack", frames: 54, fps: 30 }, draw); }
 ```
 
+A fractured prop can start with [breakable bonds](bonds.md) between
+pieces. An impulse or an ordinary collision can release a shared face
+and emit a debris event.
+
 ## Bodies and contacts
 
 `rigid::Body` takes a `shape` plus the initial pose and surface properties.
@@ -115,5 +119,59 @@ axes. Face contacts clip the opposing face to the support area. The impulse
 solver reuses nearby contact forces, alternates its sweep direction and
 limits tangential impulse by the Coulomb friction bound. Positional repairs
 are kept separate from physical velocity. The supported shapes are solid
-uniform spheres, oriented boxes and fixed planes. Arbitrary mesh collision,
-articulated joints and deforming bodies are outside this module.
+uniform spheres, oriented boxes and fixed planes. For attached bodies and
+skeleton handoff see [joints and ragdolls](joints.md). Arbitrary mesh
+collision and deforming bodies remain outside this module.
+
+## Collision shapes in game engines
+
+The sample [Godot 4 importer](../engine/godot/goose_bodies.gd) reads a
+versioned body description from glTF. Try it with Cascade.
+
+```sh
+./goose-shot cascade --export-animation build/cascade.glb
+```
+
+Copy the GLB and the importer into the Godot project. Load the initial
+pose with physics enabled, add a floor to the level and apply an impulse.
+For playback of the recorded clip, pass `false` as the second argument.
+This alternative creates no colliders. Physics mode removes the animation
+players before the scene enters the tree, including any unrelated tracks.
+
+```gdscript
+var bodies = preload("res://goose_bodies.gd")
+var row = bodies.load_scene("res://cascade.glb", true)
+add_child(row)
+await get_tree().physics_frame
+row.get_node("Domino0").apply_impulse(Vector3(0.61, 0, 0), Vector3(0, 0.39, 0))
+```
+
+In Goose, create the visual instances using **body-local** transforms.
+Call `rigid::bind_body(scene, name, body, pose, visual_ids, offset)` and
+check its error string. The body pose is a world-space translation and
+unit quaternion. List the instance indices once, in child order. The
+optional collider offset defaults to zero. Call `evaluate_nodes(scene)`
+to update render poses outside a film. The glTF writer creates a meshless,
+unit-scale scene root with a mesh child for each part. Unbound meshes
+such as the backdrop stay visual only. Parent transforms, animated scale,
+duplicate bindings and missing instance IDs are rejected for bodies.
+
+Each body's `node.extras.goose_body` object uses version 1. Distances
+are metres in glTF's right-handed, Y-up axes. The metadata is a Goose Shot
+convention. Generic readers can ignore it and play the ordinary animation.
+
+| Key | Meaning |
+| --- | --- |
+| `version` | Integer 1 |
+| `shape` | `box` with positive local XYZ half extents in `half`, or `sphere` with positive `radius` |
+| `offset` | Local XYZ distance from the body origin to the collider center |
+| `mass` | Kilograms, zero means a static obstacle |
+| `friction`, `restitution` | Nonnegative friction and bounce fraction from 0 to 1 |
+| `velocity`, `angular_velocity` | Initial world XYZ in m/s and radians/s from the body definition |
+
+Starting velocities describe the supplied body, even if a later frame
+is exported. Gravity, ground planes, impulses and solver settings belong
+to the game. Contact mixing and trajectories can differ between solvers.
+The [engine test](interchange.md#test-cascade-in-a-game-engine) checks
+both ownership modes, collider sizes, an offset static sphere and a real
+off-center impulse with gravity disabled.

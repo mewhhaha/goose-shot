@@ -77,6 +77,9 @@ Changing the sample count or block size restores the usual sampling.
 In Goose, opt in with `Render.balanced_preview`. Both `--info` and
 `--measure` report whether the sampling pattern is active.
 
+[`--filter-gloss`](gloss.md) reduces specular shimmer from distant roughness
+and normal maps. This works independently of sample count and shading rate.
+
 `--shade-block 2` and `--shade-block 4` group pixels into blocks up to 2×2
 and 4×4 respectively. Each camera sample keeps its own coverage, depth and
 lens projection. The renderer shifts the blocks across samples. Within
@@ -136,7 +139,7 @@ before rendering. Omit the window to render the full frame.
 ./goose-shot celadon --at f57 --set lift=200 --set key_x=-3.1 --still build/lift.png
 ```
 
-`--info` is JSON. `--lint` builds and checks geometry, material and camera data for every selected frame. `--scout` reports projected instance bounds and whether vertices fall outside the view. Clipping is normal for studio floors and backdrops. `--pick` traces a pinhole ray and prints the object, material, triangle, axial depth, shading normal and UV. Use these commands before committing to a long render.
+`--info` is JSON. `--lint` builds and checks geometry, material and camera data for every selected frame. `--scout` reports projected instance bounds and whether vertices fall outside the view. Clipping is normal for studio floors and backdrops. `--pick` traces the center ray for one pixel and prints the object, material, triangle, axial depth, shading normal and UV. Use these commands before committing to a long render.
 
 For [framing and continuity checks](qa.md), `--qa` examines the selected poses without rendering. The example above follows object 1, the orange sphere, through every frame and checks a 12-pixel inset. It emits one JSON line per pose and a summary. With `--qa-strict`, any finding sets the exit status to 3.
 
@@ -157,18 +160,18 @@ record for the upper-left pixel. A miss looks like this.
 
 Each stdout line is a separate JSON object. Use `--pick`, `--scout` or
 both with `--json`. Supply `--at` or `--range` to select poses. The default
-is frame zero. Queries use the nominal frame time, a pinhole camera and
+is frame zero. Queries use the nominal frame time, the lens center and
 zero-based pixel centers. Run rendering, shutter sampling, exports, lint,
 QA and timing commands separately.
 
 | Record | Fields |
 | --- | --- |
-| Scout | `object`, `mesh` and `material` are zero-based scene indices. `bounds` is `[[min_x,min_y],[max_x,max_y]]` in pixels. `depth_range` gives the nearest and farthest axial depths. Both use referenced vertices at or beyond the near plane. |
-| Scout clipping | `clipped` means at least one referenced vertex is closer than the near plane or outside the image. When all are closer, `behind` is true and both ranges are null. These bounds do not test occlusion. |
+| Scout | `object`, `mesh` and `material` are zero-based scene indices. `bounds` is `[[min_x,min_y],[max_x,max_y]]` in pixels. `depth_range` gives the nearest and farthest axial depths. Both use referenced vertices between the near and far planes. |
+| Scout clipping | `clipped` means at least one referenced vertex lies outside the camera depth interval or the image. When all lie outside the depth interval, `behind` is true and both ranges are null. These bounds do not test occlusion. |
 | Pick hit | `hit` is true. The same three indices identify the surface, and `triangle` indexes the posed world triangles. `position` is the world point. `front` reports a front-facing hit. |
 | Surface coordinates | `face` is the zero-based triangle index in the object's own mesh. `weights` contains three barycentric weights in that face's original corner order, even on a mirrored instance. |
-| Scale | `depth` measures along the camera axis. `distance` measures from the eye along the ray. `units_per_pixel` gives the width of one pixel in scene units on a plane parallel to the image at this depth. |
-| Directions | `geometric_normal` is the face normal oriented toward the eye. `normal` includes smooth shading and normal mapping. `view_dir` points from the hit to the eye. `reflect_dir` points from the hit toward a mirror reflection. All are world-space unit vectors. |
+| Scale | `depth` measures along the camera axis. `distance` measures from the pixel’s ray origin. `units_per_pixel` gives the width of one pixel in scene units on a plane parallel to the image at this depth. |
+| Directions | `geometric_normal` is the face normal oriented toward the eye. `normal` includes smooth shading and normal mapping. `view_dir` points back along the primary ray. `reflect_dir` points from the hit toward a mirror reflection. All are world-space unit vectors. |
 | Texture and material | `uv` is the interpolated mesh UV. `texture_uv` includes the material transform before wrapping. `albedo` and `emission` are linear RGB. These colors and `roughness`, `metallic`, `clearcoat`, `coat_roughness` and `transmission` include map samples. The other factors are `ior` and `normal_scale`. |
 
 To follow the same spot as a mesh bends, keep the picked face and weights.
@@ -196,7 +199,7 @@ gives an empty array. Indices start at zero. Each entry has these fields.
 
 | Fields | Meaning |
 | --- | --- |
-| `index`, `kind`, `slot` | Report order follows `s.lights` (`point` or `panel`), then `s.suns` (`sun`). `slot` indexes the corresponding scene array. |
+| `index`, `kind`, `slot` | Report order follows `s.lights` (`point`, `spot` or `panel`), then `s.suns` (`sun`). `slot` indexes the corresponding scene array. |
 | `samples`, `tested`, `visible` | Total samples, samples facing both receiver and emitter, and how many of those reached the light. Shadow tests include camera-hidden meshes and panels with `cast_shadow` enabled. |
 | `visibility`, `occluded`, `partially_occluded` | Visibility is `visible / tested`. When `tested` is zero it reads zero and both flags are false. Otherwise the flags mean all or some tested rays were blocked. |
 | `rgb`, `unoccluded_rgb`, `luma`, `unoccluded_luma` | Direct scene-linear RGB and luminance with and without blockers. Highlights and distance affect each sample's brightness, so a half-visible light can lose more than half its energy. |
@@ -224,7 +227,47 @@ let position = track(f.time,keys);
 
 List keys in increasing seconds. Each key sets the outgoing easing. The hold, linear, smooth, in and out modes use `Ease.Hold`, `Ease.Linear`, `Ease.Smooth`, `Ease.In` and `Ease.Out`. For custom timing use `bezier(t,x1,y1,x2,y2)`. The helper solves the time coordinate of the cubic before evaluating its value.
 
+## Fixed-scale isometric tiles
+
+![Two isometric tiles with pine trees and a cabin](isometric.png)
+
+Set `Camera.ortho_height` or `--ortho HEIGHT` to a positive vertical span
+in world units. The horizontal span is `HEIGHT × width / height` and every
+world unit spans `height / HEIGHT` pixels on either camera axis. The scale
+is independent of depth. Zero restores the perspective default.
+
+[The example](../examples/game/isometric.goose) aims down a cube diagonal
+with Y up. Frame 0 contains both tiles. Frames 1 and 2 render the same
+geometry one tile at a time, keeping the camera and tile origins fixed.
+
+```sh
+./goose-shot examples/game/isometric.goose --at f0 --still build/crossing.png
+./goose-shot examples/game/isometric.goose --at f1,f2 --stills build/tiles --ortho 3.64
+./goose-shot orbit --at f0 --size 160x96 --ortho 3 --pick 80,48 --json
+```
+
+With a span of 3 at 160×96, each pixel covers 1/32 of a unit. A crop keeps
+this scale. Use `camera_origin(cam,x,y)` and `camera_ray(cam,x,y)` together.
+Parallel rays start at different points on the plane through the eye and
+travel along the camera axis. Both `distance` and `depth` in a pick measure
+the distance from that plane. Geometry closer than `near` is clipped for
+both projections.
+
+Orthographic cameras ignore field of view, aperture, pupil shape and focus
+during rendering. Keep valid lens settings for switching back to perspective.
+Shutter blur and spatial antialiasing still work. With `--input`, `--fit`
+adjusts the span for each pose. Omit it to preserve the scale across tiles.
+For independent layers, use linear depth to choose the nearest covered
+pixel when they overlap. Shadows cast onto another tile require both tiles
+in the lighting scene. The [pixel comparison](../tests/orthographic_export.py)
+uses albedo and depth at one sample to isolate projection from lighting.
+
 ## Frame the shot
+
+Use [glTF cameras and punctual lights](cutscene.md) to import or export
+the framing and direct light nodes. `Camera.aspect` optionally fixes the
+gate ratio and `Camera.far` sets an upper clip distance. Zero defaults to
+the viewport ratio and unlimited far depth respectively.
 
 The world is right-handed with Y up. `Camera.fov` is vertical in degrees. The camera looks from `eye` to `aim`. `near` clips triangles against the image plane. `focus` is axial distance, and `aperture` is a lens radius. `photograph(eye, aim, focus, sensor_height, focal, stop)` computes the lens from a sensor and f-stop. Use the same length units for sensor height, focal length and scene coordinates. `orbit(aim, radius, yaw, rise, fov)` takes yaw in radians.
 
@@ -233,7 +276,7 @@ The world is right-handed with Y up. `Camera.fov` is vertical in degrees. The ca
 ./goose-shot orbit --at f12 --shutter 180 --temporal 6 --spp 4 --still build/moving.png
 ```
 
-A positive shutter angle enables motion blur. Each temporal sample rebuilds the scene at the midpoint of a slice of the exposure, starting at the nominal frame time. Specifying just a positive angle selects four time samples. Specifying just a count above one uses a 180° shutter. An explicit `--shutter 0` gives one unshifted pose. With a positive angle and `--temporal 1`, the single pose is at the midpoint of the exposure. Spatial samples and temporal samples multiply. One spatial sample uses the center of the pixel and lens. Depth always uses one pinhole sample per time.
+A positive shutter angle enables motion blur. Each temporal sample rebuilds the scene at the midpoint of a slice of the exposure, starting at the nominal frame time. Specifying just a positive angle selects four time samples. Specifying just a count above one uses a 180° shutter. An explicit `--shutter 0` gives one unshifted pose. With a positive angle and `--temporal 1`, the single pose is at the midpoint of the exposure. Spatial samples and temporal samples multiply. One spatial sample uses the center of the pixel and lens. Depth always uses the pixel center and lens center at each time.
 
 Use the same shutter settings with `--lint` to validate every pose that
 the render will sample. For example, `--at f12 --shutter 180 --temporal 4`
@@ -347,7 +390,7 @@ Set `sunlight=0` to restore the studio lighting.
 
 ### Choose a material and bounce count
 
-`Material` exposes albedo, metallic, roughness, emission, IOR, clearcoat, coat roughness and transmission. Use `ior: 1.0` on a matte dielectric for pure diffuse reflection. Transmission is ideal refraction with an air boundary and entry tint. Use consistent outward winding on closed volumes and allow enough bounces to leave them. Shadow rays treat geometry as opaque. Nested media, rough transmission and refractive caustics are unsupported.
+`Material` exposes albedo, metallic, roughness, emission, IOR, clearcoat, coat roughness and transmission. Use `ior: 1.0` on a matte dielectric for pure diffuse reflection. Transmission defaults to ideal refraction with an air boundary and entry tint. Turn on [rough transmission](frost.md) to frost or etch the glass. Use consistent outward winding on closed volumes and allow enough bounces to leave them. Shadow rays treat geometry as opaque. Nested media and refractive caustics are unsupported.
 
 At one bounce, the renderer counts visible emission and direct light from points, panels and suns. The environment is visible on a miss. Select two or more bounces for indirect illumination, reflected geometry and light from the environment. The path pass samples diffuse and visible GGX normals. It combines light and material samples with multiple importance sampling, then uses Russian roulette on long paths. Sharp surfaces also sample reflected panels and sun disks on the final bounce so a tiny highlight can be resolved without tracing another full path. Increase samples for small sources, glossy highlights and deep paths.
 
@@ -377,6 +420,8 @@ their original instance and triangle numbers. Exported geometry includes
 the panel. OBJ and glTF do not carry the camera visibility setting.
 
 ### Override material maps and the sky
+
+Preview a [named material variant](variants.md) with `--variant NAME`. Export keeps the default and every mapping.
 
 For external images, `--map 0=wood.png` modulates the first material. `--environment studio.hdr --env-rotation 45 --env-strength 1.3` sets a latitude-longitude background with a Y rotation in degrees. See the [texture guide](textures.md) for image conventions.
 
@@ -443,7 +488,7 @@ film rejects a destination that refers to a file passed with `--input`,
 separate from any external images or buffers referenced inside a model.
 Other existing stills and model exports can be replaced.
 
-`--still FILE` defaults to frame zero. `--stills DIR` defaults to the whole film. `--range 10:19` includes both endpoints. For sparse review frames, use an increasing, comma-separated list such as `--at f0,0.5s,f32`. Multiple images require `--stills DIR`, `--pipe` or a movie command. Sequence names have six digits and preserve original frame numbers. With `--stills`, select `--format png`, `ppm`, `exr` or `pfm`. For one `--still`, the extension selects the format. PNG and PPM carry display RGB. EXR and PFM hold linear floating-point values before grading. `--exposure` is a multiplier. See [grading](grade.md).
+`--still FILE` defaults to frame zero. `--stills DIR` defaults to the whole film. `--range 10:19` includes both endpoints. For sparse review frames, use an increasing, comma-separated list such as `--at f0,0.5s,f32`. Use `--stills DIR`, [`--atlas FILE`](sprites.md), `--pipe` or a movie command for multiple frames. Sequence names have six digits and preserve original frame numbers. With `--stills`, select `--format png`, `ppm`, `exr` or `pfm`. For one `--still`, the extension selects the format. PNG and PPM carry display RGB by default. Add [`--transparent`](images.md#transparent-sprites) for RGBA PNGs. EXR and PFM hold linear floating-point values before grading. `--exposure` is a multiplier. See [grading](grade.md).
 
 | Pass | Output |
 | --- | --- |
@@ -458,6 +503,8 @@ Other existing stills and model exports can be replaced.
 | `depth` | Positive distance along the optical axis, zero on a miss. PNG and PPM show near as white, fading to black at `--depth-range` |
 | `object` | A deterministic color per instance |
 | `uv` | Fractional texture coordinates in red and green |
+
+Use [`--layers all`](layers.md) for a multilayer OpenEXR with scene-linear beauty, center depth, signed normals, emission and sample-weighted Cryptomatte object and material IDs.
 
 ```sh
 ./goose-shot silk --at f31 --pass normal --still build/normals.png

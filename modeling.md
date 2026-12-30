@@ -74,6 +74,9 @@ Supply positive sizes and at least three radial sides.
 | `lathe(m, path, segments)` | Smooth Y revolution with uniform V steps per profile point |
 | `lathe_profile(m, path, segments, crease_deg, arc_uv)` | Split normals where the turn exceeds the threshold in degrees. Enable `arc_uv` for uniform spacing by profile distance |
 
+For an existing hard-surface mesh, [bevel individual edges](bevel.md) or
+select by dihedral angle. This also handles triangulated panels.
+
 Walk a lathe profile up the outside and down the inside. Repeat its first
 point at the end to close a loop. A zero radius creates a fan at the axis.
 For a cyclorama, leave room for both flat spans by choosing
@@ -124,7 +127,14 @@ Use `recompute_normals(m)` after editing positions by hand. It averages
 area-weighted face normals at each shared index. Split edges retain
 independent shading.
 
+To reduce a finished static mesh for a game, [build levels of detail](lod.md)
+from triangle budgets or ratios. Level zero keeps the full source.
+
 ## Boolean sculpture
+
+See [digital clay](clay.md) to start with a field and edit it locally with replayable brushes.
+[Pinna](pinna.md) builds a sleeve from either clay or extruded polygons,
+checks elbow flexion and bakes the textured game asset.
 
 See [Estuary](../examples/estuary.goose) for a complete film. Its limestone
 form has two through-holes, one threaded with a swept copper loop. The film

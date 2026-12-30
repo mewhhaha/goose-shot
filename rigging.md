@@ -16,6 +16,12 @@ can jump to any frame, render frames out of order or sample motion blur.
 Export captures the geometry in the selected pose. The animated skeleton
 and shape controls live in the Goose source.
 
+For crossfades, masked gestures and additive motion, see [Mix joint actions](actions.md).
+
+See [Retarget motion and plant feet](retarget.md) for characters with different proportions.
+
+See [Bones, axes and moving landmarks](bones.md) for a mirrored arm study.
+
 ## Pose a chain
 
 Importing `shot` includes the `rig` namespace. Add each parent before its
@@ -96,6 +102,8 @@ destination meshes so the next sample starts in the same pose.
 
 ## Add a shape target
 
+See [Drive a face from dialogue cues](dialogue.md) for a reusable mouth track.
+
 A `rig::Delta` holds a vertex index, position offset and optional normal
 offset. Write a sparse list directly, or capture one from a sculpted mesh
 with identical vertex order, normal count and face indices. A topology
@@ -171,3 +179,121 @@ Check `ok` before placing an attachment. Missing faces or vertices,
 collapsed or nearly collinear edges, singular transforms and nonfinite
 inputs return `false` with an identity transform. Weights must be finite,
 nonnegative and have a positive sum. The sampler normalizes them.
+
+## Reach with joint limits
+
+For a position target on a longer arm, call `ik::solve` from a film that
+imports `shot`. This example gives the elbow 90 degrees of travel around
+its local Z axis. The wrist can swing 30 degrees around local X and twist
+15 degrees in either direction. The shoulder turns freely.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var arm = rig::Skeleton {};
+    let shoulder = rig::joint(arm, -1, float3_0);
+    let elbow = rig::joint(arm, shoulder, v(1,0,0));
+    let wrist = rig::joint(arm, elbow, v(1,0,0));
+    let tip = rig::joint(arm, wrist, v(1,0,0));
+    let limits = [
+        ik::Limit { elbow, v(0,0,1), 0, 1.57079633 },
+        ik::Limit { wrist, v(1,0,0), -0.26179939, 0.26179939, 0.52359878 }
+    ];
+    let goal = v(2,1.5,0);
+    let result = ik::solve(arm, shoulder, tip, goal, v(0,-2,0), limits);
+    assert(result.status == ik::Status.Reached && result.residual <= 0.00001);
+}
+```
+
+- Supply the goal and pole as points in skeleton space. The pole suggests
+  the first bend. The solver tries the opposite side if needed. Each limit
+  applies to a joint's local delta relative to its rest frame. Set
+  `min_twist` and `max_twist` in radians within ±π. `swing` is the cone
+  half-angle from zero to π. Zero makes a hinge. Equal twist bounds with
+  zero swing fix a joint. Give at most one limit per rotating joint.
+- The solver starts from bind rotations on the path from the chosen root
+  through the tip's parent. It preserves translations, parent poses and
+  the tip's local rotation. This makes seeking independent of earlier IK
+  calls when the other inputs are unchanged. Reapply authored translations
+  and ancestor poses before each solve if those are animated.
+- The optional last arguments are `tolerance` in scene units (default
+  0.00001) and `iterations` (default 96, valid range 1–1024). Each cyclic
+  coordinate descent sweep costs linear time in chain length. The setup
+  and final hierarchy evaluation visit the skeleton once each.
+- `ik::Status.Reached` means the tip is within tolerance.
+  `Constrained` returns the best legal pose sampled by the local search.
+  This can also mean the iteration budget ran out before convergence.
+  Inspect `residual` for the final tip distance and `iterations` for the
+  sweep count. `Invalid` leaves the rig unchanged, for example when a
+  limit references the tip, a link is shorter than 1e-7 scene units, or
+  the selected root is outside the chain. This solver targets position
+  and does not resolve mesh collisions.
+
+## Transfer a binding to a new mesh
+
+Put both meshes in the skeleton's rest space. Run `weights::transfer` once
+when building the asset. The resulting records follow the **target** vertex
+order and work directly with `rig::skin` on every frame. This example adds
+vertices to a panel and pins one corner to the parent joint.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var arm = rig::Skeleton {};
+    let shoulder = rig::joint(arm,-1,float3_0);
+    let elbow = rig::joint(arm,shoulder,v(0.1,0,0));
+    var coarse = Mesh {};
+    panel(coarse);
+    var detailed = Mesh {};
+    panel(detailed);
+    subdivide(detailed,1);
+    var source: rig::Weights[>..] = [];
+    for p in coarse.positions {
+        source.push(rig::pair(shoulder,elbow,p.x+0.5));
+    }
+    let edits = [weights::Correction { 0,rig::pair(shoulder,elbow,0.0) }];
+    let limits = weights::Settings { max_distance: 0.1, warn_distance: 0.02,
+                                     max_influences: 2, inspect_joint: elbow };
+    var binding = weights::Binding {};
+    let err = weights::transfer(binding,arm,coarse,source[..],detailed,limits,[],edits);
+    assert(err.len == 0 && binding.unmapped == 0);
+    for &report,i in binding.reports {
+        if report.far { print(i," distance ",report.distance); }
+        print(i," elbow ",report.inspected);
+    }
+    rig::orient(arm,elbow,spin(v(0,0,1),0.7));
+    var live = Mesh {};
+    rig::skin(live,detailed,arm,binding.weights[..]);
+}
+```
+
+The optional face mask after the settings takes one boolean per source
+triangle. An empty mask permits every face. Restrict it to the correct
+body part when nearby surfaces overlap. A spatial index finds the nearest
+point on any permitted nondegenerate face, including edges and corners.
+Exact distance ties choose the lowest source face index.
+
+Each source corner contributes its normalized weights in proportion to
+its barycentric coordinate. Empty corners contribute nothing. Duplicate
+joints merge before the largest one to four influences are selected.
+Equal weights favor the lower joint ID. `dropped` reports the discarded
+fraction before the retained weights are normalized. `inspected` is the
+final weight of the requested joint, or zero when absent or disabled.
+
+- `Projected` records carry the source face, its barycentric coordinates
+  and the distance in rest-space units. A distance above `warn_distance`
+  sets `far` and increments `warnings`, even for rejected projections.
+- `TooFar` retains that information for points beyond `max_distance`.
+  `NoSurface` means no usable triangle. `Unweighted` means no positive
+  influences. These three statuses increment `unmapped` and leave the
+  vertex unbound. The binding also counts permitted degenerate faces.
+- Pass the same corrections on subsequent transfers to keep manual edits.
+  They bypass projection and distance checks and use the same influence
+  limit. A positive correction gets `Corrected`. Remap the indices if
+  you reorder the target vertices.
+
+A nonempty error message means the inputs were invalid. Check for duplicate
+corrections, out-of-range indices, nonfinite values or a missing source
+record. The previous binding stays intact on error.

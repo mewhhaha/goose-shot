@@ -1,5 +1,17 @@
 # Textures and environment maps
 
+Use [triplanar projection](triplanar.md) to tile images across rocks and cliffs without UVs.
+
+[Vertex paint](vertex_colors.md) can tint a shared texture or supply an alpha mask.
+
+Set [the grain of brushed metal or the sheen of cloth](fibers.md) with image maps or constant factors.
+
+Try [subsurface scattering](subsurface.md) to soften shadows on wax, skin or jade.
+
+Project [decals](decals.md) across UV seams or polish just the roughness of a prop.
+
+Use [wear masks](wear.md) to mix paint and exposed metal on each instance.
+
 The [Endgame](../examples/endgame.goose) film uses two marble patterns for
 its board and a single walnut pattern for the rook, pawn and second king.
 Render the albedo pass to see the grain without lights, shadows or reflections.
@@ -74,8 +86,8 @@ filtering blends the four nearest texel centers in linear light. The first
 center is at `(0.5 / width, 0.5 / height)`.
 
 - `load_texture(s, path)` decodes PNG, JPEG or P6 PPM color as sRGB. Use
-  `load_texture(s, path, false)` for bytes already in linear space. Alpha
-  does not control opacity. Radiance HDR, RGBE and PFM maps always use
+  `load_texture(s, path, false)` for bytes already in linear space. PNG
+  alpha stays linear. Radiance HDR, RGBE and PFM maps always use
   linear RGB and can contain values above one.
 - `texture_rgb(s, width, height, bytes)` takes interleaved RGB bytes, top
   row first. The optional final argument also defaults to sRGB decoding.
@@ -88,7 +100,8 @@ Images are limited to 65,535 pixels per axis and 67,108,864 pixels total.
 
 ## Material maps
 
-The seven material texture slots share UVs, scale, rotation and offset.
+The material slots share scale, rotation and offset. Each selects UV set 0
+or 1 with [`Material.uv_sets`](interchange.md#lightmap-uvs-and-packed-occlusion).
 Each slot accepts a scene texture index or `-1` for its constant value.
 Sample PNG, JPEG and PPM data maps with `load_texture(s, path, false)` to
 preserve the numeric values. For normal or roughness maps, a lossless
@@ -100,6 +113,8 @@ always read as linear.
 | `texture` | `--map 0=clay.png` | Linearized RGB multiplies `albedo` |
 | `normal_texture` | `--map 0.normal=detail.png` | Raw RGB encodes a tangent-space normal |
 | `metallic_roughness_texture` | `--map 0.metallic-roughness=surface.png` | Raw green multiplies `roughness` and blue multiplies `metallic` |
+| [`roughness_map`](roughness.md) | `--map 0.roughness=finish.png` | Override just roughness or invert a smoothness channel |
+| `occlusion_texture` | `--map 0.occlusion=surface.png` | Raw red controls indirect light |
 | `emission_texture` | `--map 0.emission=glow.png` | Linearized RGB multiplies `emission` |
 | `clearcoat_texture` | `--map 0.clearcoat=glaze.png` | Raw red multiplies `clearcoat` |
 | `coat_roughness_texture` | `--map 0.coat-roughness=glaze.png` | Raw green multiplies `coat_roughness` |
@@ -107,15 +122,22 @@ always read as linear.
 
 Use `metallic: 1.0, roughness: 1.0` to take both factors directly from a
 packed map. Use a nonzero emission factor to light up the emissive map.
-The metallic-roughness slot ignores red. You can also generate a pattern
-in Goose and pass its index to any of these fields.
+To use the red channel for ambient occlusion, set `occlusion_texture` to
+the same index as `metallic_roughness_texture`. Indirect light is multiplied
+by `1 + occlusion_strength * (red - 1)`. The strength defaults to 1 and
+must be in [0, 1]. Zero preserves the original light. Direct light and
+emission remain unchanged. You can also generate a pattern in Goose and
+pass its index to any of these fields.
+
+For thin highlights on moving props, [filter gloss](gloss.md) with a
+projected footprint and a shared set of mip levels.
 
 For patchy varnish, put coating coverage in red and coating roughness in
 green. Load the image once with `load_texture(s, "glaze.png", false)` and
 use its index for both coat slots. Set `clearcoat: 1.0, coat_roughness: 1.0`
 to use the channels directly. The default `clearcoat` and `transmission`
 are zero, so assigning a map alone leaves those effects off. Transmission
-controls ideal refraction. Give the path enough bounces to leave the object.
+controls the refracted fraction. See [rough transmission](frost.md) for etched masks. Give the path enough bounces to leave the object.
 
 The tangent frame uses the triangle's UV derivatives, orthogonalized
 against the interpolated normal. It preserves mirrored UV handedness.
@@ -123,6 +145,9 @@ Normal maps follow glTF's positive Y convention. Set `normal_scale` to
 scale the X and Y components before normalization. At zero strength, on
 collapsed UVs or when the mapped normal points away from the viewer,
 shading falls back to the original surface normal.
+
+Transfer raised edges or sculpted detail onto a simpler mesh with a
+[high-to-low normal bake](normal_bake.md).
 
 Inspect the result with `--pass normal`, compare it with `--pass geometric`
 or use `--pick X,Y --json` to read sampled factors. See [baking](bake_texture.md)
@@ -147,3 +172,25 @@ To reuse an image index, set `s.environment_texture` directly and adjust
 `-1` for the constant `s.environment` color. The direct pass shows the sky
 on camera misses. Use `--bounces 2` or higher for indirect rays to collect
 light from the environment, and increase `--spp` for small bright sources.
+
+## Cutout materials
+
+For a leaf card or fence, supply a PNG to `load_texture` or interleaved
+RGBA bytes to `texture_rgba(s,width,height,bytes)`. Bind its index to
+`Material.texture` and set `alpha_mask: true`. The camera, depth pass,
+picking and shadow rays discard the surface when the base color's
+linear alpha multiplied by `Material.alpha` falls below `alpha_cutoff`.
+Equality is visible. The defaults are factor 1 and cutoff 0.5. RGB maps
+and procedural pigments contribute alpha 1. Alpha uses the color map's
+UVs and bilinear repeat filtering. `sample_material` returns the product
+and `--pick --json` reports it for the first visible surface.
+
+Default glTF `OPAQUE` keeps every surface visible regardless of alpha.
+`MASK` round-trips the threshold and alpha factor. `BLEND` returns an
+unsupported-mode error. This binary test does not simulate translucency.
+The point-light path uses ray visibility for scenes with cutouts.
+[The checkerboard test](../tests/cutouts.goose) places a green object
+behind a red fence. After [engine setup](interchange.md#test-cascade-in-a-game-engine)
+run `python3 tests/engine/cutouts.py` to verify the imported Godot material.
+
+Use [surface shaders](shader.md) to mix textures with typed parameters, time or the viewing angle.

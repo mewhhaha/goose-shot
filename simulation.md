@@ -37,6 +37,9 @@ fn draw(s: Scene&, f: Frame) {
 fn main() { film(Film { title: "Beads" }, draw); }
 ```
 
+For a continuous medium, [drive smoke, dust and flame](volume.md) with
+the same particles and bake linear radiance and transmittance for playback.
+
 ## Particle timing
 
 `count` is the total number emitted. Particle `i` is born at
@@ -53,6 +56,8 @@ and linear drag analytically at each particle's age. A floor or sphere
 enables fixed steps with swept collision tests along the motion in each step.
 
 ## Draping a cloth
+
+For open triangle meshes, joined panels and sleeves, see [sewn garments](garment.md).
 
 [Silk](../examples/silk.goose) combines both simulation systems. A swept
 cord follows the four moving edges of the blue cloth. The film reuses its
@@ -120,3 +125,7 @@ collider. Cloth has no self-collision, particle-to-particle contact or
 coupling to the visible triangle meshes. Use separated colliders where
 possible. The particle solver handles up to four impacts per step. Increase
 `hz` for strong accelerations or multiple nearby obstacles.
+
+For grains that settle in a pile and hold a footprint, use a
+[granular bed](granular.md). It tracks the mass and packing of each
+column under a moving collider.

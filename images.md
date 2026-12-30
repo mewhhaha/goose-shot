@@ -6,8 +6,8 @@ selects the format. Paths are relative to the process working directory.
 
 ## Save a frame
 
-`src/image.goose` exposes two writers. Supply final sRGB values for
-`save_rgb` and scene-linear samples for `save_linear`. The writers apply
+`src/image.goose` exposes three writers. Supply final sRGB values for
+`save_rgb` and `save_rgba` and scene-linear samples for `save_linear`. The writers apply
 no exposure, tone curve or transfer function. An empty error string means
 success. Saves replace the destination atomically.
 
@@ -34,11 +34,45 @@ fn main() {
 | --- | --- | --- |
 | `save_rgb(path, w, h, bytes)` | `.png` | RGB8 with the sRGB chunk, per-row filtering and lossless DEFLATE |
 | `save_rgb(path, w, h, bytes)` | `.ppm` | Binary P6 RGB8 |
+| `save_rgba(path, w, h, bytes)` | `.png` | Straight RGBA8 with linear alpha, four bytes per pixel |
 | `save_linear(path, w, h, colors)` | `.exr` | OpenEXR v2, one part, uncompressed scanlines, full float32 B, G and R channels |
 | `save_linear(path, w, h, colors)` | `.pfm` | Little-endian RGB float32, stored bottom row first |
 
 Use `w * h * 3` bytes for RGB8 or `w * h` values of type `float3` for
 linear images. EXR and PFM preserve negative values and highlights above one.
+
+## Transparent sprites
+
+Use `--transparent` with `--still` or `--stills` for straight-alpha PNGs.
+The default remains RGB. The flag also applies to the default `still.png`.
+[Multilayer EXR](layers.md) also supports transparency with premultiplied linear RGB. PPM pipes, movies, PFM and single-pass EXR do not accept this option.
+
+```sh
+./goose-shot examples/game/isometric.goose --at f0 --spp 16 --transparent --still build/crossing.png
+./goose-shot examples/game/isometric.goose --at f1,f2 --transparent --stills build/cells --resume
+```
+
+A camera miss contributes zero color and zero coverage. Masked holes behave
+like misses, so another object can show through. A surviving hit contributes
+one unit of coverage, including glass. Reflections, refracted views and
+indirect lighting still use the environment. Transparent output records the
+glass as shaded in the scene. It cannot refract a background added later.
+
+The renderer averages premultiplied linear color and hit coverage over
+spatial and shutter samples. The depth pass has one spatial sample per
+shutter time. Denoising normalizes each filter by covered area. Bloom uses
+covered light and leaves coverage unchanged, so it stays inside the silhouette.
+RGB is divided by coverage before tone mapping and saved with straight
+alpha. Uncovered pixels are transparent black. For compositing, decode sRGB
+to linear light first, then use `foreground * alpha + background * (1 - alpha)`.
+Alpha already represents a linear fraction. Select a new sequence directory
+when changing between RGB and RGBA with `--resume`.
+
+In Goose, `render_covered(s, cfg, pixels, alpha)` fills a premultiplied
+`float3[>..]` array and a separate `f32[>..]` coverage array. Call
+`save_frame(path, cfg, grade, pixels, false, alpha)` for a full-frame PNG.
+Supply one finite coverage value from 0 to 1 per pixel.
+For already graded straight RGBA8 data, call `save_rgba` directly.
 
 ## Load a texture
 
@@ -63,7 +97,9 @@ fn main() {
 ```
 
 - **PNG** accepts grayscale, RGB, palette, gray-alpha and RGBA with their
-  standard bit depths, including Adam7 interlacing. Alpha is dropped.
+  standard bit depths, including Adam7 interlacing. `load_rgb` drops
+  alpha. `load_texture` retains linear alpha and PNG transparency keys
+  for [cutout materials](textures.md#cutout-materials).
   Grayscale becomes RGB. For 16-bit samples the reader keeps the high byte.
   Returned values remain in the file's encoding. Profiles are ignored.
 - **JPEG** accepts `.jpg` and `.jpeg` files with 8-bit Huffman-coded
