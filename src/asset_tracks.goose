@@ -2,12 +2,14 @@
 // even when several nodes share one mesh and one material variant.
 namespace asset;
 import .scene_nodes;
+import .events;
 
 struct TransformTarget { node: i64, path: const u8[:] }
 struct TransformClip {
     times: const f32[:] = [],
     poses: const Transform[:] = [],
     targets: const TransformTarget[:] = [],
+    name: const u8[:] = "",
 }
 
 // Divide by the largest component first so squaring a finite, nonzero
@@ -91,7 +93,13 @@ fn write_tracks(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
     bin.append(bytes_of(clip.times));
     view++;
 
-    text.append(",\"animations\":[{\"samplers\":[");
+    text.append(",\"animations\":[{");
+    if clip.name.len > 0 {
+        text.append("\"name\":");
+        json::format_string(text,clip.name);
+        text.push(',');
+    }
+    text.append("\"samplers\":[");
     for &target,i in clip.targets {
         if i != 0 { text.push(','); }
         format(text, "{\"input\":", input, ",\"output\":", input+1+i, ",\"interpolation\":\"LINEAR\"}");

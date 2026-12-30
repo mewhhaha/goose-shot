@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULES = {
     "shot": ("films", "film render append_pose"),
     "options": ("films", "Film fail"),
+    "events": ("events", "Marker Range Kind Signal Clip bake seconds active poll encode save"),
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
                   "blend photograph orbit CameraMove move_camera pin_subject"),
     "types": ("films", "Mesh MeshRange Transform PatternKind Pattern Texture Material Instance "
@@ -41,6 +42,7 @@ MODULES = {
     "rigid": ("rigid", "Shape Body Plane Impact Config Pose State reset solve pose transform"),
     "groom": ("groom", "Brush Stroke Style Dynamics Guide Knot State clear reset guide scatter solve point fibres"),
     "foliage": ("foliage", "Tree grow"),
+    "grass": ("grass", "Patch Blade Vertex Clump triangles grow material bloom"),
     "fracture": ("fracture", "Piece Surface Block voronoi mesh"),
     "rock": ("rock", "Profile Mask Info triangles build seat collider"),
     "soft": ("soft", "Config State bind solve center volume surface"),

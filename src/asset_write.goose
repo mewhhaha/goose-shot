@@ -195,11 +195,12 @@ fn write_gltf(out: u8[>..]&, s: const Scene&, glb: bool) -> const u8[:] {
 }
 
 fn write_animation(out: u8[>..]&, s: const Scene&, glb: bool,
-                   times: const f32[:], poses: const Transform[:]) -> const u8[:] {
+                   times: const f32[:], poses: const Transform[:], name: const u8[:] = "") -> const u8[:] {
+    if !events::valid_text(name) { return "invalid UTF-8 animation name"; }
     var targets: TransformTarget[>..] = [];
     let err = transform_targets(s, times, poses, targets);
     if err.len != 0 { return err; }
-    return write_document(out, s, glb, TransformClip { times, poses, targets[..] });
+    return write_document(out, s, glb, TransformClip { times, poses, targets[..], name });
 }
 
 fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip,

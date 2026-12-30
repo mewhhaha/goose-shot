@@ -2,6 +2,7 @@
 import .mesh;
 import .sdf;
 import .sim;
+import .events;
 import .body_binding;
 import .rig;
 import .rig_export;
@@ -14,6 +15,7 @@ import .soft;
 import .fracture;
 import .rock;
 import .foliage;
+import .grass;
 import .options;
 import .inspect;
 import .fit;
