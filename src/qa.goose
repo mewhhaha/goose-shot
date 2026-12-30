@@ -100,7 +100,8 @@ fn face_in_frame(s: const Scene&, cam: const View&, mesh: MeshRange, xf: Transfo
     return false;
 }
 
-fn inspect(state: State&, s: const Scene&, cam: const View&, id: i64, first: bool) -> Observation {
+fn inspect(state: State&, s: const Scene&, cam: const View&, id: i64, first: bool,
+           refs: FaceReferences&) -> Observation {
     let item = s.instances[id];
     let mesh = s.meshes[item.mesh];
     var xf = item.transform;
@@ -110,13 +111,16 @@ fn inspect(state: State&, s: const Scene&, cam: const View&, id: i64, first: boo
     var lo = float3_0;
     var hi = float3_0;
     var inside = false;
+    var start = true;
+    mark_references(refs,s,item.mesh);
     for local,i in s.positions[mesh.first_vertex..mesh.first_vertex+mesh.vertex_count] {
+        if !referenced(refs,i) { continue; }
         let p = project(cam, rotate(xf.rotation, local * xf.scale) + xf.translation);
         if !finite3(p) {
             report(state, id, Issue.Offscreen { Reason.Nonfinite });
             return Observation {};
         }
-        if i == 0 { lo = p; hi = p; }
+        if start { start = false; lo = p; hi = p; }
         lo = v(min(lo.x,p.x),min(lo.y,p.y),min(lo.z,p.z));
         hi = v(max(hi.x,p.x),max(hi.y,p.y),max(hi.z,p.z));
         if p.z >= cam.near && p.x >= -0.5 && p.x <= right && p.y >= -0.5 && p.y <= bottom {
@@ -169,6 +173,7 @@ fn check(state: State&, s: const Scene&, cam: const View&, number: i64, settings
     let count = if selected { 1 } else { s.instances.len };
     let before = state.history.len;
     state.history.resize(max(before,count), Observation {});
+    var refs = FaceReferences {};
     for i in state.history.len {
         let id = if selected { settings.object } else { i };
         let old = state.history[i];
@@ -180,7 +185,7 @@ fn check(state: State&, s: const Scene&, cam: const View&, number: i64, settings
             state.current.ignored += 1;
             continue;
         } else {
-            now = inspect(state, s, cam, id, i >= before);
+            now = inspect(state, s, cam, id, i >= before, refs);
         }
         state.history[i] = now;
         if now.ignored {

@@ -101,7 +101,55 @@ fn near_and_invalid() {
     assert(fit_camera(s,100,100) != "" && s.camera == camera);
 }
 
+fn indexed_bounds() {
+    // The only triangle uses vertices spanning two words of the mask.
+    // The unused points include the first element in the accessor.
+    var m = Mesh {};
+    for i in 65 { mesh_vertex(m,v(5000,0,0),v(0,0,1),float2_0); }
+    m.positions[31] = v(-1.0,-1.0,0);
+    m.positions[32] = v(1,-1.0,0);
+    m.positions[63] = v(0,1,0);
+    mesh_face(m,31,32,63);
+    assert(save_mesh(m,"build/fit-outlier.gltf") == "");
+
+    var s = Scene {};
+    assert(load_scene(s,"build/fit-outlier.gltf") == "");
+    s.camera = Camera { eye: v(0,0,5), aim: float3_0, fov: 90 };
+    assert(fit_camera(s,100,100) == "");
+    assert(distance(s.camera.aim,float3_0) < 0.0001);
+    assert(abs(s.camera.focus-1.0/0.88) < 0.0001);
+    assert(s.positions.len == 65 && s.positions[0].x == 5000 && s.faces[0] == int3 { 31,32,63 });
+
+    var audit = qa::State {};
+    let cam = view(s.camera,100,100);
+    qa::check(audit,s,cam,0);
+    assert(audit.current.issues == 0 && audit.history[0].visible);
+    // Conversely an unused point in frame must not keep an offscreen
+    // triangle visible, or suppress the transition out of the picture.
+    for &p in m.positions { p = v(0,1,0); }
+    m.positions[31] = v(20,-1.0,0);
+    m.positions[32] = v(22,-1.0,0);
+    m.positions[63] = v(21,1,0);
+    assert(save_mesh(m,"build/fit-ghost.gltf") == "");
+    assert(load_scene(s,"build/fit-ghost.gltf") == "");
+    qa::check(audit,s,cam,1);
+    assert(audit.current.offscreen == 1 && audit.current.visibility == 1 && !audit.history[0].visible);
+
+    // Distinct meshes can select different faces from the same buffer.
+    // The following two instances share a mesh and use different poses.
+    s.positions[0] = v(-1.0,-1.0,0);
+    s.positions[1] = v(1,-1.0,0);
+    s.faces.push(int3 { 0,1,2 });
+    s.meshes.push(MeshRange { 0,65,1,1 });
+    s.instances.push(Instance { mesh: 1, material: 0 });
+    s.instances.push(Instance { 1,0,at(v(0,0,6)) });
+    qa::check(audit,s,cam,2);
+    assert(audit.current.checked == 3 && audit.current.offscreen == 2 && audit.current.near == 1);
+    assert(!audit.history[0].visible && audit.history[1].visible && !audit.history[2].visible);
+}
+
 fn main() {
+    indexed_bounds();
     translated();
     depth_and_lens();
     near_and_invalid();

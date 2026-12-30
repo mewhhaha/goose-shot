@@ -27,11 +27,14 @@ fn fit_camera(s: Scene&, width: i64, height: i64) -> const u8[:] {
     var back = 0.0;
     var origin = float3_0;
     var first = true;
+    var refs = FaceReferences {};
     for item in s.instances {
+        mark_references(refs,s,item.mesh);
         let r = s.meshes[item.mesh];
         let xf = item.transform;
         let rot = normalize(xf.rotation);
-        for p in s.positions[r.first_vertex..r.first_vertex+r.vertex_count] {
+        for p,i in s.positions[r.first_vertex..r.first_vertex+r.vertex_count] {
+            if !referenced(refs,i) { continue; }
             let world = rotate(rot,p*xf.scale) + xf.translation;
             // Relative coordinates keep small subjects far from the
             // origin from losing precision in the support calculations.

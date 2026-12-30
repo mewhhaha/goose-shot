@@ -136,6 +136,15 @@ def check_fit(tmp):
     run(*flags, "--fit", "--export", tmp / "after.obj")
     assert (tmp / "before.obj").read_bytes() == (tmp / "after.obj").read_bytes()
 
+    # The fit suite exports triangles with unused accessor entries.
+    # An outlier should have no effect on the camera or scout bounds.
+    indexed = ("--at", "f0", "--size", "97x65", "--input")
+    outlier = (*indexed, "build/fit-outlier.gltf", "--fit")
+    assert "clipped=false" in run(*outlier, "--scout")
+    assert "object=0 material=0" in run(*outlier, "--pick", "48,32")
+    ghost = run(*indexed, "build/fit-ghost.gltf", "--qa", "--qa-all")
+    assert json.loads(ghost.splitlines()[-1])["offscreen"] == 1
+
     # Each selected pose must fit independently, after clip sampling.
     poses = run("--input", "build/pose.glb", "--clip", "0", "--fit", "--at", "f0,f32,f47",
                 "--size", "83x61", "--qa", "--qa-all", "--qa-margin", "3", "--qa-jump", "0",

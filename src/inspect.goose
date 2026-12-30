@@ -37,21 +37,26 @@ fn validate(s: const Scene&) -> const u8[:] {
 }
 
 fn scout(s: const Scene&, cam: const View&, number: i64) {
+    var refs = FaceReferences {};
     for inst, i in s.instances {
+        mark_references(refs,s,inst.mesh);
         let t = inst.transform;
         let r = s.meshes[inst.mesh];
         var box = Bounds {};
-        var behind = 0;
-        for local in s.positions[r.first_vertex..r.first_vertex+r.vertex_count] {
+        var behind = false;
+        var visible = false;
+        for local,j in s.positions[r.first_vertex..r.first_vertex+r.vertex_count] {
+            if !referenced(refs,j) { continue; }
             let p = project(cam, rotate(t.rotation, local*t.scale) + t.translation);
-            if p.z < cam.near { behind += 1; continue; }
+            if p.z < cam.near { behind = true; continue; }
+            visible = true;
             box.lo = min3(box.lo,p);
             box.hi = max3(box.hi,p);
         }
-        if behind == r.vertex_count {
+        if !visible {
             print("f",number," object ",i," behind camera");
         } else {
-            let clipped = behind > 0 || box.lo.x < -0.5 || box.lo.y < -0.5 ||
+            let clipped = behind || box.lo.x < -0.5 || box.lo.y < -0.5 ||
                           box.hi.x >= cam.width-0.5 || box.hi.y >= cam.height-0.5;
             print("f",number," object ",i," bounds [",box.lo.x,",",box.lo.y,"] [",
                   box.hi.x,",",box.hi.y,"] clipped=",clipped);

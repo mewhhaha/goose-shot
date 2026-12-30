@@ -37,10 +37,12 @@ winding of reflected objects.
 
 Add `--fit` to `--input` when a model appears offscreen or at the wrong
 scale. The camera moves to frame all the imported instances, including any
-floors or backdrops. The film keeps its viewing direction, roll, vertical
-field of view, aperture and near plane. Focus moves halfway between the
-nearest and farthest vertices. The model stays in its original coordinates,
-so lighting and model exports stay unchanged.
+floors or backdrops. Only vertices referenced by faces affect the fit
+and the bounds reported by `--scout` and `--qa`. Unused points in a shared
+glTF accessor stay in the model. The film keeps its viewing direction,
+roll, vertical field of view, aperture and near plane. Focus moves halfway
+between the nearest and farthest referenced vertices. The model stays in
+its original coordinates, so lighting and model exports stay unchanged.
 
 ```sh
 ./goose-shot orbit --input model.glb --fit --size 641x361 --still build/model.png

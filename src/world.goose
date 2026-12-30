@@ -112,6 +112,33 @@ fn bake(w: World&, s: const Scene&) {
     }
 }
 
+// An indexed primitive may use just part of a shared vertex accessor.
+// Inspect only points that its faces reference, without changing indices
+// needed by morph targets, skin weights or exports. Reuse one bit per
+// vertex of the largest mesh across instances of this validated pose.
+root struct FaceReferences {
+    mesh: i32 = -1,
+    bits: u32[>..] = [],
+}
+
+fn mark_references(refs: FaceReferences&, s: const Scene&, mesh: i32) {
+    if refs.mesh == mesh { return; }
+    refs.mesh = mesh;
+    let r = s.meshes[mesh];
+    refs.bits.clear();
+    refs.bits.resize((r.vertex_count+31)/32,0);
+    for f in s.faces[r.first_face..r.first_face+r.face_count] {
+        for index in [f.x,f.y,f.z] {
+            let i = index-r.first_vertex;
+            refs.bits[i>>5] |= 1 << (i&31);
+        }
+    }
+}
+
+inline fn referenced(refs: const FaceReferences&, i: i64) -> bool {
+    (refs.bits[i>>5] & (1 << (i&31))) != 0
+}
+
 struct View {
     eye: float3, right: float3, up: float3, forward: float3,
     width: i64, height: i64, focal: f32, cx: f32, cy: f32, near: f32,
