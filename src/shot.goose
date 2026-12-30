@@ -13,6 +13,7 @@ import .soft;
 import .fracture;
 import .rock;
 import .foliage;
+import .grass;
 import .options;
 import .inspect;
 import .fit;
