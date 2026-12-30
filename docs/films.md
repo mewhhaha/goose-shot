@@ -501,6 +501,8 @@ Other existing stills and model exports can be replaced.
 | `object` | A deterministic color per instance |
 | `uv` | Fractional texture coordinates in red and green |
 
+Use [`--layers all`](layers.md) for a multilayer OpenEXR with scene-linear beauty, center depth, signed normals, emission and sample-weighted Cryptomatte object and material IDs.
+
 ```sh
 ./goose-shot silk --at f31 --pass normal --still build/normals.png
 ./goose-shot estuary --at f38 --pass depth --still build/depth.exr

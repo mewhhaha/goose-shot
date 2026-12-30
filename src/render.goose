@@ -777,6 +777,14 @@ fn reserve_color(cfg: Render, copies: i64 = 1) -> i64 {
 
 fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
           lut: const Energy&, shaders: const Shading&, cfg: Render, crop: Window = Window {}) {
+    expose_samples(s,w,tree,grid,lut,shaders,cfg,crop,true,false) { cam,band,hits => };
+}
+
+// A layered exposure consumes each visible strip before the next sample
+// overwrites it. Keep all samples for a pixel on one worker in that mode.
+fn expose_samples<Observe>(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
+                           lut: const Energy&, shaders: const Shading&, cfg: Render, crop: Window,
+                           shade: bool, observe: bool) {
     let area = frame_window(crop,cfg.width,cfg.height);
     let first = area.y/TILE_H;
     let tiles = (area.y+area.height+TILE_H-1)/TILE_H;
@@ -788,7 +796,7 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
     // The direct point shader can add emission and reflection separately.
     // Combining those terms per sample would change the summation order.
     let point = grid.size > 0 && cfg.bounces == 1;
-    let by_lens = !fixed && !point && cfg.spp == cfg.jobs && cfg.spp > 1 && cfg.spp <= 4 &&
+    let by_lens = !observe && !fixed && !point && cfg.spp == cfg.jobs && cfg.spp > 1 && cfg.spp <= 4 &&
                   tiles-first >= cfg.spp && count <= 262144 && count <= 6*w.facets.len;
     let copies = if by_lens { cfg.spp } else { 1 };
     let n = min(tiles-first,reserve_color(cfg,copies));
@@ -845,8 +853,9 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                     let cam = view(s.camera,cfg.width,cfg.height,pixel);
                     let jitter = float2 { cam.cx-0.5*(cfg.width-1), cam.cy-0.5*(cfg.height-1) };
                     rasterize_tile(cam,band,jitter,hits,none,shaders.plan,span,false,mask_probe(tree));
-                    if cfg.transparent { count_covered(hits,GUARD+top*cfg.width); }
-                    shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels,area);
+                    if cfg.transparent && !observe { count_covered(hits,GUARD+top*cfg.width); }
+                    if shade { shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels,area); }
+                    if observe { Observe(cam,band,hits); }
                 }
                 tile = if dynamic { first+take_tile() } else { tile+total };
             }
@@ -874,8 +883,9 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                         clear_blank(plate[top*cfg.width..end*cfg.width],blank_rgb);
                     }
                     rasterize_tile(cam,band,float2_0,hits,none,edges,order[offsets[tile]..offsets[tile+1]],false,mask_probe(tree));
-                    if cfg.transparent { count_covered(hits,start+top*cfg.width); }
-                    shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,plate,area);
+                    if cfg.transparent && !observe { count_covered(hits,start+top*cfg.width); }
+                    if shade { shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,plate,area); }
+                    if observe { Observe(cam,band,hits); }
                     tile += step;
                 }
                 sample += if split { total } else { 1 };
