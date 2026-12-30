@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
-# Cut nine Goose films into one silent reel. All frames come straight from
-# the film executables. FFmpeg reads a single sequence of binary PPMs.
+# Cut 12 Goose films into one silent reel. All frames come straight from
+# the film executables. FFmpeg reads the binary PPM streams.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-dest=${1:-build/reel.mp4}
+draft=0
+default=build/reel.mp4
+if [[ ${1:-} == --draft ]]; then
+    draft=1
+    default=build/reel-draft.mp4
+    shift
+fi
+dest=${1:-$default}
 if [[ $# -gt 1 || $dest != *.mp4 ]]; then
-    echo "Usage: ./scripts/reel [output.mp4]" >&2
+    echo "Usage: ./scripts/reel [--draft] [output.mp4]" >&2
     exit 2
 fi
 if [[ -e $dest || -L $dest ]]; then
@@ -21,14 +28,19 @@ trap 'rm -rf -- "$stage"' EXIT
 clip() {
     local name=$1 range=$2 spp=$3 bounces=$4 passes=$5 tolerance=$6
     printf '\n%s   frames %s\n' "$name" "$range" >&2
-    ./goose-shot "$name" --range "$range" --size 640x360 --jobs "$jobs" \
-        --spp "$spp" --bounces "$bounces" --denoise 0.95 --denoise-passes "$passes" \
-        --denoise-range "$tolerance" --pipe --progress
+    local quality=(--size 640x360 --spp "$spp" --bounces "$bounces")
+    if (( draft )); then
+        quality=(--draft --size 320x180)
+        passes=1
+    fi
+    ./goose-shot "$name" --range "$range" --jobs "$jobs" "${quality[@]}" \
+        --denoise 0.95 --denoise-passes "$passes" --denoise-range "$tolerance" \
+        --pipe --progress
 }
 
 # One source frame per output frame. The 30 and 60 fps films slow down
-# at 24 fps. Each cut lasts 30 frames except the 48-frame closing shot.
-{
+# at 24 fps. Encode the two sections independently and join without loss.
+studies() {
     clip orbit    2:31   4 1 1 0.20
     clip kinetic 12:41   8 1 3 0.24
     clip cascade 22:51   8 2 3 0.26
@@ -38,8 +50,24 @@ clip() {
     clip silk    12:41   8 2 3 0.27
     clip puff    18:47   8 2 2 0.23
     clip tide     0:47  16 2 3 0.25
-} | ffmpeg -hide_banner -loglevel error -nostdin -n -f image2pipe -framerate 24 -vcodec ppm \
-           -i pipe:0 -an -vf scale=out_color_matrix=bt709 -colorspace bt709 \
-           -c:v libx264 -threads 2 -crf 15 -pix_fmt yuv420p -movflags +faststart "file:$stage/reel.mp4"
+}
+
+motion() {
+    clip bonbon   7:36   8 1 2 0.26
+    clip jade    11:46  10 2 3 0.28
+    clip ember   21:50   8 1 2 0.32
+}
+
+encode() {
+    ffmpeg -hide_banner -loglevel error -nostdin -n -f image2pipe -framerate 24 -vcodec ppm \
+        -i pipe:0 -an -vf scale=out_color_matrix=bt709 -colorspace bt709 \
+        -c:v libx264 -threads 2 -crf 15 -pix_fmt yuv420p -movflags +faststart "file:$stage/$1.mp4"
+}
+
+studies | encode studies
+motion | encode motion
+printf 'file studies.mp4\nfile motion.mp4\n' >"$stage/edit.txt"
+ffmpeg -hide_banner -loglevel error -nostdin -n -f concat -safe 1 -i "file:$stage/edit.txt" \
+    -map 0:v:0 -c copy -movflags +faststart "file:$stage/reel.mp4"
 ln -- "$stage/reel.mp4" "$dest"
 printf 'Wrote %s at 24 fps\n' "$dest"

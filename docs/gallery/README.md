@@ -45,6 +45,41 @@ one wind vector. Frame 36, 640 × 360, 12 samples and one bounce.
 
 ## Motion
 
+Cut all twelve films into a 16-second reel with `./scripts/reel`.
+The [edit list](../../scripts/reel) sets the first and last frame, spatial
+samples, bounces and filter for each shot. FFmpeg joins two encoded sections
+without re-encoding. The output is a silent H.264 movie at
+640 × 360 and 24 fps. Each cut uses consecutive source frames, so footage
+from a 30 or 60 fps film plays more slowly here.
+
+```sh
+./scripts/reel --draft
+./scripts/reel
+```
+
+The quick cut writes `build/reel-draft.mp4` at 320 × 180 with one sample
+per pixel, one bounce and one denoising pass. Both versions use the same
+384 frames. The full cut writes `build/reel.mp4`. Supply a different output
+path as the last argument to keep a second copy. Set `SHOT_JOBS` to change
+the number of workers.
+
+| Start | Film | Source frames | Detail |
+| ---: | --- | ---: | --- |
+| 0 s | [Orbit](../../examples/orbit.goose) | 2–31 | A blue hoop rolls around an orange sphere |
+| 1.25 s | [Kinetic](../../examples/kinetic.goose) | 12–41 | The lamp tracks the dial |
+| 2.5 s | [Cascade](../../examples/cascade.goose) | 22–51 | A rigid body chain reaction |
+| 3.75 s | [Endgame](../../examples/endgame.goose) | 16–45 | The focus shifts across the chessboard |
+| 5 s | [Celadon](../../examples/celadon.goose) | 23–52 | A rising camera reveals the glazed interior |
+| 6.25 s | [Estuary](../../examples/estuary.goose) | 24–53 | The camera circles carved limestone |
+| 7.5 s | [Silk](../../examples/silk.goose) | 12–41 | Cloth slides over a sphere |
+| 8.75 s | [Puff](../../examples/puff.goose) | 18–47 | A blink and a windblown crest |
+| 10 s | [Tide](../../examples/tide.goose) | 0–47 | Reflections bend around three paper lanterns |
+| 12 s | [Bonbon](../../examples/bonbon.goose) | 7–36 | A striped candy compresses on impact and rebounds |
+| 13.25 s | [Jade](../../examples/jade.goose) | 11–46 | A fractured stone reveals its gold cut faces |
+| 14.75 s | [Ember](../../examples/ember.goose) | 21–50 | The wind lifts a crown of copper leaves |
+
+### Kinetic at its original frame rate
+
 [Download Kinetic as a three-second MP4](kinetic.mp4). The animation
 uses inverse kinematics to guide a lens around a dial. A skinned cable
 follows the joints. The clip has 90 silent frames at 30 fps, rendered at 16 samples per pixel.
