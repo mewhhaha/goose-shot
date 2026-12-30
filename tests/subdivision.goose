@@ -80,6 +80,21 @@ fn box_test() {
     assert(subdivision::evaluate(out,result,m,cfg,sharp) != "");
     assert(subdivision::evaluate(out,result,m,subdivision::Settings { level: 0 }) == "");
     assert(out.points == original.points && out.corners == original.corners);
+    // At level zero the supplied weights have not decayed, but a smooth
+    // edge still has no residual sharpness to pass to another operation.
+    let varied = [subdivision::Crease { cage::Pair { 0,1 },0.875 },
+                  subdivision::Crease { cage::Pair { 0,3 },0.5 },
+                  subdivision::Crease { cage::Pair { 0,4 },0.25 },
+                  subdivision::Crease { cage::Pair { 1,2 },0 }];
+    assert(subdivision::evaluate(out,result,m,subdivision::Settings { level: 0 },varied) == "");
+    assert(result.remaining == varied[..3] && out.corners == original.corners);
+    let smooth = rgb(-5.0/9.0);
+    assert(subdivision::evaluate(out,result,m,subdivision::Settings {},varied[..1]) == "");
+    assert(distance(out.points[0],smooth) < 0.000001);
+    assert(subdivision::evaluate(out,result,m,subdivision::Settings {},varied) == "");
+    let crease = v(-0.75,-0.75,-1);
+    let expected = smooth*0.5+crease*0.25+m.points[0]*0.25;
+    assert(distance(out.points[0],expected) < 0.000001);
     for i in 4 { m.corners[i].normal = v(0,0,-1); }
     assert(cage::seal(m) == "");
     assert(subdivision::evaluate(out,result,m) == "");

@@ -257,7 +257,9 @@ fn evaluate(dst: cage::Model&, out: Result&, src: const cage::Model&,
         out.parents.clear();
         for i in src.faces.len { out.parents.push(i); }
         out.remaining.clear();
-        out.remaining.append(creases);
+        for edge in creases {
+            if edge.sharpness > 0 { out.remaining.push(edge); }
+        }
         return "";
     }
     var even = cage::Model {};
