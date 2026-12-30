@@ -133,6 +133,8 @@ from triangle budgets or ratios. Level zero keeps the full source.
 ## Boolean sculpture
 
 See [digital clay](clay.md) to start with a field and edit it locally with replayable brushes.
+[Pinna](pinna.md) builds a sleeve from either clay or extruded polygons,
+checks elbow flexion and bakes the textured game asset.
 
 See [Estuary](../examples/estuary.goose) for a complete film. Its limestone
 form has two through-holes, one threaded with a swept copper loop. The film

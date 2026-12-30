@@ -302,6 +302,16 @@ zero deltas. Mesh weights apply unless replaced by a complete
 `MorphOverride` on a node. A `weights` curve replaces both during
 playback. Weights can be negative.
 
+For a normal-mapped surface, pass `true` after the clip name in
+`save_morphs` to export tangent deltas. The writer derives the tangent
+at full weight from each posed triangle and its UVs, including affected
+neighbors outside the sparse change list. All placements of the mesh
+must use a tangent stream on the same UV set. A changed handedness
+fails export because glTF morphs can change only XYZ. Each tangent
+target adds 12 bytes per vertex. Engines interpolate those deltas
+between poses, which approximates recomputing the frame at every weight.
+See [Pinna](pinna.md) for an example.
+
 ```goose
 import shot from "../src";
 

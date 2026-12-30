@@ -1,4 +1,5 @@
 import .asset_curves;
+import .mesh_parts;
 import .rig;
 
 // Vertex indices are local to the original, undeformed mesh.
@@ -17,6 +18,7 @@ struct asset::Shapes {
     mesh: i32 = -1,
     targets: const MorphTarget[:] = [],
     overrides: const MorphOverride[:] = [],
+    tangents: bool = false,
 }
 
 fn asset::check_shapes(s: const Scene&, nodes: const SceneNode[:], shapes: Shapes) -> const u8[:], i64 {
@@ -29,7 +31,8 @@ fn asset::check_shapes(s: const Scene&, nodes: const SceneNode[:], shapes: Shape
     }
     if !seen { return "morph mesh has no instances",-1; }
     let vertices = s.meshes[shapes.mesh].vertex_count;
-    if vertices*count > 536870912/24 { return "morph export exceeds 512 MiB",-1; }
+    let bytes = if shapes.tangents { 36 } else { 24 };
+    if vertices*count > 536870912/bytes { return "morph export exceeds 512 MiB",-1; }
     var marks: i64[>..] = [];
     marks.resize(vertices,-1);
     for &target,i in shapes.targets {
@@ -65,22 +68,66 @@ fn asset::check_shapes(s: const Scene&, nodes: const SceneNode[:], shapes: Shape
     return "",-1;
 }
 
+// The glTF tangent target is a VEC3 delta. Its fourth component, the
+// bitangent sign, must stay fixed. Recompute the whole chart because a
+// moved point affects its neighbours even without a delta on those points.
+fn asset::shape_tangents(data: float3[:], pose: Mesh&, s: const Scene&, r: MeshRange,
+                         changes: const rig::Delta[:], base: const float4[:],
+                         sums: TangentSum[>..]&, second: bool) -> const u8[:] {
+    for &d in changes {
+        let i = d.vertex;
+        pose.positions[i] += d.position;
+        pose.normals[i] += d.normal;
+        if !finite(pose.positions[i]) || !mesh_positive(length_sq(pose.normals[i])) {
+            return "invalid morph tangent pose";
+        }
+    }
+    tangent_sums(pose,whole_mesh(pose),sums,second);
+    for &sum,i in sums {
+        let t = tangent_frame(unit_normal(pose.normals[i]),sum);
+        if t.w != base[i].w { return "morph cannot reverse tangent handedness"; }
+        data[i] = xyz(t)-xyz(base[i]);
+    }
+    for &d in changes {
+        let i = d.vertex;
+        pose.positions[i] = s.positions[r.first_vertex+i];
+        pose.normals[i] = s.normals[r.first_vertex+i];
+    }
+    ""
+}
+
 // Expand one sparse attribute at a time. Both views and accessors advance
 // together, just as for tangent, skin and animation data.
 fn asset::write_shapes(bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&, view: i64&,
-                       normals: const float3[:], targets: const MorphTarget[:]) -> bool {
-    let count = normals.len;
-    if bin.len + 24*count*targets.len > 1500000000 { return false; }
+                       s: const Scene&, shapes: Shapes, second: bool) -> const u8[:] {
+    let r = s.meshes[shapes.mesh];
+    let count = r.vertex_count;
+    let normals = s.normals[r.first_vertex..r.first_vertex+count];
+    let streams = if shapes.tangents { 3 } else { 2 };
+    if bin.len + 12*streams*count*shapes.targets.len > 1500000000 { return "glTF morphs exceed the buffer limit"; }
+    var pose = Mesh {};
+    var sums: TangentSum[>..] = [];
+    var base: float4[>..] = [];
+    if shapes.tangents {
+        copy_part(pose,s,r);
+        tangent_sums(pose,whole_mesh(pose),sums,second);
+        for &sum,i in sums { base.push(tangent_frame(unit_normal(normals[i]),sum)); }
+    }
     var data: float3[>..] = [];
     data.resize(count,float3_0);
-    for &target in targets {
-        for stream in 2 {
-            for &d in target.changes {
-                // Geometry writes unit normals. Apply the same divisor to
-                // each contributing delta before glTF blends the shapes.
-                data[d.vertex] = if stream == 0 { d.position }
-                                 else if d.normal == float3_0 { float3_0 }
-                                 else { d.normal/length(normals[d.vertex]) };
+    for &target in shapes.targets {
+        for stream in streams {
+            if stream == 2 {
+                let issue = shape_tangents(data,pose,s,r,target.changes,base,sums,second);
+                if issue != "" { return issue; }
+            } else {
+                for &d in target.changes {
+                    // Geometry writes unit normals. Apply the same divisor to
+                    // each contributing delta before glTF blends the shapes.
+                    data[d.vertex] = if stream == 0 { d.position }
+                                     else if d.normal == float3_0 { float3_0 }
+                                     else { d.normal/length(normals[d.vertex]) };
+                }
             }
             format(views,",{\"buffer\":0,\"byteOffset\":",bin.len,",\"byteLength\":",12*count,",\"target\":34962}");
             format(acc,",{\"bufferView\":",view,",\"componentType\":5126,\"count\":",count,",\"type\":\"VEC3\"");
@@ -97,16 +144,25 @@ fn asset::write_shapes(bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&, view: i64&
             bin.append(bytes_of(data[..]));
             view++;
         }
-        for &d in target.changes { data[d.vertex] = float3_0; }
+        if shapes.tangents {
+            for &value in data { value = float3_0; }
+        } else {
+            for &d in target.changes { data[d.vertex] = float3_0; }
+        }
     }
-    return true;
+    ""
 }
 
-fn asset::shape_keys(out: u8[>..]&, first: i64, targets: const MorphTarget[:]) {
+fn asset::shape_keys(out: u8[>..]&, first: i64, shapes: Shapes) {
+    let targets = shapes.targets;
+    let streams = if shapes.tangents { 3 } else { 2 };
     out.append(",\"targets\":[");
     for i in targets.len {
         if i != 0 { out.push(','); }
-        format(out,"{\"POSITION\":",first+2*i,",\"NORMAL\":",first+2*i+1,"}");
+        let start = first+streams*i;
+        format(out,"{\"POSITION\":",start,",\"NORMAL\":",start+1);
+        if shapes.tangents { format(out,",\"TANGENT\":",start+2); }
+        out.push('}');
     }
     out.append("]}],\"weights\":[");
     for &t,i in targets {
