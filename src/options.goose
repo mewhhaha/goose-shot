@@ -62,6 +62,7 @@ struct Options {
     first: i64 = 0, last: i64 = -1,
     trials: i64 = 0,
     audit: bool = false, strict: bool = false,
+    qa_name: const u8[:] = "",
     qa_settings: qa::Settings = qa::Settings {},
     picked: bool = false, pick_lights: bool = false, x: i64 = 0, y: i64 = 0,
     aperture: f32 = -1.0,
@@ -181,6 +182,7 @@ fn help(spec: const Film&) {
     print("  --lint              Check scene data over the selected frames");
     print("  --qa                Find framing issues and jumps, report JSON Lines");
     print("  --qa-object ID      Check only this zero-based object index");
+    print("  --qa-name NAME      Follow a unique name or /path of named nodes");
     print("  --qa-all            Include oversized backgrounds");
     print("  --qa-margin PX      Inset the frame by this many pixels on each side");
     print("  --qa-jump PX        Maximum center motion per frame, 0 disables");
@@ -636,6 +638,11 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             opt.qa_settings.object = integer(value,0,2147483647);
             qa_option = true;
         }
+        else if key == "--qa-name" {
+            if opt.qa_name.len > 0 { fail("choose one --qa-name"); }
+            opt.qa_name = value;
+            qa_option = true;
+        }
         else if key == "--qa-margin" { opt.qa_settings.margin_px = decimal(value,0.0,16384.0); qa_option = true; }
         else if key == "--qa-jump" { opt.qa_settings.jump_px = decimal(value,0.0,1.0e8); qa_option = true; }
         else if key == "--measure" { opt.trials = integer(value,1,1000); }
@@ -806,6 +813,9 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             fail("--qa checks poses without shutter or other output options");
         }
         if opt.qa_settings.margin_px * 2.0 >= min(r.width,r.height) { fail("empty frame inside QA margin"); }
+        if opt.qa_name.len > 0 && (opt.qa_settings.object >= 0 || opt.qa_settings.include_large) {
+            fail("choose just one of --qa-name, --qa-all or --qa-object");
+        }
         if opt.qa_settings.object >= 0 && opt.qa_settings.include_large { fail("choose --qa-all or --qa-object"); }
         return;
     }

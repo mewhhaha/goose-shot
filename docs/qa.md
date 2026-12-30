@@ -17,14 +17,29 @@ The second command checks the hoop for one second. The last checks the pearl at 
 | `--range A:B` or `--at fN` | Check an inclusive range or one pose. The default covers the whole film. The first selected pose starts a new motion history. |
 | `--size WxH` | Measure at the intended output resolution and aspect ratio. |
 | `--qa-object ID` | Follow one zero-based instance slot, including backgrounds. An absent slot produces an `offscreen` finding with reason `missing` on every affected frame. Find IDs with `--scout` or `--pick X,Y` in a separate run. |
-| `--qa-all` | Include floors and backdrops. Use either this or `--qa-object`. |
+| `--qa-name NAME` | Resolve one named object or absolute path on every pose, even when its slot changes. |
+| `--qa-all` | Include floors and backdrops. Choose at most one of `--qa-all`, `--qa-name` and `--qa-object`. |
 | `--qa-margin PX` | Set a safe inset on all four sides. Zero allows framing up to the image boundary. The inset must leave a nonempty image. |
 | `--qa-jump PX` | Set the maximum center displacement in pixels per frame. The default is 15% of the shorter image dimension. Zero disables jump checks. |
 | `--qa-strict` | Return exit code 3 after writing the summary if any issues occurred. Otherwise findings are advisory. |
 
 By default, QA skips likely backgrounds. When a slot first appears, the object must reach at least the camera's aim depth and span both opposite edges along one axis by more than 1.5 times the image dimension. This classification stays fixed while the slot exists. A camera push toward a previously framed subject can still trigger a warning. Use `--qa-object` for a close-up that fills the opening frame.
 
-Keep instance order stable across poses. A slot identifies the same subject even when you rebuild its mesh. For particles, crowds or deliberate entrances, focus on one stable subject. Check each side of an intentional cut in its own range.
+For slot-based checks, keep instance order stable across poses. A slot identifies the same subject even when you rebuild its mesh. For particles, crowds or deliberate entrances, focus on one stable subject. Check each side of an intentional cut in its own range.
+
+## Follow a named subject
+
+```sh
+./goose-shot rig/postmark --draft --at f30 --scout --json
+./goose-shot rig/postmark --draft --at f30 --pick 141,187 --json
+./goose-shot rig/postmark --draft --at f30 --qa --qa-name Paper --qa-strict
+```
+
+With the letter present, slot 51 in this example is Paper. Add `--set mail=0` and that slot becomes a finger. The named QA command reports `missing` and exits 3 in strict mode. Use the same subject across poses to catch motion even when an insertion changes its slot.
+
+JSON scout records, pick hits and QA findings on present objects include `object_name`, `object_path` and `material_name` alongside the numeric IDs. An anonymous label is null. Scout also reports the instance's `world_origin` in scene units. A QA frame with an explicit selector includes `selection`, with the resolved slot and labels even on a clean pose.
+
+Names are case-sensitive. Like [object mattes](layers.md), an unnamed primitive inherits its nearest named ancestor. A name starting with `/` selects an absolute path of named nodes. Copy the path from scout. A slash inside a node name becomes `~1` and a tilde becomes `~0`. Use a path to disambiguate identical names under different parents. If several instances still share the path, QA reports `ambiguous` instead of silently choosing one. Missing or ambiguous named matches have a null object number. Use unique names for individually tracked parts.
 
 ## Read the report
 
