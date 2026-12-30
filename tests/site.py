@@ -40,7 +40,7 @@ def check_links(page):
         for attr in ("aria-controls", "aria-labelledby", "aria-describedby", "for"):
             for target in tag.get(attr, "").split():
                 assert target in page.ids, (tag, target)
-        urls = [tag[key] for key in ("href", "src") if key in tag]
+        urls = [tag[key] for key in ("href", "src", "data-loop") if key in tag]
         if "srcset" in tag:
             urls.extend(item.split()[0] for item in tag["srcset"].split(","))
         if tag.get("property") == "og:image":
@@ -63,13 +63,17 @@ def check_links(page):
 
 def movie(path, frames, fps, aspect):
     assert path.is_file(), path
+    # Keep the MP4 index ahead of the media data for streaming playback.
+    data = path.read_bytes()
+    assert 0 < data.find(b"moov") < data.find(b"mdat"), path
     if not shutil.which("ffprobe"):
         return
     probe = sp.check_output(["ffprobe", "-v", "error", "-show_streams", "-of", "json", path])
     stream, = json.loads(probe)["streams"]
     assert stream["codec_name"] == "h264" and stream["pix_fmt"] == "yuv420p", path
     assert Fraction(stream["width"], stream["height"]) == aspect, path
-    assert int(stream["nb_frames"]) == frames and Fraction(stream["avg_frame_rate"]) == fps, path
+    if frames is not None:
+        assert int(stream["nb_frames"]) == frames and Fraction(stream["avg_frame_rate"]) == fps, path
 
 
 def check_films(page, binaries):
@@ -85,6 +89,9 @@ def check_films(page, binaries):
         scene = "data-film" in tag
         source = (Path("examples") if scene else DOCS) / (name + ".goose")
         assert source.is_file(), source
+        info = {}
+        if binaries:
+            info = json.loads(sp.check_output([binaries / name, "--allow-files", ".", "--", "--info"]))
         if scene:
             count, fps = int(tag["data-count"]), int(tag["data-fps"])
             assert 0 <= int(tag["data-frame"]) < count, name
@@ -92,8 +99,9 @@ def check_films(page, binaries):
             assert (DOCS / (tag["data-guide"] + ".md")).is_file(), name
             movie(DOCS / tag["href"], count, fps, Fraction(16, 9))
             if binaries:
-                info = json.loads(sp.check_output([binaries / name, "--allow-files", ".", "--", "--info"]))
                 assert (info["frames"], info["fps"]) == (count, fps), name
+        else:
+            movie(DOCS / tag["data-loop"], info.get("frames"), info.get("fps"), Fraction(3, 2))
     assert names and "viewer" in page.ids
     print(f"Checked Pages links and {len(names)} Goose scenes")
 

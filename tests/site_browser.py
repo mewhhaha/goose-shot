@@ -39,11 +39,29 @@ def check(browser, url):
 
     page.click("[data-art=glide]")
     assert page.locator(".source").get_attribute("href").endswith("/docs/glide.goose")
+    assert not page.locator("#motion").get_attribute("src")
+    page.route("**/clips/glide.mp4", lambda route: route.abort())
+    page.click("#play-art")
+    page.locator("#art-error").wait_for(state="visible")
+    page.unroute("**/clips/glide.mp4")
+    page.click("#play-art")
+    page.wait_for_function("document.querySelector('#motion').currentTime > 0")
+    assert not page.is_visible("#art-error")
     page.click("[data-art=flight]")
+    page.wait_for_function("""() => {
+        const v = document.querySelector('#motion')
+        return v.currentSrc.endsWith('/flight.mp4') && v.currentTime > 0 && !v.paused
+    }""")
+    page.click("#play-art")
+    assert page.locator("#motion").evaluate("v => v.paused")
     page.set_viewport_size({"width": 1280, "height": 720})
+    page.click("#play-art")
+    page.wait_for_function("!document.querySelector('#motion').paused")
     page.click("[data-reel]")
     page.wait_for_function("document.querySelector('#viewer video').currentTime > 0")
+    assert page.locator("#motion").evaluate("v => v.paused")
     assert page.locator("#viewer video").evaluate("v => v.duration") == 16
+    assert page.inner_text("#open-frame") == "Contact sheet"
     page.keyboard.press("Escape")
     page.wait_for_url(urljoin(url, "#quickstart"))
 
@@ -63,6 +81,16 @@ def check(browser, url):
     page.go_back()
     page.locator("#viewer").wait_for(state="hidden")
     page.wait_for_function("!document.querySelector('#viewer video').hasAttribute('src')")
+    page.wait_for_function("document.activeElement === document.querySelector('[data-film]')")
+
+    # A direct URL has no gallery opener. Restore focus explicitly on close.
+    page = context.new_page()
+    page.goto(urljoin(url, "#film/tide"))
+    page.locator("#viewer").wait_for(state="visible")
+    assert page.locator("#viewer video").evaluate("v => v.paused")
+    page.keyboard.press("Escape")
+    page.wait_for_url(urljoin(url, "#showcase"))
+    assert page.evaluate("document.activeElement.id") == "showcase-title"
     assert not errors, errors
     context.close()
 

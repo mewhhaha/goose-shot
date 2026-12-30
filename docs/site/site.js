@@ -30,17 +30,75 @@ document.addEventListener("keydown", event => {
 });
 matchMedia("(max-width: 720px)").addEventListener("change", () => showMenu(false));
 
-// The render, its accessible description and its source change together.
+// The still remains visible until the chosen loop has a decoded frame.
+// A model change alone never starts a download.
 const models = all("[data-art]");
+const motion = select("#motion");
+const playArt = select("#play-art");
+const artError = select("#art-error");
+let model = models[0];
+function updatePlay() {
+  const action = motion.paused ? "Play " : "Pause ";
+  playArt.title = action + model.textContent + " animation";
+  playArt.setAttribute("aria-label", playArt.title);
+  playArt.classList.toggle("playing", !motion.paused);
+}
+function releaseLoop() {
+  motion.parentElement.classList.remove("in-motion");
+  motion.pause();
+  motion.removeAttribute("src");
+  motion.load();
+  updatePlay();
+}
+function failedLoop() {
+  if (!motion.hasAttribute("src")) return;
+  releaseLoop();
+  artError.hidden = false;
+}
+function startLoop() {
+  artError.hidden = true;
+  const clip = model.dataset.loop;
+  if (!motion.hasAttribute("src")) motion.src = clip;
+  motion.play().catch(error => {
+    if (error.name !== "AbortError" && motion.getAttribute("src") === clip) failedLoop();
+  });
+}
+motion.addEventListener("play", updatePlay);
+motion.addEventListener("pause", updatePlay);
+motion.addEventListener("playing", () => {
+  if (!motion.paused) motion.parentElement.classList.add("in-motion");
+});
+motion.addEventListener("error", () => {
+  if (motion.error) failedLoop();
+});
+playArt.addEventListener("click", () => {
+  if (motion.paused) startLoop();
+  else motion.pause();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) motion.pause();
+});
+if ("IntersectionObserver" in window) {
+  new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) motion.pause();
+  }).observe(select(".hero-art"));
+}
 for (const choice of models) {
   choice.addEventListener("click", () => {
-    for (const model of models) {
-      model.setAttribute("aria-pressed", String(model === choice));
-      document.getElementById(model.dataset.art).setAttribute("aria-hidden", String(model !== choice));
+    if (choice === model) return;
+    const playing = !motion.paused;
+    model = choice;
+    artError.hidden = true;
+    if (motion.hasAttribute("src")) releaseLoop();
+    else updatePlay();
+    for (const item of models) {
+      item.setAttribute("aria-pressed", String(item === choice));
+      document.getElementById(item.dataset.art).setAttribute("aria-hidden", String(item !== choice));
     }
     const source = select(".source");
     source.href = project + "docs/" + choice.dataset.art + ".goose";
     source.setAttribute("aria-label", "View " + choice.textContent + " source on GitHub");
+    if (playing) startLoop();
   });
 }
 
@@ -92,7 +150,9 @@ const filmHash = link => link === reel ? "#reel" : "#film/" + link.dataset.film;
 const screenings = new Map([reel, ...films].map(link => [filmHash(link), link]));
 const homeTitle = document.title;
 let current;
+let returnFocus;
 function screenFilm(link, play = true) {
+  motion.pause();
   current = films.indexOf(link);
   const scene = link.dataset.film;
   const title = scene ? link.querySelector("strong").textContent : "Showreel";
@@ -106,6 +166,7 @@ function screenFilm(link, play = true) {
   source.href = project + (scene ? "examples/" + scene + ".goose" : "scripts/reel");
   guide.href = project + "docs/" + (scene ? link.dataset.guide + ".md" : "gallery/README.md#motion");
   frame.href = scene ? "gallery/" + scene + ".png" : "gallery/reel.png";
+  frame.querySelector("span").textContent = scene ? "Still" : "Contact sheet";
   frame.setAttribute("aria-label", scene ? "Open " + title + " still, frame " + link.dataset.frame : "Open contact sheet");
   select(".film-links .arrows").hidden = !scene;
   playError.hidden = true;
@@ -115,7 +176,10 @@ function screenFilm(link, play = true) {
   else if (!play) video.poster = frame.href;
   else video.removeAttribute("poster");
   video.src = link.href;
-  if (!viewer.open) viewer.showModal();
+  if (!viewer.open) {
+    returnFocus = history.state?.fromPage ? {link, hash: history.state.previousHash} : null;
+    viewer.showModal();
+  }
   // Native controls stay available if a browser requires another tap.
   if (play) video.play().catch(() => {});
 }
@@ -129,15 +193,21 @@ function stepFilm(delta) {
 // so the Back button returns to the gallery, even after stepping through films.
 function followFilmLink() {
   const link = screenings.get(location.hash);
-  if (link) screenFilm(link, !reducedMotion.matches);
-  else if (viewer.open) viewer.close();
+  if (link) {
+    screenFilm(link, !reducedMotion.matches);
+    return;
+  }
+  if (viewer.open) stopFilm();
+  // Returning to a fragment can move focus again after dialog.close().
+  if (returnFocus?.hash === location.hash) returnFocus.link.focus();
+  returnFocus = null;
 }
 if (typeof viewer.showModal === "function") {
   for (const [hash, link] of screenings) {
     link.addEventListener("click", event => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return;
       event.preventDefault();
-      history.pushState({fromPage: true}, "", hash);
+      history.pushState({fromPage: true, previousHash: location.hash}, "", hash);
       screenFilm(link);
     });
   }
@@ -155,26 +225,37 @@ viewer.addEventListener("keydown", event => {
   if (event.key === "ArrowRight") stepFilm(1);
   if (event.key === "ArrowLeft") stepFilm(-1);
 });
-select(".film-heading button").addEventListener("click", () => viewer.close());
-viewer.addEventListener("click", event => {
-  if (event.target === viewer) viewer.close();
-});
-viewer.addEventListener("close", () => {
-  if (viewer.open) return;
+function stopFilm() {
+  viewer.close();
   document.title = homeTitle;
   video.pause();
   video.removeAttribute("src");
   video.removeAttribute("poster");
   video.load();
-  if (!screenings.has(location.hash)) return;
+}
+// Only an explicit dismissal changes the URL. A delayed native close event
+// from Back must not undo a subsequent Forward navigation.
+function dismissFilm() {
+  if (!viewer.open) return;
+  stopFilm();
   if (history.state?.fromPage) {
     history.back();
   } else {
     // A shared URL has no preceding gallery entry in this tab.
     const section = current < 0 ? "#top" : "#showcase";
     history.replaceState(null, "", section);
+    const focus = current < 0 ? reel : select("#showcase-title");
+    focus.focus({preventScroll: true});
     select(section).scrollIntoView();
   }
+}
+select(".film-heading button").addEventListener("click", dismissFilm);
+viewer.addEventListener("click", event => {
+  if (event.target === viewer) dismissFilm();
+});
+viewer.addEventListener("cancel", event => {
+  event.preventDefault();
+  dismissFilm();
 });
 
 const copy = select("#copy");

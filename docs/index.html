@@ -19,8 +19,8 @@
   <meta property="og:image:alt" content="A white origami goose floating on a dark pool, rendered with Goose Shot">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="site/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site/style.css?v=2">
-  <script defer src="site/site.js?v=2.1"></script>
+  <link rel="stylesheet" href="site/style.css?v=3">
+  <script defer src="site/site.js?v=3"></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -62,13 +62,19 @@
               srcset="site/glide-900.webp 900w, site/glide.webp 1440w"
               sizes="(max-width: 565px) 108vw, (max-width: 720px) 610px, (max-width: 1580px) 56vw, 885px"
               alt="A cream porcelain goose with a bright orange beak floating on rippling blue water" aria-hidden="true">
+            <video id="motion" width="960" height="640" loop muted playsinline preload="none" aria-hidden="true"></video>
           </div>
           <figcaption class="art-controls">
+            <button type="button" class="round enhanced" id="play-art" aria-controls="motion" aria-label="Play Paper animation" title="Play Paper animation">
+              <svg class="icon" aria-hidden="true"><use href="site/icons.svg#play"></use></svg>
+              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
+            </button>
             <div class="switch enhanced" role="group" aria-label="Goose model">
-              <button type="button" aria-pressed="true" aria-controls="flight" data-art="flight"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#paper"></use></svg>Paper</button>
-              <button type="button" aria-pressed="false" aria-controls="glide" data-art="glide"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#sphere"></use></svg>Porcelain</button>
+              <button type="button" aria-pressed="true" aria-controls="flight" data-art="flight" data-loop="site/clips/flight.mp4"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#paper"></use></svg>Paper</button>
+              <button type="button" aria-pressed="false" aria-controls="glide" data-art="glide" data-loop="site/clips/glide.mp4"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#sphere"></use></svg>Porcelain</button>
             </div>
             <a class="round source" href="https://github.com/mewhhaha/goose-shot/blob/main/docs/flight.goose" aria-label="View Paper source on GitHub" title="View Goose source"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#code"></use></svg></a>
+            <span id="art-error" role="status" hidden>Animation unavailable. Try again.</span>
           </figcaption>
         </figure>
       </div>
@@ -76,7 +82,7 @@
 
     <section class="page showcase" id="showcase" aria-labelledby="showcase-title">
       <div class="section-top">
-        <h2 id="showcase-title">Showcase<span>12 films</span></h2>
+        <h2 id="showcase-title" tabindex="-1">Showcase<span>12 films</span></h2>
         <div class="gallery-controls enhanced">
           <button type="button" id="view-all" aria-controls="films" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#grid"></use></svg><span>View all</span></button>
           <div class="arrows">
@@ -233,7 +239,7 @@
         <div class="toolbar">
           <label for="workload">Render time</label>
           <div class="choose enhanced">
-            <select id="workload" aria-label="Select benchmark">
+            <select id="workload">
               <option value="warm">Direct light</option>
               <option value="first">First frame</option>
               <option value="full">Camera move</option>
@@ -280,7 +286,7 @@
       <div class="film-links">
         <a id="open-source" href="https://github.com/mewhhaha/goose-shot/blob/main/scripts/reel"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#code"></use></svg> View source</a>
         <a id="open-guide" href="https://github.com/mewhhaha/goose-shot/blob/main/docs/gallery/README.md#motion">Guide <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a>
-        <a id="open-frame" href="gallery/reel.png">Still <svg class="icon" aria-hidden="true"><use href="site/icons.svg#expand"></use></svg></a>
+        <a id="open-frame" href="gallery/reel.png"><span>Contact sheet</span><svg class="icon" aria-hidden="true"><use href="site/icons.svg#expand"></use></svg></a>
         <div class="arrows">
           <button type="button" class="round" data-step="-1" aria-label="Previous film"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#left"></use></svg></button>
           <button type="button" class="round" data-step="1" aria-label="Next film"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#right"></use></svg></button>

@@ -138,7 +138,7 @@ h1 {
   inset: 0;
   mask-image: linear-gradient(90deg, transparent, #0003 4%, black 13% 86%, #0005 95%, transparent);
 }
-.goose {
+.stage > * {
   position: absolute;
   left: 0;
   top: 44%;
@@ -148,7 +148,10 @@ h1 {
   mask-image: linear-gradient(transparent, #0005 5%, black 12% 82%, #0004 95%, transparent);
   transition: opacity .42s ease-in-out;
 }
-.goose[aria-hidden="true"] { opacity: 0 }
+.goose[aria-hidden="true"], .in-motion .goose, .stage:not(.in-motion) video { opacity: 0 }
+.stage video { pointer-events: none; transition-duration: .16s }
+.stage:not(.in-motion) video { transition: none }
+.in-motion .goose { transition-duration: .16s }
 .art-controls { position: absolute; bottom: 5%; justify-self: center; gap: 10px }
 .switch, .art-controls .round { background: #0e1116cc; border: 1px solid #ffffff26; backdrop-filter: blur(12px) }
 .switch { padding: 4px; border-radius: 28px; gap: 2px }
@@ -157,7 +160,19 @@ h1 {
 .switch button[aria-pressed="true"] { color: #fff; background: #32363d }
 .switch .icon { width: 16px; height: 16px; stroke-width: 1.65 }
 .round { flex: none; width: 40px; height: 40px; border-radius: 50%; padding: 0 }
-.source { width: 44px; height: 44px; color: #d3d8df }
+.art-controls .round { width: 44px; height: 44px; color: #d3d8df }
+#play-art .icon { width: 16px; height: 16px }
+#play-art:not(.playing) .icon:last-child, #play-art.playing .icon:first-child { display: none }
+#art-error {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  inset-inline: 5px;
+  border-radius: 6px;
+  background: var(--panel);
+  padding: 8px;
+  font-size: 13px;
+  text-align: center;
+}
 
 /* Each film links to an ordinary MP4 even without the player script. */
 .showcase { padding-top: 34px; padding-bottom: clamp(64px, 7.2vw, 110px) }
@@ -329,7 +344,7 @@ dialog video { display: block; width: 100%; aspect-ratio: 16/9; background: #000
   .mast { min-height: 74px }
   .hero-inner { min-height: clamp(440px, 36.5vw, 582px) }
   .stage { inset-inline: 3.5% }
-  .goose { top: 45% }
+  .stage > * { top: 45% }
   .showcase { padding-top: 16px }
 }
 @media (max-width: 850px) {
@@ -345,7 +360,7 @@ dialog video { display: block; width: 100%; aspect-ratio: 16/9; background: #000
   .intro { padding-block: 40px }
   .hero-links { margin-top: 24px; gap: 10px }
   .button { font-size: 15px; min-height: 46px; gap: 8px; padding-inline: 16px }
-  .source { width: 41px; height: 41px }
+  .art-controls .round { width: 41px; height: 41px }
   .switch button { padding: 6px 11px }
   .art-controls { bottom: 8% }
   .split { grid-template-columns: 1fr; gap: 32px; padding-block: 64px }
@@ -386,7 +401,7 @@ dialog video { display: block; width: 100%; aspect-ratio: 16/9; background: #000
   .intro p { margin: auto; text-wrap: balance; font-size: clamp(16px, 3.3vw, 18px); max-width: 26em }
   .hero-art { position: relative; inset: auto; width: min(108vw, 610px); margin: 6px auto 0; left: 50%; transform: translateX(-50%); aspect-ratio: 1.385 }
   .stage { mask-image: linear-gradient(90deg, transparent, black 12% 88%, transparent) }
-  .goose { top: 45% }
+  .stage > * { top: 45% }
   .art-controls { bottom: 0 }
   .showcase { padding-block: 52px 64px }
   .section-top { margin-bottom: 20px }
