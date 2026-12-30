@@ -128,9 +128,17 @@ fn activate(s: Scene&, node: i64 = -1, lights: bool = false) -> const u8[:] {
             let lens = s.cameras[n.camera];
             let flat = lens.ymag > 0;
             let fov: f32 = if flat { 36.0 } else { lens.yfov*180/PI };
-            if p+direction == p || fov <= 0 || fov >= 179.99 { return "camera exceeds renderer precision"; }
+            // A one-metre aim vector loses orientation at distant
+            // origins. Lengthen it only when the f32 sum needs it.
+            var aim = p+direction;
+            if length_sq((aim-p)-direction) > 1e-12 {
+                aim = p+direction*max(abs(p.x),max(abs(p.y),abs(p.z)));
+            }
+            if !(length_sq(unit(aim-p)-direction) <= 1e-10) || fov <= 0 || fov >= 179.99 {
+                return "camera exceeds renderer precision";
+            }
             let near = if lens.near == 0 { min(1e-8,lens.far*0.5) } else { lens.near };
-            eye = Camera { eye: p,aim: p+direction,up: rotate(q,v(0,1,0)),fov: fov,
+            eye = Camera { eye: p,aim: aim,up: rotate(q,v(0,1,0)),fov: fov,
                            near: near,ortho_height: 2*lens.ymag,
                            aspect: if flat { lens.xmag/lens.ymag } else { lens.aspect },far: lens.far };
         }

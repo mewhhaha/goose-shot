@@ -146,6 +146,23 @@ fn falloff() {
     }
 }
 
+fn distant() {
+    var s = Scene {};
+    let node = add_node(s,-1,Transform {});
+    assert(cutscene::camera(s,node,cutscene::Lens {}) == "");
+    let q = spin(unit(v(0.25,1,0.07)),0.81);
+    for magnitude in [1.0 as f32,10000,1000000,10000000] {
+        s.nodes[node].local = Transform { rgb(magnitude),q };
+        assert(cutscene::activate(s,node) == "");
+        let frame = view(s.camera,1920,1080);
+        assert(distance(frame.forward,rotate(q,v(0,0,-1))) < 0.000002);
+        assert(distance(frame.up,rotate(q,v(0,1,0))) < 0.000002);
+    }
+    let prior = s.camera;
+    s.nodes[node].local.translation = rgb(1e29);
+    assert(cutscene::activate(s,node) == "camera exceeds renderer precision" && s.camera == prior);
+}
+
 fn authored() {
     var s = Scene {};
     let before = Camera { eye: v(1,2,5),aim: v(0.3,0.4,0),up: v(0.1,1,0),fov: 44,far: 80 };
@@ -171,5 +188,6 @@ fn authored() {
 fn main() {
     crane();
     falloff();
+    distant();
     authored();
 }
