@@ -137,11 +137,11 @@ def main():
     parser.add_argument("--json", action="store_true", help="print a versioned report")
     parser.add_argument("--strict", action="store_true", help="exit 2 when compiler prerequisites are missing")
     parser.add_argument("--devices", action="store_true", help="also try headless EGL devices")
-    parser.add_argument("--examples", action="store_true", help=argparse.SUPPRESS)
-    args = parser.parse_args()
-    if args.examples:
+    # Only the list command supplies example names on stdin.
+    if sys.argv[1:] == ["list", "--json"]:
         print(json.dumps({"version": 1, "examples": [example(line.strip()) for line in sys.stdin]}))
         return 0
+    args = parser.parse_args(sys.argv[2:] if sys.argv[1:2] == ["probe"] else sys.argv[1:])
     data = probe(args.devices)
     if args.json:
         print(json.dumps(data))
