@@ -6,6 +6,7 @@ import .rigid;
 import .rig;
 import .groom;
 import .water;
+import .terrain;
 import .soft;
 import .fracture;
 import .foliage;
