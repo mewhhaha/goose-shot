@@ -53,6 +53,8 @@ For a low-sample preview with indirect lighting, try the following settings.
     --denoise-range 0.3 --denoise-passes 3 --still build/preview.png
 ```
 
+[Compare one and three passes on the same frame](../bench/results/README.md#preview-quality).
+
 The first 3×3 bilateral pass averages similar colors more strongly near
 the center and rejects neighbors beyond twice the local tolerance. A small
 floor lets it work in shadows. The optional second pass uses variation

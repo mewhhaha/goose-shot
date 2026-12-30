@@ -74,8 +74,13 @@ As in Bloodshot, `./goose-shot render celadon` encodes a full movie.
 Here it writes `build/celadon.mp4` at the Goose film's preview settings.
 Use `movie` to choose another destination.
 
-The built-in defaults use a 640 × 360 preview and four samples. The gallery
-uses the original study's 1920 × 1080 resolution, 48 spatial samples, five
+The built-in defaults use a 640 × 360 preview and four samples. For
+indirect lighting at this sample count, try
+`--denoise 0.95 --denoise-range 0.3 --denoise-passes 3`.
+[Compare the results](../bench/results/README.md#preview-quality) against
+a 128-sample render.
+
+The gallery uses the original study's 1920 × 1080 resolution, 48 spatial samples, five
 bounces and seed 191. It takes a still at a single time. The two renderers
 have different sampling, material, denoising and display transforms, so the
 same settings produce different pixels.

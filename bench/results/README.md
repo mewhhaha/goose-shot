@@ -177,6 +177,36 @@ The paired buffer tests above are better for isolating the cost of the
 renderer. See [all six pairs](celadon-c2af749.json) and
 [how to run the test](../README.md#time-the-celadon-port).
 
+## Preview quality
+
+These two Celadon previews use the same four samples per pixel and five
+bounces. Look at the inside of the bowl and the shadow under its foot.
+
+| One pass, range 0.20 | Three passes, range 0.30 |
+| --- | --- |
+| [![Celadon with one pass](preview-1.png)](preview-1.png) | [![Celadon with three passes](preview-3.png)](preview-3.png) |
+
+We compared frame 57 at 640 × 360 and seed 191 with two 128-sample
+references. One reference has no filtering and the other uses one pass at
+range 0.20. All enabled filters use strength 0.95. Mean absolute error
+(MAE) is in display RGB levels out of 255. Lower error and higher PSNR
+mean closer agreement.
+
+| Samples | Filter | MAE, unfiltered reference | PSNR, dB | MAE, filtered reference | PSNR, dB |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 4 | Off | 3.42 | 32.27 | 3.39 | 32.27 |
+| 4 | One pass | 2.12 | 35.35 | 2.04 | 35.55 |
+| 4 | Three passes | 1.15 | 38.07 | 0.99 | 38.62 |
+| 16 | Off | 1.55 | 37.97 | 1.55 | 37.84 |
+| 16 | One pass | 0.91 | 41.01 | 0.78 | 41.77 |
+| 16 | Three passes | 0.79 | 41.29 | 0.52 | 42.62 |
+
+For this frame, three passes reduced the four-sample error by about half
+compared with one pass. Both references still contain noise. Extra filtering
+can soften texture in other scenes. See the [grading guide](../../docs/grade.md),
+[full results](denoise-c2af749.json) and
+[reproduction steps](../README.md#check-the-filter-on-a-noisy-preview).
+
 ## Machine and source versions
 
 - Linux x86-64 on an AMD EPYC 9V74, five visible logical CPUs and a
