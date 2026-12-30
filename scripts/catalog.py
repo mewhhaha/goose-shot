@@ -73,6 +73,7 @@ MODULES = {
     "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_animation save_mesh evaluate_nodes save_actions action_index load_action save_tracks capture_morph save_morphs"),
     "asset_morph_write": ("interchange", "MorphTarget MorphOverride"),
     "asset_curves": ("interchange", "Interpolation CurveTrack"),
+    "material_keys": ("material_keys", "MaterialTarget MaterialProperty MaterialKeys material_value append_material_pose"),
     "scene_nodes": ("interchange", "add_node node_name node_extras find_node"),
     "weights": ("rigging", "Correction Settings Status Report Binding transfer"),
     "skin_bind": ("skin", "Paint Settings Status Report Basis Pin Binding bind bytes"),

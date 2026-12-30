@@ -310,7 +310,7 @@ fn draw_at<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: const
 // glTF channels target node indices. A draw function must keep the same
 // instances, meshes and material data in the same order between samples.
 // The model and override image arrays are immutable throughout the clip.
-fn check_animation_pose(base: const Scene&, s: const Scene&) -> const u8[:] {
+fn check_animation_pose(base: const Scene&, s: const Scene&, factors: const MaterialTarget[:] = []) -> const u8[:] {
     if s.instances.len != base.instances.len { return "animation changed the instance count"; }
     if s.nodes.len != base.nodes.len || s.node_text != base.node_text {
         return "animation changed the scene hierarchy";
@@ -335,8 +335,23 @@ fn check_animation_pose(base: const Scene&, s: const Scene&) -> const u8[:] {
         return "animation changed material names or variants";
     }
     if s.wear_layers != base.wear_layers { return "animation changed a material wear mask"; }
-    if s.materials != base.materials || s.textures != base.textures || s.texels != base.texels {
+    if s.materials.len != base.materials.len || s.textures != base.textures || s.texels != base.texels {
         return "animation changed material or texture data";
+    }
+    if s.materials != base.materials {
+        for &m,i in s.materials {
+            var initial = base.materials[i];
+            if initial == m { continue; }
+            for target in factors {
+                if target.material != i { continue; }
+                if target.property == MaterialProperty.BaseColor {
+                    if initial.unlit_base { initial.emission = m.emission; }
+                    else { initial.albedo = m.albedo; }
+                    initial.alpha = m.alpha;
+                } else if !initial.unlit_base { initial.emission = m.emission; }
+            }
+            if initial != m { return "animation changed material or texture data"; }
+        }
     }
     return "";
 }
@@ -362,18 +377,25 @@ fn export_animation<Draw>(spec: const Film&, opt: const Options&, model: const S
     var times: f32[>..] = [0];
     var poses: Transform[>..] = [];
     append_pose(poses,base);
-    if frames > (512*1024*1024)/(40*poses.len+4) { fail("animation samples exceed 512 MiB"); }
+    let stride = 40*poses.len+4+16*opt.factors.len;
+    if frames > (512*1024*1024)/stride { fail("animation samples exceed 512 MiB"); }
+    var colors: float4[>..] = [];
+    let initial = append_material_pose(colors,base,opt.factors);
+    if initial.len > 0 { fail(initial); }
     for index in 1..frames {
         let number = if opt.selection.len > 0 { opt.selection[index] } else { opt.first+index };
         var s = Scene {};
         draw_pose(s,spec,opt,model,input,overrides,number,0,Draw);
-        let err = check_animation_pose(base,s);
+        let err = check_animation_pose(base,s,opt.factors);
         if err.len > 0 { fail_pose(err,number,0,1); }
         times.push(((number-opt.first) as f32)/spec.fps);
         append_pose(poses,s);
+        let invalid = append_material_pose(colors,s,opt.factors);
+        if invalid.len > 0 { fail_pose(invalid,number,0,1); }
     }
-    let problem = if opt.report.len > 0 { cost::save(base,opt.animation,opt.report,opt.costs,times,poses) }
-                  else { save_animation(base,opt.animation,times,poses) };
+    let keys = MaterialKeys { opt.factors[..],colors[..] };
+    let problem = if opt.report.len > 0 { cost::save(base,opt.animation,opt.report,opt.costs,times,poses,keys) }
+                  else { save_animation(base,opt.animation,times,poses,"",keys) };
     if problem.len > 0 { fail(problem); }
     if !opt.quiet { print(spec.title,"  ",frames," keys  ",opt.animation); }
 }
