@@ -47,12 +47,34 @@ fn limits() {
     first.rotation = spin(v(0,1,0),1.2);
     first.position = v(-0.2,0.2,0);
     first.velocity = v(0.5,0.43,-0.1);
+    // Keep an almost axial hinge aligned even though the body frames differ.
+    let axis = normalize(v(1,0.0002,-0.00004));
+    let tilt,aligned = rigid::connect([first,b],rigid::Kind.Hinge,0,1,float3_0,axis);
+    assert(aligned);
+    assert(distance(rotate(mul(first.rotation,tilt.local_a.frame),v(0,0,1)),axis) < 1e-6);
+    assert(distance(rotate(mul(b.rotation,tilt.local_b.frame),v(0,0,1)),axis) < 1e-6);
     let link,valid = rigid::connect([first,b],rigid::Kind.Fixed,0,1,v(-0.1,0.1,0));
     assert(valid && rigid::solve(state,[first,b],cfg,0.8,[link]));
     let drift = rigid::measure(state,0);
     assert(drift.axis < 0.0001 && drift.gap < 0.0001);
     assert(distance(rigid::pose(state,0).velocity+rigid::pose(state,1).velocity,first.velocity) < 0.00001);
     assert(rigid::save_joints("build/tests/hardware.json",[a,b],["same","same"],[link]).len != 0);
+}
+
+fn strike_clock() {
+    var s = rigid::State {};
+    let shape = rigid::Shape.Sphere { 0.1 };
+    let bodies = [rigid::Body { shape:shape,mass:0 },rigid::Body { shape:shape }];
+    let joints = [rigid::Joint { kind:rigid::Kind.Hinge,a:0,b:1 }];
+    var cfg = rigid::Config { gravity:float3_0,planes:[],hz:100,
+        impacts:[rigid::Impact { 0.15,1,v(0,0.04,0),v(0.1,0,0) }] };
+    // At 100 Hz, 0.15f * 100 rounds just above tick 15 in f32.
+    assert(rigid::solve(s,bodies,cfg,0.15,joints) && s.tick == 15 && s.blend == 1);
+    assert(rigid::solve(s,bodies,cfg,0.155,joints) && abs(rigid::pose(s,1).angular_velocity.z-0.5) < 1e-5);
+    assert(rigid::solve(s,bodies,cfg,0.16,joints) && abs(rigid::pose(s,1).angular_velocity.z-1) < 1e-5);
+    cfg.impacts[0].time = binary::f32_of_bits(binary::bits_of_f32(0.15)+1);
+    assert(rigid::solve(s,bodies,cfg,0.16,joints) && rigid::pose(s,1).angular_velocity == float3_0);
+    assert(rigid::solve(s,bodies,cfg,0.17,joints) && abs(rigid::pose(s,1).angular_velocity.z-1) < 1e-5);
 }
 
 fn props() {
@@ -187,6 +209,7 @@ fn transitions() {
 
 fn main() {
     limits();
+    strike_clock();
     props();
     transitions();
 }

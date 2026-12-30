@@ -30,7 +30,10 @@ fn connect(bodies: const Body[:], kind: Kind, a: i64, b: i64, point: float3,
        !positive(length_sq(bodies[a].rotation)) || !positive(length_sq(bodies[b].rotation)) ||
        (bodies[a].mass == 0 && bodies[b].mass == 0) { return j,false; }
     let z = normalize(axis);
-    let x = rig::perpendicular(z,v(1,0,0));
+    // Project a well-separated hint. Subtraction of nearly parallel
+    // vectors can tilt the axis even after normalizing the frame.
+    let hint = if abs(z.x) > 0.999 { v(0,1,0) } else { v(1,0,0) };
+    let x = rig::perpendicular(z,hint);
     let frame = normalize(quat_cast([x,cross(z,x),z]));
     j.local_a = anchor(bodies[a],point,frame);
     j.local_b = anchor(bodies[b],point,frame);
