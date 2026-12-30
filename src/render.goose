@@ -520,22 +520,34 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
 // This stores only the output. Every sample rebuilds pixel visibility.
 root struct ColorBuffer {
     storage: float3[>..] = [],
-    jobs: i64 = 0,
+    shared: bool = false,
+    // Number of consecutive pixels known to be zero at the start.
+    blank: i64 = 0,
 }
 
 // Never share a temporary data stack. Otherwise a later fork can share
 // private tile scratch when the compiler reuses the same stack.
 var color_pages = ColorBuffer {};
+let blank_rgb = [float3 { 0.0,0.0,0.0 }; 2048];
+let blank_hit = [Visible { 0.0,0 }; 2048];
 
 fn reserve_color(cfg: Render) -> i64 {
     let dst .= color_pages;
     let count = cfg.width * cfg.height;
     let tiles = (cfg.height+TILE_H-1) / TILE_H;
     var n = min(tiles, cfg.jobs);
-    if dst.storage.len < count + 2*GUARD || dst.jobs != n {
-        dst.storage.resize(max(dst.storage.len,count + 2*GUARD), float3_0);
-        if n > 1 && share_rgb(dst.storage,12) == 0 { n = 1; }
-        dst.jobs = n;
+    if dst.storage.len < count + 2*GUARD {
+        if dst.storage.len == 0 { dst.blank = count; }
+        grow_blank(dst.storage,count + 2*GUARD,blank_rgb);
+        dst.shared = false;
+    }
+    if n > 1 && !dst.shared {
+        // wt_memory_share creates zero-filled pages. The guards keep
+        // every usable pixel on a complete page of the mapping.
+        if share_rgb(dst.storage,12) != 0 {
+            dst.shared = true;
+            dst.blank = dst.storage.len - 2*GUARD;
+        } else { n = 1; }
     }
     n
 }
@@ -546,12 +558,16 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
     let dst .= color_pages;
     let count = cfg.width * cfg.height;
     let tiles = (cfg.height+TILE_H-1) / TILE_H;
+    let blank = dst.blank;
     let pixels = dst.storage[GUARD..GUARD+count];
     let fixed = shaders.offsets.len != 0;
+    // A black upper margin can stay untouched between exposures.
+    let black = cfg.pass != Pass.Beauty || (s.environment_texture < 0 && s.environment == float3_0);
+    dst.blank = if fixed && black { empty_prefix(shaders.offsets,cfg.width,cfg.height) } else { 0 };
     let dynamic = fixed && n > 1 && reset_worklist();
     workers(n) { lane, total =>
         var storage: Visible[>..] = [];
-        storage.resize(cfg.width*min(TILE_H,cfg.height), Visible {0.0,0});
+        grow_blank(storage,cfg.width*min(TILE_H,cfg.height),blank_hit);
         var none: f32[0] = [];
         var edges: EdgeSetup[>..] = [];
         var offsets: i32[>..] = [];
@@ -574,11 +590,13 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                         let sky = s.environment*(1.0/spp);
                         for sample in cfg.spp { solid += sky; }
                     }
-                    for &p in targets { p = solid; }
+                    if end*cfg.width > blank || solid != float3_0 {
+                        for &p in targets { p = solid; }
+                    }
                     tile = if dynamic { take_tile() } else { tile+total };
                     continue;
                 }
-                for &p in targets { p = float3_0; }
+                if end*cfg.width > blank { clear_blank(targets,blank_rgb); }
                 for sample in cfg.spp {
                     let pixel = pixel_sample(sample,cfg.spp,cfg.seed);
                     let cam = view(s.camera,cfg.width,cfg.height,pixel);
@@ -601,8 +619,8 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                     let end = min(top+TILE_H,cfg.height);
                     let band = Band { top, end };
                     let hits = storage[..cfg.width*(end-top)];
-                    if sample == 0 {
-                        for &p in pixels[top*cfg.width..end*cfg.width] { p = float3_0; }
+                    if sample == 0 && end*cfg.width > blank {
+                        clear_blank(pixels[top*cfg.width..end*cfg.width],blank_rgb);
                     }
                     rasterize_tile(cam,band,float2_0,hits,none,edges,order[offsets[tile]..offsets[tile+1]]);
                     shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels);

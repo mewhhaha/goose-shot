@@ -68,3 +68,22 @@ fn take_tile() -> i64 {
         old = v;
     }
 }
+
+// Use Wasm's bulk copy instead of a scalar store loop. A modest block
+// fits in L1 and the same zero bytes can serve the entire frame.
+fn grow_blank<T>(dst: T[>..]&, length: i64, blank: const T[:]) {
+    assert(blank.len > 0);
+    while dst.len < length {
+        dst.append(blank[..min(length-dst.len,blank.len)]);
+    }
+}
+
+fn clear_blank<T>(dst: T[:], blank: const T[:]) {
+    assert(blank.len > 0);
+    var i = 0;
+    while i < dst.len {
+        let n = min(dst.len-i,blank.len);
+        dst[i..i+n].move_from(blank[..n]);
+        i += n;
+    }
+}

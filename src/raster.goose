@@ -144,10 +144,12 @@ fn plan_tiles(w: const World&, cam: const View&, plan: EdgeSetup[>..]&, offsets:
 // Projection uses double precision for shared edges and near-plane clipping.
 // For a pinhole exposure only the sample offset changes between passes.
 // Depth and RGB use the same half-open pixel rule.
+// The depth renderer can supply an already cleared strip. Other callers
+// get fresh visibility even when they reuse scratch across samples.
 fn rasterize_tile(cam: const View&, band: Band, offset: float2, hits: Visible[:], depth: f32[:],
-                  edges: const EdgeSetup[:], order: const i32[:]) {
+                  edges: const EdgeSetup[:], order: const i32[:], depth_ready: bool = false) {
     assert(max(depth.len,hits.len) == (band.end-band.top)*cam.width);
-    for &d in depth { d = 0.0; }
+    if !depth_ready && depth.len != 0 { clear_blank(depth,blank_depth); }
     for &h in hits { h.q = 0.0; }
     let ox: f64 = offset.x;
     let oy: f64 = offset.y;
@@ -193,14 +195,24 @@ fn rasterize_tile(cam: const View&, band: Band, offset: float2, hits: Visible[:]
     }
 }
 
+// Tiles before the first projected triangle have no samples of any
+// geometry. Count pixels so the next exposure can have a different size.
+fn empty_prefix(offsets: const i32[:], width: i64, height: i64) -> i64 {
+    var i = 0;
+    while i+1 < offsets.len && offsets[i+1] == 0 { i += 1; }
+    min(height,i*TILE_H)*width
+}
+
 root struct DepthBuffer {
     storage: f32[>..] = [],
-    jobs: i64 = 0,
+    shared: bool = false,
+    blank: i64 = 0,
 }
 
 // A shared page remains shared across later forks. Keep the allocation
 // live for the process lifetime, even between films of different sizes.
 var depth_pages = DepthBuffer {};
+let blank_depth: f32[2048] = [0.0; 2048];
 
 fn render_depth(edges: const EdgeSetup[:], offsets: const i32[:], order: const i32[:],
                 cam: const View&, jobs: i64) {
@@ -208,11 +220,19 @@ fn render_depth(edges: const EdgeSetup[:], offsets: const i32[:], order: const i
     let count = cam.width*cam.height;
     let tiles = offsets.len-1;
     var n = min(jobs,tiles);
-    if dst.storage.len < count + 2*GUARD || dst.jobs != n {
-        dst.storage.resize(max(dst.storage.len,count + 2*GUARD), 0.0);
-        if n > 1 && share_depth(dst.storage,4) == 0 { n = 1; }
-        dst.jobs = n;
+    if dst.storage.len < count + 2*GUARD {
+        if dst.storage.len == 0 { dst.blank = count; }
+        grow_blank(dst.storage,count + 2*GUARD,blank_depth);
+        dst.shared = false;
     }
+    if n > 1 && !dst.shared {
+        if share_depth(dst.storage,4) != 0 {
+            dst.shared = true;
+            dst.blank = dst.storage.len - 2*GUARD;
+        } else { n = 1; }
+    }
+    let blank = dst.blank;
+    dst.blank = empty_prefix(offsets,cam.width,cam.height);
     let pixels = dst.storage[GUARD..GUARD+count];
     let dynamic = n > 1 && reset_worklist();
     workers(n) { lane,total =>
@@ -222,9 +242,12 @@ fn render_depth(edges: const EdgeSetup[:], offsets: const i32[:], order: const i
             let top = tile*TILE_H;
             let end = min(top+TILE_H,cam.height);
             let tile_depth = pixels[top*cam.width..end*cam.width];
-            rasterize_tile(cam,Band { top,end },float2_0,none,tile_depth,edges,
-                           order[offsets[tile]..offsets[tile+1]]);
-            for &q in tile_depth { if q > 0.0 { q = 1.0/q; } }
+            if end*cam.width > blank { clear_blank(tile_depth,blank_depth); }
+            let span = order[offsets[tile]..offsets[tile+1]];
+            if span.len > 0 {
+                rasterize_tile(cam,Band { top,end },float2_0,none,tile_depth,edges,span,true);
+                for &q in tile_depth { if q > 0.0 { q = 1.0/q; } }
+            }
             tile = if dynamic { take_tile() } else { tile+total };
         }
     };
