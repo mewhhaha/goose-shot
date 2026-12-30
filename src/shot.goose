@@ -8,6 +8,7 @@ import .clay_mesh;
 import .cage_shape;
 import .sim;
 import .garment_sleeve;
+import .garment_layers;
 import .garment_detail;
 import .garment_motion;
 import .events;
@@ -58,6 +59,8 @@ import .impostor;
 import .octahedral;
 import .texture_io;
 import .bake_texture;
+import .baker;
+import .unwrap;
 import .vat;
 
 fn linear_plate(path: const u8[:]) -> bool {

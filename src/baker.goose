@@ -1,0 +1,297 @@
+// One chart walk for color, emissive and packed scalar maps. Keep
+// factors and vertex paint outside the maps for ordinary glTF consumers.
+namespace baker;
+import .bake_texture;
+import .interchange;
+
+struct Channels {
+    color: bool = true, emission: bool = true,
+    roughness: bool = true, metallic: bool = true, occlusion: bool = false,
+}
+struct Settings {
+    width: i64 = 512, height: i64 = 512, padding: i64 = 4,
+    uv_set: u8 = 0, channels: Channels = Channels {},
+}
+struct Point {
+    instance_id: i64, face: i64, local: float3, surface: SamplePoint,
+}
+struct Maps {
+    color: float3 = float3_1, emission: float3 = float3_1,
+    roughness: f32 = 1, metallic: f32 = 1, occlusion: f32 = 1, alpha: f32 = 1,
+}
+
+root struct Target {
+    mask: u8[>..] = [], covered: i64 = 0,
+    color: float3[>..] = [], alpha: float3[>..] = [],
+    emission: float3[>..] = [], orm: float3[>..] = [],
+}
+
+fn dimensions(cfg: Settings) -> const u8[:] {
+    let c = cfg.channels;
+    if cfg.uv_set > 1 { return "bake needs UV set 0 or 1"; }
+    if !file_format::texture_size(cfg.width,cfg.height) || cfg.padding < 0 { return "invalid bake size or padding"; }
+    let streams = (if c.color { 2 } else { 0 })+(if c.emission { 1 } else { 0 })+
+                  (if c.roughness || c.metallic || c.occlusion { 1 } else { 0 });
+    if streams == 0 { return "choose at least one bake channel"; }
+    if cfg.width*cfg.height*(12*streams+6) > 1073741824 { return "texture bake exceeds 1 GiB working budget"; }
+    ""
+}
+
+fn channel_error(m: const Material&, count: i64) -> const u8[:] {
+    if m.texture < -1 || m.texture >= count { return "invalid base color texture"; }
+    if m.emission_texture < -1 || m.emission_texture >= count { return "invalid emission texture"; }
+    if m.metallic_roughness_texture < -1 || m.metallic_roughness_texture >= count {
+        return "invalid roughness and metallic texture";
+    }
+    if m.occlusion_texture < -1 || m.occlusion_texture >= count { return "invalid occlusion texture"; }
+    ""
+}
+
+// Sample texture multipliers independently. Dividing shaded colors by
+// their factors would lose every channel whose multiplier happens to be 0.
+fn inputs(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> Maps {
+    var factors = m;
+    factors.albedo = float3_1;
+    factors.emission = float3_1;
+    factors.roughness = 1;
+    factors.metallic = 1;
+    factors.occlusion_strength = 1;
+    factors.alpha = 1;
+    let q = sample_material(s,factors,pt.uv,pt.p,pt.uv1);
+    let color = if m.unlit_base { q.emission } else { q.albedo };
+    Maps { color,q.emission,q.roughness,q.metallic,q.occlusion,q.alpha }
+}
+
+fn bounded(c: float3) -> bool {
+    asset::fraction(c.x) && asset::fraction(c.y) && asset::fraction(c.z)
+}
+
+fn store(dst: Target&, cfg: Settings, i: i64, original: Maps, value: Maps) -> const u8[:] {
+    let c = cfg.channels;
+    if c.color {
+        if !bounded(value.color) { return "base color sample outside [0,1]"; }
+        if !asset::fraction(value.alpha) { return "base color alpha outside [0,1]"; }
+        dst.color[i] = value.color;
+        if value.alpha != 1 {
+            if dst.alpha.len == 0 { dst.alpha.resize(dst.mask.len,float3_1); }
+            dst.alpha[i] = rgb(value.alpha);
+        }
+    }
+    if c.emission {
+        if !bounded(value.emission) { return "emission map outside [0,1], put intensity in the emission factor"; }
+        dst.emission[i] = value.emission;
+    }
+    if dst.orm.len > 0 {
+        let r = if c.occlusion { value.occlusion } else { 1.0 };
+        let g = if c.roughness { value.roughness } else if c.metallic { original.roughness } else { 1.0 };
+        let b = if c.metallic { value.metallic } else if c.roughness { original.metallic } else { 1.0 };
+        if !asset::fraction(r) { return "occlusion sample outside [0,1]"; }
+        if !asset::fraction(g) { return "roughness sample outside [0,1]"; }
+        if !asset::fraction(b) { return "metallic sample outside [0,1]"; }
+        dst.orm[i] = v(r,g,b);
+    }
+    dst.mask[i] = 1;
+    dst.covered++;
+    ""
+}
+
+struct Corner {
+    x: f64, y: f64, local: float3, point: float3, normal: float3, uv: float2, uv1: float2, tint: float4,
+}
+
+fn corner(s: const Scene&, mesh: MeshRange, transform: Transform, id: i32, cfg: Settings) -> Corner {
+    let pos = s.positions[id];
+    let uv = s.uvs[id];
+    let uv1 = if mesh.has_uv1 { s.uvs1[id] } else { uv };
+    let tint = if mesh.has_color { s.colors[id] } else { float4_1 };
+    let dest = if cfg.uv_set == 1 { uv1 } else { uv };
+    let rot = normalize(transform.rotation);
+    let p = rotate(rot,pos*transform.scale)+transform.translation;
+    let n = unit(rotate(rot,s.normals[id]/transform.scale));
+    Corner { (dest.x as f64)*cfg.width-0.5,(dest.y as f64)*cfg.height-0.5,pos,p,n,uv,uv1,tint }
+}
+
+// Shared edges use an identical top-to-bottom evaluation on both faces.
+// Half-open spans assign the top and left edges, never bottom or right.
+fn triangle<Paint>(dst: Target&, s: const Scene&, source: const Material&, cfg: Settings,
+                   object: i64, face: i64, var a: Corner, var b: Corner, var c: Corner,
+                   mirror: bool) -> const u8[:] {
+    for h in [a,b,c] {
+        if !(h.x >= -0.5 && h.x <= cfg.width-0.5 && h.y >= -0.5 && h.y <= cfg.height-0.5) {
+            return "bake UV outside [0,1]";
+        }
+        if !finite3(h.point) { return "invalid bake position"; }
+    }
+    let g = unit(cross(b.point-a.point,c.point-a.point))*(if mirror { -1.0 } else { 1.0 });
+    if a.y > b.y { swap(a,b); }
+    if b.y > c.y { swap(b,c); }
+    if a.y > b.y { swap(a,b); }
+    let bx = b.x-a.x;
+    let by = b.y-a.y;
+    let cx = c.x-a.x;
+    let cy = c.y-a.y;
+    let area = bx*cy-by*cx;
+    if area == 0 { return "degenerate bake UV triangle"; }
+    let long_edge = cx/cy;
+    let upper = if by == 0 { 0.0 } else { bx/by };
+    let lower = if b.y == c.y { 0.0 } else { (c.x-b.x)/(c.y-b.y) };
+    for y in (ceil(a.y) as i64)..(ceil(c.y) as i64) {
+        let dy = y-a.y;
+        let x1 = a.x+dy*long_edge;
+        let x2 = if y < b.y { a.x+dy*upper } else { b.x+(y-b.y)*lower };
+        let left = ceil(min(x1,x2)) as i64;
+        let right = ceil(max(x1,x2)) as i64;
+        for x in left..right {
+            if x < 0 || x >= cfg.width || y < 0 || y >= cfg.height { return "unstable bake UV span"; }
+            let i = y*cfg.width+x;
+            if dst.mask[i] != 0 { return "overlapping bake UVs at a texel center"; }
+            let dx = x-a.x;
+            let u = ((dx*cy-dy*cx)/area) as f32;
+            let v0 = ((dy*bx-dx*by)/area) as f32;
+            let w: f32 = 1-u-v0;
+            let normal = unit(a.normal*w+b.normal*u+c.normal*v0);
+            let surface = SamplePoint {
+                a.point*w+b.point*u+c.point*v0,if normal == float3_0 { g } else { normal },
+                a.uv*w+b.uv*u+c.uv*v0,g,true,a.uv1*w+b.uv1*u+c.uv1*v0,a.tint*w+b.tint*u+c.tint*v0,
+            };
+            let point = Point { object,face,a.local*w+b.local*u+c.local*v0,surface };
+            let raw = inputs(s,source,surface);
+            let result = Paint(s,point,raw);
+            let err = store(dst,cfg,i,raw,result);
+            if err.len > 0 { return err; }
+        }
+    }
+    ""
+}
+
+fn gutter(pixels: float3[:], coverage: const u8[:], cfg: Settings) {
+    if pixels.len == 0 { return; }
+    var mask: u8[>..] = [];
+    mask.append(coverage);
+    atlas::dilate(pixels,mask[..],cfg.width,cfg.padding);
+}
+
+fn publish(s: Scene&, cfg: Settings, pixels: const float3[:], alpha: const float3[:]) -> i32 {
+    let id = s.textures.len as i32;
+    s.textures.push(Texture.Image { s.texels.len,cfg.width,cfg.height,alpha.len > 0 });
+    s.texels.append(pixels);
+    s.texels.append(alpha);
+    id
+}
+
+fn bake_with<Paint>(s: Scene&, instance_id: i64, var cfg: Settings, var output: Material) -> const u8[:] {
+    // KHR_materials_unlit stores one RGBA base map. Its RGB drives
+    // emission in the renderer while the same image supplies coverage.
+    if output.unlit_base {
+        if !cfg.channels.color { return "unlit material baking needs base color"; }
+        if !bounded(output.emission) { return "invalid unlit base color factor"; }
+        cfg.channels = Channels { emission:false,roughness:false,metallic:false };
+    }
+    let size = dimensions(cfg);
+    if size.len > 0 { return size; }
+    if instance_id < 0 || instance_id >= s.instances.len { return "unknown bake instance"; }
+    let obj = s.instances[instance_id];
+    if obj.original >= 0 { return "reset material variant before baking"; }
+    if obj.material < 0 || obj.material >= s.materials.len { return "unknown bake material"; }
+    let source = s.materials[obj.material];
+    let invalid = channel_error(source,s.textures.len);
+    if invalid.len > 0 { return invalid; }
+    let problem = asset::check_scene(s);
+    if problem.len > 0 { return problem; }
+    let texture_error = validate_textures(s);
+    if texture_error.len > 0 { return texture_error; }
+    let mesh = s.meshes[obj.mesh];
+    if cfg.uv_set == 1 && !mesh.has_uv1 { return "missing bake TEXCOORD_1"; }
+    let c = cfg.channels;
+    let packed = c.roughness || c.metallic;
+    let retained = (!c.color && output.texture >= 0) ||
+        (!c.emission && !output.unlit_base && output.emission_texture >= 0) ||
+        (!c.occlusion && output.occlusion_texture >= 0) || (!packed && output.metallic_roughness_texture >= 0) ||
+        output.normal_texture >= 0 || has_layer_maps(output);
+    if retained && (output.uv_scale != float2_1 || output.uv_offset != float2_0 || output.uv_rotation != 0) {
+        return "unbaked maps need an identity UV transform";
+    }
+    if !asset::valid_material(output) || !is_finite(output.normal_scale) { return "invalid bake material factors"; }
+    for slot in asset::MAP_SLOTS {
+        let map = asset::map_texture(output,slot);
+        if map < -1 || map >= s.textures.len { return "invalid output texture index"; }
+        let set = asset::map_uv(output,slot);
+        if map >= 0 && (set > 1 || (set == 1 && !mesh.has_uv1)) { return "invalid output texture UV set"; }
+    }
+    var dst = Target {};
+    let count = cfg.width*cfg.height;
+    dst.mask.resize(count,0);
+    if c.color { dst.color.resize(count,float3_0); }
+    if c.emission { dst.emission.resize(count,float3_0); }
+    if packed || c.occlusion { dst.orm.resize(count,float3_1); }
+    let xf = obj.transform;
+    let flipped = xf.scale.x*xf.scale.y*xf.scale.z < 0;
+    for f,j in s.faces[mesh.first_face..mesh.first_face+mesh.face_count] {
+        let a = corner(s,mesh,xf,f.x,cfg);
+        let b = corner(s,mesh,xf,f.y,cfg);
+        let d = corner(s,mesh,xf,f.z,cfg);
+        let err = triangle(dst,s,source,cfg,instance_id,j,a,b,d,flipped,Paint);
+        if err.len > 0 { return err; }
+    }
+    if dst.covered == 0 { return "no texel centers covered by bake UVs"; }
+    if cfg.padding > 0 && dst.covered < count {
+        gutter(dst.color,dst.mask,cfg);
+        gutter(dst.alpha,dst.mask,cfg);
+        gutter(dst.emission,dst.mask,cfg);
+        gutter(dst.orm,dst.mask,cfg);
+    }
+    // No publication until the complete chart and all channels pass.
+    output.uv_scale = float2_1;
+    output.uv_offset = float2_0;
+    output.uv_rotation = 0;
+    if c.color {
+        output.texture = publish(s,cfg,dst.color,dst.alpha);
+        output.uv_sets.base_color = cfg.uv_set;
+        if output.unlit_base {
+            output.emission_texture = output.texture;
+            output.uv_sets.emission = cfg.uv_set;
+        }
+    }
+    if c.emission {
+        output.emission_texture = publish(s,cfg,dst.emission,[]);
+        output.uv_sets.emission = cfg.uv_set;
+    }
+    if dst.orm.len > 0 {
+        let id = publish(s,cfg,dst.orm,[]);
+        if packed { output.metallic_roughness_texture = id; output.uv_sets.metallic_roughness = cfg.uv_set; }
+        if c.occlusion { output.occlusion_texture = id; output.uv_sets.occlusion = cfg.uv_set; }
+    }
+    let material = atlas::copy_material(s,obj.material,output);
+    s.instances[instance_id].material = material;
+    ""
+}
+
+fn bake(s: Scene&, instance_id: i64, cfg: Settings = Settings {}) -> const u8[:] {
+    if instance_id < 0 || instance_id >= s.instances.len { return "unknown bake instance"; }
+    let id = s.instances[instance_id].material;
+    if id < 0 || id >= s.materials.len { return "unknown bake material"; }
+    let m = s.materials[id];
+    return bake_with(s,instance_id,cfg,m) { scene,pt,raw => raw };
+}
+
+fn save(s: Scene&, instance_id: i64, path: const u8[:], cfg: Settings = Settings {}) -> const u8[:] {
+    if !file_format::has_suffix(path,".gltf") && !file_format::has_suffix(path,".glb") {
+        return "material bake needs a .glb or .gltf destination";
+    }
+    if instance_id < 0 || instance_id >= s.instances.len { return "unknown bake instance"; }
+    let original = s.instances[instance_id].material;
+    let names = s.material_names.len;
+    let textures = s.textures.len;
+    let texels = s.texels.len;
+    let issue = bake(s,instance_id,cfg);
+    if issue.len > 0 { return issue; }
+    let saved = save_scene(s,path);
+    if saved.len > 0 {
+        s.texels.resize(texels);
+        s.textures.resize(textures);
+        s.materials.pop();
+        s.material_names.resize(names);
+        s.instances[instance_id].material = original;
+    }
+    saved
+}
