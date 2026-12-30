@@ -35,6 +35,7 @@ import .inspect;
 import .fit;
 import .qa;
 import .measure;
+import .daylight;
 import .image;
 import .resume;
 import .frame_cache;
