@@ -95,10 +95,12 @@ fn signed_factor(n: json::Node?, fallback: f32) -> f32, bool {
 
 fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
              path: const u8[:], views: const View[:], sources: const i64[:],
-             images: ImageSource[:], with_maps: bool) -> i64, const u8[:] {
+             images: ImageSource[:], with_maps: bool, unlit: bool) -> i64, const u8[:] {
     var coord = -1;
     var first_coord = -1;
     for slot in MAP_SLOTS {
+        // Unlit uses only base color. Other maps can have unrelated UVs.
+        if unlit && slot != MapSlot.BaseColor { continue; }
         let in_pbr = slot == MapSlot.BaseColor || slot == MapSlot.MetallicRoughness;
         let info = json::member(if in_pbr { pbr } else { item }, map_key(slot));
         if !info { continue; }
@@ -134,7 +136,10 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
         m.uv_offset = uv_offset;
         m.uv_rotation = angle;
         match slot {
-            BaseColor => { m.texture = texture; },
+            BaseColor => {
+                if unlit { m.emission_texture = texture; }
+                else { m.texture = texture; }
+            },
             Normal => {
                 let strength, valid = signed_factor(json::member(info, "scale"), 1.0);
                 if !valid { return 0, "invalid glTF normal texture scale"; }

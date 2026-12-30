@@ -400,6 +400,73 @@ fn check_required_maps(prefix: const u8[:]) {
     }
 }
 
+fn check_unlit() {
+    // UV0 is constant. The unlit base map uses a transformed UV1 instead.
+    var bin: u8[>..] = [];
+    for p in [v(0,0,0),v(1,0,0),v(0,1,0)] { asset::write3(bin,p); }
+    for i in 6 { binary::write_f32le(bin,0); }
+    for x in [0,0,1,0,0,1] { binary::write_f32le(bin,x); }
+    assert(write_file("build/unlit.bin",bin));
+    var png_bytes: u8[>..] = [];
+    png::encode(png_bytes,2,1,[128,64,255,255,0,0]);
+    assert(write_file("build/unlit.png",png_bytes));
+    var text: u8[>..] = [];
+    text.append("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"unlit.bin\",\"byteLength\":84}],");
+    text.append("\"bufferViews\":[{\"buffer\":0,\"byteLength\":36,\"target\":34962},");
+    text.append("{\"buffer\":0,\"byteOffset\":36,\"byteLength\":24,\"target\":34962},");
+    text.append("{\"buffer\":0,\"byteOffset\":60,\"byteLength\":24,\"target\":34962}],");
+    text.append("\"accessors\":[{\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"bufferView\":0,");
+    text.append("\"min\":[0,0,0],\"max\":[1,1,0]},");
+    for i in [1,2] {
+        if i == 2 { text.push(','); }
+        format(text,"{\"componentType\":5126,\"count\":3,\"type\":\"VEC2\",\"bufferView\":",i,"}");
+    }
+    text.append("],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"TEXCOORD_0\":1,\"TEXCOORD_1\":2},\"material\":0}]}],");
+    text.append("\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0,");
+    text.append("\"textures\":[{\"source\":0}],\"images\":[{\"uri\":\"unlit.png\"}],");
+    text.append("\"extensionsUsed\":[\"KHR_materials_unlit\",\"KHR_texture_transform\"],");
+    let start = text.len;
+    var s = Scene {};
+    for variant in ["optional","required","white","invalid","range"] {
+        text.resize(start);
+        if variant == "required" { text.append("\"extensionsRequired\":[\"KHR_materials_unlit\"],"); }
+        text.append("\"materials\":[{\"extensions\":{\"KHR_materials_unlit\":");
+        text.append(if variant == "invalid" { "false}" } else { "{}}" });
+        if variant != "white" {
+            // These fallback PBR maps have different UVs and must be ignored.
+            text.append(",\"normalTexture\":{\"index\":0},\"emissiveFactor\":[0,1,0],\"emissiveTexture\":{\"index\":0},");
+            text.append("\"pbrMetallicRoughness\":{\"metallicRoughnessTexture\":{\"index\":0},\"baseColorFactor\":");
+            text.append(if variant == "range" { "[2,1,1,1]" } else { "[0.5,0.75,1,1]" });
+            text.append(",\"baseColorTexture\":{\"index\":0,\"extensions\":{\"KHR_texture_transform\":{");
+            text.append("\"texCoord\":1,\"scale\":[0.5,2],\"rotation\":-1.57079633,\"offset\":[0.25,0.5]}}}}");
+        }
+        text.append("}]}");
+        let path = if variant == "optional" || variant == "required" { "build/unlit.gltf" } else { "build/unlit-other.gltf" };
+        assert(write_file(path,text));
+        let err = load_scene(s,path);
+        if variant == "invalid" || variant == "range" {
+            assert(err != "" && s.materials[0].emission == float3_1);
+            continue;
+        }
+        assert(err == "");
+        let m = s.materials[0];
+        assert(m.ior == 1.0 && m.albedo == float3_0 && m.metallic == 0.0 && m.clearcoat == 0.0);
+        if variant == "white" { assert(m.emission == float3_1 && s.textures.len == 0); continue; }
+        assert(m.emission_texture == 0 && m.texture == -1 && s.textures.len == 1);
+        assert(m.normal_texture == -1 && m.metallic_roughness_texture == -1);
+        assert(s.uvs[1] == float2 { 1,0 } && s.uvs[2] == float2 { 0,1 });
+        let first = sample_material(s,m,float2_0,float3_0);
+        let second = sample_material(s,m,float2 { 0,0.25 },float3_0);
+        assert(close3(first.emission,v(0.10793025,0.0384521,1)));
+        assert(close3(second.emission,v(0.5,0,0)));
+        for out in ["build/unlit-round.glb","build/unlit-round.gltf"] {
+            var copy = Scene {};
+            assert(save_scene(s,out) == "" && load_scene(copy,out) == "");
+            assert(copy.materials[0] == m && copy.texels == s.texels && copy.uvs == s.uvs);
+        }
+    }
+}
+
 fn check_map_sources() {
     // One external PNG is interpreted as both sRGB and linear data.
     var bytes: u8[>..] = [];
@@ -452,6 +519,7 @@ fn main() {
     check_image_maps();
     check_image_uris();
     check_pbr_maps();
+    check_unlit();
     check_map_sources();
     print("interchange tests passed");
 }

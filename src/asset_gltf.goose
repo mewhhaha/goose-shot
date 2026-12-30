@@ -257,7 +257,7 @@ fn with_document<Use>(s: Scene&, path: const u8[:], text: const u8[:], bin: cons
         if key == "KHR_materials_clearcoat" { required.clearcoat = true; }
         else if key == "KHR_materials_transmission" { required.transmission = true; }
         else if key != "KHR_materials_ior" && key != "KHR_materials_emissive_strength" &&
-                key != "KHR_texture_transform" {
+                key != "KHR_materials_unlit" && key != "KHR_texture_transform" {
             return "unsupported required glTF extension";
         }
         ext .= ext.next;

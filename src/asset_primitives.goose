@@ -35,8 +35,9 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
         let transmission = json::member(extensions, "KHR_materials_transmission");
         let ior = json::member(extensions, "KHR_materials_ior");
         let emission = json::member(extensions, "KHR_materials_emissive_strength");
+        let unlit = json::member(extensions, "KHR_materials_unlit");
         if (coat && !object(coat)) || (transmission && !object(transmission)) ||
-           (ior && !object(ior)) || (emission && !object(emission)) {
+           (ior && !object(ior)) || (emission && !object(emission)) || (unlit && !object(unlit)) {
             return "invalid glTF material extension";
         }
         if with_maps && required.transmission && json::member(transmission, "transmissionTexture") {
@@ -72,7 +73,13 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             transmission: scalar(json::member(transmission, "transmissionFactor"), 0.0),
         };
         if !valid_material(m) { return "invalid glTF material factors"; }
-        let coord, err = read_maps(m, s, item, pbr, path, views, sources, images, with_maps);
+        // Validate the base color as a unit factor before using it as
+        // emission. Zero albedo and IOR 1 remove diffuse and Fresnel terms.
+        if unlit {
+            let base = m.albedo;
+            m = Material { albedo: float3_0, roughness: 1.0, emission: base, ior: 1.0, coat_roughness: 0.0 };
+        }
+        let coord, err = read_maps(m, s, item, pbr, path, views, sources, images, with_maps, object(unlit));
         if err.len != 0 { return err; }
         uv_sets.push(coord);
         s.materials.push(m);

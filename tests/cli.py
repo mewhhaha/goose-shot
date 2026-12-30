@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import statistics
+import struct
 import subprocess as sp
 import tempfile
 
@@ -185,6 +186,21 @@ def check_output_paths(tmp):
         for output in [("--still", f"./{plate}"), ("--stills", tmp)]:
             assert not run(*args, "--at", "f12", *output, ok=False)
             assert plate.read_bytes() == pixels
+
+
+def check_unlit(tmp):
+    # A black environment keeps the background identical to the data
+    # pass. Linear plates also avoid the film's display transformation.
+    result = tmp / "unlit.pfm"
+    flags = ("--fit", "--at", "f12", "--size", "97x65", "--spp", "1",
+             "--still", result, "--env-strength", "0")
+    run(*flags, "--input", "build/unlit.gltf", "--pass", "emission")
+    expected = result.read_bytes()
+    assert len(set(struct.iter_unpack("<fff", expected.split(b"\n", 3)[3]))) > 100
+    for model in ("unlit.gltf", "unlit-round.gltf", "unlit-round.glb"):
+        for bounces in ("1", "5"):
+            run(*flags, "--input", f"build/{model}", "--bounces", bounces)
+            assert result.read_bytes() == expected
 
 
 def check_inspection():
@@ -504,6 +520,7 @@ if __name__ == "__main__":
         check(tmp)
         check_fit(tmp)
         check_output_paths(tmp)
+        check_unlit(tmp)
         check_inspection()
         check_draft(tmp)
         check_shared_shading(tmp)

@@ -95,8 +95,9 @@ are rejected.
   factors round-trip. Keep all color and unit factors in the range [0, 1],
   emission nonnegative and IOR at least 1.
 - The importer supports `KHR_materials_ior`, `KHR_materials_emissive_strength`,
-  `KHR_texture_transform` and the scalar factors of `KHR_materials_transmission`
-  and `KHR_materials_clearcoat`. Other required extensions produce an error.
+  `KHR_materials_unlit`, `KHR_texture_transform` and the scalar factors of
+  `KHR_materials_transmission` and `KHR_materials_clearcoat`. Other required
+  extensions produce an error.
 - The adapter omits vertex colors, alpha, cameras,
   lighting and render-specific settings. Export uncompressed triangle geometry
   first for assets with compressed mesh data.
@@ -194,6 +195,18 @@ bytes or shorts. The importer normalizes each vertex's weights together.
 Out-of-range indices, repeated nonzero influences, zero total weight and
 joints outside the selected scene produce errors. One skin supports
 65,536 joints. The budget for unique skinned geometry is 512 MiB per pose.
+
+### Unlit materials
+
+For opaque `KHR_materials_unlit` assets, the base color factor and its sRGB
+texture become `emission` and `emission_texture`. The importer keeps the
+base map's UV set and transform and ignores the other shading maps. Black
+albedo and an IOR of 1 remove the surface's response to lights. Inspect
+the result with `--pass emission`. As with other materials, alpha is ignored.
+
+GLB and glTF exports use an equivalent emissive material. This preserves the
+appearance on reimport into Goose Shot. The original unlit extension tag is
+not written.
 
 ### Material textures
 
