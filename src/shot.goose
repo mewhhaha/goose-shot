@@ -28,6 +28,7 @@ import .muscle;
 import .fat;
 import .arm_envelope;
 import .rig_export;
+import .scene_skin;
 import .character;
 import .retarget;
 import .ik;

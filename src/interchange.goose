@@ -106,6 +106,16 @@ fn asset::stage_model(scene: Scene&, s: const Scene&, shared: bool) -> const u8[
     scene.node_text.append(s.node_text);
     scene.rig_text.clear();
     scene.rig_text.append(s.rig_text);
+    scene.palettes.clear();
+    scene.palettes.append(s.palettes);
+    scene.inverse_binds.clear();
+    scene.inverse_binds.append(s.inverse_binds);
+    scene.attachments.clear();
+    scene.attachments.append(s.attachments);
+    scene.bind_vertices.clear();
+    scene.bind_vertices.append(s.bind_vertices);
+    scene.bind_faces.clear();
+    scene.bind_faces.append(s.bind_faces);
     scene.cameras.clear();
     scene.cameras.append(s.cameras);
     scene.punctual.clear();
