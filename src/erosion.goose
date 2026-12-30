@@ -30,7 +30,7 @@ struct Sample {
     deposited: f64 = 0,
 }
 
-// Totals are volumes. Rounding measures the change on writing f32 heights.
+// Totals are volumes. Rounding includes both bed updates and f32 storage.
 struct Report {
     rain: f64 = 0,
     water_retained: f64 = 0,
@@ -232,7 +232,10 @@ fn solve(f: terrain::Field&, samples: Sample[>..]&, p: Model = Model {},
     }
     for h,i in bed {
         let y = h as f32;
-        report.rounding += y-h;
+        // A small transfer can round away on a high bed before conversion
+        // to f32. Compare the stored change against this sample's net flux.
+        let actual = (y as f64)-f.heights[i];
+        report.rounding += actual-(samples[i].deposited-samples[i].eroded);
         f.heights[i] = y;
         bed[i] = y;
     }

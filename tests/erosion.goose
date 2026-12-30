@@ -113,9 +113,23 @@ fn thermal() {
     assert(b == "" && f.heights[12] == peak);
 }
 
+fn elevation_rounding() {
+    // At large elevations the bed can lose a small flux even in float64.
+    var f = terrain::Field {};
+    assert(terrain::build(f,terrain::Grid { 3,3,v(0,1.0e15,0) }) == "");
+    f.heights[4] = 2.0e15;
+    var samples: erosion::Sample[>..] = [];
+    let r,err = erosion::solve(f,samples,erosion::Model { steps: 1 });
+    assert(err == "" && r.eroded > 0 && r.deposited == 0);
+    mass(r);
+    for h,i in f.heights { assert(h == (if i == 4 { 2.0e15 as f32 } else { 1.0e15 as f32 })); }
+    assert(abs(r.rounding-r.eroded) < 1e-10);
+}
+
 fn main() {
     level();
     incline();
     watershed();
     thermal();
+    elevation_rounding();
 }

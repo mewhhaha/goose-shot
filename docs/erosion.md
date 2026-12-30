@@ -84,6 +84,9 @@ depths. Report totals multiply these by cell area. The balances are
 - `final bed volume − original bed volume = deposited − eroded + rounding`
 
 The solver accumulates in float64 and writes float32 terrain at the end.
+The rounding term includes small transfers lost during both accumulation
+and final storage. Use local elevations when a high offset would obscure
+small changes.
 The remaining suspension is available in the map. A new call starts a
 new rainfall event.
 
