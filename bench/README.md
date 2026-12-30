@@ -361,8 +361,8 @@ wall time within each group of three for the other measurements.
 
 The Goose script copies the film, fixture reader and current library to a
 fresh directory under `build/`. It calls `scripts/build` for every build,
-passing `--cache-dir` and `--no-daemon` to Goose through the script's
-`GOOSEW` hook. Goose checks dependencies on every invocation. The build
+with a private `SHOT_WASM_CACHE` and `GOOSEW_DAEMON=0`.
+Goose checks dependencies on every invocation. The build
 script reuses the native executable for identical Wasm input when the
 wtime binary, flags and previous executable still match their fingerprints.
 It checks that the edited roughness changes the Wasm and that the final
@@ -378,6 +378,17 @@ its own film audit and Linux presentation path, which requires a Vulkan
 adapter even with CPU tracing. A PNG timing includes process startup,
 grading and encoding. Compare independent renderers with the raw test
 above, which checks scene-linear images before either display transform.
+
+### Time the launcher on unchanged game assets
+
+Run `taskset -c 0 python3 bench/time_launcher.py` from the repository root
+with an available CPU. The script builds Wayfinder, Postmark and Cordial in
+separate temporary directories and times eight pairs of `--info` launches
+for each. Each pair compares the default `build/.goosew` cache with
+`SHOT_WASM_CACHE=`. The order alternates and both modes reuse the same
+native executable. The timer includes import checks and program startup.
+The initial build and the checks on the returned metadata, Wasm and native
+bytes are outside the timer. No frames are rendered.
 
 ## Measure model and texture reuse
 

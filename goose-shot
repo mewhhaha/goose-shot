@@ -81,7 +81,9 @@ if [[ $action == build || $check_imports == 1 || ! -d "$root/src" || ! -x "$exe"
       ! -f "$exe.src" || $(< "$exe.src") != "${SHOT_DEBUG:-0} ${SHOT_CPU:-native} $(realpath -- "$src")" ||
       "$root/scripts/build" -nt $exe.src || "$root/scripts/setup" -nt $exe.src ]] ||
       [[ -n $(find "$root/src" -newer "$exe.src" -print -quit) ]]; then
-    "$root/scripts/build" "$src" "$exe"
+    # Keep compiler entries with this project's outputs. An explicitly
+    # empty SHOT_WASM_CACHE disables them without changing wtime reuse.
+    SHOT_WASM_CACHE="${SHOT_WASM_CACHE-build/.goosew}" "$root/scripts/build" "$src" "$exe"
 fi
 if [[ $action == build ]]; then
     (( $# == 0 )) || fail "Usage: ./goose-shot build FILM"
