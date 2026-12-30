@@ -59,10 +59,15 @@ def check(tmp):
         path = tmp / f"{name}.goose"
         binary = tmp / name
         source = blocks.pop(name).replace('"../src"', '"../../src"')
+        source = source.replace('"../readers"', '"../../readers"')
         path.write_text(source, encoding="utf-8")
         sp.run(["scripts/build", path, binary], check=True)
         return sp.check_output([binary.resolve(), "--allow-files", ".", "--allow-fork",
                                 "--", *args], cwd=tmp, text=True)
+
+    (tmp / "readers").mkdir()
+    shutil.copyfile("readers/triangle.ply", tmp / "readers/triangle.ply")
+    assert run("readers0").strip() == "1 instance, 1 face"
 
     # Reuse actual outputs as input assets for the image and interchange guides.
     assert not run("images0")

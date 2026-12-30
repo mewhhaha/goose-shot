@@ -121,10 +121,11 @@ class Asset:
     outputs: list
     common: list
     target: dict
+    custom: bool
 
 
 def parse_asset(item, targets):
-    fields(item, "id film target params options input environment inputs maps outputs", "asset")
+    fields(item, "id film target params options input environment inputs maps outputs reader_options require_input", "asset")
     name = label(item.get("id"), "asset id")
     film = item.get("film")
     require(isinstance(film, str) and film.endswith(".goose"), f"{name} needs a .goose film")
@@ -144,6 +145,16 @@ def parse_asset(item, targets):
             path = local(item[key])
             inputs.add(path)
             args.extend(["--"+key, str(path)])
+    custom = "input" in item and Path(item["input"]).suffix.lower() not in (".gltf", ".glb", ".obj")
+    reader_options = item.get("reader_options", {})
+    features = item.get("require_input", [])
+    require(isinstance(reader_options, dict) and isinstance(features, list), "invalid reader settings")
+    require(custom or not (reader_options or features), "reader settings need a custom input")
+    for key, value in sorted(reader_options.items()):
+        require(isinstance(value, str) and value, f"invalid reader option {key}")
+        args.extend(["--reader-option", f"{label(key, 'reader option')}={value}"])
+    for feature in features:
+        args.extend(["--require-input", label(feature, "input feature")])
     maps = item.get("maps", {})
     require(isinstance(maps, dict), "maps must be an object")
     for slot, path in sorted(maps.items()):
@@ -182,7 +193,7 @@ def parse_asset(item, targets):
         if "level" in output:
             flags.extend(["--lod", label(output["level"], "level")])
         jobs.append((kind, files, flags))
-    return Asset(name, film, inputs, jobs, args, target)
+    return Asset(name, film, inputs, jobs, args, target, custom)
 
 
 def plan(file):
@@ -254,6 +265,7 @@ def run(args, env=None):
         raise ValueError((cmd.stderr or cmd.stdout).strip() or f"exit status {cmd.returncode}")
     if cmd.stderr:
         print(cmd.stderr, end="", file=sys.stderr)
+    return cmd.stdout
 
 
 def tools():
@@ -354,15 +366,20 @@ def publish(staged):
         raise
 
 
-def build_asset(asset, exe, program, inputs, record, clean):
+def build_asset(asset, exe, program, inputs, record, clean, destinations):
     files = [p for _, paths, _ in asset.outputs for p in paths]
     commands = [(kind, list(map(str, paths)), flags) for kind, paths, flags in asset.outputs]
     before = snapshot(inputs)
     key = digest(encode([file_hash(__file__), asset.name, program, before, asset.common, asset.target, commands]))
     old = read_cache(record)
     if not clean and old.get("key") == key and all(p.is_file() for p in files):
-        if snapshot(files) == old.get("outputs"):
-            return "skipped"
+        extra = old.get("reader_inputs", {})
+        if isinstance(extra, dict) and snapshot(files) == old.get("outputs"):
+            # A changed source may remove a previous dependency, so a
+            # missing file invalidates the receipt and lets the reader run.
+            if all(local(p).is_file() for p in extra) and snapshot(extra) == extra:
+                return "skipped"
+    reader_inputs = set()
     with ExitStack() as stack:
         folders = {}
         staged = {}
@@ -381,10 +398,19 @@ def build_asset(asset, exe, program, inputs, record, clean):
                     command.extend(["--budgets", asset.target["budgets"], "--profile", asset.target["profile"]])
                     if asset.target.get("strict", True):
                         command.append("--budget-strict")
-            run(command)
+            if asset.custom:
+                doc = json.loads(run([*command, "--input-deps"]))
+                require(isinstance(doc, dict) and doc.get("version") == 1 and isinstance(doc.get("files"), list),
+                        "invalid input reader dependency record")
+                for name in doc["files"]:
+                    path = local(name)
+                    require(path.resolve() not in destinations, f"output shadows reader input {name}")
+                    reader_inputs.add(path)
+            else:
+                run(command)
         require(before == snapshot(inputs), f"inputs changed during {asset.name}")
         outputs = {str(path): file_hash(staged[path]) for path in files}
-        staged[record].write_bytes(encode({"key": key, "outputs": outputs}))
+        staged[record].write_bytes(encode({"key": key, "outputs": outputs, "reader_inputs": snapshot(reader_inputs)}))
         publish(staged)
     return "built"
 
@@ -418,7 +444,7 @@ def build(file, clean, results):
                         programs[asset.film] = compile_film(asset.film, toolchain, clean)
                     exe, program = programs[asset.film]
                     outcome = build_asset(asset, exe, program, dependencies[asset.name],
-                                          records / (asset.name+".json"), clean)
+                                          records / (asset.name+".json"), clean, destinations)
                     results[outcome].append(asset.name)
                 except (OSError, ValueError) as error:
                     errors[asset.name] = str(error)

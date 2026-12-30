@@ -4,6 +4,8 @@ import .cage_loops;
 import .sdf;
 import .cage_shape;
 import .sim;
+import .garment_sleeve;
+import .garment_detail;
 import .events;
 import .body_binding;
 import .rig;
@@ -107,15 +109,33 @@ fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], 
     problem
 }
 
-fn film<Draw>(var spec: Film) {
+fn film<Draw>(spec: Film) {
+    var readers: importer::Reader[0] = [];
+    film(spec,readers,Draw,importer::unavailable);
+}
+
+fn film<Draw,Read>(var spec: Film, readers: const importer::Reader[:]) {
     if spec.frames < 1 || spec.fps < 1 { fail("film length and frame rate must be positive"); }
     var opt = Options {};
     var arguments = args();
     parse_options(spec, opt, arguments);
+    let bad = importer::check(readers);
+    if bad.len > 0 { fail(bad); }
+    if opt.list_readers { importer::describe(readers); return; }
+    let project = opt.input.len != 0 && !importer::native(opt.input);
+    if !project && opt.custom.options.len+opt.custom.require.len > 0 { fail("reader options need a custom input"); }
+    if opt.input_deps && !project { fail("--input-deps needs a custom input"); }
     if opt.directory.len > 0 && !make_dir(opt.directory) { fail("unable to create frame directory"); }
     let start = clock_ns();
     var model = Scene {};
-    let issue = with_input(model,opt.input,opt.clip) { input =>
+    let builtin_input = if project && readers.len > 0 {
+        if opt.clip >= 0 { fail(str(opt.input," custom readers provide static models only")); }
+        var result = importer::Result {};
+        if !importer::decode(model,opt.input,readers,result,opt.custom,false,Read) { fail(result.error); }
+        if opt.input_deps { print("{\"version\":1,\"files\":[",result.related,"]}"); }
+        ""
+    } else { opt.input };
+    let issue = with_input(model,builtin_input,opt.clip) { input =>
         if opt.clip_name.len > 0 {
             var choices: u8[>..] = [];
             let id = action_index(input,opt.clip_name,choices);
