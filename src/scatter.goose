@@ -58,6 +58,10 @@ fn valid(p: const Plan&) -> bool {
 
 let RAD: f32 = 0.017453292519943295;
 
+fn precise(q: float3) -> double3 { double3 { q.x,q.y,q.z } }
+
+fn point3(q: double3) -> float3 { v(q.x as f32,q.y as f32,q.z as f32) }
+
 // Filter before sampling. The integral of a linear mask over each face
 // equals its area times the mean of the three corner weights.
 fn distribution(points: float3[>..]&, faces: Face[>..]&, m: const Mesh&, t: Transform,
@@ -85,16 +89,17 @@ fn distribution(points: float3[>..]&, faces: Face[>..]&, m: const Mesh&, t: Tran
         for i in [f.x,f.y,f.z] {
             if i < 0 || i >= points.len { return 0,"invalid scatter face index"; }
         }
-        let edge = cross(points[f.y]-points[f.x],points[f.z]-points[f.x]);
+        let a = precise(points[f.x]);
+        let edge = cross(precise(points[f.y])-a,precise(points[f.z])-a);
         let area2 = length(edge);
         if !is_finite(area2) { return 0,"scatter area exceeds mesh precision"; }
         if area2 == 0 { continue; }
-        let normal = (if flip { -edge } else { edge })/area2;
+        let normal = point3((if flip { -edge } else { edge })/area2);
         if normal.y < low || normal.y > high { continue; }
         let w = groom::mask(mask,f);
         let weight = w.x+w.y+w.z;
         if weight == 0 { continue; }
-        total += (area2 as f64)*weight/6;
+        total += area2*weight/6;
         faces.push(Face { f,normal,w,total });
     }
     return total,"";
@@ -179,7 +184,10 @@ fn place(s: Scene&, surface: const Mesh&, transform: Transform, choices: const P
         let face = choose(faces,rand_f32(r)*area);
         let f = face.index;
         let uvw = groom::barycentric(r,face.weight);
-        let point = pts[f.x]*uvw.x + pts[f.y]*uvw.y + pts[f.z]*uvw.z;
+        // Interpolate offsets, then round the final point once. Otherwise
+        // a translated level tile can acquire a different height per root.
+        let a = precise(pts[f.x]);
+        let point = point3(a + (precise(pts[f.y])-a)*uvw.y + (precise(pts[f.z])-a)*uvw.z);
         if p.spacing > 0 {
             let key = cell(point,p.spacing);
             if !available(heads,links,s.instances[report.first_instance..],key,point,p.spacing) {

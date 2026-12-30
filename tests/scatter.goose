@@ -80,9 +80,32 @@ fn check_limits() {
     assert(e != "" && f != "" && s.instances.len == 1);
 }
 
+fn check_world_precision() {
+    var s = Scene {};
+    var m = Mesh {};
+    plane(m,2,2);
+    let choices = [rock_prototype(s,1)];
+    let quiet = scatter::Plan { count: 1000 };
+    // All points on a flat elevated tile have exactly the same height.
+    let level = at(v(0,100000,0));
+    let stats,err = scatter::place(s,m,level,choices,quiet);
+    assert(err == "" && stats.placed == 1000 && stats.weighted_area == 4);
+    for obj in s.instances { assert(obj.transform.translation.y == level.translation.y); }
+    // Squaring a float32 cross product can overflow or underflow even
+    // when the transformed coordinates and actual areas are finite.
+    let p = scatter::Plan { count: 1 };
+    for k in [1.0e-12,1.0e10] {
+        let xf = Transform { scale: float3_1*(k as f32) };
+        let report,issue = scatter::place(s,m,xf,choices,p);
+        assert(issue == "" && report.placed == 1);
+        assert(abs(report.weighted_area/(4*k*k)-1.0) < 1e-5);
+    }
+}
+
 fn main() {
     check_area();
     check_limits();
+    check_world_precision();
     let xf = Transform { translation: v(3,1,-1), rotation: spin(v(1,0,0),0.35), scale: v(2,0.6,1.25) };
     var s = Scene {};
     let report = batch(s,xf);
