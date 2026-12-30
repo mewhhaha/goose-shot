@@ -9,6 +9,11 @@ fn draw(s: Scene&, f: Frame) {
     crest::shield(s,t);
     if f.param("print") == 0 { decal::remove(s,0,23); }
     if f.param("paint") == 0 { decal::remove(s,0,11); }
+    if (f.param("baked") >= 2 && s.decals.len > 0) || (f.param("baked") >= 1 && f.param("paint") > 0) {
+        let issue = if f.param("baked") < 2 { decal::bake(s,0,[11],2048,1024) }
+                    else { decal::bake(s,0,[],2048,1024) };
+        if issue != "" { fail(issue); }
+    }
     crest::trim(s,t);
     var wall = Mesh {};
     rectangle(wall,v(0,0,-1.7),v(8,0,0),v(0,8,0));
@@ -34,5 +39,5 @@ fn draw(s: Scene&, f: Frame) {
 
 fn main() {
     film(Film { title:"Northbound",frames:48,fps:24,render:Render { width:512,height:512,spp:4 },
-        params:[Param { "print",1,0,1 },Param { "paint",1,0,1 }] },draw);
+        params:[Param { "print",1,0,1 },Param { "paint",1,0,1 },Param { "baked",0,0,2 }] },draw);
 }

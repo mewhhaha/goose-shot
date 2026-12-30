@@ -332,8 +332,9 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
 
 fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip, costs: ExportCosts&,
                    skin: SkinData = SkinData {}, actions: const ActionRange[:] = [],
-                   curves: const CurveTrack[:] = [], shapes: Shapes = Shapes {}, shader_fallback: bool = false) -> const u8[:] {
-    if s.decals.len > 0 { return "bake or remove live decals before glTF export"; }
+                   curves: const CurveTrack[:] = [], shapes: Shapes = Shapes {}, shader_fallback: bool = false,
+                   decal_fallback: bool = false) -> const u8[:] {
+    if !decal_fallback && s.decals.len > 0 { return "use decal::bake or --export-decals for live projectors"; }
     let optics = cutscene::check(s);
     if optics != "" { return optics; }
     var strengths: f32[>..] = [];

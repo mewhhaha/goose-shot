@@ -60,6 +60,7 @@ def check(tmp):
         binary = tmp / name
         source = blocks.pop(name).replace('"../src"', '"../../src"')
         source = source.replace('"../readers"', '"../../readers"')
+        source = source.replace('"../studies"', '"../../studies"')
         path.write_text(source, encoding="utf-8")
         sp.run(["scripts/build", path, binary], check=True)
         return sp.check_output([binary.resolve(), "--allow-files", ".", "--allow-fork",

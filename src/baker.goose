@@ -101,6 +101,7 @@ fn store(dst: Target&, cfg: Settings, i: i64, original: Maps, value: Maps) -> co
 
 struct Corner {
     x: f64, y: f64, local: float3, point: float3, normal: float3, uv: float2, uv1: float2, tint: float4,
+    linear: float3, // transformed before translation, for stable edge directions
 }
 
 fn corner(s: const Scene&, mesh: MeshRange, transform: Transform, id: i32, cfg: Settings) -> Corner {
@@ -110,9 +111,10 @@ fn corner(s: const Scene&, mesh: MeshRange, transform: Transform, id: i32, cfg: 
     let tint = if mesh.has_color { s.colors[id] } else { float4_1 };
     let dest = if cfg.uv_set == 1 { uv1 } else { uv };
     let rot = normalize(transform.rotation);
-    let p = rotate(rot,pos*transform.scale)+transform.translation;
+    let linear = rotate(rot,pos*transform.scale);
+    let p = linear+transform.translation;
     let n = unit(rotate(rot,s.normals[id]/transform.scale));
-    Corner { (dest.x as f64)*cfg.width-0.5,(dest.y as f64)*cfg.height-0.5,pos,p,n,uv,uv1,tint }
+    Corner { (dest.x as f64)*cfg.width-0.5,(dest.y as f64)*cfg.height-0.5,pos,p,n,uv,uv1,tint,linear }
 }
 
 // A flat texture in one chart can have a different direction in the
@@ -125,7 +127,7 @@ fn axes(a: Corner, b: Corner, c: Corner, second: bool, mirror: bool) -> Axes {
     let det = u.x*v0.y-u.y*v0.x;
     if abs(det) < 1e-20 || !is_finite(det) { return Axes {}; }
     let side: f32 = if det < 0 { -1 } else { 1 };
-    let du = ((b.point-a.point)*v0.y-(c.point-a.point)*u.y)*side;
+    let du = ((b.linear-a.linear)*v0.y-(c.linear-a.linear)*u.y)*side;
     Axes { du,if mirror { -side } else { side } }
 }
 
@@ -165,7 +167,7 @@ fn triangle<Paint>(dst: Target&, s: const Scene&, source: const Material&, cfg: 
             if !finite3(p*projection.tiles+projection.offset) { return "non-finite triplanar bake position"; }
         }
     }
-    let g = unit(cross(b.point-a.point,c.point-a.point))*(if mirror { -1.0 } else { 1.0 });
+    let g = unit(cross(b.linear-a.linear,c.linear-a.linear))*(if mirror { -1.0 } else { 1.0 });
     var target = Axes {};
     var input = Axes {};
     if cfg.channels.normal {
