@@ -523,9 +523,10 @@ the result with `--pass emission`. A base map with non-opaque texels also
 supplies alpha for inspection and export. Use
 [alpha masks](textures.md#cutout-materials) for binary coverage.
 
-GLB and glTF exports use an equivalent emissive material. This preserves the
-appearance on reimport into Goose Shot. The original unlit extension tag is
-not written.
+For imported unlit surfaces, linear vertex RGB tints the emission pass.
+GLB and glTF exports restore the base color slot and the unlit extension
+so other viewers apply the same tint. Ordinary emissive materials keep
+their emission independent of vertex color.
 
 ### Material textures
 

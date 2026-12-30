@@ -375,8 +375,8 @@ fn mapped_point(s: const Scene&, w: const World&, grid: const ShadowGrid&, lut: 
     let n = if m.normal_texture < 0 { pt.n } else { mapped_normal(s,m,w,id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,wo) };
     let nl = dot(n,wi);
     if nl <= 0.0 || (!grid.unoccluded[id] && blocked(grid,pt.p,id)) {
-        if m.emission_texture < 0 { return m.emission; }
-        return sample_material(s,m,pt.uv,pt.p,pt.uv1).emission;
+        if m.emission_texture < 0 && !m.unlit_base { return m.emission; }
+        return sample_material(s,m,pt).emission;
     }
     let h = light_half(wi,wo);
     var look = shaders.finishes[mat];
@@ -632,7 +632,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
             let id = hits[i].id;
             let f .= w.facets[id];
             let m .= s.materials[f.material];
-            if pass == Pass.Emission && m.emission_texture < 0 {
+            if pass == Pass.Emission && m.emission_texture < 0 && (!m.unlit_base || w.colors.len == 0) {
                 output[x] += m.emission * weight;
                 continue;
             }
@@ -659,7 +659,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
                 Position => { rgb_out = pt.p; },
                 Roughness => { rgb_out = rgb(sample_material(s,m,pt.uv,pt.p,pt.uv1).roughness); },
                 Metallic => { rgb_out = rgb(sample_material(s,m,pt.uv,pt.p,pt.uv1).metallic); },
-                Emission => { rgb_out = sample_material(s,m,pt.uv,pt.p,pt.uv1).emission; },
+                Emission => { rgb_out = sample_material(s,m,pt).emission; },
                 UV => { rgb_out = v(fract(pt.uv.x), fract(pt.uv.y), 0.0); },
                 Object => { rgb_out = object_color(f.object); },
                 Depth => {},

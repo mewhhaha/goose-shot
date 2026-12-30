@@ -110,7 +110,7 @@ fn topology(s: State&, m: const Mesh&) -> bool {
     if m.faces.len < 4 || m.faces.len > 2147483647 || m.positions.len > 2147483647 ||
        (m.uvs.len != 0 && m.uvs.len != m.positions.len) { return false; }
     for uv in m.uvs { if !is_finite(uv.x) || !is_finite(uv.y) { return false; } }
-    if m.uvs1.len != 0 && m.uvs1.len != m.positions.len { return false; }
+    if !valid_mesh_colors(m) || (m.uvs1.len != 0 && m.uvs1.len != m.positions.len) { return false; }
     for uv in m.uvs1 { if !is_finite(uv.x) || !is_finite(uv.y) { return false; } }
     var welded = dictionary<Position,i32> {};
     for p in m.positions {

@@ -325,6 +325,7 @@ inline fn texture::factors(m: const Material&) -> Pigment {
 fn sample_material(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> Pigment {
     var sample = sample_material(s,m,pt.uv,pt.p,pt.uv1);
     sample.albedo *= xyz(pt.tint);
+    if m.unlit_base { sample.emission *= xyz(pt.tint); }
     sample.alpha *= pt.tint.w;
     sample
 }

@@ -113,7 +113,7 @@ fn normal(n: float3, a: Vertex, m: Motion) -> float3 { apply(n,a,m,true) }
 // Always seek from the immutable source mesh, even for the next frame.
 fn deform(out: Mesh&, source: const Mesh&, binding: const Binding&, m: Motion) -> bool {
     let n = source.positions.len;
-    if n == 0 || binding.vertices.len != n || source.normals.len != n || source.uvs.len != n ||
+    if n == 0 || binding.vertices.len != n || source.normals.len != n || source.uvs.len != n || !valid_mesh_colors(source) ||
        (source.uvs1.len != 0 && source.uvs1.len != n) { return false; }
     out.positions.clear();
     out.normals.clear();

@@ -223,7 +223,7 @@ fn bind(s: State&, cage: const Cage&, render: const Mesh&,
     var tree = Tree {};
     build_tree(tree,world);
     let vertices = render.positions.len;
-    if vertices == 0 || (render.normals.len != 0 && render.normals.len != vertices) ||
+    if vertices == 0 || !valid_mesh_colors(render) || (render.normals.len != 0 && render.normals.len != vertices) ||
        (render.uvs.len != 0 && render.uvs.len != vertices) ||
        (render.uvs1.len != 0 && render.uvs1.len != vertices) { return bad; }
     var bindings: Binding[>..] = [];

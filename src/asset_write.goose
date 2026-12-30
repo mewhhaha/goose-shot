@@ -79,10 +79,29 @@ fn valid_material(m: Material) -> bool {
 
 fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:]) -> bool {
     var transformed = false;
+    var unlit = false;
+    var lit = false;
     out.append(",\"materials\":[");
     for m, i in s.materials {
         if !valid_material(m) { return false; }
         if i != 0 { out.push(','); }
+        if m.unlit_base {
+            // COLOR_0 multiplies base color in glTF, never emissiveFactor.
+            // Restore the original slot, including UV selection and coverage.
+            let e = m.emission;
+            if e.x > 1 || e.y > 1 || e.z > 1 { return false; }
+            var base = m;
+            base.texture = m.emission_texture;
+            base.uv_sets.base_color = m.uv_sets.emission;
+            format(out,"{\"pbrMetallicRoughness\":{\"baseColorFactor\":[",e.x,",",e.y,",",e.z,",",m.alpha,"]");
+            if !write_map(out,base,MapSlot.BaseColor,indices,transformed) { return false; }
+            out.push('}');
+            if m.alpha_mask { format(out,",\"alphaMode\":\"MASK\",\"alphaCutoff\":",m.alpha_cutoff); }
+            out.append(",\"extensions\":{\"KHR_materials_unlit\":{}}}");
+            unlit = true;
+            continue;
+        }
+        lit = true;
         let c = m.albedo;
         let e = m.emission;
         let strength = max(max(e.x, e.y), max(e.z, 1.0));
@@ -106,8 +125,15 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
            !write_map(out, m, MapSlot.CoatRoughness, indices, transformed) { return false; }
         format(out, "},\"KHR_materials_emissive_strength\":{\"emissiveStrength\":", strength, "}}}");
     }
-    out.append("],\"extensionsUsed\":[\"KHR_materials_ior\",\"KHR_materials_transmission\",");
-    out.append("\"KHR_materials_clearcoat\",\"KHR_materials_emissive_strength\"");
+    out.append("],\"extensionsUsed\":[");
+    if lit {
+        out.append("\"KHR_materials_ior\",\"KHR_materials_transmission\",");
+        out.append("\"KHR_materials_clearcoat\",\"KHR_materials_emissive_strength\"");
+    }
+    if unlit {
+        if lit { out.push(','); }
+        out.append("\"KHR_materials_unlit\"");
+    }
     if transformed { out.append(",\"KHR_texture_transform\""); }
     out.push(']');
     return true;

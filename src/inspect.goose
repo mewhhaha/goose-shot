@@ -195,9 +195,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         vector(line,"reflect_dir",reflected);
         format(line,",\"uv\":[",pt.uv.x,",",pt.uv.y,"],\"texture_uv\":[",uv.x,",",uv.y,"]");
         vector(line,"albedo",color.albedo);
-        if w.colors.len > 0 {
-            format(line,",\"vertex_rgba\":[",pt.tint.x,",",pt.tint.y,",",pt.tint.z,",",pt.tint.w,"]");
-        }
+        format(line,",\"vertex_rgba\":[",pt.tint.x,",",pt.tint.y,",",pt.tint.z,",",pt.tint.w,"]");
         format(line,",\"uv1\":[",pt.uv1.x,",",pt.uv1.y,"],\"occlusion\":",color.occlusion);
         format(line,",\"alpha\":",color.alpha);
         vector(line,"emission",color.emission);

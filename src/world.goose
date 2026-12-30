@@ -81,7 +81,10 @@ fn bake_faces<Visit>(w: World&, s: const Scene&) {
     for obj, id in s.instances {
         let mesh = s.meshes[obj.mesh];
         if s.uvs1.len > 0 { w.uvs1.append(s.uvs1[mesh.first_vertex..mesh.first_vertex+mesh.vertex_count]); }
-        if s.colors.len > 0 { w.colors.append(s.colors[mesh.first_vertex..mesh.first_vertex+mesh.vertex_count]); }
+        if s.colors.len > 0 {
+            if mesh.has_color { w.colors.append(s.colors[mesh.first_vertex..mesh.first_vertex+mesh.vertex_count]); }
+            else { w.colors.resize(w.colors.len+mesh.vertex_count,float4_1); }
+        }
         let xf = obj.transform;
         let rot = normalize(xf.rotation);
         let flipped = xf.scale.x * xf.scale.y * xf.scale.z < 0.0;

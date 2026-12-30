@@ -135,7 +135,15 @@ fn main() {
         let j = if i < 6 { i%3 } else { (((i-6)/4)+((i-6)%4)/2)%3 };
         assert(c == m.colors[j]);
     }
+    var cloth = garment::State {};
+    assert(garment::bind(cloth,m).status == garment::Status.Ok);
+    assert(garment::step(cloth).status == garment::Status.Ok);
+    assert(garment::surface(shell,cloth) && shell.colors == m.colors);
+    m.colors[0].x = binary::f32_of_bits(0x7fc00000);
+    assert(garment::bind(cloth,m).status == garment::Status.BadMesh);
+    m.colors[0].x = 1;
     m.colors.pop();
+    assert(garment::bind(cloth,m).status == garment::Status.BadMesh);
     assert(save_mesh(m,"build/malformed.glb") != "");
     print("linear RGBA, alpha masking, textured centroid, seams, morph and skin passed");
 }

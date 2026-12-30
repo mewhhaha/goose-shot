@@ -66,7 +66,8 @@ close(hit["vertex_rgba"], [1/3, 1/3, 1/3, 0.5])
 close(hit["albedo"], [0.2] * 3)
 assert hit["alpha"] == 0.5
 for limit, fmt, component, count in [(1, "f", 5126, 3), (1, "f", 5126, 4),
-                                      (255, "B", 5121, 4), (65535, "H", 5123, 4)]:
+                                      (255, "B", 5121, 3), (255, "B", 5121, 4),
+                                      (65535, "H", 5123, 3), (65535, "H", 5123, 4)]:
     doc, data = read(path)
     a = doc["accessors"][-1]
     a.update(componentType=component, type=f"VEC{count}", normalized=limit != 1)
@@ -90,6 +91,34 @@ for limit, fmt, component, count in [(1, "f", 5126, 3), (1, "f", 5126, 4),
     if component == 5126:
         struct.pack_into("<f", data, view["byteOffset"], -0.5)
         rejected(doc, data)
+
+doc, data = read(path)
+del doc["meshes"][0]["primitives"][0]["attributes"]["COLOR_0"]
+close(pick(write(doc, data))["vertex_rgba"], [1, 1, 1, 1])
+
+# True emission stays independent of vertex RGB. For an imported unlit
+# surface the renderer uses the emission pass to display its base color.
+doc, data = read(path)
+doc["materials"][0]["emissiveFactor"] = [0.75, 0.6, 0.3]
+close(pick(write(doc, data))["emission"], [0.75, 0.6, 0.3])
+doc["extensionsUsed"] = ["KHR_materials_unlit"]
+doc["materials"][0]["extensions"] = {"KHR_materials_unlit": {}}
+doc["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"] = [0.75, 0.6, 0.3, 0.8]
+doc["materials"][0].update(alphaMode="MASK", alphaCutoff=0.39)
+for ext in ("glb", "gltf"):
+    name = f"unlit.{ext}"
+    stored, _ = export(doc, data, name)
+    assert "KHR_materials_unlit" in stored["extensionsUsed"]
+    assert stored["materials"][0]["extensions"] == {"KHR_materials_unlit": {}}
+    for model in (out / "input.gltf", out / name):
+        hit = pick(model)
+        close(hit["emission"] + [hit["alpha"]], [0.25, 0.2, 0.1, 0.4])
+        for channel in ("emission", "beauty"):
+            target = out / "unlit.pfm"
+            subprocess.run(kite + [model, "--pass", channel, "--spp", "1", "--still", target],
+                           stdout=subprocess.PIPE, check=True)
+            samples = target.read_bytes().split(b"\n", 3)[-1]
+            close(struct.unpack_from("<fff", samples, 12 * (65 * 32 + 32)), [0.25, 0.2, 0.1])
 
 doc, data = read(path)
 doc["materials"][0].update(alphaMode="MASK", alphaCutoff=0.51)

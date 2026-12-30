@@ -97,7 +97,7 @@ fn hash(f: FaceKey) -> u64 { hash_combine(::hash(pair_id(f.ids[0],f.ids[1])),::h
 
 fn particles(s: State&, rest: const Mesh&, welds: const Weld[:], pins: const i32[:]) -> Report {
     let n = rest.positions.len;
-    if n < 3 || n > 2147483647 || rest.faces.len == 0 || rest.faces.len > 1<<29 ||
+    if n < 3 || n > 2147483647 || rest.faces.len == 0 || rest.faces.len > 1<<29 || !valid_mesh_colors(rest) ||
        (rest.normals.len != 0 && rest.normals.len != n) ||
        (rest.uvs.len != 0 && rest.uvs.len != n) || (rest.uvs1.len != 0 && rest.uvs1.len != n) {
         return Report { Status.BadMesh };

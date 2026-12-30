@@ -83,6 +83,7 @@ struct Material {
     occlusion_texture: i32 = -1,
     occlusion_strength: f32 = 1.0,
     uv_sets: UVSets = UVSets {},
+    unlit_base: bool = false, // Imported KHR_materials_unlit stores base RGB in emission.
 }
 
 inline fn has_layer_maps(m: const Material&) -> bool {
@@ -203,6 +204,13 @@ fn at(p: float3) -> Transform { Transform { translation: p } }
 
 fn valid_color(c: float4) -> bool {
     c.x >= 0 && c.x <= 1 && c.y >= 0 && c.y <= 1 && c.z >= 0 && c.z <= 1 && c.w >= 0 && c.w <= 1
+}
+
+fn valid_mesh_colors(mesh: const Mesh&) -> bool {
+    if mesh.colors.len == 0 { return true; }
+    if mesh.colors.len != mesh.positions.len { return false; }
+    for rgba in mesh.colors { if !valid_color(rgba) { return false; } }
+    true
 }
 
 fn paint_vertex(mesh: Mesh&, index: i64, rgba: float4) -> bool {
