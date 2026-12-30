@@ -36,6 +36,10 @@ fn main() {
     for pose in poses { deltas.push(rig::Pose { translation: pose.translation }); }
     let rig_path = "build/rig-actions.glb";
     assert(save_rig(rig_path,m,Material {},arm,weights,["Hip"],times,deltas,[],true,actions) == "");
+    // A wholly stationary action still needs a channel on the chosen root.
+    // Node zero is the armature, while Hip is the first actual joint.
+    assert(save_rig("build/rig-idle.gltf",m,Material {},arm,weights,["Hip"],
+                    times[..3],deltas[..3],[],true,actions[..1]) == "");
     assert(load_action(s,rig_path,"Walk",1,choices) == "");
     let start = s.meshes[s.instances[0].mesh].first_vertex;
     assert(s.positions[start] == m.positions[0]+v(1,0,0));

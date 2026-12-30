@@ -75,8 +75,7 @@ fn transform_targets(s: const Scene&, times: const f32[:], poses: const Transfor
         if turned { targets.push(TransformTarget { node, "rotation" }); }
         if scaled { targets.push(TransformTarget { node, "scale" }); }
     }
-    if targets.len == 0 && allow_still { targets.push(TransformTarget { 0,"translation" }); }
-    if targets.len == 0 { return "glTF animation is stationary (no instance transforms change)"; }
+    if targets.len == 0 && !allow_still { return "glTF animation is stationary (no instance transforms change)"; }
     return "";
 }
 
@@ -180,7 +179,11 @@ fn write_actions(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
                 format(text,",\"displacement\":[",d.x,",",d.y,",",d.z,"]}},");
             }
         }
-        let local = TransformClip { times[..],poses,clip.targets };
+        // Even a stationary glTF clip needs a channel. Keep it on the
+        // selected root so a rig's armature or a separate prop stays free.
+        let hold = [TransformTarget { a.root,"translation" }];
+        let targets = if clip.targets.len == 0 { hold[..] } else { clip.targets };
+        let local = TransformClip { times[..],poses,targets };
         if !write_tracks(text,bin,views,acc,s,local,view,if a.extract { a.root } else { -1 }) {
             return "glTF actions exceed the buffer limit";
         }

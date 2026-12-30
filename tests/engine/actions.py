@@ -17,10 +17,16 @@ def check_actions():
     subprocess.run(["build/engine/actions", "--allow-files", ".", "--"], check=True)
     with tempfile.TemporaryDirectory(dir=base) as directory:
         tmp = Path(directory)
-        for name in ("actions.gltf", "actions.glb", "rig-actions.glb"):
+        for name in ("actions.gltf", "actions.glb", "rig-actions.glb", "rig-idle.gltf"):
             shutil.copyfile(Path("build") / name, tmp / name)
         subprocess.run(["node", HERE / "validate.cjs", VALIDATOR, tmp / "actions.glb",
-                        tmp / "actions.gltf", tmp / "rig-actions.glb"], check=True)
+                        tmp / "actions.gltf", tmp / "rig-actions.glb", tmp / "rig-idle.gltf"], check=True)
+        stationary = json.loads((tmp / "rig-idle.gltf").read_text())
+        clip, = stationary["animations"]
+        channel, = clip["channels"]
+        root = clip["extras"]["goose_motion"]["root"]
+        assert stationary["nodes"][root]["name"] == "Hip"
+        assert channel["target"] == {"node": root, "path": "translation"}
         doc = json.loads((tmp / "actions.gltf").read_text())
         idle, walk, extracted = [action["extras"]["goose_motion"] for action in doc["animations"]]
         assert idle["displacement"] == [0, 0, 0]
