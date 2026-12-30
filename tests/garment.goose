@@ -53,6 +53,38 @@ fn panels() {
     assert(s.particles.len == 8 && s.stitches.len == 2);
 }
 
+fn welds_and_ticks() {
+    var m = Mesh {};
+    plane(m,2,2);
+    subdivide(m,1);
+    var center: i32 = -1;
+    for p,i in m.positions { if p == float3_0 { center = i as i32; } }
+    assert(center >= 0);
+    let first = m.positions.len as i32;
+    rectangle(m,v(0.5,0.5,0),v(1,0,0),v(0,1,0));
+    var s = garment::State {};
+    let cfg = garment::Settings { hz:100 };
+    assert(garment::bind(s,m,cfg).status == garment::Status.Ok);
+    let exact = garment::solve(s,0.15);
+    assert(exact.status == garment::Status.Ok && exact.tick == 15 && s.sample == s.current);
+    assert(garment::solve(s,0.15001).tick == 16 && s.sample != s.current);
+    // At the panel center one complete fan meets an open fan. The joined
+    // particle still has two boundary edges, but the fans are disconnected.
+    let joined = garment::bind(s,m,cfg,[],[garment::Weld { first,center }]);
+    assert(joined.status == garment::Status.Nonmanifold && joined.vertex == center);
+    assert(s.tick == 16 && s.boundaries == 2);
+
+    // A chain must respect the tolerance on each requested pair, even
+    // when both endpoints are close to its lowest-numbered particle.
+    let last = m.positions.len as i32;
+    rectangle(m,v(0.5,0.5,0),v(1,0,0),v(0,1,0));
+    m.positions[first].x = -0.0000008;
+    m.positions[last].x = 0.0000008;
+    let welds = [garment::Weld { center,first },garment::Weld { first,last }];
+    assert(garment::bind(s,m,cfg,[],welds).status == garment::Status.BadWeld);
+    assert(s.tick == 16 && s.boundaries == 2);
+}
+
 fn hanging() {
     var rest = Mesh {};
     var pat = garment::Pattern {};
@@ -144,6 +176,7 @@ fn detail_roundtrip() {
 
 fn main() {
     panels();
+    welds_and_ticks();
     hanging();
     detail_roundtrip();
     print("garment tests passed");

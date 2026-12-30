@@ -113,7 +113,7 @@ fn particles(s: State&, rest: const Mesh&, welds: const Weld[:], pins: const i32
         if min(w.a,w.b) < 0 || max(w.a,w.b) >= n { return Report { Status.BadWeld,w.a }; }
         let a = root_id(parent[..],w.a);
         let b = root_id(parent[..],w.b);
-        if a == b || distance(rest.positions[a],rest.positions[b]) > s.settings.weld_distance {
+        if a == b || distance(rest.positions[w.a],rest.positions[w.b]) > s.settings.weld_distance {
             return Report { Status.BadWeld,w.b };
         }
         parent[max(a,b)] = min(a,b);
@@ -134,6 +134,38 @@ fn particles(s: State&, rest: const Mesh&, welds: const Weld[:], pins: const i32
         let p .= s.particles[s.indices[id]];
         if p.fixed { return Report { Status.Duplicate,id }; }
         p.fixed = true;
+    }
+    Report {}
+}
+
+fn corner(s: const State&, face: i32, vertex: i32) -> i32 {
+    let f = s.faces[face];
+    if f.x == vertex { return 3*face; }
+    if f.y == vertex { return 3*face+1; }
+    3*face+2
+}
+
+// Join incident corners only across a shared physical edge. Counting
+// boundary edges alone misses a closed fan welded to a second panel.
+fn check_fans(s: const State&) -> Report {
+    var parent: i32[>..] = [];
+    for i in 3*s.faces.len { parent.push(i as i32); }
+    for &edge in s.edges {
+        if edge.neighbor < 0 { continue; }
+        for id in [edge.a,edge.b] {
+            let a = root_id(parent[..],corner(s,edge.face,id));
+            let b = root_id(parent[..],corner(s,edge.neighbor,id));
+            parent[a] = b;
+        }
+    }
+    var seen: bool[>..] = [];
+    seen.resize(s.particles.len,false);
+    for f,i in s.faces {
+        for id,j in [f.x,f.y,f.z] {
+            if parent[3*i+j] != 3*i+j { continue; }
+            if seen[id] { return Report { Status.Nonmanifold,id,i }; }
+            seen[id] = true;
+        }
     }
     Report {}
 }
@@ -173,22 +205,12 @@ fn topology(s: State&, rest: const Mesh&, lookup: dictionary<i64,i32>&) -> Repor
             if mesh_positive(d) { s.bends.push(Bend { c,edge.opposite,d }); }
         }
     }
-    var open: i64[>..] = [];
-    open.resize(s.particles.len,0);
-    for e in s.edges {
-        if e.neighbor >= 0 { continue; }
-        open[e.a]++;
-        open[e.b]++;
-    }
-    for count,i in open {
-        if count != 0 && count != 2 { return Report { Status.Nonmanifold,i }; }
-    }
     if !mesh_positive(s.mass) { return Report { Status.BadMesh }; }
     for &p,i in s.particles {
         if !mesh_positive(p.mass) || !mesh_positive(1.0/p.mass) { return Report { Status.BadMesh,i }; }
         p.inverse = 1.0/p.mass;
     }
-    Report {}
+    check_fans(s)
 }
 
 // Each edge on side A must run consistently along or against its face

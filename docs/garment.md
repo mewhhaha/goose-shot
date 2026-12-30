@@ -58,12 +58,16 @@ seams and an optional row of fixed pins.
 ## Bind your own panels
 
 - Supply an indexed triangle mesh with finite positions, nonzero triangle
-  areas and consistent winding across each shared edge. Normals and UVs are
-  optional for the simulation. The render mesh retains the input triangles
-  and UV sets, with smooth normals recomputed over shared render indices.
+  areas and consistent winding across each shared edge. Faces meeting at
+  a physical particle must form a single connected fan, including after a
+  weld. Normals and UVs are optional for the simulation. The render mesh
+  retains the input triangles and UV sets, with smooth normals recomputed
+  over shared render indices.
 - Two different vertex indices remain independent even at identical
   positions. Pass a `Weld` pair to make them share one physical particle.
-  Positions must agree within `Settings.weld_distance`, 1 µm by default.
+  Both ends of each pair must agree within `Settings.weld_distance`,
+  1 µm by default. Every point in a chain must also be within that
+  distance of the lowest-index point.
   `State.indices` maps each original render index to a particle. A static
   pin takes a render index and fixes the corresponding particle.
 - Supply each `Seam` as two ordered lists of boundary vertex indices.

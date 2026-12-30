@@ -98,8 +98,11 @@ fn step(s: State&) -> Report {
 }
 
 fn solve(s: State&, seconds: f32) -> Report {
-    let ticks = seconds*s.settings.hz;
+    var ticks = seconds*s.settings.hz;
     if s.tick < 0 || !(ticks >= 0 && ticks < 16777216) { return Report { Status.BadMotion }; }
+    // Recover exact tick timestamps that rounded up during multiplication.
+    let closest = floor(ticks+0.5);
+    if seconds == closest/s.settings.hz { ticks = closest; }
     let goal = ceil(ticks) as i64;
     if s.tick > goal { reset(s); }
     while s.tick < goal {
