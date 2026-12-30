@@ -57,6 +57,11 @@ def check(tmp):
     run("--columns", "2", "--still", atlas, film=film, ok=False)
     run("--atlas", tmp / "untouched.png", "--size", "8192x1024", film=film, ok=False)
     assert not list(tmp.glob("untouched.*"))
+    blocked = tmp / "blocked.png"
+    blocked.write_bytes(before[0])
+    blocked.with_suffix(".json").mkdir()
+    assert not run("--atlas", blocked, "--at", "f0", film=film, ok=False)
+    assert blocked.read_bytes() == before[0]
 
 
 def edges():

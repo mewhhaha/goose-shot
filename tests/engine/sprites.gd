@@ -11,9 +11,13 @@ func fail(reason: String):
 
 func run():
     var sprite := Sheet.create("res://shard.json")
-    if sprite == null or Sheet.create("res://wrong-size.json") != null:
-        fail("atlas import or size validation failed")
+    if sprite == null:
+        fail("atlas import failed")
         return
+    for kind in ["size", "pivot", "ticks", "last", "fraction", "type"]:
+        if Sheet.create("res://wrong-" + kind + ".json") != null:
+            fail("accepted invalid " + kind)
+            return
     root.add_child(sprite)
     sprite.position = Vector2(63, 110)
     sprite.scale = Vector2(1.75, 1.75)

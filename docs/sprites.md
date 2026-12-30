@@ -48,8 +48,10 @@ mix neighboring cells.
 
 The packer checks dimensions before rendering. The hard limit is 8192 ×
 8192, or 256 MiB of raw RGBA8, and at most 65,536 frames. A sheet and one
-frame's render buffers are held in memory. An invalid layout leaves existing
-files unchanged. PNG and JSON are each replaced atomically. If either save
+frame's render buffers are held in memory. Before rendering, the CLI checks
+the layout, 32-bit frame numbers and rate, and both output paths. An invalid
+layout or a directory at either path leaves existing files unchanged.
+PNG and JSON are each replaced atomically. If either save
 fails, regenerate both together before use.
 
 ## Read the version 1 format
@@ -91,5 +93,7 @@ func _ready():
 
 Run `python3 tests/engine/sprites.py` with Godot 4 installed to check
 two complete loops at a fixed 120 Hz, including the blank frame and a
-scaled root. The standard test suite independently decodes the sheet and
+scaled root. The loader also rejects inconsistent frame durations, fractional
+rectangle coordinates and out-of-bounds pivots. The standard test suite
+independently decodes the sheet and
 loose PNGs and compares their pixels.

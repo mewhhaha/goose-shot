@@ -2,6 +2,7 @@
 // The same layout and pixel copier also serve multi-view prop bakes.
 namespace sprite;
 import .image;
+import .file_info;
 import .window;
 import .types;
 import json;
@@ -142,12 +143,23 @@ fn sidecar(dst: u8[>..]&, path: const u8[:]) -> const u8[:] {
     ""
 }
 
+// Reject an existing directory or special file before replacing either
+// output. The CLI also does this before rendering the first frame.
+fn check_paths(json_path: u8[>..]&, path: const u8[:]) -> const u8[:] {
+    let err = sidecar(json_path,path);
+    if err.len > 0 { return err; }
+    if !regular_or_missing(path) || !regular_or_missing(json_path) {
+        return "atlas PNG and metadata paths must name regular files";
+    }
+    ""
+}
+
 fn save(sheet: const Sheet&, path: const u8[:], fps: i64, srgb: bool = true) -> const u8[:] {
     var manifest: u8[>..] = [];
     let problem = metadata(manifest,sheet,path,fps,srgb);
     if problem.len > 0 { return problem; }
     var json_path: u8[>..] = [];
-    let err = sidecar(json_path,path);
+    let err = check_paths(json_path,path);
     if err.len > 0 { return err; }
     let issue = save_rgba(path,sheet.layout.width,sheet.layout.height,sheet.pixels,srgb);
     if issue.len > 0 { return issue; }
