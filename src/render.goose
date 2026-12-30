@@ -32,6 +32,7 @@ inline fn shading_rate(cfg: Render) -> i64 {
 }
 
 root struct Shading {
+    emission_only: bool = false,
     plan: EdgeSetup[>..] = [],
     offsets: i32[>..] = [],
     order: i32[>..] = [],
@@ -86,7 +87,7 @@ fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, sha
             flat, f.material
         });
     }
-    if cfg.pass != Pass.Beauty { return; }
+    if cfg.pass != Pass.Beauty || shaders.emission_only { return; }
     shaders.lights.clear();
     shaders.has_panels = false;
     shaders.opaque.clear();
@@ -134,11 +135,27 @@ fn shadow_resolution(faces: i64, samples: i64, direct: bool) -> i64 {
     clamp((ceil(sqrt(cells)/64.0) as i64)*64,128,512)
 }
 
+// A scene that can only emit still needs camera visibility, the lens
+// and the environment. It needs no shadow index or bounce traversal.
+// Check active instances because a model can carry unused PBR materials.
+fn only_emission(s: const Scene&, cfg: Render) -> bool {
+    if cfg.pass != Pass.Beauty { return false; }
+    if cfg.bounces == 1 && s.lights.len == 0 && s.suns.len == 0 { return true; }
+    for &inst in s.instances {
+        let m .= s.materials[inst.material];
+        if m.albedo != float3_0 || m.ior != 1.0 || m.metallic != 0.0 ||
+           m.clearcoat != 0.0 || m.transmission != 0.0 { return false; }
+    }
+    true
+}
+
 fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGrid&,
            lut: Energy&, shaders: Shading&) {
     bake(w, s);
     var done = false;
-    let point = cfg.pass == Pass.Beauty && s.suns.len == 0 && s.lights.len == 1 && s.lights[0].u == float3_0;
+    shaders.emission_only = only_emission(s,cfg);
+    let point = cfg.pass == Pass.Beauty && !shaders.emission_only &&
+                s.suns.len == 0 && s.lights.len == 1 && s.lights[0].u == float3_0;
     grid.size = 0;
     if point {
         // A sparse preview may shade fewer samples than it has
@@ -155,7 +172,7 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
         };
     }
     if !done { camera_setup(s,cfg,w,lut,shaders); }
-    if cfg.pass != Pass.Beauty { return; }
+    if cfg.pass != Pass.Beauty || shaders.emission_only { return; }
     if (grid.size == 0 && (s.lights.len > 0 || s.suns.len > 0)) || cfg.bounces > 1 {
         build_tree(tree, w);
     }
@@ -500,7 +517,8 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
                band: Band, sample: i64, hits: const Visible[:], out: float3[:]) {
     let spp: f32 = cfg.spp;
     let weight = 1.0 / spp;
-    if shading_rate(cfg) > 1 {
+    let pass = if shaders.emission_only { Pass.Emission } else { cfg.pass };
+    if !shaders.emission_only && shading_rate(cfg) > 1 {
         shade_blocks(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,out,weight);
         return;
     }
@@ -524,11 +542,15 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
             }
             let id = hits[i].id;
             let f .= w.facets[id];
+            let m .= s.materials[f.material];
+            if pass == Pass.Emission && m.emission_texture < 0 {
+                output[x] += m.emission * weight;
+                continue;
+            }
             let dir = camera_ray(cam, x, y);
             let pt = primary_surface(w,shaders,cam,dir,hits[i]);
-            let m .= s.materials[f.material];
             var rgb_out = float3_0;
-            match cfg.pass {
+            match pass {
                 Beauty => {
                     let key = (y*cam.width + x) as u32 + cfg.seed;
                     rgb_out = radiance(s, w, tree, grid, lut, shaders, cfg, pt, id, -unit(dir), key, sample);

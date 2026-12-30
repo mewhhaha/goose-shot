@@ -211,7 +211,60 @@ fn test_interpolation() {
     for p,i in a { assert(distance(p,b[i]) < 0.00001); }
 }
 
+fn test_emission() {
+    var s = Scene {};
+    s.camera = front();
+    s.environment = v(0.01,0.12,0.09);
+    var m = Mesh {};
+    panel(m);
+    let source = v(0.3,1.8,0.4);
+    let dark = Material { albedo: float3_0, emission: source, ior: 1.0 };
+    instance(s,add_mesh(s,m),Transform {},dark);
+    let unused = add_material(s,Material {});
+    point_light(s,s.camera.eye,rgb(80));
+    var cfg = Render { width: 113, height: 97, spp: 1, bounces: 5, jobs: 4 };
+    var w = World {};
+    var tree = Tree {};
+    var grid = ShadowGrid {};
+    var lut = Energy {};
+    var shaders = Shading {};
+    prepare(s,cfg,w,tree,grid,lut,shaders);
+    assert(shaders.emission_only && grid.size == 0 && tree.nodes.len == 0 && shaders.finishes.len == 0);
+    var a: float3[>..] = [];
+    var b: float3[>..] = [];
+    render(s,cfg,a);
+    assert(a[0] == s.environment && a[48*113+56] == source);
+    cfg.shade_block = 4;
+    render(s,cfg,b);
+    assert(a == b);
+    cfg.pass = Pass.Emission;
+    render(s,cfg,b);
+    assert(b[0] == float3_0 && b[48*113+56] == source);
+    cfg.pass = Pass.Beauty;
+    for i in 5 {
+        var changed = dark;
+        if i == 0 { changed.albedo = rgb(0.2); }
+        if i == 1 { changed.metallic = 1.0; }
+        if i == 2 { changed.ior = 1.5; }
+        if i == 3 { changed.clearcoat = 0.1; }
+        if i == 4 { changed.transmission = 0.25; }
+        s.materials[0] = changed;
+        assert(!only_emission(s,cfg));
+    }
+    s.materials[0] = dark;
+    s.instances[0].material = unused;
+    prepare(s,cfg,w,tree,grid,lut,shaders);
+    assert(!shaders.emission_only && tree.nodes.len > 0);
+    s.lights.clear();
+    assert(!only_emission(s,cfg));
+    cfg.bounces = 1;
+    assert(only_emission(s,cfg));
+    directional(s,v(0,0,-1),0,rgb(3));
+    assert(!only_emission(s,cfg));
+}
+
 fn main() {
+    test_emission();
     test_bake();
     test_identity_bits();
     test_reference();
