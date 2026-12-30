@@ -1,0 +1,632 @@
+{
+  "timestamp_utc": "2026-12-30T01:45:24.433123+00:00",
+  "host": {
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "system": "Linux",
+    "kernel": "6.18.64",
+    "architecture": "x86_64",
+    "python": "3.12.14",
+    "available_cpus": [
+      0
+    ],
+    "cpu_max": "400000 100000"
+  },
+  "executables": {
+    "before": {
+      "path": "build/inputs/orbit-87c6e94",
+      "sha256": "534ba95fc0312ff110cbbf6dff07072438fed3911128c32bf735e19a4444bcdd"
+    },
+    "after": {
+      "path": "build/inputs/orbit-42d9cab",
+      "sha256": "ca819d6fc4a03ffd942aef9b5cc88fa0832604463ed02ac16eb8bae8f642a9c9"
+    }
+  },
+  "inputs": [
+    {
+      "path": "docs/gallery/orbit.png",
+      "sha256": "c777a87dbd5ac6e2510e29b81d6b54db8bcf7500222057e1e52da9e9c5c2fc57"
+    },
+    {
+      "path": "docs/gallery/kinetic.png",
+      "sha256": "86d32694d935215e096941e97d9d7ac83398530ea9d600cc94cf0f8e23739101"
+    },
+    {
+      "path": "build/inputs/models/AnimatedCube.gltf",
+      "sha256": "59a3c451a5167b8ac4b59d61d4b94b2b7a215ee827efaed75629677a1217b552"
+    },
+    {
+      "path": "build/inputs/models/BoxAnimated.glb",
+      "sha256": "ad0d18d9a21df0d7c2bd3890e60ce69d60d39a55d9b82bacea7e77ac9e583839"
+    },
+    {
+      "path": "build/inputs/models/BrainStem.glb",
+      "sha256": "ddda3a53b5c9771f992463034a430340ba2bac571e5869c723f7cba4976e9174"
+    },
+    {
+      "path": "build/inputs/models/Fox.glb",
+      "sha256": "d97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7"
+    },
+    {
+      "path": "build/inputs/models/MorphStressTest.glb",
+      "sha256": "005f1d9dd938c553a506d6bf3d21830fc3f2ec3a199d9332e9a625baf7342bef"
+    },
+    {
+      "path": "build/inputs/models/AnimatedCube.bin",
+      "sha256": "82de770fc82b48a77a33bb26abd4d7e75620491b36ddf98e8dca69fa73dd798c"
+    },
+    {
+      "path": "build/inputs/models/AnimatedCube_BaseColor.png",
+      "sha256": "0750d5a03c1bebc640571e309f66c6e88efbff2ef4c120619466a7014551bb9a"
+    }
+  ],
+  "frames": 48,
+  "launches": 6,
+  "runs": [
+    {
+      "name": "AnimatedCube.gltf",
+      "mode": "lint",
+      "args": [
+        "--input",
+        "build/inputs/models/AnimatedCube.gltf",
+        "--clip",
+        "0",
+        "--range",
+        "0:47",
+        "--lint"
+      ],
+      "times_ms": {
+        "before": [
+          944.576033,
+          926.90334,
+          962.655592,
+          930.258215,
+          936.263788,
+          985.128102
+        ],
+        "after": [
+          86.810985,
+          94.593616,
+          86.82156,
+          87.354696,
+          104.309617,
+          93.281683
+        ]
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "medians_ms": {
+        "before": 940.4199105,
+        "after": 90.3181895
+      },
+      "speedup": 10.412298073136197
+    },
+    {
+      "name": "BoxAnimated.glb",
+      "mode": "lint",
+      "args": [
+        "--input",
+        "build/inputs/models/BoxAnimated.glb",
+        "--clip",
+        "0",
+        "--range",
+        "0:47",
+        "--lint"
+      ],
+      "times_ms": {
+        "before": [
+          32.580791,
+          28.546386,
+          29.020866,
+          30.64516,
+          29.587872,
+          29.869355
+        ],
+        "after": [
+          27.253843,
+          25.895463,
+          34.703965,
+          35.842725,
+          28.188823,
+          27.069382
+        ]
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "medians_ms": {
+        "before": 29.7286135,
+        "after": 27.721333
+      },
+      "speedup": 1.0724092344332792
+    },
+    {
+      "name": "BrainStem.glb",
+      "mode": "lint",
+      "args": [
+        "--input",
+        "build/inputs/models/BrainStem.glb",
+        "--clip",
+        "0",
+        "--range",
+        "0:47",
+        "--lint"
+      ],
+      "times_ms": {
+        "before": [
+          1014.141671,
+          966.250847,
+          945.119261,
+          901.847961,
+          915.286101,
+          941.351087
+        ],
+        "after": [
+          662.875314,
+          655.046524,
+          697.772033,
+          705.097451,
+          733.53087,
+          674.659063
+        ]
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "medians_ms": {
+        "before": 943.235174,
+        "after": 686.2155479999999
+      },
+      "speedup": 1.3745464916221923
+    },
+    {
+      "name": "Fox.glb",
+      "mode": "lint",
+      "args": [
+        "--input",
+        "build/inputs/models/Fox.glb",
+        "--clip",
+        "0",
+        "--range",
+        "0:47",
+        "--lint"
+      ],
+      "times_ms": {
+        "before": [
+          3860.293334,
+          3959.295657,
+          3846.368206,
+          3867.226738,
+          3897.270126,
+          3789.587709
+        ],
+        "after": [
+          327.203048,
+          354.298238,
+          380.300433,
+          325.280301,
+          347.468767,
+          328.466157
+        ]
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "medians_ms": {
+        "before": 3863.7600359999997,
+        "after": 337.967462
+      },
+      "speedup": 11.432343259127116
+    },
+    {
+      "name": "MorphStressTest.glb",
+      "mode": "lint",
+      "args": [
+        "--input",
+        "build/inputs/models/MorphStressTest.glb",
+        "--clip",
+        "0",
+        "--range",
+        "0:47",
+        "--lint"
+      ],
+      "times_ms": {
+        "before": [
+          92.414107,
+          86.698902,
+          88.710293,
+          91.62468,
+          100.761023,
+          91.946373
+        ],
+        "after": [
+          58.849495,
+          56.700712,
+          63.052601,
+          56.04061,
+          61.82541,
+          59.888417
+        ]
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "medians_ms": {
+        "before": 91.7855265,
+        "after": 59.368956
+      },
+      "speedup": 1.5460188739044023
+    },
+    {
+      "name": "textures",
+      "mode": "lint",
+      "args": [
+        "--map",
+        "0=docs/gallery/orbit.png",
+        "--environment",
+        "docs/gallery/kinetic.png",
+        "--range",
+        "0:47",
+        "--lint"
+      ],
+      "times_ms": {
+        "before": [
+          1482.194094,
+          1442.6756,
+          1403.696657,
+          1530.772596,
+          1371.976195,
+          1442.3928
+        ],
+        "after": [
+          133.607521,
+          129.4507,
+          132.106698,
+          128.629346,
+          124.780623,
+          150.797253
+        ]
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "medians_ms": {
+        "before": 1442.5342,
+        "after": 130.77869900000002
+      },
+      "speedup": 11.0303452399385
+    },
+    {
+      "name": "textures",
+      "mode": "pipe",
+      "args": [
+        "--map",
+        "0=docs/gallery/orbit.png",
+        "--environment",
+        "docs/gallery/kinetic.png",
+        "--range",
+        "0:47",
+        "--size",
+        "160x90",
+        "--spp",
+        "1",
+        "--jobs",
+        "1",
+        "--pipe",
+        "--quiet"
+      ],
+      "times_ms": {
+        "before": [
+          2201.815537,
+          2332.232326,
+          2326.073785,
+          2388.108758,
+          2319.748409,
+          2280.618657
+        ],
+        "after": [
+          977.926472,
+          932.732092,
+          941.181294,
+          1237.185203,
+          933.331097,
+          967.505058
+        ]
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "stream_sha256": "4deb4aca4571855256b8cf1f665516bbc578931accc1b99eb766f7ee02cfa4c7",
+      "medians_ms": {
+        "before": 2322.911097,
+        "after": 954.343176
+      },
+      "speedup": 2.4340417110081587
+    },
+    {
+      "name": "control",
+      "mode": "lint",
+      "args": [
+        "--range",
+        "0:47",
+        "--lint"
+      ],
+      "times_ms": {
+        "before": [
+          34.404715,
+          32.441749,
+          31.499013,
+          32.715341,
+          29.166594,
+          30.324306
+        ],
+        "after": [
+          35.104144,
+          32.403202,
+          29.981161,
+          31.315413,
+          33.223268,
+          30.888996
+        ]
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "medians_ms": {
+        "before": 31.970381000000003,
+        "after": 31.8593075
+      },
+      "speedup": 1.0034863752138996
+    },
+    {
+      "name": "control",
+      "mode": "pipe",
+      "args": [
+        "--range",
+        "0:47",
+        "--size",
+        "160x90",
+        "--spp",
+        "1",
+        "--jobs",
+        "1",
+        "--pipe",
+        "--quiet"
+      ],
+      "times_ms": {
+        "before": [
+          712.840377,
+          689.003556,
+          707.10893,
+          733.51445,
+          748.498784,
+          696.512255
+        ],
+        "after": [
+          656.776301,
+          667.553797,
+          689.828813,
+          699.973583,
+          735.104793,
+          666.817142
+        ]
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "stream_sha256": "04e7674bbd44d396bed81c0a8c1b427953a279d5005d0ffe08f8a901dc555764",
+      "medians_ms": {
+        "before": 709.9746534999999,
+        "after": 678.691305
+      },
+      "speedup": 1.0460936338354885
+    }
+  ]
+}

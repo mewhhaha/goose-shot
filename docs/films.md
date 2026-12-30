@@ -113,7 +113,11 @@ At one bounce, the renderer counts visible emission and direct point or area lig
 
 For external images, `--map 0=wood.png` modulates the first material. `--environment studio.hdr --env-rotation 45 --env-strength 1.3` sets a latitude-longitude background with a Y rotation in degrees. See the [texture guide](textures.md) for image conventions.
 
-For a sequence, pass `--input`, `--map` and `--environment` on a single command. The film reads those files once and reuses the decoded data across frames and shutter samples. [Animated models](interchange.md#sample-a-transform-animation) still follow film time. To change the input path on every frame, call `load_scene` or `load_scene_at` inside your draw function.
+For a sequence, pass `--input`, `--map` and `--environment` on a single
+command. The film reads those files once and [reuses the decoded data](../bench/results/inputs.md)
+across frames and shutter samples. [Animated models](interchange.md#sample-a-transform-animation)
+still follow film time. To change the input path on every frame, call
+`load_scene` or `load_scene_at` inside your draw function.
 
 ## Choose an output
 

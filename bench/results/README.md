@@ -6,6 +6,10 @@ and complete builds. 8 of 8 shaded cases reached 10× at steady state, spanning 
 Including setup and the first exposure, 7 of 8 reached the target, spanning
 7.98× to 16.67×.
 
+The [input reuse study](inputs.md) compares two Goose Shot builds on 48-frame
+sequences. Decoding the material and environment images once cut the
+textured preview from 2.32 seconds to 0.95 seconds.
+
 ## Earlier measurements for c2af749
 
 On two 1080p CPU studies, Goose Shot reached **11.94× to 16.64×** the
