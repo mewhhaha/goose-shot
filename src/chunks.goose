@@ -5,6 +5,7 @@ import .ecology;
 import .interchange;
 import .image;
 import .coverage;
+import .wind;
 import dictionary;
 import os;
 
@@ -361,6 +362,9 @@ fn save(folder: const u8[:], cfg: Layout, f: const terrain::Field&, prototypes: 
             || !mesh_finite(tr.translation) || !mesh_finite(tr.scale)
             || !(tr.scale.x > 0 && tr.scale.y > 0 && tr.scale.z > 0 && abs(length_sq(tr.rotation)-1) < 0.0001) {
             return "invalid chunk placement, duplicate ID or missing prototype";
+        }
+        if prototypes[k].wind && !wind::transform_ok(tr) {
+            return "wind placements require positive uniform scale";
         }
         let x = owner(tr.translation.x,g.origin.x,g.spacing.x,g.columns,n);
         let z = owner(tr.translation.z,g.origin.z,g.spacing.y,g.rows,n);

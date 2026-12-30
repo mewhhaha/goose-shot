@@ -192,12 +192,19 @@ func _group(tile: Dictionary, key: String, transforms: Array) -> void:
         batch.transform_format = MultiMesh.TRANSFORM_3D
         batch.mesh = part[0]
         batch.instance_count = transforms.size()
+        var max_scale := 0.0
         for i in transforms.size():
-            batch.set_instance_transform(i, transforms[i] * part[1])
+            var xf: Transform3D = transforms[i] * part[1]
+            batch.set_instance_transform(i, xf)
+            # Wind displacement is mesh-local. The batch bakes in both the
+            # prototype's node hierarchy and each placement's uniform scale.
+            if part[4] > 0.0:
+                var size := xf.basis.get_scale().abs()
+                max_scale = maxf(max_scale, size[size.max_axis_index()])
         var node := MultiMeshInstance3D.new()
         node.multimesh = batch
         node.material_override = part[2]
-        node.extra_cull_margin = part[4]
+        node.extra_cull_margin = part[4] * max_scale
         tile.node.add_child(node)
         tile.triangles += part[3] * transforms.size()
 
@@ -212,6 +219,10 @@ func _populate(tile: Dictionary, records: Array) -> bool:
         if not prototypes.has(item.prototype) or tile.positions.has(item.id):
             return false
         var p: Dictionary = prototypes[item.prototype]
+        var size := vector(item.scale)
+        if p.wind and (not size.is_finite() or size.x <= 0.0 or size.x != size.y or size.x != size.z):
+            problem = "wind placement %s requires positive uniform scale" % item.id
+            return false
         if far and p.layer == "grass":
             continue
         var card: bool = far and p.has("card")
@@ -223,7 +234,6 @@ func _populate(tile: Dictionary, records: Array) -> bool:
             point.y = item.coarse_y
         var q: Array = item.rotation
         var basis := Basis(Quaternion(q[0], q[1], q[2], q[3]).normalized())
-        var size := vector(item.scale)
         var xf := Transform3D(basis.scaled_local(size), point)
         if not groups.has(key):
             groups[key] = []

@@ -36,6 +36,11 @@ in place of the two empty arrays. Each placement belongs to one tile,
 including objects exactly on seams. The positive side owns the seam
 except at the outermost edge.
 
+- Wind placements and their prototype nodes need positive, uniform scale.
+  The exporter and Godot loader reject stretched wind placements. Static
+  props can use different positive scales on each axis. Each wind batch
+  expands its culling bounds by the part's local displacement multiplied
+  by the largest combined prototype and placement scale in that batch.
 - Set `collider` to a box's full dimensions at unit scale and set `center`
   relative to the pivot. The default has no collision, including grass.
   The loader builds these shapes and an exact ground triangle collider
