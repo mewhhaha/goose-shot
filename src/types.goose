@@ -282,6 +282,17 @@ fn add_material(s: Scene&, material: Material) -> i32 {
     return id;
 }
 
+// Material names refer to immutable slices of look_text.
+fn atlas::copy_material(s: Scene&, source: i32, material: Material) -> i32 {
+    let id = add_material(s,material);
+    if source >= 0 && source < s.material_names.len && s.material_names[source].size > 0 {
+        let label = s.material_names[source];
+        if id >= s.material_names.len { s.material_names.resize(id+1,LookName {}); }
+        s.material_names[id] = label;
+    }
+    return id;
+}
+
 // Place a mesh with an existing material ID. Edits to that slot affect
 // every instance that references it.
 fn instance(s: Scene&, mesh: i32, transform: Transform, material: i32) {

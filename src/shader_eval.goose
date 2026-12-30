@@ -1,6 +1,7 @@
 namespace shader;
 import .shader;
-import .textures;
+import .sampling;
+import .trig;
 
 fn limit(v0: float3) -> float3 {
     v(clamp(v0.x,0.0,1.0),clamp(v0.y,0.0,1.0),clamp(v0.z,0.0,1.0))

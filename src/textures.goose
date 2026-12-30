@@ -4,6 +4,7 @@ import .types;
 import .trig;
 import .texture_io;
 import .sampling;
+import .shader_eval;
 
 fn texture::valid_rgb(c: float3) -> bool {
     finite3(c) && c.x >= 0.0 && c.y >= 0.0 && c.z >= 0.0
