@@ -184,6 +184,7 @@ fn bake_texture(s: Scene&, instance_id: i64, width: i64, height: i64,
         return -1, "invalid texture bake mesh or material";
     }
     var m = s.materials[obj.material];
+    if m.wear_layer >= 0 { return -1, "use wear::bake for a mixed surface"; }
     if m.texture < 0 || m.texture >= s.textures.len { return -1, "missing procedural color map"; }
     let pattern = match s.textures[m.texture] {
         Procedural p => p.pattern,
@@ -243,6 +244,9 @@ fn atlas::bind_material(s: Scene&, instance_id: i64, m: Material) {
     }
     for entry in s.variant_maps {
         if entry.material == obj.material { shared = true; break; }
+    }
+    for layer in s.wear_layers {
+        if layer.exposed == obj.material || layer.base == obj.material { shared = true; break; }
     }
     if shared {
         let copy = atlas::copy_material(s,obj.material,m);
