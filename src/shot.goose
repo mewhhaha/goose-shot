@@ -47,6 +47,12 @@ fn linear_plate(path: const u8[:]) -> bool {
 
 fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], pipe: bool = false,
               alpha: const f32[:] = []) -> const u8[:] {
+    if !image::dimensions(cfg.width,cfg.height,pixels.len) { return "frame dimensions do not match pixel count"; }
+    // Validate author-supplied coverage before grading or converting it to
+    // bytes. Film renders send their already resolved values to save_window.
+    for a in alpha {
+        if !(a >= 0.0 && a <= 1.0) { return "coverage must be finite and between zero and one"; }
+    }
     let frame = Window { 0,0,cfg.width,cfg.height };
     save_window(path,cfg,grade,pixels,pipe,frame,frame,"",0,alpha)
 }

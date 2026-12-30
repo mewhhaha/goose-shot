@@ -71,6 +71,7 @@ when changing between RGB and RGBA with `--resume`.
 In Goose, `render_covered(s, cfg, pixels, alpha)` fills a premultiplied
 `float3[>..]` array and a separate `f32[>..]` coverage array. Call
 `save_frame(path, cfg, grade, pixels, false, alpha)` for a full-frame PNG.
+Supply one finite coverage value from 0 to 1 per pixel.
 For already graded straight RGBA8 data, call `save_rgba` directly.
 
 ## Load a texture

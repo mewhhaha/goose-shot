@@ -48,6 +48,14 @@ def check(folder):
                     expected = [p*alpha + b*(255-alpha) for p, b in zip(ink, bg)]
                     assert result == expected
 
+    # This card stays at depth 3. Partial temporal coverage must affect
+    # only alpha, even when the spatial sample count is greater than one.
+    depth = still(1, *args, "--pass", "depth", "--depth-range", "20")
+    assert {a for row in depth for a in row[3::4]} == set(range(0, 256, 51))
+    for row in depth:
+        for i in range(0, len(row), 4):
+            assert row[i:i+3] == (bytes([217]*3) if row[i+3] else bytes(3))
+
     # The dense lens path can assign a separate color and coverage plate
     # to each worker. The preview path reuses lighting but retains edges.
     for opts in [("--spp", "4", "--aperture", "0.12", "--bounces", "2"), ("--preview",)]:
