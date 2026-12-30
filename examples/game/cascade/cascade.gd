@@ -100,9 +100,12 @@ func frame_row() -> void:
     var u := smoothstep(0.0, 2.5, time)
     $Camera.position = Vector3(2.85 - 0.44*u, 1.89 + 1.09*u, 5.58)
     $Camera.look_at(Vector3(0.33 + 0.27*u, 0.43 - 0.18*u, 0.15))
-    # Keep the entire row on screen in taller windows.
+    # A stronger baked impulse carries the last tile farther than Jolt.
+    # Keep the entire row on screen in taller windows, too.
     var size := get_viewport().get_visible_rect().size
-    $Camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(13.5)) * maxf(1, 1.77 * size.y / size.x)))
+    var half_angle := deg_to_rad(13.5 if live else 14.5)
+    if size.x > 0.0:
+        $Camera.fov = rad_to_deg(2.0 * atan(tan(half_angle) * maxf(1, 16.0 / 9.0 * size.y / size.x)))
 
 func _process(delta: float) -> void:
     if not started:

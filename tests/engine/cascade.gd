@@ -60,6 +60,11 @@ func play(game, live: bool, render: bool) -> String:
             for mesh in parts:
                 if not mesh.global_transform.is_equal_approx(tile.global_transform):
                     return "tile or inlay separated"
+                var bounds := (mesh as MeshInstance3D).get_aabb()
+                for corner in 8:
+                    var point: Vector3 = mesh.to_global(bounds.get_endpoint(corner))
+                    if not game.get_node("Camera").is_position_in_frustum(point):
+                        return "tile or inlay left the camera frame"
         if fallen < previous or fallen > previous + 1:
             return "row did not fall in sequence"
         if fallen != previous:
