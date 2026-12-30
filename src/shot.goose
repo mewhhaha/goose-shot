@@ -176,7 +176,9 @@ fn film<Draw,Read,Shade>(var spec: Film, readers: const importer::Reader[:], eff
     var model = Scene {};
     let builtin_input = if project && readers.len > 0 {
         var result = importer::Result {};
-        if !importer::decode(model,opt.input,readers,result,opt.custom,false,Read) { fail(result.error); }
+        if !importer::decode(model,opt.input,readers,result,opt.custom,false,Read) {
+            fail(result.error,"input_error","--input");
+        }
         if opt.input_deps {
             print("{\"version\":1,\"files\":[",result.related,"],\"observed\":[",result.observed,"]}");
         }
@@ -280,10 +282,10 @@ fn apply_overrides(s: Scene&, images: const Scene&, opt: const Options&) {
     }
 }
 
-fn fail_pose(issue: const u8[:], number: i64, step: i64, temporal: i64) {
+fn fail_pose(issue: const u8[:], number: i64, step: i64, temporal: i64, key: const u8[:] = "") {
     if diagnostic::current.enabled {
         diagnostic::exposure(number,step,temporal);
-        diagnostic::error(issue,"invalid_pose");
+        diagnostic::error(issue,"invalid_pose",key);
     }
     if temporal > 1 { fail(str("f",number," shutter sample ",step+1,"/",temporal," - ",issue)); }
     fail(str("f",number," - ",issue));
@@ -317,7 +319,9 @@ fn draw_at<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: const
     }
     if opt.input_camera >= 0 || opt.input_lights {
         let id = cutscene::camera_node(s,opt.input_camera);
-        if opt.input_camera >= 0 && id < 0 { fail_pose("missing input camera node",number,step,opt.temporal); }
+        if opt.input_camera >= 0 && id < 0 {
+            fail_pose("missing input camera node",number,step,opt.temporal,"--input-camera");
+        }
         let err = cutscene::activate(s,id,opt.input_lights);
         if err != "" { fail_pose(err,number,step,opt.temporal); }
     }
@@ -331,7 +335,7 @@ fn draw_at<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: const
     apply_overrides(s,overrides,opt);
     if opt.variant.len > 0 {
         let problem = select_variant(s,opt.variant);
-        if problem.len > 0 { fail_pose(str(problem," ",opt.variant),number,step,opt.temporal); }
+        if problem.len > 0 { fail_pose(str(problem," ",opt.variant),number,step,opt.temporal,"--variant"); }
     }
     let shared = model.textures.len > 0 || overrides.textures.len > 0;
     if shared {
