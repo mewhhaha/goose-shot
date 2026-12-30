@@ -28,6 +28,37 @@ func check_ids(level: Node3D) -> bool:
     return all.size() == level.stats().instances and level.get_child_count() == level.loaded.size()
 
 
+func check_wind(level: Chunks) -> String:
+    # Mix three placements of the loaded grass mesh. Neither endpoint has
+    # the largest scale. The exported prototype already has a 1.5× scale.
+    var grass: Dictionary = Chunks.read(FOLDER + "/tile-0-0.json").instances[2]
+    var group := [grass.duplicate(), grass, grass.duplicate()]
+    for i in [0, 2]:
+        group[i].id = "small-%d" % i
+        group[i].scale = [0.5, 0.5, 0.5]
+    var tile := {"node": Node3D.new(), "lod": 0, "positions": {}, "used": [], "triangles": 0}
+    var margin := 0.0
+    if level._populate(tile, group):
+        for node in tile.node.get_children():
+            if node is MultiMeshInstance3D and node.multimesh.instance_count == 3:
+                margin = node.extra_cull_margin
+    tile.node.free()
+    var bound: float = level.assets["23/model"].wind.parameters.values()[0].displacement
+    if bound <= 0.0 or not is_equal_approx(margin, 3.0 * bound):
+        return "Scaled wind batch expected margin %s, got %s" % [3.0 * bound, margin]
+    # Even distant grass must reject invalid input before the LOD filter.
+    for lod in 2:
+        for size in [[1, 2, 1], [1, 1], [1, 1, 1, 2], [1, "2", 1], [0, 0, 0], [1e99, 1e99, 1e99], null]:
+            grass.scale = size
+            level.problem = ""
+            var invalid := {"node": Node3D.new(), "lod": lod, "positions": {}}
+            var accepted := level._populate(invalid, [grass])
+            invalid.node.free()
+            if accepted or not level.problem.contains(grass.id):
+                return "Accepted invalid wind scale %s or lost the offending placement ID" % [size]
+    return ""
+
+
 func run() -> void:
     var render := OS.get_cmdline_user_args().has("--render")
     var viewport := SubViewport.new()
@@ -53,6 +84,9 @@ func run() -> void:
         return fail("Initial counts %s" % first)
     if not level.loaded[Vector2i.ZERO].positions.has("9007199254740993"):
         return fail("Rounded 64-bit placement ID")
+    var wind_error := check_wind(level)
+    if not wind_error.is_empty():
+        return fail(wind_error)
     var second := Vector2i(1, 0)
     var path := FOLDER + "/tile-1-0-0.glb"
     if DirAccess.rename_absolute(path, path + ".tmp") != OK:

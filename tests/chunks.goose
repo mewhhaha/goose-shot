@@ -33,7 +33,7 @@ fn library(tree: chunks::Prototype) {
     let mat,err = grass::material(blades,seed);
     assert(err == "");
     let id = add_mesh(blades,patch);
-    instance(blades,id,Transform {},mat);
+    instance(blades,id,Transform { scale: float3_1*1.5 },mat);
     var binding = wind::Binding {};
     var bundle = wind::Bundle {};
     assert(wind::bind_grass(binding,stems,patch));
@@ -124,6 +124,12 @@ fn main() {
     instances[1].transform.translation.x = -31;
     assert(chunks::save(DEST,layout,f,models,instances,a) != "");
     instances[1] = old;
+    instances[2].transform.scale = v(2,1,1);
+    assert(chunks::save(DEST,layout,f,models,instances,a) == "wind placements require positive uniform scale");
+    // The static rock allows distinct axis scales. Grass uses a 2× placement
+    // on top of a 1.5× prototype, exercised by the Godot batch test.
+    instances[1].transform.scale = v(2,1,1);
+    instances[2].transform.scale = float3_1*2;
     assert(chunks::save(DEST,layout,f,models,instances,a,palette) == "");
     var probes: u8[>..] = [];
     probes.append("[");
