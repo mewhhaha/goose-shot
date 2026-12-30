@@ -121,7 +121,7 @@
     return name => gl.getUniformLocation(shader, name);
   }
 
-  async function scene(gl, bytes) {
+  async function scene(gl, bytes, signal) {
     const header = new DataView(bytes);
     if (header.getUint32(0, true) !== 0x46546c67 || header.getUint32(4, true) !== 2)
       throw Error("Expected Wayfinder GLB");
@@ -139,14 +139,17 @@
       const data = new Uint8Array(bytes, binary + (view.byteOffset || 0), view.byteLength);
       const bitmap = await createImageBitmap(new Blob([data], {type: image.mimeType}),
         {colorSpaceConversion: "none", premultiplyAlpha: "none"});
+      if (signal.aborted) return bitmap.close();
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texImage2D(gl.TEXTURE_2D, 0, srgb.has(i) ? gl.SRGB8_ALPHA8 : gl.RGBA8,
         gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
       bitmap.close();
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.generateMipmap(gl.TEXTURE_2D);
       return texture;
     }));
+    if (signal.aborted) return;
     const white = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, white);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE,
@@ -282,8 +285,13 @@
     drag = event;
   });
   canvas.addEventListener("lostpointercapture", () => { drag = null; });
+  panel.querySelector(".shield-settings").hidden = false;
+  if (!window.ResizeObserver || !window.IntersectionObserver) return showStill();
+  let pending;
   canvas.addEventListener("webglcontextlost", event => {
     event.preventDefault();
+    // A stale fetch or image decode must never replace a restored context.
+    pending?.abort();
     showStill();
   });
   canvas.addEventListener("webglcontextrestored", load);
@@ -291,11 +299,15 @@
   async function load() {
     const gl = canvas.getContext("webgl2", {antialias: true, alpha: true});
     if (!gl) return showStill();
+    pending = new AbortController();
+    const {signal} = pending;
     try {
-      const response = await fetch(panel.querySelector("#shield-download").href);
+      const response = await fetch(panel.querySelector("#shield-download").href, {signal});
       if (!response.ok) throw Error(response.statusText);
-      const render = await scene(gl, await response.arrayBuffer());
-      if (gl.isContextLost()) return;
+      const bytes = await response.arrayBuffer();
+      if (signal.aborted) return;
+      const render = await scene(gl, bytes, signal);
+      if (signal.aborted || gl.isContextLost()) return;
       draw = render;
       panel.classList.add("live");
       canvas.hidden = false;
@@ -306,6 +318,7 @@
       render();
       if (gl.getError() !== gl.NO_ERROR) throw Error("Unable to draw the shield");
     } catch (error) {
+      if (signal.aborted) return;
       console.warn("Using the Godot stills for Wayfinder.", error);
       showStill();
     }

@@ -51,6 +51,22 @@ def game_assets(page, url):
     page.click("#shield-reset")
     assert capture() == tide
 
+    # A slow first request may fail after WebGL has restored the viewer.
+    pending = []
+    page.route("**/wayfinder.glb", lambda route: pending.append(route), times=1)
+    with page.expect_request("**/wayfinder.glb"):
+        page.reload()
+    if stage.evaluate("c => !!(window.loss = c.getContext('webgl2').getExtension('WEBGL_lose_context'))"):
+        page.evaluate("loss.loseContext()")
+        page.locator("#shield-help", has_text="Godot still").wait_for()
+        page.evaluate("loss.restoreContext()")
+        stage.wait_for(state="visible")
+        restored = capture()
+        pending[0].abort()
+        assert capture() == restored
+    else:
+        pending[0].continue_()
+
     # A missing model still allows a team comparison and project download.
     page.route("**/wayfinder.glb", lambda route: route.abort())
     page.reload()
@@ -59,6 +75,12 @@ def game_assets(page, url):
     assert page.locator("#shield-still").get_attribute("src").endswith("godot-Ember.png")
     assert not stage.is_visible()
     page.unroute("**/wayfinder.glb")
+
+    # A missing viewer script should leave a still and no inert controls.
+    page.route("**/site/wayfinder.js*", lambda route: route.abort(), times=1)
+    page.reload()
+    assert page.is_visible("#shield-still") and page.is_visible("#shield-download")
+    assert not page.is_visible(".shield-settings")
 
 
 def check(browser, url):
