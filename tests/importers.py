@@ -27,7 +27,9 @@ fn counted(s: Scene&, file: const importer::File&, log: importer::Result&) -> co
     data = (ROOT / "readers/triangle.ply").read_bytes()
     path = project / "sample.PLY"
     path.write_bytes(data)
-    color = project / "paint colors.txt"
+    # This project stores a text tint where another asset might later
+    # request a shader image. PLY discovers it only while decoding.
+    color = project / "guard colors.tex-0.png"
     color.write_text("0.3 0.6 0.9\n")
     subprocess.run([SHOT, "build", "preview.goose"], cwd=project, check=True)
 
@@ -76,6 +78,20 @@ fn counted(s: Scene&, file: const importer::File&, log: importer::Result&) -> co
     build("built")
     build("skipped")
     original = (project/"out/sample.glb").read_bytes()
+    guard = {"id":"guard", "film":str(ROOT/"examples/game/aegis.goose"),
+             "outputs":[{"kind":"godot","path":"guard colors.glb"}]}
+    late = dict(item, outputs=[{"kind":"godot","path":"out/sample.glb"}])
+    for group, tint in [([item, guard], "0.3 0.6 0.9\n"), ([guard, item], "0.6 0.5 0.4\n"),
+                        ([guard, late], "0.7 0.2 0.3\n")]:
+        # Exercise a cached dependency, a fresh decode with the writer
+        # listed first and a decode before a missing-shader export error.
+        color.write_text(tint)
+        manifest.write_text(json.dumps({"version":1,"assets":group}))
+        result = subprocess.run([SHOT,"assets",manifest], cwd=project, capture_output=True, text=True)
+        report = json.loads(result.stdout)
+        assert result.returncode == 2 and "shadows reader input" in report["errors"]["manifest"], report
+        assert not report["built"] and not (project/"guard colors.glb").exists()
+        assert color.read_text() == tint and (project/"out/sample.glb").read_bytes() == original
     color.write_text("0.9 0.2 0.1")
     build("built")
     latest = (project/"out/sample.glb").read_bytes()
