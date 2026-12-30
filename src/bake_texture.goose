@@ -10,7 +10,11 @@ struct BakeSource {
 }
 
 fn atlas::corners(s: const Scene&, mesh: MeshRange, transform: Transform,
-                  width: i64, height: i64, dst: BakeCorner[>..]&) -> const u8[:] {
+                  width: i64, height: i64, dst: BakeCorner[>..]&, set: u8 = 0) -> const u8[:] {
+    if set > 1 || (set == 1 && (!mesh.has_uv1 ||
+        !asset::check_range(mesh.first_vertex,mesh.vertex_count,s.uvs1.len))) {
+        return "texture bake needs the selected UV set";
+    }
     if !asset::check_range(mesh.first_vertex, mesh.vertex_count, s.positions.len) ||
        !asset::check_range(mesh.first_vertex, mesh.vertex_count, s.uvs.len) ||
        !asset::check_range(mesh.first_face, mesh.face_count, s.faces.len) {
@@ -19,7 +23,7 @@ fn atlas::corners(s: const Scene&, mesh: MeshRange, transform: Transform,
     if !asset::valid_transform(transform) { return "invalid texture bake transform"; }
     let rotation = normalize(transform.rotation);
     for i in mesh.first_vertex..mesh.first_vertex + mesh.vertex_count {
-        let uv = s.uvs[i];
+        let uv = if set == 1 { s.uvs1[i] } else { s.uvs[i] };
         if !(uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0) {
             return "texture bake needs finite UVs in [0, 1]";
         }
@@ -157,6 +161,17 @@ fn atlas::fill(source: const BakeSource&, mesh: MeshRange, corners: const BakeCo
     return "";
 }
 
+// Material names refer to immutable slices of look_text.
+fn atlas::copy_material(s: Scene&, source: i32, material: Material) -> i32 {
+    let id = add_material(s,material);
+    if source >= 0 && source < s.material_names.len && s.material_names[source].size > 0 {
+        let label = s.material_names[source];
+        if id >= s.material_names.len { s.material_names.resize(id+1,LookName {}); }
+        s.material_names[id] = label;
+    }
+    return id;
+}
+
 fn bake_texture(s: Scene&, instance_id: i64, width: i64, height: i64,
                 padding: i64 = 4) -> i32, const u8[:] {
     if !file_format::texture_size(width, height) || padding < 0 {
@@ -164,6 +179,7 @@ fn bake_texture(s: Scene&, instance_id: i64, width: i64, height: i64,
     }
     if instance_id < 0 || instance_id >= s.instances.len { return -1, "invalid texture bake instance"; }
     let obj = s.instances[instance_id];
+    if obj.original >= 0 { return -1, "reset material variant before baking"; }
     if obj.mesh < 0 || obj.mesh >= s.meshes.len || obj.material < 0 || obj.material >= s.materials.len {
         return -1, "invalid texture bake mesh or material";
     }
@@ -180,15 +196,15 @@ fn bake_texture(s: Scene&, instance_id: i64, width: i64, height: i64,
         return -1, "invalid procedural color map or UV transform";
     }
     // The image will be addressed by the original mesh UVs. Resetting the
-    // material transform would also move its other three texture slots.
+    // material transform would also move its other texture slots.
     let shared_uv = m.normal_texture >= 0 || m.metallic_roughness_texture >= 0 ||
-                    m.emission_texture >= 0 || has_layer_maps(m);
+                    m.emission_texture >= 0 || m.occlusion_texture >= 0 || has_layer_maps(m);
     if shared_uv && (m.uv_scale != float2_1 || m.uv_offset != float2_0 || m.uv_rotation != 0.0) {
         return -1, "baking with other material maps requires an identity UV transform";
     }
     let mesh = s.meshes[obj.mesh];
     var corners: BakeCorner[>..] = [];
-    let err = atlas::corners(s, mesh, obj.transform, width, height, corners);
+    let err = atlas::corners(s, mesh, obj.transform, width, height, corners, m.uv_sets.base_color);
     if err.len != 0 { return -1, err; }
     let uv = pattern.use_uv || pattern.kind == PatternKind.Checker;
     let source = BakeSource { pattern, uv, m.uv_scale, m.uv_offset,
@@ -210,13 +226,21 @@ fn bake_texture(s: Scene&, instance_id: i64, width: i64, height: i64,
     m.uv_scale = float2_1;
     m.uv_offset = float2_0;
     m.uv_rotation = 0.0;
+    var shared = false;
     for other, i in s.instances {
-        if i != instance_id && other.material == obj.material {
-            s.instances[instance_id].material = s.materials.len as i32;
-            s.materials.push(m);
-            return id, "";
+        if i != instance_id && (other.material == obj.material || other.original == obj.material) {
+            shared = true;
+            break;
         }
     }
-    s.materials[obj.material] = m;
+    for entry in s.variant_maps {
+        if entry.material == obj.material { shared = true; break; }
+    }
+    if shared {
+        let copy = atlas::copy_material(s,obj.material,m);
+        s.instances[instance_id].material = copy;
+    } else {
+        s.materials[obj.material] = m;
+    }
     return id, "";
 }

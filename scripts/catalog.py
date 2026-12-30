@@ -33,6 +33,8 @@ MODULES = {
              "torus cylinder box rounded_box LoftOptions loft SweepPoint sweep spline subdivide "
              "recompute_normals twist"),
     "mesh_parts": ("modeling", "append_transformed extract_mesh"),
+    "unwrap_chart": ("unwrap", "Settings Seam Chart Layout"),
+    "unwrap": ("unwrap", "pack"),
     "solidify": ("modeling", "solidify"),
     "cage_shape": ("cage_shape", "region Pull Extrusion extrude Falloff Brush influence proportional Mirror mirror"),
     "clay": ("clay", "Grid Plan Tool Plane Brush Stroke Session Checkpoint plan field sphere sample stroke undo redo checkpoint restore"),
