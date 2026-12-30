@@ -48,6 +48,7 @@ import .corridor;
 import .biome;
 import .terrain;
 import .erosion;
+import .granular;
 import .soft;
 import .solid;
 import .fracture;
