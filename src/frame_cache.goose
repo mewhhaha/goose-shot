@@ -90,6 +90,7 @@ fn update(state: State&, s: const Scene&, cfg: Render, lut: Energy&,
     let same = keep && matches(state,s,cfg,fixed_input);
     if !keep { state.ready = false; }
     if same {
+        if cfg.filter_gloss { gloss::prepare(state.shaders,s); }
         if bytes_of([state.camera]) == bytes_of([s.camera]) { return Change.Unchanged; }
         plan_camera(s,cfg,state.world,state.shaders);
         state.camera = s.camera;

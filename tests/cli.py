@@ -34,7 +34,9 @@ def check_catalog(tmp):
         return json.loads(catalog("--json", *args))
 
     overview = catalog()
-    assert "area_light" in overview and "sim::cloth" in overview and "prepare" not in overview
+    names = overview.split()
+    assert "area_light" in names and "sim::cloth" in names
+    assert "gloss::prepare" in names and "prepare" not in names
     panel = catalog("AREA", "light")
     assert panel.startswith("area_light ") and "two_sided: bool = false, cast_shadow: bool = false)" in panel
     assert "src/world.goose:" in panel and "docs/films.md" in panel
