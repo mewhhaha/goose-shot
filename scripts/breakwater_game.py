@@ -3,7 +3,8 @@ import argparse
 from pathlib import Path
 import shutil
 import subprocess as sp
-import zipfile
+
+from godot_zip import check_archive, play_command, write_project
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path("build/rescue")
@@ -16,6 +17,11 @@ PAYLOAD = ("harbor.glb", "tube.gsvat", "canvas.gsvat", "sea.gsvat", "foam.r8")
 
 
 def build(rig, archive):
+    names = [*(source.name for source in SOURCES), *PAYLOAD]
+    files = {name: ROOT / GAME / name for name in names}
+    inputs = [rig or ROOT / "examples/game/breakwater.glb", ROOT / "bench/breakwater.goose",
+              ROOT / OUT / "impact.exr", ROOT / OUT / "poses.json", *(ROOT / source for source in SOURCES)]
+    check_archive(archive, [*inputs, *files.values()], executable=ROOT / OUT / "bake")
     (ROOT / GAME).mkdir(parents=True, exist_ok=True)
     sp.run(["scripts/build", "bench/breakwater.goose", OUT / "bake"], cwd=ROOT, check=True)
     args = [OUT / "bake", "--allow-files", ".", "--allow-fork", "--"]
@@ -25,14 +31,8 @@ def build(rig, archive):
     for source in SOURCES:
         shutil.copyfile(ROOT / source, ROOT / GAME / source.name)
     if archive:
-        with zipfile.ZipFile(archive, "w") as bundle:
-            for name in [*(source.name for source in SOURCES), *PAYLOAD]:
-                entry = zipfile.ZipInfo(name)
-                entry.create_system = 3
-                entry.external_attr = 0o100644 << 16
-                bundle.writestr(entry, (ROOT / GAME / name).read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
-        print(f"Wrote {archive}")
-    print(f"Run with godot --path {ROOT / GAME}")
+        write_project(archive, files)
+    print("Play with", play_command(ROOT / GAME))
 
 
 if __name__ == "__main__":

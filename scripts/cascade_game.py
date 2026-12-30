@@ -3,8 +3,8 @@ import argparse
 from pathlib import Path
 import shutil
 import subprocess
-import zipfile
 
+from godot_zip import check_archive, play_command, write_project
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "examples/game/cascade"
@@ -14,8 +14,11 @@ SOURCE += [ROOT / "engine/godot/goose_bodies.gd", ROOT / "LICENSE"]
 
 
 def build(push, archive):
-    TARGET.mkdir(parents=True, exist_ok=True)
     clip = TARGET / "cascade.glb"
+    files = {file.name: TARGET / file.name for file in [*SOURCE, clip]}
+    check_archive(archive, [ROOT / "examples/cascade.goose", *SOURCE, *files.values()],
+                  executable=ROOT / "build/cascade")
+    TARGET.mkdir(parents=True, exist_ok=True)
     command = ["./goose-shot", "cascade"]
     if push is not None:
         command.extend(["--set", f"push={push}"])
@@ -24,14 +27,8 @@ def build(push, archive):
         shutil.copyfile(source, TARGET / source.name)
     if archive:
         # Only the sources and the fresh GLB, never editor state or test files.
-        with zipfile.ZipFile(archive, "w") as bundle:
-            for file in [*SOURCE, clip]:
-                entry = zipfile.ZipInfo(file.name)
-                entry.create_system = 3
-                entry.external_attr = 0o100644 << 16
-                bundle.writestr(entry, file.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
-        print(f"Wrote {archive}")
-    print(f"Run with godot --path {TARGET}")
+        write_project(archive, files)
+    print("Play with", play_command(TARGET))
 
 
 if __name__ == "__main__":

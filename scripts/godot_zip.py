@@ -1,15 +1,31 @@
-"""Publish a reproducible Godot source project with project.godot at the ZIP root."""
+"""Print a launch command and package a Godot project for distribution."""
+import os
 from pathlib import Path
+import shlex
 import tempfile
 import zipfile
+
+
+def play_command(folder):
+    """Keep the editor and project paths intact when pasted into a shell."""
+    return shlex.join([os.environ.get("GODOT", "godot"), "--path", str(folder)])
+
+
+def check_archive(archive, paths, *, executable=None):
+    """Reject collisions before regenerating files or copying source assets."""
+    if archive is None:
+        return
+    target = Path(archive).resolve()
+    if executable is not None:
+        paths = [*paths, *(executable.with_suffix(s) for s in ("", ".wasm", ".aot", ".src"))]
+    if any(source.resolve() == target for source in paths):
+        raise ValueError(f"{archive} is a project input. Choose a separate ZIP path.")
 
 
 def write_project(archive, sources):
     """Use only the named project files. Ignore timestamps, permissions and editor caches."""
     archive = Path(archive)
-    target = archive.resolve()
-    if any(source.resolve() == target for source in sources.values()):
-        raise ValueError(f"{archive} is a project input. Choose a separate ZIP path.")
+    check_archive(archive, sources.values())
     archive.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=archive.parent) as temp:
         path = Path(temp) / "game.zip"

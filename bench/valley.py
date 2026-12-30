@@ -16,7 +16,7 @@ ENGINE = ROOT / "tests" / "engine"
 sys.path.insert(0, str(ENGINE))
 sys.path.insert(0, str(ROOT / "scripts"))
 from check import VALIDATOR
-from godot_zip import write_project
+from godot_zip import check_archive, play_command, write_project
 
 GODOT = os.environ.get("GODOT", "godot")
 BASE = ROOT / "build" / "valley"
@@ -148,6 +148,11 @@ def game_files(data):
 
 
 def build(edit, archive=None):
+    sources = [ROOT / "bench/valley" / name for name in (*RUNTIME, "walk.gd", "profile.gd", "compare.gd")]
+    sources.extend(ROOT / "engine/godot" / name for name in SHARED)
+    sources.append(ROOT / "LICENSE")
+    check_archive(archive, [ROOT / "bench/valley.goose", BASE / "rebuild.json", *sources,
+                            *(GAME / p.name for p in sources)], executable=EXE)
     EXE.parent.mkdir(parents=True, exist_ok=True)
     data = GAME / "data"
     data.mkdir(parents=True, exist_ok=True)
@@ -157,19 +162,17 @@ def build(edit, archive=None):
         for path in (first, repeat, edited):
             run(EXE, "--allow-files", ".", "--allow-fork", "--", path,
                 *(["edit"] if path == edited else []))
-        compare(first, repeat, edited)
         active = edited if edit else first
+        check_archive(archive, (data / p.name for p in active.iterdir()))
+        compare(first, repeat, edited)
         run("node", ENGINE / "validate.cjs", VALIDATOR, *sorted(active.glob("*.glb")))
         written = [p.name for p in sorted(active.iterdir()) if p.name != "chunks.json"
                    and publish(p, data / p.name)]
         if publish(active / "chunks.json", data / "chunks.json"):
             written.append("chunks.json")
         print(f"Published {len(written)} changed assets to {data}", ", ".join(written))
-    for name in (*RUNTIME, "walk.gd", "profile.gd", "compare.gd"):
-        publish(ROOT / "bench/valley" / name, GAME / name)
-    for name in SHARED:
-        publish(ROOT / "engine/godot" / name, GAME / name)
-    publish(ROOT / "LICENSE", GAME / "LICENSE")
+    for source in sources:
+        publish(source, GAME / source.name)
     run(GODOT, "--headless", "--fixed-fps", "60", "--path", GAME, "--quit-after", "12")
     run(GODOT, "--headless", "--fixed-fps", "60", "--path", GAME, "--script", "res://walk.gd")
     if archive:
@@ -211,4 +214,4 @@ if __name__ == "__main__":
     build(options.edit, options.zip)
     if options.render:
         profile(options.frames)
-    print("Play with", GODOT, "--path", GAME)
+    print("Play with", play_command(GAME))
