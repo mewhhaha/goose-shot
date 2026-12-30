@@ -62,7 +62,8 @@ fn read_limits(limits: i64[N]&, check: Check) -> const u8[:] {
     if !read_file(check.budgets,bytes) { return "unable to read asset budgets"; }
     var doc: json::Node[>..] = [];
     var decoded: u8[>..] = [];
-    let root = asset::gltf_json(bytes,doc,decoded);
+    // A named profile can use "extras" like any other JSON key.
+    let root = asset::gltf_json(bytes,doc,decoded,false);
     guard root else { return "invalid asset budgets JSON"; }
     var key = root.first;
     var saw_version = false;

@@ -34,13 +34,23 @@ for name, image_count in (("shared", 1), ("mixed", 2)):
 assert Path("build/shared.glb").read_bytes() == Path("build/shared-plain.glb").read_bytes()
 assert json.loads(Path("build/mixed-text.json").read_bytes())["totals"]["encoded_bytes"] == Path("build/mixed.gltf").stat().st_size
 
+doc = glb(Path("build/index-width.glb"))
+edges = json.loads(Path("build/index-width.json").read_bytes())
+for i, (vertices, stride, kind) in enumerate(((65535, 2, 5123), (65536, 4, 5125))):
+    triangle = doc["meshes"][i]["primitives"][0]
+    acc = doc["accessors"][triangle["indices"]]
+    assert acc["componentType"] == kind
+    assert edges["meshes"][i]["geometry_bytes"] == 32*vertices + stride*acc["count"]
+assert edges["totals"]["geometry_bytes"] == sum(v["byteLength"] for v in doc["bufferViews"])
+
 
 with tempfile.TemporaryDirectory(dir="build") as directory:
     tmp = Path(directory)
     source = tmp / "profiles.json"
     dest = tmp / "cascade.glb"
     report = tmp / "costs.json"
-    profiles = {"desktop": {"instance_triangles": 12464}, "mobile": {"instance_triangles": 12463}}
+    profiles = {"desktop": {"instance_triangles": 12464}, "mobile": {"instance_triangles": 12463},
+                "extras": {"instances": 23}}
     source.write_text(json.dumps({"version": 1, "profiles": profiles}))
 
     def export(*options, ok=True, animation=False):
@@ -51,6 +61,8 @@ with tempfile.TemporaryDirectory(dir="build") as directory:
         return result.stderr
 
     profile = ["--budgets", source, "--profile"]
+    export(*profile, "extras", "--budget-strict")
+    assert json.loads(report.read_bytes())["limits"] == profiles["extras"]
     export(*profile, "desktop", "--budget-strict")
     data = json.loads(report.read_bytes())
     assert data["within_budget"] and not data["violations"]
@@ -77,6 +89,8 @@ with tempfile.TemporaryDirectory(dir="build") as directory:
     assert glb(dest)["animations"]
     assert json.loads(report.read_bytes())["totals"]["encoded_bytes"] == dest.stat().st_size
     original = dest.read_bytes()
+    export(*profile, "mobile", "--budget-strict", ok=False, animation=True)
+    assert dest.read_bytes() == original
     export("--budget-strict", ok=False)
     export(*profile, "no-such-profile", ok=False)
     export("--budgets", source, "--profile", "mobile", "--asset-report", source, ok=False)
