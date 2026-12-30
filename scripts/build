@@ -29,8 +29,21 @@ out=${2:-build/$(basename -- "$src" .goose)}
 mkdir -p "$(dirname "$out")"
 tmp=$(mktemp -d "$(dirname "$out")/.shot.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
-"$goosew" "$src" --target wasm-direct --wasm-memory64 --wasm-sparse-stacks \
-    --wasm-stack-reserve 1G --wasm-max-pages 1048576 -O2 "${flags[@]}" -o "$tmp/film.wasm"
+compile=("$goosew" "$src" --target wasm-direct --wasm-memory64 --wasm-sparse-stacks
+         --wasm-stack-reserve 1G --wasm-max-pages 1048576 -O2 "${flags[@]}" -o "$tmp/film.wasm")
+if [[ ${SHOT_JSON_ERRORS:-0} == 1 ]]; then
+    # Keep Goose's exact source spans, suggestions and instantiation notes.
+    "${compile[@]}" --error-format json 2>"$tmp/errors" || {
+        status=$?
+        errors=$(< "$tmp/errors")
+        [[ $errors == '['*']' ]] || errors='[]'
+        printf '{"version":1,"type":"error","code":"compile","message":"Goose compilation failed","diagnostics":%s}\n' \
+               "$errors" >&2
+        exit "$status"
+    }
+else
+    "${compile[@]}"
+fi
 
 # Goose tracks edits in imported packages. Keep the last native build when
 # its actual input, flags, compiler and executable all match, even for a

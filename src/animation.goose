@@ -1,4 +1,5 @@
 import .world;
+import .diagnostics;
 
 // A parameter holds its current value. The CLI starts at the authored
 // value and checks any --set override against its declared interval.
@@ -15,6 +16,9 @@ struct Frame {
 
 fn param(f: Frame, name: const u8[:]) -> f32 {
     for p in f.params { if p.name == name { return p.value; } }
+    if diagnostic::current.enabled {
+        diagnostic::error("unknown film parameter, use --params to list controls","unknown_parameter","","",name,1);
+    }
     abort("unknown film parameter");
 }
 
