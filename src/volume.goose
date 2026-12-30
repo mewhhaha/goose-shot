@@ -20,12 +20,14 @@ fn phase(g: f32, cosine: f32) -> f32 {
     (1-g*g)/(12.5663706144*a*sqrt(a))
 }
 
-fn march(f: const Field&, p: float3, d: float3, near: f32, far: f32, available: i64) -> Sample {
+fn march(f: const Field&, p: float3, d: float3, near: f64, far: f64, available: i64) -> Sample {
     if f.report.active == 0 { return Sample {}; }
     let h = intersect(f,p,d,near,far);
     if h.enter >= h.leave { return Sample {}; }
     let c .= f.settings;
-    let length0 = h.leave-h.enter;
+    // A normalized f32 direction can be a fraction short of unit length.
+    // Respect the same geometric upper bound used by screen_budget.
+    let length0 = min((h.leave-h.enter) as f32,length(f.high-f.low));
     let count = max(1.0,ceil(length0/c.step));
     if count > c.limits.steps { return Sample { Status.StepLimit }; }
     let n = count as i64;
@@ -37,10 +39,16 @@ fn march(f: const Field&, p: float3, d: float3, near: f32, far: f32, available: 
     let scatter = c.medium.albedo*sigma;
     let ambient = c.medium.emission+scatter*c.light.ambient;
     let direct = scatter*c.light.irradiance*phase(c.medium.phase,-dot(c.light.direction,d));
+    // Rebase at entry before rounding to f32. The hot loop then measures
+    // both the sample position and the march distance within the field.
+    let lo = f.grid.lo;
+    let local = v((p.x+d.x*h.enter-lo.x) as f32,
+                  (p.y+d.y*h.enter-lo.y) as f32,
+                  (p.z+d.z*h.enter-lo.z) as f32);
     var total = float3_0;
     var transmission: f64 = 1;
     for i in n {
-        let q = locate(f,p+d*(h.enter+(i+0.5)*dt));
+        let q = locate_local(f,local+d*((i+0.5)*dt));
         let sample0 = interpolate(f.values[..],q,row,plane);
         let density0 = sample0.w;
         if density0 <= 0 { continue; }
@@ -93,7 +101,7 @@ fn camera_sample(f: const Field&, cam: const View&, x: i64, y: i64, depth: f32, 
     }
     var stop0 = if cam.far > 0 { cam.far } else { 1e30 };
     if depth > 0 { stop0 = min(stop0,depth); }
-    march(f,origin,direction/scale,cam.near*scale,stop0*scale,available)
+    march(f,origin,direction/scale,(cam.near as f64)*scale,(stop0 as f64)*scale,available)
 }
 
 fn pixel(f: const Field&, cam: const View&, x: i64, y: i64, depth: f32 = 0) -> Sample {

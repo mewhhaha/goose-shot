@@ -64,7 +64,16 @@ func verify() -> String:
             var expected := FileAccess.get_file_as_bytes(path)
             var stride := v.size.x * v.size.y * 16
             var texture := v.texture
+            var instant := PackedByteArray()
+            instant.resize(8)
             for i in v.count:
+                # The closest double below the boundary must still hold the
+                # preceding frame, even when t * fps rounds to an integer.
+                if i > 0:
+                    instant.encode_double(0, float(i) / v.fps)
+                    instant.encode_u64(0, instant.decode_u64(0) - 1)
+                    if not v.seek(instant.decode_double(0)) or v.frame != i - 1:
+                        return "Advanced too early before frame %d" % i
                 if not v.seek(float(i) / v.fps) or v.frame != i:
                     return "Skipped a sample at its exact time"
                 var begin := 24 + stride * i

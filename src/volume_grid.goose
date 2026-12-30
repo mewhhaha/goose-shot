@@ -4,6 +4,7 @@ namespace volume;
 import .sim;
 import .world;
 import .textures;
+import .accel;
 
 struct Grid {
     lo: float3,
@@ -88,7 +89,7 @@ root struct Field {
     report: Report = Report {},
     ready: bool = false,
 }
-struct Hit { enter: f32, leave: f32 }
+struct Hit { enter: f64, leave: f64 }
 struct Coordinate { first: i64, x: f32, y: f32, z: f32 }
 
 fn reason(status: Status) -> const u8[:] {
@@ -169,19 +170,20 @@ fn stop(f: Field&, status: Status) -> Report {
 }
 
 // Parallel components use a slab membership test, avoiding 0 × infinity
-// when a ray starts exactly on a face.
+// when a ray starts exactly on a face. Keep the range in double precision
+// so that the near and far faces stay distinct for a distant camera.
 inline fn axis(h: Hit&, lo: f32, hi: f32, origin: f32, direction: f32) {
     if direction == 0 {
         if origin < lo || origin > hi { h.leave = -1; }
     } else {
-        let a = (lo-origin)/direction;
-        let b = (hi-origin)/direction;
+        let a = ((lo as f64)-origin)/direction;
+        let b = ((hi as f64)-origin)/direction;
         h.enter = max(h.enter,min(a,b));
         h.leave = min(h.leave,max(a,b));
     }
 }
 
-fn intersect(f: const Field&, p: float3, d: float3, near: f32, far: f32) -> Hit {
+fn intersect(f: const Field&, p: float3, d: float3, near: f64, far: f64) -> Hit {
     var h = Hit { near,far };
     let a = f.low;
     let b = f.high;
@@ -191,9 +193,9 @@ fn intersect(f: const Field&, p: float3, d: float3, near: f32, far: f32) -> Hit 
     h
 }
 
-inline fn locate(f: const Field&, p: float3) -> Coordinate {
+inline fn locate_local(f: const Field&, offset: float3) -> Coordinate {
     let g .= f.grid;
-    let q = (p-g.lo)*f.inverse;
+    let q = offset*f.inverse;
     let x = clamp(q.x,0.0,(g.nx-1) as f32);
     let y = clamp(q.y,0.0,(g.ny-1) as f32);
     let z = clamp(q.z,0.0,(g.nz-1) as f32);
@@ -217,5 +219,5 @@ fn density(f: const Field&, p: float3) -> f32 {
     if !f.ready || !finite3(p) || p.x < f.low.x || p.x > f.high.x ||
        p.y < f.low.y || p.y > f.high.y || p.z < f.low.z || p.z > f.high.z { return 0; }
     let g .= f.grid;
-    interpolate(f.values[..],locate(f,p),g.nx,g.nx*g.ny).w
+    interpolate(f.values[..],locate_local(f,p-g.lo),g.nx,g.nx*g.ny).w
 }

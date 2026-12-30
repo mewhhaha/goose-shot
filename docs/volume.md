@@ -10,8 +10,9 @@ volume off with `--set volume=0` to inspect the opaque geometry.
 | ![A detached white puff above the burner](gallery/flare-smoke.png) | ![Ochre dust travels out from the top of the burner](gallery/flare-dust.png) | ![An orange flame behind a brass guard](gallery/flare-flame.png) |
 
 ```sh
-./goose-shot examples/game/flare.goose --at f22 --still build/smoke.png
-./goose-shot examples/game/flare.goose --set kind=1 --at f16 --still build/dust.png
+./goose-shot examples/game/flare.goose --at f22 --spp 32 --still build/smoke.png
+./goose-shot examples/game/flare.goose --set kind=1 --at f16 --spp 32 --still build/dust.png
+./goose-shot examples/game/flare.goose --set kind=2 --at f13 --spp 32 --still build/flame.png
 ./goose-shot examples/game/flare.goose --set kind=2 --stills build/flame
 ```
 

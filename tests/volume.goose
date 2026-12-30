@@ -26,6 +26,21 @@ fn slab() {
     assert(volume::trace(field,p,float3_0).status == volume::Status.BadRay);
     assert(volume::trace(field,p,d,2,1).status == volume::Status.BadRay);
 
+    // At this distance f32 rounds both faces to the same ray parameter.
+    // A triangular emission profile also checks sub-step sample positions.
+    let far = v(0,0,67108864);
+    let slab0 = volume::trace(field,far,d);
+    assert(slab0.steps == 34 && abs(slab0.transmittance-0.36787944) < 0.000002);
+    let raised = volume::Grid { v(-1,-1,524288),v(1,1,524289),2,2,3 };
+    var profile = [volume::Voxel { 1 };12];
+    for i in 4 { profile[i+4].emission = float3_1; }
+    let glowing = volume::Settings { medium:volume::Medium { extinction:0 },step:1.0/128 };
+    assert(volume::load(field,raised,glowing,profile).status == volume::Status.Ok);
+    for sign in [1.0 as f32,-1.0] {
+        let out0 = volume::trace(field,far*sign,d*sign);
+        assert(out0.status == volume::Status.Ok && out0.steps == 128 && out0.color == rgb(0.5));
+    }
+
     // In a uniform isotropic slab lit from behind, the shadow and view
     // distances always sum to one. The exact result is exp(-1).
     c.medium = volume::Medium {};
@@ -205,6 +220,15 @@ fn limits() {
     assert(volume::estimate(g,c).status == volume::Status.BadSettings);
     assert(volume::reason(volume::Status.StepLimit) == "volume ray step limit exceeded");
     assert(volume::reason(volume::Status.SampleLimit) == "volume sample budget exceeded");
+
+    // A corner-to-corner ray must fit the screen estimate even when
+    // direction normalization rounds its length down slightly.
+    let corner = v(0.32999998,0.9,0.252);
+    let diagonal = volume::Grid { float3_0,corner,2,2,2 };
+    let exact = volume::Settings { step:length(corner)/5,limits:volume::Limits { steps:5,samples:5 } };
+    assert(volume::uniform(field,diagonal,exact).status == volume::Status.Ok);
+    assert(volume::screen_budget(field,1,1) == volume::Status.Ok);
+    assert(volume::trace(field,float3_0,corner).steps == 5);
 }
 
 fn export_frame() {

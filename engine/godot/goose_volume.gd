@@ -67,7 +67,9 @@ func seek(seconds: float) -> bool:
         return false
     var t := clampf(seconds, 0.0, float(count - 1) / fps)
     var nearest := roundi(t * fps)
-    var target := nearest if t == float(nearest) / fps else floori(t * fps)
+    # Multiplication can round a time just below a boundary up to an
+    # integer. Compare the original time to the nearest frame's start.
+    var target := nearest if t >= float(nearest) / fps else nearest - 1
     if target == frame:
         return true
     var stride := size.x * size.y * 16

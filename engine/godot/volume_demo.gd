@@ -62,7 +62,9 @@ func _process(delta: float) -> bool:
         playing = not playing
     if Input.is_action_just_pressed("ui_left") or Input.is_action_just_pressed("ui_right"):
         playing = false
-        elapsed += (-1.0 if Input.is_action_just_pressed("ui_left") else 1.0) / players[0].fps
+        var direction := -1 if Input.is_action_just_pressed("ui_left") else 1
+        var next := posmod(players[0].frame + direction, players[0].count)
+        elapsed = float(next) / players[0].fps
     if playing:
         elapsed += delta
     if once and elapsed >= length_s:

@@ -82,7 +82,7 @@ fn illuminate(f: Field&) -> Status {
         if value.w == 0 { continue; }
         let p = node(f,i);
         let hit = intersect(f,p,dir,0,1e30);
-        let distance0 = max(0.0,hit.leave);
+        let distance0 = max(0.0,hit.leave) as f32;
         let count = ceil(distance0/c.shadow_step);
         if count > c.limits.shadow_steps { return Status.StepLimit; }
         let n = count as i64;
@@ -90,10 +90,11 @@ fn illuminate(f: Field&) -> Status {
         f.report.shadows += n;
         f.report.samples += n;
         let dt = distance0/max(1,n);
+        let local = p-g.lo;
         var sum: f32 = 0;
         for j in n {
-            let x = p+dir*((j+0.5)*dt);
-            sum += interpolate(f.values[..],locate(f,x),g.nx,stride).w;
+            let x = local+dir*((j+0.5)*dt);
+            sum += interpolate(f.values[..],locate_local(f,x),g.nx,stride).w;
         }
         f.direct[i] = value.w*attenuation(sum*dt*c.medium.extinction);
     }
