@@ -122,3 +122,7 @@ collider. Cloth has no self-collision, particle-to-particle contact or
 coupling to the visible triangle meshes. Use separated colliders where
 possible. The particle solver handles up to four impacts per step. Increase
 `hz` for strong accelerations or multiple nearby obstacles.
+
+For grains that settle in a pile and hold a footprint, use a
+[granular bed](granular.md). It tracks the mass and packing of each
+column under a moving collider.
