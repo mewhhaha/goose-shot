@@ -116,3 +116,5 @@ and damping 32 the peak was 0.020 mm. The soft region stayed below 0.1 mm
 after 61 ticks, about 0.51 s. A separate strap check squeezes 12 mm to
 6 mm, rejects an impossible 1 mm clearance and verifies recovery to within
 0.001 mm after release. Both tests run with goose-to-wasm and wtime.
+
+For the next layer see [sliding skin and pose correctives](skin.md).
