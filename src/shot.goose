@@ -20,6 +20,7 @@ import .erosion;
 import .soft;
 import .fracture;
 import .rock;
+import .species;
 import .foliage;
 import .grass;
 import .options;
