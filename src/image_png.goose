@@ -17,21 +17,21 @@ fn cost(residual: u8) -> i64 {
     return abs((residual as! i8) as i64);
 }
 
-fn predictor(row: const u8[:], above: const u8[:]) -> u8 {
+fn predictor(row: const u8[:], above: const u8[:], channels: i64 = 3) -> u8 {
     if above.len == 0 { return 1; }
     var sub = 0;
     var up = 0;
     var corner = 0;
-    var i = 3;
+    var i = channels;
     while i < row.len {
-        let a = row[i - 3];
+        let a = row[i - channels];
         let b = above[i];
         let x = row[i];
         // When the two neighbors agree, Paeth predicts that value too.
         if a != b || x != a {
             sub += cost(x - a);
             up += cost(x - b);
-            corner += cost(x - paeth(a, b, above[i - 3]));
+            corner += cost(x - paeth(a, b, above[i - channels]));
         }
         i += 17;
     }
@@ -56,26 +56,26 @@ fn delta(out: u8[:], row: const u8[:], prev: const u8[:]) {
     for i in at..out.len { out[i] = row[i] - prev[i]; }
 }
 
-fn filter(dst: u8[>..]&, width: i64, height: i64, rgb: const u8[:]) {
-    let stride = width * 3;
+fn filter(dst: u8[>..]&, width: i64, height: i64, rgb: const u8[:], channels: i64 = 3) {
+    let stride = width * channels;
     dst.clear();
     for y in height {
         let start = y * stride;
         let row = rgb[start..start + stride];
         let above = rgb[max(start - stride, 0)..start];
-        let kind = predictor(row, above);
+        let kind = predictor(row, above, channels);
         dst.push(kind);
         // Grow in bulk and keep the first pixel unchanged for Sub.
         let at = dst.len;
         dst.append(row);
         let out = dst[at..];
         if kind == 1 {
-            delta(out[3..], row[3..], row[..stride - 3]);
+            delta(out[channels..], row[channels..], row[..stride - channels]);
         } else if kind == 2 {
             delta(out, row, above);
         } else {
-            for i in 3 { out[i] = row[i] - above[i]; }
-            for i in 3..stride { out[i] = row[i] - paeth(row[i - 3], above[i], above[i - 3]); }
+            for i in channels { out[i] = row[i] - above[i]; }
+            for i in channels..stride { out[i] = row[i] - paeth(row[i - channels], above[i], above[i - channels]); }
         }
     }
 }
@@ -175,17 +175,17 @@ fn repetitive(data: const u8[:]) -> bool {
     return false;
 }
 
-fn encode(out: u8[>..]&, width: i64, height: i64, rgb: const u8[:], srgb: bool = true) {
+fn encode(out: u8[>..]&, width: i64, height: i64, rgb: const u8[:], srgb: bool = true, rgba: bool = false) {
     var header: u8[>..] = [];
     binary::write_u32be(header, width as u32);
     binary::write_u32be(header, height as u32);
-    header.append([8,2,0,0,0]); // 8-bit RGB, non-interlaced
+    header.append([8,if rgba { 6 } else { 2 },0,0,0]); // 8-bit RGB or RGBA
     let table = crc_table();
     out.append([137,80,78,71,13,10,26,10]);
     chunk(out, table, "IHDR", header);
     if srgb { chunk(out, table, "sRGB", [0]); }
     var data: u8[>..] = [];
-    filter(data, width, height, rgb);
+    filter(data, width, height, rgb, if rgba { 4 } else { 3 });
     var z: u8[>..] = [0x78,0x01];
     if repetitive(data) { fixed(z, data); }
     // Flat regions compress well. Uncorrelated samples may be smaller as

@@ -12,13 +12,14 @@ struct ImageSource {
 
 fn unpack_image(bytes: const u8[:], jpg: bool, rgb: u8[>..]&) -> i64, i64, const u8[:] {
     if jpg { return jpeg::decode(bytes, rgb); }
-    return png::decode(bytes, rgb);
+    return png::decode(bytes, rgb,true);
 }
 
 fn read_pixels(s: Scene&, bytes: const u8[:], srgb: bool, jpg: bool) -> i32, const u8[:] {
     var rgb: u8[>..] = [];
     let width, height, err = unpack_image(bytes, jpg, rgb);
     if err.len != 0 { return -1, err; }
+    if !jpg { return texture_rgba(s,width,height,rgb,srgb); }
     return texture_rgb(s, width, height, rgb, srgb);
 }
 
@@ -143,8 +144,15 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
         m.uv_rotation = angle;
         match slot {
             BaseColor => {
-                if unlit { m.emission_texture = texture; }
-                else { m.texture = texture; }
+                if unlit {
+                    m.emission_texture = texture;
+                    // The RGB channels emit light. Keep the base map for
+                    // alpha inspection and export even in OPAQUE mode.
+                    match s.textures[texture] {
+                        Image img => { if img.alpha || m.alpha_mask { m.texture = texture; } },
+                        Procedural _ => {},
+                    }
+                } else { m.texture = texture; }
             },
             Normal => {
                 let strength, valid = signed_factor(json::member(info, "scale"), 1.0);
@@ -214,7 +222,7 @@ fn append_images(scene: Scene&, model: const Scene&, shared: bool) -> i32 {
     for tex in model.textures {
         match tex {
             Image img => {
-                scene.textures.push(Texture.Image { img.first + scene.texels.len, img.width, img.height });
+                scene.textures.push(Texture.Image { img.first + scene.texels.len, img.width, img.height, img.alpha });
             },
             Procedural _ => { scene.textures.push(tex); },
         }

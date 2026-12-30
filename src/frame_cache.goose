@@ -81,7 +81,8 @@ fn fits(s: const Scene&, fixed_input: bool) -> bool {
 
 fn update(state: State&, s: const Scene&, cfg: Render, lut: Energy&,
           reuse: bool, fixed_input: bool) -> Change {
-    let keep = reuse && fits(s,fixed_input);
+    // An authored mask may change pixels without changing geometry.
+    let keep = reuse && (fixed_input || !masked_scene(s)) && fits(s,fixed_input);
     let same = keep && matches(state,s,cfg,fixed_input);
     if !keep { state.ready = false; }
     if same {
