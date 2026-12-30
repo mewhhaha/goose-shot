@@ -12,6 +12,9 @@ all four objects. Every original edge has sharpness 0, 0.83, 1.67 or 3
 from left to right. The first object has no crease constraint and the
 last holds the original cube corners and flat sides.
 
+Use [multiresolution detail](multires.md) to keep sculpted features attached
+when you change the control cage.
+
 ## Reinforce an elbow
 
 The upper support loop below starts as a cut 86% along the lower tube
