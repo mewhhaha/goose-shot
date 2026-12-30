@@ -237,9 +237,11 @@ even with static nodes. Keep all other material properties, textures,
 geometry, bindings and instance order constant. Film cameras and lights
 are opt-in. Use [`--export-camera`](cutscene.md) for a camera move alone
 and `--export-lights` for moving punctual sources. Grading stays in the film.
-The command reports an error for a
-stationary selection or changing mesh data and leaves the destination
-untouched. Use `--export` for one deformed pose or a [movie](films.md#choose-an-output)
+Use [`rig::attach`](rigging.md#animate-weighted-surfaces-and-rigid-props)
+to animate weighted surfaces alongside rigid props. Each surface keeps
+its rest geometry and weights while the joint poses change. A stationary
+selection or any other mesh edits produce an error and leave the
+destination untouched. Use `--export` for one deformed pose or a [movie](films.md#choose-an-output)
 for the lit shot. For imported animation, combine `--input` and `--clip`
 with `--export-animation` to resample local node transforms at the
 film's frame rate. Parent links, names and extras must stay constant.
@@ -528,7 +530,8 @@ After installing the [engine test tools](#test-cascade-in-a-game-engine),
 run `python3 tests/engine/rig.py`. Godot independently samples the joints
 and bind matrices at three keys and two midpoints. The test also translates
 the mesh parent to check for doubled transforms and poses the elbow with
-the player stopped.
+the player stopped. A second fixture checks two weighted surfaces sharing
+an armature and a rigid watch on the logical elbow at 61 sample times.
 
 [Subsurface scattering](subsurface.md#game-handoff) and [rough refraction](frost.md) use optional material extras.
 

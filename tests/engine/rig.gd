@@ -55,8 +55,44 @@ func verify(scene: Node) -> String:
         return "could not pose imported elbow"
     return ""
 
+# The two garments deform together while the ordinary hierarchy remains
+# addressable by path. Independently reconstruct positions from rest space.
+func verify_mixed(scene: Node) -> String:
+    var arms := scene.find_children("*", "Skeleton3D", true, false)
+    var players := scene.find_children("*", "AnimationPlayer", true, false)
+    if arms.size() != 1 or players.size() != 1 or not scene.has_node("Shoulder/Elbow/Watch"):
+        return "missing shared skeleton, animation or rigid accessory path"
+    var arm: Skeleton3D = arms[0]
+    var elbow := arm.find_bone("Skin_0_Elbow")
+    if elbow < 0 or arm.get_bone_parent(elbow) != arm.find_bone("Skin_0_Shoulder"):
+        return "wrong joint palette"
+    var player: AnimationPlayer = players[0]
+    player.play(player.get_animation_list()[0])
+    var watch: Node3D = scene.get_node("Shoulder/Elbow/Watch")
+    var pivot := Vector3(1,1,-0.81)
+    for name in ["Sleeve","Trim"]:
+        var mesh: MeshInstance3D = scene.find_child(name,true,false)
+        if not mesh or not mesh.skin or mesh.get_node(mesh.skeleton) != arm:
+            return "missing skin on " + name
+        var vertices: PackedVector3Array = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+        for tick in 61:
+            var time := tick / 60.0
+            player.seek(time,true)
+            var theta := time + 0.2
+            var travel := Vector3(0,0.2*theta,0)
+            var tip := pivot + travel + Vector3(cos(theta),sin(theta),0)
+            if watch.global_position.distance_to(tip) > 0.0001:
+                return "rigid prop lost its socket"
+            for i in vertices.size():
+                var bind := vertices[i]
+                var turn := pivot + (bind-pivot).rotated(Vector3.BACK,theta)
+                var expected := bind.lerp(turn,clampf(bind.x-0.5,0,1)) + travel
+                if point(mesh,arm,i).distance_to(expected) > 0.00012:
+                    return "wrong %s vertex %d at %s" % [name,i,time]
+    return ""
+
 func run():
-    for path in ["rig.glb","rig.gltf","translated.gltf"]:
+    for path in ["rig.glb","rig.gltf","translated.gltf","mixed.glb","mixed.gltf"]:
         var doc := GLTFDocument.new()
         var state := GLTFState.new()
         if doc.append_from_file("res://" + path, state) != OK:
@@ -64,11 +100,11 @@ func run():
             return
         var scene := doc.generate_scene(state)
         root.add_child(scene)
-        var error := verify(scene)
+        var error := verify_mixed(scene) if path.begins_with("mixed") else verify(scene)
         scene.free()
         if error:
             printerr(path + " " + error)
             quit(1)
             return
-    print("Both rig formats passed Godot bind, motion and editable joint checks.")
+    print("Both rig formats passed Godot bind, motion, editable joint and mixed surface checks.")
     quit(0)

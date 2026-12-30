@@ -123,6 +123,89 @@ where bending changes the surface direction. Keep the delta arrays alive
 while using their slices. For a shape animation without a skeleton, use
 `rig::morph(live, rest, targets)`.
 
+## Animate weighted surfaces and rigid props
+
+Use `rig::attach` for a sleeve, trouser leg or other continuous surface
+that crosses a moving joint. Build the sleeve once in rest coordinates.
+A band of vertices near the elbow shares two influences. A watch can
+stay rigid on the same arm.
+
+Save this film as `films/sleeve.goose` in a Goose Shot checkout.
+
+```goose
+import shot from "../src";
+
+fn draw(s: Scene&, f: Frame) {
+    var arm = rig::Skeleton {};
+    let shoulder = rig::joint(arm,-1,v(0,1,0));
+    let elbow = rig::joint(arm,shoulder,v(1,0,0));
+    arm.joints[elbow].delta.rotation = spin(v(0,0,1),1.2*f.time);
+    rig::evaluate(arm);
+
+    let names = ["Shoulder","Elbow"];
+    for &j,i in arm.joints {
+        let local = rig::combine(j.bind,j.delta);
+        add_node(s,j.parent,Transform { local.translation,local.rotation },names[i]);
+    }
+
+    var sleeve = Mesh {};
+    var spine: SweepPoint[>..] = [];
+    for i in 17 { spine.push(SweepPoint { v(i/8.0,1,0),0.14 }); }
+    sweep(sleeve,spine,24,true);
+    var weights: rig::Weights[>..] = [];
+    for p in sleeve.positions {
+        let t = ease(ramp(p.x,0.65,1.35),Ease.Smooth);
+        weights.push(rig::pair(shoulder,elbow,t));
+    }
+    let fabric = add_material(s,Material { albedo: v(0.13,0.47,0.67) });
+    let issue = rig::attach(s,arm,sleeve,weights,fabric,"Sleeve");
+    if issue != "" { abort(issue); }
+
+    var watch = Mesh {};
+    rounded_box(watch,v(0.20,0.36,0.36),0.05,3);
+    instance(s,add_mesh(s,watch),Transform {},Material { albedo: v(0.82,0.31,0.07) });
+    add_node(s,elbow,at(v(0.88,0,0)),"Watch",s.instances.len-1);
+    s.camera = Camera { eye: v(1,1.5,4),aim: v(1,1.5,0),ortho_height: 2.75 };
+    point_light(s,v(-1,4,3),v(54,52,48));
+}
+
+fn main() {
+    film(Film { title: "Sleeve",frames: 25,fps: 24 },draw);
+}
+```
+
+```sh
+./goose-shot films/sleeve.goose --at f0,f24 --scout --json
+./goose-shot films/sleeve.goose --at f24 --export build/pose.glb
+./goose-shot films/sleeve.goose --export-animation build/sleeve.glb
+./goose-shot films/sleeve.goose --input build/sleeve.glb --clip 0 --at f12 --still build/bend.png
+```
+
+Create named logical nodes in skeleton order, each with its current
+`bind × delta` local transform. For another actor, pass the index of its
+first joint node as the optional seventh argument to `attach`. Offset
+its non-root parent indices by the same amount. Roots use `-1`. Every
+joint in the skeleton needs a node, including helpers. Supply up to four
+distinct positive influences per vertex. Weights are normalized. The
+function returns an empty string on success or an error message and
+leaves the scene intact on failure.
+
+Call `attach` again with a different mesh and name for each additional
+surface. Keep rest data, node order, material bindings and weights fixed
+between samples. Apply motion through the joints before attaching the
+surfaces. `attach` uses glTF linear blend skinning, so a strong twist can
+narrow the surface. The renderer, picks, scout bounds and static
+`--export` use the resulting pose.
+
+The [animation writer](interchange.md#export-an-editable-rig) stores one
+rest mesh per part and a shared set of inverse bind matrices per actor.
+`save_animation` and `--export-animation` keep the ordinary
+`Shoulder/Elbow/Watch` path. Each actor also gets a separate bone
+hierarchy, such as `Armature_0` with `Skin_0_Shoulder` and
+`Skin_0_Elbow`, driven by the same animation samplers. Godot places
+the skinned meshes under the imported skeleton. Runtime changes to a
+logical joint after import must also be applied to its matching bone.
+
 ## Attach a badge to a moving surface
 
 A `rig::SurfacePin` holds a zero-based face index in a `Mesh` and three

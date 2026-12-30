@@ -16,11 +16,16 @@ def check_rig():
     base.mkdir(parents=True, exist_ok=True)
     subprocess.run(["scripts/build", "tests/rig_export.goose", "build/engine/rig"], check=True)
     subprocess.run(["build/engine/rig", "--allow-files", ".", "--"], check=True)
+    subprocess.run(["scripts/build", "tests/scene_skin.goose", "build/engine/scene_skin"], check=True)
     with tempfile.TemporaryDirectory(dir=base) as directory:
         tmp = Path(directory)
         for name in ("rig.gltf", "rig.glb"):
             shutil.copyfile(Path("build") / name, tmp / name)
-        subprocess.run(["node", HERE / "validate.cjs", VALIDATOR, tmp / "rig.glb", tmp / "rig.gltf"],
+        for name in ("mixed.glb", "mixed.gltf"):
+            subprocess.run(["build/engine/scene_skin", "--allow-files", ".", "--",
+                            "--export-animation", tmp / name], check=True)
+        subprocess.run(["node", HERE / "validate.cjs", VALIDATOR, tmp / "rig.glb", tmp / "rig.gltf",
+                        tmp / "mixed.glb", tmp / "mixed.gltf"],
                        check=True)
         # A skinned node's parent does not contribute to final positions.
         doc = json.loads((tmp / "rig.gltf").read_text())

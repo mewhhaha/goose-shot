@@ -90,10 +90,26 @@ fn outfit(s: Scene&, turn: f32, change: i32 = 0, second: bool = false) {
     if second {
         var other = rig::Skeleton {};
         let offset = v(0,-1,0);
-        let start = actor_nodes(s,other,-turn,offset);
+        let start = s.nodes.len;
+        let z = v(0,0,1);
+        let bind = spin(z,0.96);
+        rig::joint(other,-1,offset,bind);
+        rig::joint(other,0,v(1,0,0));
+        rig::joint(other,1,v(1,0,0));
+        other.joints[0].delta.rotation = spin(z,-turn*0.25);
+        other.joints[1].delta.rotation = spin(z,-turn);
+        other.joints[2].delta.rotation = spin(v(0,1,0),turn*0.3);
+        rig::evaluate(other);
+        let names = ["A-Shoulder","A-Elbow","A-Hem"];
+        for &joint,i in other.joints {
+            let pose = rig::combine(joint.bind,joint.delta);
+            let parent = if joint.parent < 0 { -1 } else { start+joint.parent };
+            add_node(s,parent,Transform { pose.translation,pose.rotation },names[i]);
+        }
         var m = Mesh {};
         panel(m,offset);
-        let links = [rig::pair(0,1,0),rig::pair(0,1,1),rig::pair(0,1,0.5)];
+        for &p in m.positions { p = offset+rotate(bind,p-offset); }
+        let links = [rig::pair(0,1,0),rig::pair(1,2,0.75),rig::pair(0,1,0.5)];
         assert(rig::attach(s,other,m,links,edge,"Other",start) == "");
     }
     // A flat instance follows the explicitly named nodes.
