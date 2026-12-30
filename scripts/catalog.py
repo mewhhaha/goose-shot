@@ -30,6 +30,8 @@ MODULES = {
                  "environment_color material_color Pigment sample_material"),
     "bake_texture": ("bake_texture", "bake_texture"),
     "fit": ("interchange", "fit_camera"),
+    "joint_path": ("retarget", "find write"),
+    "retarget": ("retarget", "Rule Settings Diagnostic Mapping build apply Contact Status Result plant"),
     "ik": ("rigging", "Limit Status Result solve"),
     "action": ("actions", "Channel Track Clip Pose add sample crossfade overlay additive apply"),
     "bvh": ("bvh", "Channel Joint Space Take Diagnostic parse load"),
