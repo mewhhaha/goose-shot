@@ -4,6 +4,9 @@
 indices. Use `body::reach` to place a foot or hand. Use `body::drive` when
 you want a load or an impact to change how a joint follows a target.
 
+Watch the [Catch study](catch.md) to see elbow torque drive a weighted
+forearm and both upper-arm muscles.
+
 ## Try a loaded elbow
 
 Save this program as `build/lift.goose` in the checkout. It plants one
