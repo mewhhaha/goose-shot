@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import struct
 import subprocess
+import zlib
 
 from export_animation import unpack
 from png_reader import decode_png
@@ -29,14 +30,18 @@ def pick(path, x, *options):
     return json.loads(run(path, "--pick", f"{x},0", "--json", *options))
 
 
-def check_png(path, green):
+def packed_rows(path):
     doc, data = unpack(path)
     pbr = doc["materials"][0]["pbrMetallicRoughness"]
     assert (pbr["roughnessFactor"], pbr["metallicFactor"]) == (0.8, 0.95)
     image = doc["textures"][pbr["metallicRoughnessTexture"]["index"]]["source"]
     view = doc["bufferViews"][doc["images"][image]["bufferView"]]
     i = view["byteOffset"]
-    row, = decode_png(data[i:i+view["byteLength"]], 3)
+    return decode_png(data[i:i+view["byteLength"]], 3)
+
+
+def check_png(path, green):
+    row, = packed_rows(path)
     assert row[0::3] == bytes([75, 15, 190]) and row[2::3] == bytes([225, 200, 173])
     assert row[1::3] == bytes(green)
 
@@ -78,4 +83,27 @@ before = target.read_bytes()
 run(original, "--map", f"0.roughness={two}", "--export", target, error="dimensions must match")
 assert target.read_bytes() == before
 check_png(Path("build/rough-api.glb"), [255, 127, 0])
+
+
+def chunk(name, body):
+    return struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name + body))
+
+
+# Cross the 3x1 metal map with an independently encoded 1x2 RGBA map.
+# Source RGB deliberately disagrees with alpha on both rows.
+alpha = directory / "vertical.png"
+header = struct.pack(">IIBBBBB", 1, 2, 8, 6, 0, 0, 0)
+data = bytes([0, 0, 22, 38, 42, 0, 12, 21, 33, 176])
+alpha.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
+                  chunk(b"IDAT", zlib.compress(data)) + chunk(b"IEND", b""))
+cross = directory / "cross.glb"
+run(original, "--map", f"0.smoothness-a={alpha}", "--export", cross)
+rows = packed_rows(cross)
+assert len(rows) == 2
+for row, channel in zip(rows, [213, 79]):
+    assert row == bytes([75, channel, 225, 15, channel, 200, 190, channel, 173])
+for x in range(3):
+    pixel = pick(cross, x)
+    assert abs(pixel["roughness"] - 0.8 * (213 + 79) / (2 * 255)) < 1e-6
+    assert abs(pixel["metallic"] - pick(original, x)["metallic"]) < 1e-6
 print("scalar, smoothness and ORM picks, PFM pass, GLB bytes, ordering and rollback passed")
