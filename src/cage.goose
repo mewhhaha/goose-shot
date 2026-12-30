@@ -94,8 +94,8 @@ fn copy(dst: Model&, src: const Model&) {
 
 // Check each vertex has exactly one connected fan. Start an open fan
 // at its unique outgoing boundary and traverse incoming twins.
-fn fans(m: const Model&) -> bool {
-    for head in m.heads {
+fn disconnected_vertex(m: const Model&) -> i64 {
+    for head,i in m.heads {
         if head < 0 { continue; }
         var c = head;
         var count = 0;
@@ -103,7 +103,7 @@ fn fans(m: const Model&) -> bool {
         while c >= 0 {
             count++;
             if m.half[c].twin < 0 {
-                if start >= 0 { return false; }
+                if start >= 0 { return i; }
                 start = c;
             }
             c = m.half[c].sibling;
@@ -114,12 +114,14 @@ fn fans(m: const Model&) -> bool {
             count--;
             c = m.half[m.half[c].prev].twin;
             if c < 0 || c == start { break; }
-            if count <= 0 { return false; }
+            if count <= 0 { return i; }
         }
-        if count != 0 { return false; }
+        if count != 0 { return i; }
     }
-    return true;
+    return -1;
 }
+
+fn fans(m: const Model&) -> bool { disconnected_vertex(m) < 0 }
 
 fn seal(m: Model&) -> const u8[:] {
     m.ready = false;

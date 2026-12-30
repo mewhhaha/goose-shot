@@ -2,6 +2,7 @@
 import .mesh;
 import .cage_loops;
 import .subdivision;
+import .mesh_convert;
 import .sdf;
 import .cage_shape;
 import .sim;

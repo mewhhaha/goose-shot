@@ -1,5 +1,8 @@
 # Editable polygons and edge loops
 
+For formats with separate index streams or different units and axes,
+use the [mesh conversion builder](mesh_convert.md).
+
 Use a `cage::Model` as the editable source for a render mesh. A sleeve
 needs a logical point at the UV seam even though the renderer needs both
 U = 0 and U = 1 there. Keep one position and store the two values on
