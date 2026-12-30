@@ -29,5 +29,6 @@ if [[ ${1:-} == --covers ]]; then
     for model in flight glide; do
         ./goose-shot "docs/$model.goose" --at f0 --size 1440x960 --spp 64 --still "$stage/$model.png"
         encode "$stage/$model.png" "docs/site/$model.webp" 94
+        encode "$stage/$model.png" "docs/site/$model-900.webp" 92 -vf scale=900:600:flags=lanczos
     done
 fi

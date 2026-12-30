@@ -41,6 +41,8 @@ def check_links(page):
             for target in tag.get(attr, "").split():
                 assert target in page.ids, (tag, target)
         urls = [tag[key] for key in ("href", "src") if key in tag]
+        if "srcset" in tag:
+            urls.extend(item.split()[0] for item in tag["srcset"].split(","))
         if tag.get("property") == "og:image":
             urls.append(tag["content"])
         for url in urls:

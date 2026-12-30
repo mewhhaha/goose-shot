@@ -51,8 +51,9 @@ const controls = select(".gallery-controls .arrows");
 const [back, next] = all("[data-direction]");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 function updateArrows() {
-  back.disabled = gallery.scrollLeft <= 1;
-  next.disabled = gallery.scrollLeft + gallery.clientWidth >= gallery.scrollWidth - 1;
+  const {scrollLeft, clientWidth, scrollWidth} = gallery;
+  back.disabled = scrollLeft <= 1;
+  next.disabled = scrollLeft + clientWidth >= scrollWidth - 1;
 }
 for (const button of [back, next]) {
   button.addEventListener("click", () => {
@@ -71,8 +72,12 @@ expand.addEventListener("click", () => {
   updateArrows();
 });
 gallery.addEventListener("scroll", updateArrows, {passive: true});
-window.addEventListener("resize", updateArrows);
-updateArrows();
+if ("ResizeObserver" in window) {
+  new ResizeObserver(updateArrows).observe(gallery);
+} else {
+  window.addEventListener("load", updateArrows);
+  window.addEventListener("resize", updateArrows);
+}
 
 // Only the film the visitor opens requests a video stream. Without dialog
 // support, the same links play the MP4 directly in the browser.
