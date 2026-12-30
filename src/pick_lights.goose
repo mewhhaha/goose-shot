@@ -44,7 +44,7 @@ fn panel_shape(l: const Emitter&, slot: i64) -> ShadowPanel {
 
 fn probe_lamp(p: const Probe&, tree: const Tree&, l: const Emitter&, slot: i64, key: u32) -> LightReport {
     let area = l.area > 0.0;
-    var r = LightReport { if area { "panel" } else { "point" },slot,if area { 64 } else { 1 } };
+    var r = LightReport { if area { "panel" } else if l.spot { "spot" } else { "point" },slot,if area { 64 } else { 1 } };
     let to = l.center-p.pos;
     r.angle = angle_to(p.mirror,to);
     if area && (l.two_sided || dot(p.mirror,l.normal) < 0.0) {
@@ -68,6 +68,9 @@ fn probe_lamp(p: const Probe&, tree: const Tree&, l: const Emitter&, slot: i64, 
             let side = if l.two_sided { abs(cosine_in) } else { cosine_in };
             if side <= 0.0 { continue; }
             scale *= side;
+        } else if l.spot || l.range > 0 {
+            scale *= beam_weight(l,wi,dist);
+            if scale <= 0 { continue; }
         }
         test_sample(r,p,tree,wi,l.intensity,scale,dist,slot);
     }

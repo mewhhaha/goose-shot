@@ -1,5 +1,6 @@
 namespace asset;
 import .asset_primitives;
+import .asset_cameras;
 import .asset_json;
 import .asset_animation;
 import .asset_skin;
@@ -102,7 +103,7 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
     var node = array_first(node_list);
     while node {
         if !object(node) { return "invalid glTF node"; }
-        if json::member(node,"name") || json::member(node,"extras") ||
+        if json::member(node,"camera") || punctual_extension(node) || json::member(node,"name") || json::member(node,"extras") ||
            json::member(node,"children") || !json::member(node,"mesh") { graph = true; }
         nodes.push(node);
         node .= node.next;
@@ -188,6 +189,8 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
             }
             owner = add_node(s,entry.parent_node,trs,name,-1,extras);
         }
+        let optical = bind_optics(s,owner,n);
+        if optical != "" { return optical; }
         let id = integer(json::member(n, "mesh"));
         if id < -1 || id >= plan.meshes.len { return "glTF mesh index out of bounds"; }
         if skins.world.len > 0 { skins.world[entry.id] = world; }
@@ -280,6 +283,19 @@ fn pose_model(s: Scene&, source: const Document&, sample: AnimationSample) -> co
     return finish_flat_normals(s);
 }
 
+// Include the unsupported key without borrowing a slice of the decoded
+// JSON after the reader exits. Keep control characters out of diagnostics.
+var required_message: u8[256] = [0;256];
+fn unsupported(key: const u8[:]) -> const u8[:] {
+    let prefix = "unsupported required glTF extension ";
+    required_message[..prefix.len].move_from(prefix);
+    let count = min(key.len,required_message.len-prefix.len);
+    for c,i in key[..count] {
+        required_message[prefix.len+i] = if c >= 32 && c < 127 { c } else { '?' };
+    }
+    required_message[..prefix.len+count]
+}
+
 fn with_document<Use>(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:],
                       with_maps: bool) -> const u8[:] {
     var doc: json::Node[>..] = [];
@@ -290,6 +306,7 @@ fn with_document<Use>(s: Scene&, path: const u8[:], text: const u8[:], bin: cons
     if !valid || version != "2.0" { return "expected a glTF 2.0 asset"; }
     let list = json::member(root, "extensionsRequired");
     if list && array_len(list) < 0 { return "invalid glTF extensionsRequired list"; }
+    var required_lights = false;
     var required_coat = false;
     var required_variants = false;
     var ext = array_first(list);
@@ -297,13 +314,16 @@ fn with_document<Use>(s: Scene&, path: const u8[:], text: const u8[:], bin: cons
         let key, ok = json::as_string(ext);
         if !ok { return "invalid glTF extensionsRequired entry"; }
         if key == "KHR_materials_clearcoat" { required_coat = true; }
+        else if key == "KHR_lights_punctual" { required_lights = true; }
         else if key == "KHR_materials_variants" { required_variants = true; }
         else if key != "KHR_animation_pointer" && key != "KHR_materials_transmission" && key != "KHR_materials_ior" && key != "KHR_materials_emissive_strength" &&
                 key != "KHR_materials_unlit" && key != "KHR_texture_transform" {
-            return "unsupported required glTF extension";
+            return unsupported(key);
         }
         ext .= ext.next;
     }
+    let optical = read_cameras(s,root,required_lights);
+    if optical != "" { return optical; }
     var storage: u8[>..] = [];
     var buffers: Buffer[>..] = [];
     var views: View[>..] = [];

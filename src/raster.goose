@@ -157,6 +157,7 @@ fn rasterize_tile(cam: const View&, band: Band, offset: float2, hits: Visible[:]
     assert(max(depth.len,hits.len) == (band.end-band.top)*cam.width);
     if !depth_ready && depth.len != 0 { clear_blank(depth,blank_depth); }
     for &h in hits { h.q = 0.0; }
+    let min_q: f32 = if cam.far > 0 { 1/cam.far } else { 0 };
     let ox: f64 = offset.x;
     let oy: f64 = offset.y;
     for k in order {
@@ -187,12 +188,12 @@ fn rasterize_tile(cam: const View&, band: Band, offset: float2, hits: Visible[:]
                 if l >= r { continue; }
                 let base = (y-band.top)*cam.width;
                 let q0 = (e.az+(l-ax)*e.dx+(y-ay)*e.dy) as f32;
-                if mask >= 0 || cam.orthographic {
+                if mask >= 0 || cam.orthographic || cam.far > 0 {
                     for x in l..r {
                         let plane = q0+step*(x-l);
                         let q = if cam.orthographic { 1.0/plane } else { plane };
                         let old = if hits.len == 0 { depth[base+x] } else { hits[base+x].q };
-                        if q > old && (mask < 0 || mask_pixel(cam,masks,mask,x,y,q)) {
+                        if q > old && q >= min_q && (mask < 0 || mask_pixel(cam,masks,mask,x,y,q)) {
                             if hits.len == 0 { depth[base+x] = q; }
                             else { hits[base+x] = Visible { q,e.id }; }
                         }
