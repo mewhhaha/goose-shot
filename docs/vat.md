@@ -10,7 +10,9 @@ plays backwards, pauses and seeks without running a simulation in the engine.
 | ![Candy aloft in Godot](gallery/vat-0.png) | ![Candy deformed on impact in Godot](gallery/vat-19.png) | ![Candy rebounding in Godot](gallery/vat-33.png) |
 
 These are Godot 4 captures of the supplied shader. The bake contains
-geometry and UVs. Choose the surface material and lighting in your engine.
+geometry and UVs. Vertex colors are omitted. Sampling into a reused mesh
+clears its previous colors. Choose the surface material and lighting in
+your engine.
 
 ## Export a film
 

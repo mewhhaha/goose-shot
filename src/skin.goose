@@ -181,7 +181,9 @@ fn deform(dst: Mesh&, b: const Binding&, support: const Mesh&, s: const rig::Ske
     dst.uvs.clear();
     dst.uvs.append(b.uvs);
     dst.uvs1.clear();
+    dst.colors.clear();
     dst.uvs1.append(b.uvs1);
+    dst.colors.append(b.colors);
     layer::normals(dst,b.groups[..]);
     report
 }

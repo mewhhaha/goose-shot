@@ -68,6 +68,7 @@ root struct State {
     normals: float3[>..] = [],
     uvs: float2[>..] = [],
     uvs1: float2[>..] = [],
+    colors: float4[>..] = [],
     current: float3[>..] = [],
     previous: float3[>..] = [],
     work: float3[>..] = [],
@@ -102,7 +103,7 @@ fn hash(f: FaceKey) -> u64 { hash_combine(::hash(pair_id(f.ids[0],f.ids[1])),::h
 
 fn particles(s: State&, rest: const Mesh&, welds: const Weld[:], pins: const i32[:]) -> Report {
     let n = rest.positions.len;
-    if n < 3 || n > 2147483647 || rest.faces.len == 0 || rest.faces.len > 1<<29 ||
+    if n < 3 || n > 2147483647 || rest.faces.len == 0 || rest.faces.len > 1<<29 || !valid_mesh_colors(rest) ||
        (rest.normals.len != 0 && rest.normals.len != n) ||
        (rest.uvs.len != 0 && rest.uvs.len != n) || (rest.uvs1.len != 0 && rest.uvs1.len != n) {
         return Report { Status.BadMesh };
@@ -341,7 +342,9 @@ fn bind(out: State&, rest: const Mesh&, settings: Settings = Settings {},
     out.uvs.append(rest.uvs);
     out.uvs.resize(rest.positions.len,float2_0);
     out.uvs1.clear();
+    out.colors.clear();
     out.uvs1.append(rest.uvs1);
+    out.colors.append(rest.colors);
     out.settings = settings;
     out.signature = hash_combine(hash_combine(::hash(bytes_of(rest.positions[..])),::hash(bytes_of(rest.faces[..]))),
                                  hash_combine(::hash(bytes_of(out.indices[..])),::hash(bytes_of(out.uvs[..]))));

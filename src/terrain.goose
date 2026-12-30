@@ -218,6 +218,7 @@ fn tile(m: Mesh&, f: const Field&, x: i64, z: i64, columns: i64, rows: i64,
                 m.normals.resize(start);
                 m.uvs.resize(start);
                 if m.uvs1.len > 0 { m.uvs1.resize(start); }
+                if m.colors.len > 0 { m.colors.resize(start); }
                 m.faces.resize(face_start);
                 return "non-finite terrain height or normal";
             }
@@ -225,6 +226,7 @@ fn tile(m: Mesh&, f: const Field&, x: i64, z: i64, columns: i64, rows: i64,
             m.normals.push(normal);
             m.uvs.push(float2 { px*g.uv_scale,pz*g.uv_scale });
             if m.uvs1.len > 0 { m.uvs1.push(float2_0); }
+            if m.colors.len > 0 { m.colors.push(float4_1); }
         }
         if row > z { mesh_strip(m,first,first-columns,columns-1); }
     }

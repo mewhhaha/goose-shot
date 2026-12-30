@@ -122,6 +122,7 @@ fn coarse(out: Mesh&, s: const State&, rest: bool) -> bool {
     out.normals.clear();
     out.uvs.clear();
     out.uvs1.clear();
+    out.colors.clear();
     out.faces.clear();
     for index in s.indices {
         out.positions.push(if rest { s.particles[index].rest } else { s.sample[index] });
@@ -129,6 +130,7 @@ fn coarse(out: Mesh&, s: const State&, rest: bool) -> bool {
     out.normals.append(s.normals);
     out.uvs.append(s.uvs);
     out.uvs1.append(s.uvs1);
+    out.colors.append(s.colors);
     out.faces.append(s.triangles);
     recompute_normals(out);
     true
@@ -140,6 +142,6 @@ fn bytes(s: const State&) -> i64 {
     bytes_of(s.particles[..]).len + bytes_of(s.edges[..]).len + bytes_of(s.bends[..]).len +
     bytes_of(s.stitches[..]).len + bytes_of(s.faces[..]).len + bytes_of(s.indices[..]).len +
     bytes_of(s.triangles[..]).len + bytes_of(s.normals[..]).len + bytes_of(s.uvs[..]).len +
-    bytes_of(s.uvs1[..]).len + bytes_of(s.current[..]).len + bytes_of(s.previous[..]).len +
+    bytes_of(s.uvs1[..]).len + bytes_of(s.colors[..]).len + bytes_of(s.current[..]).len + bytes_of(s.previous[..]).len +
     bytes_of(s.work[..]).len + bytes_of(s.sample[..]).len
 }

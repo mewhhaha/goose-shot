@@ -106,8 +106,18 @@ fn tangent_key(s: const Scene&, item: Instance) -> i64 {
     (item.mesh as i64)*2 + (if s.materials[item.material].uv_sets.normal == 1 { 1 } else { 0 })
 }
 
-fn write_lightmap_uvs(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
-                      ids: i64[:], view: i64&) -> bool {
+fn write_attributes(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
+                    ids: i64[:], colors: i64[:], view: i64&) -> bool {
+    for &r,k in s.meshes {
+        if !r.has_color { continue; }
+        let size = r.vertex_count*16;
+        if bin.len + size > 1500000000 { return false; }
+        colors[k] = view+2*s.meshes.len;
+        format(views,",{\"buffer\":0,\"byteOffset\":",bin.len,",\"byteLength\":",size,",\"target\":34962}");
+        format(acc,",{\"bufferView\":",view,",\"componentType\":5126,\"count\":",r.vertex_count,",\"type\":\"VEC4\"}");
+        bin.append(bytes_of(s.colors[r.first_vertex..r.first_vertex+r.vertex_count]));
+        view++;
+    }
     for &r,k in s.meshes {
         if !r.has_uv1 { continue; }
         let size = r.vertex_count*8;

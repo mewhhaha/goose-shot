@@ -36,6 +36,7 @@ root struct State {
     faces: int3[>..] = [],
     uvs: float2[>..] = [],
     uvs1: float2[>..] = [],
+    colors: float4[>..] = [],
     current: Motion[>..] = [],
     work: Motion[>..] = [],
     normals: float3[>..] = [],
@@ -196,7 +197,9 @@ fn bind(s: State&, source: const Mesh&, regions: const Region[:], paint: const P
     s.uvs.clear();
     s.uvs.append(source.uvs);
     s.uvs1.clear();
+    s.colors.clear();
     s.uvs1.append(source.uvs1);
+    s.colors.append(source.colors);
     s.settings = settings;
     s.cached = false;
     report
@@ -256,11 +259,13 @@ fn surface(out: Mesh&, s: const State&) -> bool {
     out.faces.clear();
     out.uvs.clear();
     out.uvs1.clear();
+    out.colors.clear();
     for p in s.current { out.positions.push(p.goal+p.lag); }
     out.normals.append(s.normals);
     out.faces.append(s.faces);
     out.uvs.append(s.uvs);
     out.uvs1.append(s.uvs1);
+    out.colors.append(s.colors);
     layer::normals(out,s.groups[..]);
     for &n,i in out.normals { if s.map[i].thickness == 0 { n = s.normals[i]; } }
     true
@@ -287,6 +292,6 @@ fn inspect(scene: Scene&, s: const State&, maximum: f32, transform: Transform = 
 
 fn bytes(s: const State&) -> i64 {
     bytes_of(s.map[..]).len + bytes_of(s.groups[..]).len + bytes_of(s.faces[..]).len +
-    bytes_of(s.uvs[..]).len + bytes_of(s.uvs1[..]).len + bytes_of(s.current[..]).len +
+    bytes_of(s.uvs[..]).len + bytes_of(s.uvs1[..]).len + bytes_of(s.colors[..]).len + bytes_of(s.current[..]).len +
     bytes_of(s.work[..]).len + bytes_of(s.normals[..]).len + bytes_of(s.points[..]).len
 }

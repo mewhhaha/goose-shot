@@ -93,7 +93,7 @@ lists, the parent map and any render mesh with split vertices.
   at zero. New edges toward face centers start smooth. The result lists
   the remaining positive edge weights. To hold a crease through a final
   render, set its sharpness at least as high as the requested level.
-- UVs and UV1 interpolate within each parent polygon. Split corners on
+- Both UV sets and vertex colors interpolate within each parent polygon. Split corners on
   a shared edge remain independent. Explicit normals interpolate and
   normalize within a face. Missing normals smooth automatically, with
   separate fans across fully sharp edges at the last step. Reevaluate

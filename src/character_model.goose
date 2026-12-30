@@ -61,6 +61,7 @@ root struct Model {
     normals: float3[>..] = [],
     uvs: float2[>..] = [],
     uvs1: float2[>..] = [],
+    colors: float4[>..] = [],
     faces: int3[>..] = [],
     bindings: Span[>..] = [],
     influences: rig::Influence[>..] = [],

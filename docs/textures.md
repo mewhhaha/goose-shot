@@ -1,5 +1,7 @@
 # Textures and environment maps
 
+[Vertex paint](vertex_colors.md) can tint a shared texture or supply an alpha mask.
+
 The [Endgame](../examples/endgame.goose) film uses two marble patterns for
 its board and a single walnut pattern for the rook, pawn and second king.
 Render the albedo pass to see the grain without lights, shadows or reflections.

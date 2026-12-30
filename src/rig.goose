@@ -180,7 +180,7 @@ fn capture(base: const Mesh&, shape: const Mesh&, out: Delta[>..]&) -> bool {
     out.clear();
     let count = base.positions.len;
     if shape.positions.len != count || base.normals.len != count ||
-       shape.normals.len != count || base.faces != shape.faces { return false; }
+       shape.normals.len != count || base.faces != shape.faces || base.colors != shape.colors { return false; }
     for p, i in shape.positions {
         let dp = p-base.positions[i];
         let dn = shape.normals[i]-base.normals[i];
@@ -195,11 +195,13 @@ fn morph(out: Mesh&, base: const Mesh&, targets: const Morph[:]) {
     out.normals.clear();
     out.uvs.clear();
     out.uvs1.clear();
+    out.colors.clear();
     out.faces.clear();
     out.positions.append(base.positions);
     out.normals.append(base.normals);
     out.uvs.append(base.uvs);
     out.uvs1.append(base.uvs1);
+    out.colors.append(base.colors);
     out.faces.append(base.faces);
     if targets.len == 0 { return; }
     for shape in targets {

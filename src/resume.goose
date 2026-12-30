@@ -44,6 +44,7 @@ fn pose(seed: u64, s: const Scene&) -> u64 {
     key = include(key,s.normals[..]);
     key = include(key,s.uvs[..]);
     key = include(key,s.uvs1[..]);
+    key = include(key,s.colors[..]);
     key = include(key,s.faces[..]);
     key = include(key,s.meshes[..]);
     key = include(key,s.materials[..]);

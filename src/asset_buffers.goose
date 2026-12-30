@@ -225,7 +225,7 @@ fn sparse_stream(views: const View[:], sparse: json::Node&, base: Stream,
 
 // A SCALAR can be an index, a time or a normalized morph weight. Vertex
 // UVs are unsigned when packed, but UV deltas can also use signed data.
-enum StreamRole { Geometry, Time, Animation, MorphUV, Joints, Weights, Bind }
+enum StreamRole { Geometry, Color, Time, Animation, MorphUV, Joints, Weights, Bind }
 
 fn stream(views: const View[:], accessors: json::Node?[:], id: i64, components: i64,
           scratch: u8[>..]&, role: StreamRole = StreamRole.Geometry) -> Stream {
@@ -244,7 +244,12 @@ fn stream(views: const View[:], accessors: json::Node?[:], id: i64, components: 
     let source = if view >= 0 { views[view] } else { View { "", 0, 0 } };
     let packed = component >= 5120 && component <= 5123;
     let narrow = component == 5121 || component == 5123;
-    if role == StreamRole.Joints {
+    if role == StreamRole.Color {
+        if (components != 3 && components != 4) || (components == 3 && kind != "VEC3") ||
+           (components == 4 && kind != "VEC4") || (!narrow && component != 5126) || normalized != narrow {
+            return Stream {};
+        }
+    } else if role == StreamRole.Joints {
         if components != 4 || kind != "VEC4" || !narrow || normalized { return Stream {}; }
     } else if role == StreamRole.Weights {
         if components != 4 || kind != "VEC4" || (!narrow && component != 5126) || normalized != narrow {

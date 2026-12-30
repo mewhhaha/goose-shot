@@ -14,6 +14,7 @@ fn mesh_vertex(m: Mesh&, p: float3, n: float3, uv: float2) {
     // Local modeling V grows upward. Texture V starts at the top.
     m.uvs.push(float2 { uv.x, 1.0 - uv.y });
     if m.uvs1.len > 0 { m.uvs1.push(float2_0); }
+    if m.colors.len > 0 { m.colors.push(float4_1); }
 }
 
 fn mesh_face(m: Mesh&, a: i64, b: i64, c: i64) {
@@ -332,6 +333,7 @@ fn rounded_box(m: Mesh&, size: float3, radius: f32, segments: i64) {
             m.normals.resize(first);
             m.uvs.resize(first);
             if m.uvs1.len > 0 { m.uvs1.resize(first); }
+            if m.colors.len > 0 { m.colors.resize(first); }
             m.faces.resize(start);
             box(m, size);
             return;
@@ -553,6 +555,7 @@ fn mesh_midpoint(m: Mesh&, mids: dictionary<i64, i32>&, a: i32, b: i32) -> i32 {
         m.normals.push(mesh_unit(m.normals[a] + m.normals[b], m.normals[a]));
         m.uvs.push((m.uvs[a] + m.uvs[b]) * 0.5);
         if m.uvs1.len > 0 { m.uvs1.push((m.uvs1[a]+m.uvs1[b])*0.5); }
+        if m.colors.len > 0 { m.colors.push((m.colors[a]+m.colors[b])*0.5); }
     }
     return index;
 }
