@@ -70,6 +70,7 @@ import .image;
 import .resume;
 import .frame_render;
 import .screen;
+import .volume_export;
 import .impostor;
 import .octahedral;
 import .texture_io;
