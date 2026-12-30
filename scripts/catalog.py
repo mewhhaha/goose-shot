@@ -13,6 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULES = {
     "shot": ("films", "film film_with_passes save_frame append_pose"),
     "frame_render": ("films", "render render_covered"),
+    "layers_types": ("layers", "Passes Frame"),
+    "layers_names": ("layers", "id"),
+    "layers": ("layers", "render"),
+    "layers_exr": ("layers", "save"),
     "impostor": ("impostors", "Ring ViewData RingBake bake_ring save_ring ring_index"),
     "octahedral": ("impostors", "Octahedral OctBake oct_encode oct_decode oct_plan reconstruct bake_oct save_oct"),
     "sprites": ("sprites", "Settings Layout Sheet plan rect begin push metadata sidecar save"),

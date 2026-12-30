@@ -1,6 +1,8 @@
 // Public entry point. A film is a Goose function of time and parameters.
 import .mesh;
 import .cutscene;
+import .layers;
+import .layers_exr;
 import .bevel;
 import .lod_export;
 import .cage_loops;
@@ -557,6 +559,7 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
         var pixels: float3[>..] = [];
         var sum: float3[>..] = [];
         var alpha: f32[>..] = [];
+        var plate = layers::Frame {};
         var first_exposure: f32 = 1.0;
         var varying = false;
         // Preserve the model's first shutter pose until every sample has
@@ -604,6 +607,12 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
                                                        opt.pick_lights,cfg.seed);
                     if problem.len > 0 { fail(problem); }
                 }
+            }
+            if write && opt.layered {
+                if plan.stages.len > 0 { fail("multilayer EXR requires a scene without screen effects"); }
+                let problem = layers::render(plate,s,cfg,opt.layers,target);
+                if problem.len > 0 { fail_pose(problem,number,step,opt.temporal); }
+                continue;
             }
             if write {
                 let active = plan.stages.len > 0 && cfg.pass == Pass.Beauty;
@@ -659,8 +668,11 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
             }
             var grade = spec.grade;
             if !varying { grade.exposure *= first_exposure; }
-            if spec.render.transparent { coverage::resolve(alpha,spec.render,passes); }
-            if opt.atlas.len > 0 {
+            if spec.render.transparent && !opt.layered { coverage::resolve(alpha,spec.render,passes); }
+            if opt.layered {
+                let problem = layers::save(plate,path);
+                if problem.len > 0 { fail(problem); }
+            } else if opt.atlas.len > 0 {
                 var cell: u8[>..] = [];
                 frame_bytes(cell,spec.render,grade,pixels,area,target,alpha);
                 let error = sprite::push(sheet,number,cell);
