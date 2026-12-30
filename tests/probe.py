@@ -30,7 +30,8 @@ run("list", "--json", "extra", expected=2)
 run("--version", "--json", expected=2)
 have = json.loads(run("probe", "--json", cwd=root))
 assert have["version"] == 1
-assert have["goose_shot"] in run("--version")
+assert have["goose_shot"] == (root / "VERSION").read_text().strip()
+assert run("--version").strip() == "Goose Shot " + have["goose_shot"]
 assert have["host"]["minimum_glibc"] == "2.38"
 assert have["preview"]["hardware"] is None
 assert "glb" in have["capabilities"]["models"]
