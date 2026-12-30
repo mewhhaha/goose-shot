@@ -520,6 +520,19 @@ The CPU renderer transforms indexed vertices once per pose. It clips and bins pr
 
 On large scenes entirely above or below one point light, workers build independent horizontal bands of the shadow grid. The parent sets up the camera, materials and output buffer while the other workers start on the grid. A triangle can skip a shadow test only when every band it covers rules out all blockers. If the grid exceeds its work or storage limit, the renderer uses the scene hierarchy instead.
 
+For multi-frame and open-shutter renders the film keeps the previous
+sample's prepared geometry. When only the camera moves, it updates the
+projection and reuses the shadow grid, hierarchy and surface data.
+Unchanged cameras also reuse the pinhole projection. Every sample
+still computes visibility and shading, including current texture pixels,
+the sky and the current random seed. Each call to `draw` still runs.
+
+The renderer compares the actual geometry, placements, lights and
+materials before reusing them. A static `--input` model already owns its
+geometry, so only lights and materials need comparing. The film skips
+reuse when a snapshot would exceed 32 MiB. A single-frame render with a
+closed shutter needs no snapshot.
+
 For one direct point source, sufficiently long spans of a flat, rough, untextured surface can interpolate smooth lighting quadratically across 17 pixels. The endpoints and midpoint anchor the response. Coverage and occlusion remain per sample. Use `--exact` or `Render { interpolate: false }` to disable this approximation.
 
 `--jobs 1` runs serially. With `--jobs 4`, up to four wtime processes render disjoint strips into shared output pages. The parent joins all workers. The image is deterministic for a given scene, parameter set, sample count and `--seed`, regardless of scheduling. The default CLI requests four workers. A binary started without `--allow-fork` finishes the work in its parent process.

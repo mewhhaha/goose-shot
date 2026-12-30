@@ -52,12 +52,16 @@ root struct Shading {
     finishes: Finish[>..] = [],
 }
 
-fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, shaders: Shading&) {
+fn plan_camera(s: const Scene&, cfg: Render, w: const World&, shaders: Shading&) {
     shaders.offsets.clear();
     if s.camera.aperture == 0.0 || cfg.spp == 1 || cfg.pass == Pass.Depth {
         let cam = view(s.camera, cfg.width, cfg.height);
         plan_tiles(w,cam,shaders.plan,shaders.offsets,shaders.order,s.materials);
     }
+}
+
+fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, shaders: Shading&) {
+    plan_camera(s,cfg,w,shaders);
     if cfg.pass == Pass.Depth { return; }
     shaders.patches.clear();
     shaders.terms.clear();

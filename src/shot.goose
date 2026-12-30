@@ -16,6 +16,7 @@ import .qa;
 import .measure;
 import .image;
 import .resume;
+import .frame_cache;
 import .texture_io;
 import .bake_texture;
 
@@ -83,12 +84,19 @@ var film_energy = Energy {};
 // A window keeps the projection, sample pattern and coordinates of the
 // full image, returning just its requested rectangle in row-major order.
 fn render(s: const Scene&, cfg: Render, dst: float3[>..]&, crop: Window = Window {}) {
-    let area = frame_window(crop,cfg.width,cfg.height);
-    var w = World {};
+    var world = World {};
     var tree = Tree {};
     var grid = ShadowGrid {};
     var shaders = Shading {};
-    prepare(s, cfg, w, tree, grid, film_energy, shaders);
+    var state = frame_cache::State { world,tree,grid,shaders };
+    render_sample(state,s,cfg,dst,crop,false,false);
+}
+
+fn render_sample(state: frame_cache::State&, s: const Scene&, cfg: Render, dst: float3[>..]&,
+                 crop: Window, reuse: bool, fixed_input: bool) -> frame_cache::Change {
+    let area = frame_window(crop,cfg.width,cfg.height);
+    let change = frame_cache::update(state,s,cfg,film_energy,reuse,fixed_input);
+    let shaders .= state.shaders;
     let rows = if area.width == cfg.width { 1 } else { area.height };
     let length = area.width*(area.height/rows);
     let base = GUARD + area.y*cfg.width + area.x;
@@ -101,12 +109,13 @@ fn render(s: const Scene&, cfg: Render, dst: float3[>..]&, crop: Window = Window
             for d in depth_pages.storage[offset..offset+length] { dst.push(rgb(d)); }
         }
     } else {
-        expose(s, w, tree, grid, film_energy, shaders, cfg,area);
+        expose(s,state.world,state.tree,state.grid,film_energy,shaders,cfg,area);
         for i in rows {
             let offset = base+i*cfg.width;
             dst.append(color_pages.storage[offset..offset+length]);
         }
     }
+    change
 }
 
 fn film<Draw>(var spec: Film) {
@@ -183,6 +192,12 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
     let base = if opt.resuming { resume::sequence(spec,opt,model,overrides) } else { 0 as u64 };
     var audit = qa::State {};
     let frames = if opt.selection.len > 0 { opt.selection.len } else { opt.last-opt.first+1 };
+    var world = World {};
+    var tree = Tree {};
+    var grid = ShadowGrid {};
+    var shaders = Shading {};
+    var cache = frame_cache::State { world,tree,grid,shaders };
+    let fixed_input = opt.input.len > 0 && opt.clip < 0;
     for index in frames {
         let number = if opt.selection.len > 0 { opt.selection[index] } else { opt.first+index };
         var path: u8[>..] = [];
@@ -283,7 +298,7 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                 }
             }
             if write {
-                render(s, cfg, pixels,area);
+                render_sample(cache,s,cfg,pixels,area,frames > 1 || passes > 1,fixed_input);
                 if passes > 1 {
                     if step == 0 { sum.resize(pixels.len, float3_0); }
                     // Keep a constant exposure in the grade, preserving
