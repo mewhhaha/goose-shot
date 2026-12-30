@@ -152,7 +152,8 @@ fn project_local(s: const Scene&, p: const Projector&, q: Local) -> Hit {
     let delta = q.point-p.center;
     // Reject distant stamps before building a tangent frame or
     // evaluating a trigonometric function. Include box corners.
-    let radius2 = 0.25*length_sq(p.size)+sq(max(p.ahead,p.behind));
+    let depth = max(p.ahead,p.behind);
+    let radius2 = 0.25*length_sq(p.size)+depth*depth;
     if length_sq(delta) > radius2*1.00001 { return Hit {}; }
     let n = unit(p.outward);
     let d = dot(delta,n);
