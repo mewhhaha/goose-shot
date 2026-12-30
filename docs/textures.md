@@ -135,6 +135,9 @@ scale the X and Y components before normalization. At zero strength, on
 collapsed UVs or when the mapped normal points away from the viewer,
 shading falls back to the original surface normal.
 
+Transfer raised edges or sculpted detail onto a simpler mesh with a
+[high-to-low normal bake](normal_bake.md).
+
 Inspect the result with `--pass normal`, compare it with `--pass geometric`
 or use `--pick X,Y --json` to read sampled factors. See [baking](bake_texture.md)
 to turn procedural color into an image for a GLB.

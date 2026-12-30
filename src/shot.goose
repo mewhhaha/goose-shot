@@ -25,6 +25,7 @@ import .ik;
 import .action;
 import .bvh;
 import .weights;
+import .normal_bake;
 import .skin;
 import .arm_limb;
 import .viseme;

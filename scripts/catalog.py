@@ -47,6 +47,7 @@ MODULES = {
     "textures": ("textures", "pattern_texture texture_linear texture_rgb texture_rgba load_texture load_environment "
                  "environment_color material_color Pigment sample_material"),
     "wear": ("wear", "bind bake"),
+    "normal_bake": ("normal_bake", "Settings Stats Result project bake"),
     "bake_texture": ("bake_texture", "bake_texture"),
     "baker": ("channel_bake", "Settings Channels Point Maps bake bake_with save"),
     "vat": ("vat", "Limits Status Report Plan Clip reason estimate plan record sample encode save"),
@@ -80,6 +81,8 @@ MODULES = {
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
             "sample swing reach Delta Morph capture morph Influence Weights pair skin SurfacePin sample_pin"),
     "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),
+    "garment_grain": ("weave", "Weave woven denim knit GrainSpace Grain Strain"),
+    "garment_weave": ("weave", "weave add_load strain"),
     "garment_bind": ("garment", "Fabric Settings Weld Seam Status Report Particle Edge Bend Stitch State reset bind"),
     "garment": ("garment", "step solve surface bytes"),
     "garment_sleeve": ("garment", "Sleeve Pattern sleeve sew"),
