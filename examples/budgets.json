@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "profiles": {
+    "mobile": {"instance_triangles": 12463, "decoded_texture_bytes": 8388608},
+    "desktop": {"instance_triangles": 12464, "decoded_texture_bytes": 67108864}
+  }
+}
