@@ -60,6 +60,7 @@ import .daylight;
 import .image;
 import .resume;
 import .frame_render;
+import .screen;
 import .impostor;
 import .octahedral;
 import .texture_io;
@@ -132,7 +133,19 @@ fn film<Draw>(spec: Film) {
     film(spec,readers,Draw,importer::unavailable);
 }
 
-fn film<Draw,Read>(var spec: Film, readers: const importer::Reader[:]) {
+fn film<Draw,Read>(spec: Film, readers: const importer::Reader[:]) {
+    var effects: screen::Effect[0] = [];
+    film(spec,readers,effects,Draw,Read,screen::unavailable);
+}
+
+fn film_with_passes<Draw,Shade>(spec: Film, effects: const screen::Effect[:]) {
+    var readers: importer::Reader[0] = [];
+    film(spec,readers,effects,Draw,importer::unavailable,Shade);
+}
+
+fn film<Draw,Read,Shade>(var spec: Film, readers: const importer::Reader[:], effects: const screen::Effect[:]) {
+    let registry_error = screen::check(effects);
+    if registry_error.len > 0 { fail(registry_error); }
     if spec.frames < 1 || spec.fps < 1 { fail("film length and frame rate must be positive"); }
     var opt = Options {};
     var arguments = args();
@@ -163,7 +176,7 @@ fn film<Draw,Read>(var spec: Film, readers: const importer::Reader[:]) {
             }
             opt.clip = id;
         }
-        shoot(spec,opt,model,input,start,Draw);
+        shoot(spec,opt,model,input,start,effects,Draw,Shade);
     };
     if issue.len > 0 { fail(issue); }
 }
@@ -255,10 +268,11 @@ fn fail_pose(issue: const u8[:], number: i64, step: i64, temporal: i64) {
 // descriptor by value so Draw may reset its own persistent buffers. The
 // slices still refer to the same decoded arrays.
 fn draw_pose<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: const Scene&,
-                   input: asset::Document, overrides: const Scene&, number: i64, step: i64) {
+                   input: asset::Document, overrides: const Scene&, number: i64, step: i64) -> f32 {
     let offset: f32 = (step+0.5)*opt.shutter/(360.0*opt.temporal);
     let seconds = (number + offset) / spec.fps;
     draw_at(s,spec,opt,model,input,overrides,number,step,seconds,Draw);
+    seconds
 }
 
 fn draw_at<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: const Scene&,
@@ -457,8 +471,8 @@ fn export_vat<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
     }
 }
 
-fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
-               input: const asset::Document&, start: i64) {
+fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&,
+               input: const asset::Document&, start: i64, effects: const screen::Effect[:]) {
     let write = opt.atlas.len > 0 || opt.still.len > 0 || opt.directory.len > 0 || opt.pipe;
     var overrides = Scene {};
     read_overrides(overrides,opt,model);
@@ -525,10 +539,23 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
         var alpha: f32[>..] = [];
         var first_exposure: f32 = 1.0;
         var varying = false;
+        // Preserve the model's first shutter pose until every sample has
+        // bound and run its screen passes. A late failure must not
+        // replace a companion model while rendering the still.
+        var first_pose = Scene {};
+        var current = Scene {};
         for step in passes {
-            var s = Scene {};
-            draw_pose(s,spec,opt,model,input,overrides,number,step,Draw);
+            var s .= current;
+            if step == 0 && opt.model.len > 0 { s .= first_pose; }
+            if step > 0 { clear_scene(s); }
+            let seconds = draw_pose(s,spec,opt,model,input,overrides,number,step,Draw);
+            var plan = screen::Plan {};
+            if s.screen_passes.len > 0 {
+                let err = screen::bind(plan,effects,s.screen_passes);
+                if err.len > 0 { fail_pose(err,number,step,opt.temporal); }
+            }
             if opt.resuming {
+                signature = screen::signature(signature,plan);
                 signature = resume::pose(signature,s);
                 if receipt.present { continue; }
             }
@@ -557,22 +584,16 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                                                        opt.pick_lights,cfg.seed);
                     if problem.len > 0 { fail(problem); }
                 }
-                if opt.model.len > 0 {
-                    if opt.godot_bundle {
-                        let prefix = opt.model[..opt.model.len-4];
-                        check_output(opt,str(prefix,".shaders.json"));
-                        for i in s.textures.len { check_output(opt,str(prefix,".tex-",i,".png")); }
-                        for i in s.instances.len+s.nodes.len { check_output(opt,str(prefix,".node-",i,".gdshader")); }
-                    }
-                    let failure = if opt.godot_bundle { godot::save(s,opt.model[..opt.model.len-4]) }
-                                  else if opt.report.len > 0 { cost::save(s,opt.model,opt.report,opt.costs) }
-                                  else { save_scene(s,opt.model) };
-                    if failure.len > 0 { fail(failure); }
-                }
             }
             if write {
-                render_sample(cache,s,cfg,pixels,area,frames > 1 || passes > 1,fixed_input);
-                if cfg.transparent { coverage::accumulate(alpha,cfg,area,pixels); }
+                let active = plan.stages.len > 0 && cfg.pass == Pass.Beauty;
+                let sample_area = if active { expand_window(area,cfg.width,cfg.height,plan.margin) } else { area };
+                render_sample(cache,s,cfg,pixels,sample_area,frames > 1 || passes > 1,fixed_input);
+                if cfg.transparent { coverage::accumulate(alpha,cfg,area,pixels[..area.width*area.height]); }
+                if active {
+                    let err = screen::apply_with_cache(cache,true,s,cfg,plan,seconds,area,pixels,Shade);
+                    if err.len > 0 { fail_pose(err,number,step,opt.temporal); }
+                }
                 if passes > 1 {
                     if step == 0 { sum.resize(pixels.len, float3_0); }
                     // Keep a constant exposure in the grade, preserving
@@ -590,6 +611,19 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                     }
                 }
             }
+        }
+        if opt.model.len > 0 {
+            let s .= first_pose;
+            if opt.godot_bundle {
+                let prefix = opt.model[..opt.model.len-4];
+                check_output(opt,str(prefix,".shaders.json"));
+                for i in s.textures.len { check_output(opt,str(prefix,".tex-",i,".png")); }
+                for i in s.instances.len+s.nodes.len { check_output(opt,str(prefix,".node-",i,".gdshader")); }
+            }
+            let failure = if opt.godot_bundle { godot::save(s,opt.model[..opt.model.len-4]) }
+                          else if opt.report.len > 0 { cost::save(s,opt.model,opt.report,opt.costs) }
+                          else { save_scene(s,opt.model) };
+            if failure.len > 0 { fail(failure); }
         }
         if receipt.present {
             resume::verify(path,receipt,signature,target,opt.pipe);

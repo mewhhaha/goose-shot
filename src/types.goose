@@ -4,6 +4,7 @@ import std;
 import vec;
 import quat;
 import .shader_types;
+import .screen_types;
 
 root struct Mesh {
     positions: float3[>..] = [],
@@ -194,6 +195,7 @@ root struct Scene {
     meshes: MeshRange[>..] = [],
     materials: Material[>..] = [],
     wear_layers: wear::Layer[>..] = [],
+    screen_passes: screen::Stage[>..] = [],
     shader_programs: shader::Program[>..] = [],
     shader_operations: shader::Node[>..] = [],
     shader_parameters: shader::Parameter[>..] = [],
@@ -314,6 +316,7 @@ fn clear_scene(s: Scene&) {
     s.meshes.clear();
     s.materials.clear();
     s.wear_layers.clear();
+    s.screen_passes.clear();
     s.shader_programs.clear();
     s.shader_operations.clear();
     s.shader_parameters.clear();
