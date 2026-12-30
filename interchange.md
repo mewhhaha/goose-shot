@@ -1,0 +1,370 @@
+# Model interchange
+
+Choose a file format by its extension. Each function returns an empty byte
+slice on success or an error message on failure. Loads replace the destination
+only after successful parsing. Saves use atomic file replacement.
+
+A standalone program under `examples/` can convert a file like this.
+
+```goose
+import interchange from "../src";
+
+fn main() {
+    var scene = Scene {};
+    let read = load_scene(scene, "model.glb");
+    if read != "" { print(read); return; }
+    print(scene.instances.len, " instances");
+    let written = save_scene(scene, "model.obj");
+    if written != "" { print(written); }
+}
+```
+
+| Function | What it does |
+| --- | --- |
+| `load_scene(scene, path)` | Replace geometry, materials, model textures and object placements. Keep the existing camera, lighting, environment map and exposure. |
+| `load_scene_at(scene, path, clip, time)` | Sample glTF or GLB transforms, morph weights and skinned meshes at a given time in seconds. |
+| `save_scene(scene, path)` | Write the current modeled objects and their placements. |
+| `save_animation(scene, path, times, poses)` | [Write sampled transforms](#export-a-transform-animation) as one GLB or glTF clip. |
+| `load_mesh(mesh, path)` | Flatten the selected scene into one indexed mesh in world coordinates. |
+| `extract_mesh(mesh, scene, item)` | [Copy one part](modeling.md#extract-and-combine-parts) in world space, or pass `item.mesh` for local coordinates. |
+| `save_mesh(mesh, path)` | Write a mesh at the origin with a default material. |
+
+Geometry uses right-handed coordinates, Y up. Vertex indices are zero-based in
+Goose. Each position has one normal and one UV, with V increasing downward.
+Missing UVs become zero. A glTF primitive without `NORMAL` uses flat
+triangle normals. OBJ fills missing normals according to its smoothing groups.
+Baking applies the inverse transpose to normals and reverses the
+winding of reflected objects.
+
+## Frame an imported model
+
+Add `--fit` to `--input` when a model appears offscreen or at the wrong
+scale. The camera moves to frame all the imported instances, including any
+floors or backdrops. Only vertices referenced by faces affect the fit
+and the bounds reported by `--scout` and `--qa`. Unused points in a shared
+glTF accessor stay in the model. The film keeps its viewing direction,
+roll, vertical field of view, aperture and near plane. Focus moves halfway
+between the nearest and farthest referenced vertices. The model stays in
+its original coordinates, so lighting and model exports stay unchanged.
+
+```sh
+./goose-shot orbit --input model.glb --fit --size 641x361 --still build/model.png
+./goose-shot orbit --input model.glb --fit --size 641x361 --pick 320,180
+./goose-shot orbit --input model.glb --fit --size 641x361 --at f0 --qa --qa-strict
+```
+
+The fit reserves about 6% along each edge. A shallow subject near the
+camera's clipping limit or a wide lens aperture can leave more space.
+Use `--aperture 0` for a pinhole preview. If a correctly framed model is
+dark, inspect it with `--pass normal` or add an environment map and use
+`--bounces 2`. The film's lights may be far from the imported geometry.
+
+With `--clip`, the camera fits the current pose after animation, morphing
+and skinning. The fit runs again for each frame and shutter sample. It
+can follow a moving subject or change the apparent scale as the pose
+changes. Omit `--fit` to retain the authored camera motion and check the
+original framing. `--scout`, `--pick` and `--qa` use the fitted view.
+Run `--qa` separately from picking, rendering and shutter sampling.
+`--qa-object` selects which object to inspect while the camera still
+frames the entire model.
+
+In Goose, import `shot` and call `fit_camera(scene, width, height)` after
+building the pose. Use the render dimensions. The function validates the
+scene and returns an empty string on success. A failure leaves the camera
+unchanged.
+
+## glTF 2.0
+
+`.glb` stores a binary chunk. `.gltf` writes one self-contained JSON document
+with an embedded base64 buffer. The reader also supports local relative buffer
+and image URIs, including percent-encoded filenames. Keep referenced files
+inside the model directory. Absolute paths, parent traversal and network URLs
+are rejected.
+
+- Import indexed or non-indexed triangles, strips and fans. Accessors may be
+  interleaved or sparse. Positions and normals use float32, UVs can also use
+  normalized unsigned bytes or shorts. Index widths of 8, 16 and 32 bits work.
+- For flat shading, the importer computes normals from the final triangles
+  after morphing and skinning. Corners that need different normals get
+  separate vertices with matching positions and UVs. These splits can
+  change vertex counts and indices between poses. They add at most 512 MiB
+  of vertex data per import. Supply `NORMAL` to preserve smooth shading.
+- The default scene supplies the hierarchy. Mesh primitives become individual
+  instances. Repeated geometry shares storage across material variants.
+  Composed transforms with shear are baked. Instances need invertible transforms.
+- Export writes interleaved attributes and chooses 16- or 32-bit indices.
+  Base color, metallic, roughness, emission, IOR, transmission and clearcoat
+  factors round-trip. Keep all color and unit factors in the range [0, 1],
+  emission nonnegative and IOR at least 1.
+- The importer supports `KHR_materials_ior`, `KHR_materials_emissive_strength`,
+  `KHR_materials_unlit`, `KHR_texture_transform` and the factors and [scalar maps](#material-textures) of
+  `KHR_materials_transmission` and `KHR_materials_clearcoat`. Other required
+  extensions produce an error.
+- The adapter omits vertex colors, alpha, cameras,
+  lighting and render-specific settings. Export uncompressed triangle geometry
+  first for assets with compressed mesh data.
+
+### Sample a transform animation
+
+Use `--input` with `--clip` to sample an animation. By default, the film
+keeps its camera and lights. Clip zero is the first animation. If the
+flag is omitted the film uses the default pose. Both rendering and
+inspection use the current film time. Motion blur samples the animation
+at each shutter time. The CLI keeps the model document, base geometry and
+images in memory for the run, then evaluates a new pose for each sample.
+Start a new command to pick up file changes.
+
+```sh
+./goose-shot orbit --input model.glb --clip 0 --at f24 --still build/pose.png
+./goose-shot orbit --input model.glb --clip 0 --at f36 --export build/pose.obj
+```
+
+Orbit runs at 24 fps, so these commands sample one second and 1.5 seconds.
+Use a film with enough frames to cover the part of the animation you want.
+
+In a film's `draw(s: Scene&, f: Frame)`, call
+`load_scene_at(s, "machine.glb", 0, f.time)` before adding any other geometry.
+Check the returned error as you would for `load_scene`. The clip index starts
+at zero in the file's `animations` array. Use a finite time in seconds. Each
+channel holds its first and last values outside its own time range. To play
+at half speed, pass `f.time * 0.5`.
+
+The importer samples local translation, rotation, scale and morph weights
+before composing parent and child transforms. Unkeyed properties keep their
+authored values.
+It supports `STEP`, `LINEAR` (shortest-arc quaternion interpolation for rotations)
+and `CUBICSPLINE` (Hermite interpolation with tangents per second). Use tightly
+packed animation data with float32 timestamps and values. Rotation and morph
+weight keys can also use normalized signed or unsigned bytes and shorts.
+
+A node scale of `[0, 0, 0]` hides its ordinary meshes and those of its
+descendants. This applies to both the authored scale and the sampled value.
+A clip that keys only translation or rotation keeps an initially hidden
+node hidden. Skinned meshes still follow their joints.
+
+Hidden meshes take no instance slots, so later object IDs can shift when a
+node appears or disappears. Keep at least one mesh instance visible at every
+sample, including during shutter exposures. Other singular transforms and
+transform channels targeting matrix nodes are unsupported.
+
+Each library call to `load_scene_at` rereads the file and produces a
+static pose. You can seek in any order. `save_scene` writes that pose without
+the animation tracks. `load_scene` and `load_mesh` always use the authored
+node transforms and ignore animation.
+
+### Export a transform animation
+
+Capture the moving objects in a film with `--export-animation`. The output is
+one GLB or an embedded glTF file containing the meshes, materials and one
+animation. Try [Cascade](../examples/cascade.goose) to see a rigid body
+simulation become keyframes. Its 11 dominoes and their brass inlays each
+move as an instance. You can also [download the clip](gallery/cascade.glb).
+
+```sh
+./goose-shot cascade --export-animation build/dominoes.glb
+./goose-shot cascade --input build/dominoes.glb --clip 0 --at f40 --still build/dominoes.png
+./goose-shot orbit --range 6:10 --export-animation build/five-frames.gltf
+./goose-shot orbit --at f10,f15,f21 --export-animation build/three-keys.glb
+```
+
+With no selection, the exporter samples every frame, once at the nominal
+time. The first selected frame sets the default pose and time zero. Gaps
+are preserved. Orbit runs at 24 fps, so the three keys above land at 0,
+5/24 and 11/24 seconds. Playback holds the last key. For a fast spin,
+sample often enough that adjacent rotations differ by less than 180°.
+
+Only changing translation, rotation and scale components get channels.
+Each channel uses glTF `LINEAR` interpolation. Rotations use normalized
+quaternions with consecutive signs chosen for the short arc. Changing
+the sign of a scale axis would collapse it through zero and is rejected.
+
+Keep instance order, bindings, geometry, material factors and textures
+constant. The file omits film cameras, lights and grading. A camera move
+alone has no moving objects to export. The command reports an error for a
+stationary selection or changing mesh data and leaves the destination
+untouched. Use `--export` for one deformed pose or a [movie](films.md#choose-an-output)
+for the lit shot. For imported animation, combine `--input` and `--clip`
+with `--export-animation` to resample the instance transforms at the
+film's frame rate. This flattens the node hierarchy.
+
+The CLI keeps the first scene, the current scene and up to 512 MiB of
+transform samples. To write keys directly in Goose, pass increasing
+`f32` seconds starting at zero and a flat array of transforms. Store
+one transform per instance in scene order for each time. The first row
+must match the scene. The following program moves a sphere one unit
+over half a second and checks its position midway.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var scene = Scene {};
+    var ball = Mesh {};
+    sphere(ball, 0.3, 2);
+    instance(scene, add_mesh(scene, ball), Transform {}, Material {});
+    let times: f32[2] = [0, 0.5];
+    let poses = [Transform {}, at(v(1,0,0))];
+    assert(save_animation(scene, "move.glb", times, poses) == "");
+    assert(load_scene_at(scene, "move.glb", 0, 0.25) == "");
+    assert(scene.instances[0].transform.translation == v(0.5,0,0));
+}
+```
+
+### Morph targets
+
+`load_scene` and `load_mesh` apply the mesh's default `weights`, or zeros if
+omitted. A node's weights override the mesh defaults. With `load_scene_at`
+or `--clip`, an animated `weights` channel overrides both for that node. Weights
+can be negative or greater than one. The importer adds each weighted delta
+to the base geometry before applying node transforms. This lets two instances
+of one mesh take different shapes. Instances of the same primitive with equal
+weights share their local geometry.
+
+The importer supports position and normal deltas, and UV deltas on the
+selected texture coordinate set. Supplied normals are normalized after
+blending. If the base mesh has no normals, they are generated from the
+deformed triangles. The renderer regenerates tangents from the posed surface.
+`save_scene` and `--export` bake the current shape into a static mesh.
+
+Primitives with targets in the same mesh need matching target counts.
+Primitives without targets keep their original shape. Each mesh can have
+up to 128 targets. One import allows up to 65,536 distinct morphed primitive
+shapes, 512 MiB of morphed vertex and triangle data and 134,217,728 pairs
+of vertices and targets.
+
+### Skinned meshes
+
+Use the same `--input` and `--clip` flags for a rigged GLB. The importer
+computes the joint hierarchy at each requested time. It applies local
+morph deltas first, then blends joint matrices in world space with the
+glTF inverse bind matrices. Missing inverse bind matrices default to
+identity. A mesh node's transform is already accounted for by the joint
+hierarchy and is never applied a second time.
+
+`load_scene` and `load_mesh` use the default joint pose. `load_scene_at`
+samples animated joint transforms. Supplied normals use the inverse
+transpose of the blended transform where invertible. Missing normals are
+generated on the posed surface. Repeated instances of a single primitive
+with the same skin and shape share their posed mesh. `save_scene` and
+`--export` write the posed geometry without a live rig or animation tracks.
+
+Use up to four consecutive pairs of `JOINTS_n` and `WEIGHTS_n` attributes
+starting at zero, for up to 16 influences per vertex. Joint indices can
+be unsigned bytes or shorts. Weights can be float32 or normalized unsigned
+bytes or shorts. The importer normalizes each vertex's weights together.
+Out-of-range indices, repeated nonzero influences, zero total weight and
+joints outside the selected scene produce errors. One skin supports
+65,536 joints. The budget for unique skinned geometry is 512 MiB per pose.
+
+### Unlit materials
+
+For opaque `KHR_materials_unlit` assets, the base color factor and its sRGB
+texture become `emission` and `emission_texture`. The importer keeps the
+base map's UV set and transform and ignores the other shading maps. Black
+albedo and an IOR of 1 remove the surface's response to lights. Inspect
+the result with `--pass emission`. As with other materials, alpha is ignored.
+
+GLB and glTF exports use an equivalent emissive material. This preserves the
+appearance on reimport into Goose Shot. The original unlit extension tag is
+not written.
+
+### Material textures
+
+`load_scene` and `load_scene_at` read [PNG and JPEG images](images.md#load-a-texture)
+from buffer views, local files or base64 data URIs. Use `image/png` or
+`image/jpeg` as the MIME type. Local filenames ending in `.png`, `.jpg` or
+`.jpeg` can omit the MIME type. Each material can carry seven maps.
+
+| Goose material field | glTF slot | Pixel values |
+| --- | --- | --- |
+| `texture` | `baseColorTexture` | sRGB color, multiplied by `albedo` |
+| `emission_texture` | `emissiveTexture` | sRGB color, multiplied by `emission` |
+| `normal_texture` | `normalTexture` | Linear tangent-space XYZ, with signed `normal_scale` applied to X and Y |
+| `metallic_roughness_texture` | `metallicRoughnessTexture` | Linear roughness in green and metallic in blue, multiplied by the corresponding factors |
+| `clearcoat_texture` | `clearcoatTexture` | Linear red multiplied by `clearcoat` |
+| `coat_roughness_texture` | `clearcoatRoughnessTexture` | Linear green multiplied by `coat_roughness` |
+| `transmission_texture` | `transmissionTexture` | Linear red multiplied by `transmission` |
+
+Color maps are decoded to linear light before filtering. Data maps retain
+the normalized channel values. References to the same image share texels
+within each of these two groups. Loading another scene can change texture
+indices, including the index of the retained environment.
+
+Each primitive uses a single `TEXCOORD_n` set. Scale, rotation and offset
+from `KHR_texture_transform` apply in that order. All supported maps on one
+material must agree on their UV set and transform. An incompatible material
+returns an error. Repack the source maps onto a common chart before loading
+that material. `load_mesh` selects the first requested UV set and skips image
+decoding. The renderer uses bilinear repeat filtering and ignores custom
+glTF sampler settings.
+
+`save_scene` embeds referenced images as 8-bit RGB PNGs. This preserves the
+decoded samples from JPEG sources without another lossy compression step.
+Values above 1 clip per channel. The writer emits one UV set, `TEXCOORD_0`,
+and preserves the material transform. Meshes with normal maps get object-space tangents
+derived from the untransformed UVs and vertex normals. Imported tangent
+streams are regenerated. Split hard edges and mirrored UV seams into
+separate vertices. Collapsed UV charts receive a perpendicular fallback
+tangent in the exported file.
+
+Unsupported image formats such as WebP on import and procedural textures
+on export leave the material's constant factors in place. An unreadable PNG
+or JPEG returns an error. To embed procedural base color,
+[bake it to an image](bake_texture.md) before saving. Occlusion maps are omitted.
+
+The last three slots use `KHR_materials_clearcoat` and
+`KHR_materials_transmission`. They work with optional and required extensions.
+The coat shares the base shading normal. If an asset uses a separate
+`clearcoatNormalTexture`, scene import skips it for an optional extension
+and returns an error for required clearcoat. `load_mesh` still reads the geometry.
+
+## Wavefront OBJ
+
+The reader accepts separate position, UV and normal indices, negative indices,
+groups and objects. It triangulates simple planar polygons, using ear clipping
+for concave faces. The writer emits one object per instance with baked
+transforms. OBJ V coordinates are flipped during both import and export.
+Material libraries are ignored.
+
+Nonzero `vn` normals take precedence. For corners without one, the default
+and `s off` or `s 0` give each polygon one flat normal, even when it splits
+into several triangles. A positive `s` group number averages the polygon
+normals by area at each shared position index in that group, including
+across UV seams. `s on` means group 1. The writer emits explicit normals
+so the shading survives a round trip.
+
+## Verification
+
+Run the tests from the repository root. They generate their fixtures under
+`build/` without downloading any assets.
+
+```sh
+./scripts/build tests/interchange.goose
+build/interchange --allow-files . --
+./scripts/build tests/asset_animation.goose
+build/asset_animation --allow-files . --
+./scripts/build tests/asset_morph.goose
+build/asset_morph --allow-files . --
+./scripts/build tests/asset_skin.goose
+build/asset_skin --allow-files . --
+./scripts/build tests/asset_flat.goose
+build/asset_flat --allow-files . --
+./scripts/build tests/asset_tangents.goose
+build/asset_tangents --allow-files . --
+./scripts/build tests/texture_jpeg.goose
+build/texture_jpeg --allow-files . --
+```
+
+The tests cover geometry sharing, PBR factors, mirrors, nested transforms,
+sparse and interleaved accessors, normalized UVs, shared PNG and JPEG maps, UV
+transforms, local buffers, OBJ seams and malformed inputs.
+`tests/asset_animation.goose` checks nested animation, all three interpolation
+modes, packed quaternions and out-of-order seeking with `build/pose.glb` and
+`build/pose.gltf`. Run `./goose-shot orbit --input build/morph.gltf --clip 0 --at f36 --export build/morph.obj`
+after the morph test to export a triangle bending and moving at the same time.
+`tests/asset_flat.goose` checks flat and authored normals across morphing,
+skinning, shear, shared instances and GLB and OBJ round trips.
+`tests/asset_tangents.goose` checks the exported tangent data and PNG color
+metadata. The generated `build/slots.glb`, `build/slots.gltf`,
+`build/tangent-test.glb`, `build/jpeg-view.glb` and `build/jpeg-round.glb`
+can also be checked with the [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator).

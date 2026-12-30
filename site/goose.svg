@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="56" height="48" viewBox="0 0 56 48">
+  <title>Goose Shot</title>
+  <path fill="#f6f7fa" d="M1 12 13 3l7 3 6 22L42 9l-2 14 14-7-10 23-22 5-6-4-5-27z"/>
+  <path fill="#acb9cb" d="m13 3 3 9-5 1-3-3zm3 9 10 16-6-22zm10 16 16-19-2 14-18 21z"/>
+  <path fill="#fff" d="m22 44 14-22 18-6z"/>
+  <path fill="#d0d6df" d="m22 44 22-5 10-23z"/>
+  <path fill="#ff852c" d="m0 12 8-5 3 6-10 1z"/>
+  <circle cx="13.4" cy="8" r="1.25" fill="#12151a"/>
+</svg>
