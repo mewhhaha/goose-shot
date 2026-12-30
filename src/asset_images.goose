@@ -209,6 +209,13 @@ fn replace_model_maps(scene: Scene&, model: const Scene&, shared: bool = false) 
     }
     let base = append_images(scene,model,shared);
     shader::copy(scene,model,base);
+    scene.decals.clear();
+    scene.decals.append(model.decals);
+    for &p in scene.decals {
+        if p.mask >= 0 { p.mask += base; }
+        if p.paint.color_map >= 0 { p.paint.color_map += base; }
+        if p.paint.normal_map >= 0 { p.paint.normal_map += base; }
+    }
     scene.wear_layers.clear();
     scene.wear_layers.append(model.wear_layers);
     for &layer in scene.wear_layers {

@@ -155,9 +155,15 @@ fn oct_tile(tile: Tile&, s: const Scene&, cfg: Render, world: const World&, shad
                 let pt = primary_surface(world,shaders,origin,cam.forward,hit);
                 let m .= s.materials[world.facets[hit.id].material];
                 let p .= tile.accum[i];
-                p.color += surface_albedo(s,m,pt,-cam.forward);
-                p.normal += mapped_normal(s,m,world,hit.id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },
-                                          pt.p,pt.n,-cam.forward);
+                if s.decals.len > 0 {
+                    let sample0 = gloss::surface(s,m,world,shaders,hit.id,pt,-cam.forward,false);
+                    p.color += sample0.pigment.albedo;
+                    p.normal += sample0.normal;
+                } else {
+                    p.color += surface_albedo(s,m,pt,-cam.forward);
+                    p.normal += mapped_normal(s,m,world,hit.id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },
+                                              pt.p,pt.n,-cam.forward);
+                }
                 p.depth += 1.0/hit.q;
                 p.count += 1;
             }

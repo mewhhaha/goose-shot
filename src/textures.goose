@@ -6,6 +6,7 @@ import .texture_io;
 import .sampling;
 import .shader_eval;
 import .triplanar_sample;
+import .decals;
 
 fn texture::valid_rgb(c: float3) -> bool {
     finite3(c) && c.x >= 0.0 && c.y >= 0.0 && c.z >= 0.0
@@ -333,6 +334,15 @@ inline fn texture::factors(m: const Material&) -> Pigment {
 
 fn sample_material(s: const Scene&, m: const Material&, pt: const SamplePoint&,
                    wo: float3 = float3_0) -> Pigment {
+    var color = texture::unmarked(s,m,pt,wo);
+    if s.decals.len > 0 {
+        var ignore = float3_0;
+        decal::apply(s,pt,wo,color,ignore);
+    }
+    color
+}
+
+fn texture::unmarked(s: const Scene&, m: const Material&, pt: const SamplePoint&, wo: float3) -> Pigment {
     var sample = if m.projection.space == triplanar::Space.UV { wear::shade(s,m,pt) }
                  else { triplanar::pigment(s,m,pt) };
     if m.shader_id >= 0 { sample = shader::shade(s,m.shader_id,pt,wo,sample); }
@@ -532,6 +542,6 @@ fn wear::shade(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> P
 }
 
 fn surface_albedo(s: const Scene&, m: const Material&, pt: const SamplePoint&, wo: float3 = float3_0) -> float3 {
-    if m.projection.space != triplanar::Space.UV || m.wear_layer >= 0 || m.shader_id >= 0 { return sample_material(s,m,pt,wo).albedo; }
+    if s.decals.len > 0 || m.projection.space != triplanar::Space.UV || m.wear_layer >= 0 || m.shader_id >= 0 { return sample_material(s,m,pt,wo).albedo; }
     xyz(pt.tint)*material_color(s,m,if m.uv_sets.base_color == 1 { pt.uv1 } else { pt.uv },pt.p)
 }

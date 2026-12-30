@@ -165,6 +165,8 @@ fn wear::check_layer(s: const Scene&, instance_id: i64, layer: const wear::Layer
 
 fn check_scene(s: const Scene&) -> const u8[:] {
     if s.instances.len == 0 { return "scene has no mesh instances"; }
+    let projectors = decal::validate_stack(s);
+    if projectors != "" { return projectors; }
     let programs = shader::validate(s);
     if programs.len > 0 { return programs; }
     let names = looks::validate(s);
