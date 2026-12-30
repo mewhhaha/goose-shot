@@ -23,7 +23,7 @@ MODULES = {
                   "blend photograph orbit CameraMove move_camera pin_subject"),
     "variants": ("variants", "material_name name_material variant_name add_variant bind_variant select_variant"),
     "types": ("films", "Mesh MeshRange Transform ActionRange PatternKind Pattern Texture UVSets Material Instance "
-              "Camera Light Sun Scene SceneNode v at paint_vertex add_mesh add_material instance clear_scene"),
+              "Camera Light Sun Scene SceneNode ScalarChannel wear::Mask v at paint_vertex add_mesh add_material instance clear_scene"),
     "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_origin camera_ray project"),
     "cage": ("cage", "Model Face Corner Half Edge Pair RenderMap Section point face quad tube copy seal find triangulate from_obj"),
     "cage_loops": ("cage", "Selection Remap select_loop select_ring cut slide dissolve bridge"),
@@ -45,9 +45,10 @@ MODULES = {
     "sdf": ("modeling", "sphere box cylinder torus capsule union intersect subtract shell "
             "smooth_union smooth_intersect smooth_subtract Grid Stats surface"),
     "daylight": ("daylight", "Cycle Haze Sky Rig evaluate radiance setup transmission composite render save"),
-    "roughness": ("roughness", "ScalarChannel roughness_map"),
+    "roughness": ("roughness", "roughness_map"),
     "textures": ("textures", "pattern_texture texture_linear texture_rgb texture_rgba load_texture load_environment "
                  "environment_color material_color Pigment sample_material"),
+    "wear": ("wear", "bind bake"),
     "normal_bake": ("normal_bake", "Settings Stats Result project bake"),
     "bake_texture": ("bake_texture", "bake_texture"),
     "baker": ("channel_bake", "Settings Channels Point Maps bake bake_with save"),
@@ -82,6 +83,8 @@ MODULES = {
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
             "sample swing reach Delta Morph capture morph Influence Weights pair skin SurfacePin sample_pin"),
     "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),
+    "garment_grain": ("weave", "Weave woven denim knit GrainSpace Grain Strain"),
+    "garment_weave": ("weave", "weave add_load strain"),
     "garment_bind": ("garment", "Fabric Settings Weld Seam Status Report Particle Edge Bend Stitch State reset bind"),
     "garment": ("garment", "step solve surface bytes"),
     "garment_sleeve": ("garment", "Sleeve Pattern sleeve sew"),

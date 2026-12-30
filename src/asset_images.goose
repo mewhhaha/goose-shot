@@ -203,6 +203,11 @@ fn replace_model_maps(scene: Scene&, model: const Scene&, shared: bool = false) 
         }
     }
     let base = append_images(scene,model,shared);
+    scene.wear_layers.clear();
+    scene.wear_layers.append(model.wear_layers);
+    for &layer in scene.wear_layers {
+        if layer.mask.texture >= 0 { layer.mask.texture += base; }
+    }
     scene.materials.clear();
     scene.materials.append(model.materials);
     for &m in scene.materials {
