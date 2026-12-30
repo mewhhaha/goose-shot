@@ -172,3 +172,65 @@ fn evaluate_nodes(scene: Scene&) -> const u8[:] {
     }
     return "";
 }
+
+// Split one local-pose sequence into named actions sharing a scene.
+fn save_actions(scene: const Scene&, path: const u8[:], times: const f32[:],
+                poses: const Transform[:], actions: const ActionRange[:]) -> const u8[:] {
+    let glb = file_format::has_suffix(path,".glb");
+    if !glb && !file_format::has_suffix(path,".gltf") { return "actions need a .glb or .gltf file"; }
+    if actions.len == 0 { return "expected at least one action"; }
+    for &a in actions {
+        if a.root >= 0 && a.root < scene.nodes.len && scene.nodes[a.root].parent != -1 {
+            return "action root must be a scene root";
+        }
+    }
+    let issue = asset::check_scene(scene);
+    if issue.len != 0 { return issue; }
+    var targets: asset::TransformTarget[>..] = [];
+    let err = asset::transform_targets(scene,times,poses,targets,false,true);
+    if err.len > 0 { return err; }
+    let clip = asset::TransformClip { times,poses,targets[..] };
+    var out: u8[>..] = [];
+    let result = asset::write_document(out,scene,glb,clip,asset::SkinData {},actions);
+    if result.len > 0 { return result; }
+    if !write_file_atomic(path,out) { return "unable to write actions file"; }
+    return "";
+}
+
+// A missing name returns -1, a duplicate returns -2. Include indices in
+// the list so a caller can select one of several same-named source clips.
+fn action_index(doc: const asset::Document&, name: const u8[:], choices: u8[>..]&) -> i64 {
+    var entry = asset::array_first(json::member(doc.root,"animations"));
+    var found = -1;
+    var index = 0;
+    choices.clear();
+    while entry {
+        let label, ok = json::as_string(json::member(entry,"name"));
+        if index != 0 { choices.append(", "); }
+        format(choices,index," ");
+        if ok {
+            json::format_string(choices,label);
+            if label == name { found = if found == -1 { index } else { -2 }; }
+        } else { choices.append("(unnamed)"); }
+        index++;
+        entry .= entry.next;
+    }
+    if index == 0 { choices.append("(none)"); }
+    return found;
+}
+
+fn load_action(scene: Scene&, path: const u8[:], name: const u8[:], time: f32,
+               choices: u8[>..]&) -> const u8[:] {
+    choices.clear();
+    if name.len == 0 || !asset::finite(time) { return "invalid action name or time"; }
+    var model = Scene {};
+    var issue: const u8[:] = "";
+    let err = with_input(model,path,0) { input =>
+        let id = action_index(input,name,choices);
+        if id < 0 { issue = if id == -1 { "missing animation name" } else { "ambiguous animation name" }; }
+        else { issue = asset::pose_model(model,input,asset::AnimationSample { id,time }); }
+    };
+    if err.len != 0 { return err; }
+    if issue.len != 0 { return issue; }
+    return apply_model(scene,model);
+}

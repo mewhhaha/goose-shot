@@ -31,6 +31,7 @@ struct Options {
     animation: const u8[:] = "",
     input: const u8[:] = "",
     clip: i64 = -1,
+    clip_name: const u8[:] = "",
     fit: bool = false,
     crop: Window = Window {},
     first: i64 = 0, last: i64 = -1,
@@ -111,7 +112,8 @@ fn help(spec: const Film&) {
     print("  --export-animation FILE  Save moving instance transforms to GLB or glTF");
     print("  --input FILE        Replace geometry from GLB, glTF or OBJ");
     print("  --fit               Frame the current --input pose in the film camera");
-    print("  --clip N            Sample a glTF or GLB animation at film time (zero-based)");
+    print("  --clip N|NAME       Sample a glTF animation by zero-based index or name");
+    print("  --clip-name NAME    Select a literal name, including numeric names");
     print("  --map N=FILE        Modulate material N with a color texture");
     print("  --map N.SLOT=FILE   Override normal, metallic-roughness, emission,");
     print("                      clearcoat, coat-roughness or transmission");
@@ -351,7 +353,12 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             opt.animation = value;
         }
         else if key == "--input" { opt.input = value; }
-        else if key == "--clip" { opt.clip = integer(value,0,2147483647); }
+        else if key == "--clip" || key == "--clip-name" {
+            if opt.clip >= 0 { fail("choose one input clip"); }
+            let _, numeric = parse_int(value);
+            if key == "--clip" && numeric { opt.clip = integer(value,0,2147483647); }
+            else { opt.clip = 0; opt.clip_name = value; }
+        }
         else if key == "--map" {
             let at = position(value,'=');
             if at < 1 || at+1 == value.len { fail("expected --map INDEX=FILE"); }

@@ -276,6 +276,60 @@ up to 128 targets. One import allows up to 65,536 distinct morphed primitive
 shapes, 512 MiB of morphed vertex and triangle data and 134,217,728 pairs
 of vertices and targets.
 
+### Named actions and root motion
+
+A clip can be selected by exact name or by zero-based index. Use
+`--clip Walk`, `--clip 1` or `--clip-name 1` for the literal name "1".
+Missing and ambiguous names report the numbered choices. From Goose,
+`load_action(scene,path,name,time,choices)` also fills a growable byte
+array with the available clips. It preserves the scene on failure.
+
+The following program writes a rigid prop with three named actions.
+They share a mesh, scene and sampled timeline. Both Walk and InPlace
+use the same source keys.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var s = Scene {};
+    var prop = Mesh {};
+    box(prop,v(0.5,1,0.5));
+    instance(s,add_mesh(s,prop),Transform {},Material {});
+    let root = add_node(s,-1,Transform {},"Walker",0);
+    let still = Transform {};
+    let poses = [still,still,still,at(v(0.4,0,0)),at(v(1,0,0))];
+    let actions = [ActionRange { "Idle",0,2,root,true },
+                   ActionRange { "Walk",2,4,root,true },
+                   ActionRange { "InPlace",2,4,root,true,true }];
+    assert(save_actions(s,"actions.glb",[0.0,0.5,1.0,1.5,2.0],poses,actions) == "");
+}
+```
+
+`ActionRange` takes a unique name, first and last **inclusive sample
+indices**, root node index, loop intent and a translation extraction flag.
+For a [rig](#export-an-editable-rig), pass ranges as the last argument
+to `save_rig` and use root joint indices. Both writers use per-action
+time starting at zero. Duration is the difference of the endpoint times.
+No extra frame is added at the seam. For looping, match endpoint poses
+except for intentional root travel. Repeated playback should count the
+last key once, carry forward its displacement and restart at time zero.
+
+Each glTF animation has `extras.goose_motion` with `version` 1, `root`
+(glTF node index), `loop`, `mode` and a three-component `displacement`
+in scene units. In `baked` mode the root keeps its local movement.
+In `extracted` mode the root stays at its first translation. The extra
+`samples` array has rows of local seconds and XYZ translation relative
+to the first key. Interpolate these offsets linearly for gameplay.
+Rotation stays on the root in both modes. Looping and the metadata are
+application conventions outside core glTF.
+
+In Godot use `doc.generate_scene(state, 30, false, false)` to retain
+stationary tracks. Removing them may leave Walk's final position active
+after switching to Idle. After [engine setup](#test-cascade-in-a-game-engine),
+run `python3 tests/engine/actions.py` to check five cycles on a prop and
+a skinned hip.
+
 ### Skinned meshes
 
 Use the same `--input` and `--clip` flags for a rigged GLB. The importer

@@ -11,7 +11,8 @@ fn asset::joint_transform(p: rig::Pose) -> Transform {
 fn save_rig_sets(path: const u8[:], mesh: const Mesh&, material: Material,
                  skeleton: const rig::Skeleton&, sets: const rig::Weights[:],
                  names: const u8[:][:], times: const f32[:] = [],
-                 deltas: const rig::Pose[:] = [], require_exact: bool = false) -> const u8[:] {
+                 deltas: const rig::Pose[:] = [], require_exact: bool = false,
+                 actions: const ActionRange[:] = []) -> const u8[:] {
     let glb = file_format::has_suffix(path,".glb");
     if !glb && !file_format::has_suffix(path,".gltf") { return "expected a .glb or .gltf rig file"; }
     let count = skeleton.joints.len;
@@ -60,13 +61,22 @@ fn save_rig_sets(path: const u8[:], mesh: const Mesh&, material: Material,
             }
             poses.push(Transform {});
         }
-        let err = asset::transform_targets(s,times,poses,targets,false);
+        let err = asset::transform_targets(s,times,poses,targets,false,actions.len > 0);
         if err.len > 0 { return err; }
     }
     var out: u8[>..] = [];
     let skin = asset::SkinData { inverse[..],sets,mesh.positions.len,require_exact };
     let clip = asset::TransformClip { times,poses[..],targets[..] };
-    let problem = asset::write_document(out,s,glb,clip,skin);
+    var ranges: ActionRange[>..] = [];
+    for action in actions {
+        if action.root < 0 || action.root >= count || skeleton.joints[action.root].parent != -1 {
+            return "rig action needs a root joint index";
+        }
+        var range = action;
+        range.root += 1; // Armature node precedes the palette.
+        ranges.push(range);
+    }
+    let problem = asset::write_document(out,s,glb,clip,skin,ranges);
     if problem.len > 0 { return problem; }
     if !write_file_atomic(path,out) { return "unable to write rig file"; }
     return "";
@@ -77,15 +87,16 @@ fn save_rig_sets(path: const u8[:], mesh: const Mesh&, material: Material,
 fn save_rig(path: const u8[:], mesh: const Mesh&, material: Material,
             skeleton: const rig::Skeleton&, weights: const rig::Weights[:],
             names: const u8[:][:], times: const f32[:] = [], deltas: const rig::Pose[:] = [],
-            second: const rig::Weights[:] = [], require_exact: bool = false) -> const u8[:] {
+            second: const rig::Weights[:] = [], require_exact: bool = false,
+            actions: const ActionRange[:] = []) -> const u8[:] {
     if weights.len != mesh.positions.len || (second.len > 0 && second.len != weights.len) {
         return "need a complete weight set for every bind vertex";
     }
     if second.len == 0 {
-        return save_rig_sets(path,mesh,material,skeleton,weights,names,times,deltas,require_exact);
+        return save_rig_sets(path,mesh,material,skeleton,weights,names,times,deltas,require_exact,actions);
     }
     var sets: rig::Weights[>..] = [];
     sets.append(weights);
     sets.append(second);
-    return save_rig_sets(path,mesh,material,skeleton,sets,names,times,deltas,require_exact);
+    return save_rig_sets(path,mesh,material,skeleton,sets,names,times,deltas,require_exact,actions);
 }
