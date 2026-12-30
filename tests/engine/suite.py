@@ -2,6 +2,7 @@
 import argparse
 import os
 from pathlib import Path
+import shlex
 import subprocess as sp
 import sys
 import tempfile
@@ -19,6 +20,11 @@ RENDER = ("cascade", "postmark", "wayfinder", "shaders", "chunks", "daylight",
           "gesture", "impostors", "vat", "wind", "volume", "decals", "valley",
           "breakwater", "downloads")
 BLENDER = ("cutscene", "fibers", "layers")
+CONFIRMATION = {
+    "events": "Godot confirmed foot contact and hit windows at 15 and 144 Hz",
+    "viseme": "Godot confirmed three dialogue curves and the independent blink",
+    "pinna": "Both Pinna arms played Guard with the baked game materials",
+}
 CASES = HEADLESS + RENDER + ("events", "viseme", "variants", "pinna") + BLENDER
 
 
@@ -33,11 +39,10 @@ def validate(*models):
 def playback(name, *args):
     # A Godot script error can still leave the process running or exit
     # successfully. Require the final message from each SceneTree.
-    result = sp.run([GODOT, *args], timeout=120, text=True, stdout=sp.PIPE, stderr=sp.STDOUT)
+    result = sp.run([GODOT, *args], timeout=120, text=True, errors="replace", stdout=sp.PIPE, stderr=sp.STDOUT)
     print(result.stdout, end="", flush=True)
     result.check_returncode()
-    expected = "Both Pinna arms played" if name == "pinna" else "Godot confirmed"
-    if "ERROR:" in result.stdout or not any(line.startswith(expected) for line in result.stdout.splitlines()):
+    if "ERROR:" in result.stdout or CONFIRMATION[name] not in result.stdout.splitlines():
         raise RuntimeError(f"No clean playback result for {name}")
 
 
@@ -69,7 +74,7 @@ def standalone(name, render):
 
 
 def check(name, render):
-    if name in ("pinna", "events", "viseme"):
+    if name in CONFIRMATION:
         standalone(name, render)
     elif name == "variants":
         guest(name)
@@ -89,7 +94,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="print the available checks")
     parser.add_argument("--render", action="store_true", help="also check actual frames on a display")
-    parser.add_argument("--only", choices=CASES, nargs="+", help="limit the run to named consumers")
+    parser.add_argument("--only", choices=CASES, nargs="+", action="extend", help="limit the run to named consumers")
     args = parser.parse_args()
     if args.list:
         print("\n".join(CASES))
@@ -111,8 +116,8 @@ def main():
             print(f"PASS {case} ({time.monotonic() - start:.1f} s)", flush=True)
     print(f"\n{len(selected)-len(failed)}/{len(selected)} engine checks passed")
     if failed:
-        print("Retry with", "python3 tests/engine/suite.py", *(["--render"] if args.render else []),
-              "--only", *failed)
+        retry = ["python3", sys.argv[0], *(["--render"] if args.render else []), "--only", *failed]
+        print("Retry with", shlex.join(retry))
         return 1
     return 0
 

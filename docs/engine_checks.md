@@ -64,7 +64,9 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 tests/engine/suite.py --render
 | `sprites vat volume` | Atlas pivots and timing, vertex textures and smoke compositing |
 | `cutscene fibers layers breakwater` | Blender camera and light exchange, material extensions, Cryptomatte and [impact effects](breakwater.md) |
 
-Use `--list` for the case names. Each case prints its own results and
+Use `--list` for the case names. Repeated `--only` options combine
+their selections, running each case once in the order first requested.
+Each case prints its own results and
 elapsed time. The runner continues after a failed case, reports a retry
 command and exits with a nonzero status. Cases run sequentially because
 some consumers share the same files under `build/`. Run this suite and
