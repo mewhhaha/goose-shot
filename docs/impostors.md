@@ -241,7 +241,8 @@ and the texture budget (256 MiB by default). It leaves the last loaded data
 intact on error. Keep that resource alive with its cards. After a successful
 reload, make new cards for the new data. The distance switch measures world
 units from the authored pivot. In the example the original geometry is
-visible below 18 units. The card takes over at 18. Both children use the
+visible below 18 units. The card takes over at 18. An upper-hemisphere
+atlas keeps the supplied mesh visible when viewed from below. Both children use the
 same parent transform. Omit the model and distance to show a card alone.
 
 ### View selection and depth
@@ -274,8 +275,9 @@ prop.
 This is a distant, opaque cutout with a hard switch and no cast shadows.
 Grazing edges and surfaces hidden from all adjacent captures can still
 lose detail. The projection uses parallel rays within a card even in a
-perspective game. Keep the mesh near the camera, below a hemisphere bake,
-or when the object fills much of the screen.
+perspective game. Keep the mesh near the camera or when the object fills
+much of the screen. Use a full sphere for a card without a fallback mesh
+if the camera can move below the horizon.
 
 ### Reproduce the comparison
 
@@ -313,8 +315,10 @@ are worst cases across the sampled directions on Godot 4.7.2 and Mesa
 
 The full orbit includes the underside, both poles and an equator crossing.
 The scaled, rotated prop had 3.12% error. The moving sun changed mean
-display luminance by 0.242 on the full bake and by zero on the fixed ring.
-The test also checks the empty gap beside the gold crown.
+display luminance by 0.244 on the full bake and by zero on the fixed ring.
+The test also checks the empty gap beside the gold crown. A marker
+placed 0.07 units in front of the pivot plane stays behind the reconstructed
+trunk. At 0.21 units it becomes visible.
 
 On the same shared Linux host, a moving view of 25 trees at 640×640 took
 199.0 ms per mesh frame and 140.3 ms per full-sphere card frame. These

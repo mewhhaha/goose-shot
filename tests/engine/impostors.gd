@@ -44,6 +44,7 @@ func probe_atlas(name: String):
     if name == "full":
         check(bake.load_atlas("res://full.json",bake.texture_bytes-1) != "", "byte budget ignored")
         for change in [{"depth_encoding":"linear"},{"normal_encoding":"tangent"},{"size":[128,128],"texture_bytes":196608},
+                       {"pivot_px":[63,63]},{"pivot":[0,0,0]},{"up":[0,0,1]},
                        {"depth":"ring.png"},{"depth":"full.png"},{"bounds":[1,2,-1]},{"image":"../full.png"},{"span":"bad"},{"pivot":[0,0]},{"grid":4},{"views":[1]}]:
             var bad: Dictionary = description.duplicate(true)
             bad.merge(change,true)
@@ -63,6 +64,12 @@ func probe_atlas(name: String):
     check(card.visible and not mesh.visible and card.global_position.distance_to(origin) < 0.00001, "world pivot or far switch")
     check(card.basis.z.dot(direction) > 0.99999, "misaligned object space camera")
     check(bake.update(card,camera,mesh,50) == "" and not card.visible and mesh.visible, "near switch")
+    check(bake.update(card,camera,mesh,NAN) != "" and not card.visible and mesh.visible, "bad distance changed visibility")
+    if name == "upper":
+        camera.look_at_from_position(origin+prop.global_basis*Vector3.DOWN*13,origin)
+        check(bake.update(card,camera,mesh,4) == "" and not card.visible and mesh.visible, "missing hemisphere fallback")
+        camera.look_at_from_position(origin+prop.global_basis*direction*13,origin)
+        check(bake.update(card,camera,mesh,4) == "" and card.visible and not mesh.visible, "missed hemisphere return")
     prop.transform = Transform3D.IDENTITY
     card.free()
 
@@ -157,6 +164,32 @@ func transformed():
     card.free()
     prop.transform = Transform3D.IDENTITY
 
+func depth_occlusion():
+    # Viewed along +Z, the trunk lies in front of the pivot plane by
+    # 0.14 scene units. An unlit marker should cross its restored depth.
+    var bake = atlases.full
+    var card: MeshInstance3D = bake.make_card()
+    prop.add_child(card)
+    var trunk: Vector3 = bake.pivot + Vector3.UP*0.5
+    camera.look_at_from_position(trunk + Vector3.BACK*13, trunk)
+    check(bake.update(card,camera,mesh,4) == "" and card.visible, "depth card update failed")
+    var marker := MeshInstance3D.new()
+    marker.mesh = QuadMesh.new()
+    marker.scale = Vector3.ONE*0.12
+    var mat := StandardMaterial3D.new()
+    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    mat.albedo_color = Color.MAGENTA
+    marker.material_override = mat
+    prop.add_child(marker)
+    for z in [0.07,0.21]:
+        marker.position = trunk + Vector3.BACK*z
+        var image := await capture()
+        var pixel := image.get_pixel(160,160)
+        var seen := pixel.r > 0.8 and pixel.b > 0.8 and pixel.g < 0.1
+        check(pixel.a > 0.9 and seen == (z > 0.14), "incorrect card depth at "+str(z)+" projected "+str(pixel))
+    marker.free()
+    card.free()
+
 func bench():
     var bake = atlases.full
     var entries := []
@@ -226,6 +259,7 @@ func run():
             Vector3(0.65,-0.83,0.41),Vector3.DOWN,Vector3(0.01,-1,-0.02)])
         await orbit("upper",overhead)
         await transformed()
+        await depth_occlusion()
         await bench()
     if not failed:
         print("Godot impostors passed")

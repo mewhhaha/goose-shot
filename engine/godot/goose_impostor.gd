@@ -55,7 +55,11 @@ func load_atlas(path: String, budget: int = 268435456) -> String:
         return "invalid impostor span or empty views"
     var layers := ["image"]
     var oct: bool = data.kind == "octahedral"
+    if not _vector(data.get("up"), 3) or not is_equal_approx(_vec(data.up).length_squared(),1.0):
+        return "invalid impostor up axis"
     if oct:
+        if not _vec(data.up).is_equal_approx(Vector3.UP):
+            return "octahedral impostors require Y up"
         if not _integer(data.get("grid")) or data.grid < 3 or data.grid > 65 or int(data.grid) % 2 == 0:
             return "invalid octahedral grid"
         if data.views.size() != data.grid * data.grid or typeof(data.get("hemisphere")) != TYPE_BOOL:
@@ -109,9 +113,22 @@ func load_atlas(path: String, budget: int = 268435456) -> String:
         var basis := Basis(_vec(sample.right), _vec(sample.up), _vec(sample.direction))
         if not basis.is_finite() or not (basis.transposed()*basis).is_equal_approx(Basis.IDENTITY) or basis.determinant() < 0.0 or (_vec(sample.forward)+basis.z).length() > 0.0001:
             return "invalid camera basis"
-        var distance := (_vec(sample.eye)-anchor).dot(basis.z)
+        var delta := _vec(sample.eye)-anchor
+        var distance := delta.dot(basis.z)
         if not is_finite(distance) or distance <= 0 or (oct and (distance < data.depth_min or distance > data.depth_max)):
             return "invalid camera distance"
+        var offset := Vector2(-delta.dot(basis.x),delta.dot(basis.y)) / float(data.span)
+        var projected := (offset+Vector2.ONE*0.5)*tile
+        var expected := Vector2(data.pivot_px[0],data.pivot_px[1])
+        if not projected.is_finite() or projected.distance_to(expected) > 0.02:
+            return "inconsistent camera pivot"
+        if oct and not expected.is_equal_approx(Vector2.ONE*tile*0.5):
+            return "octahedral views need a centered pivot"
+        if not oct:
+            if basis.y.distance_to(_vec(data.up)) > 0.001:
+                return "misaligned ring up axis"
+            if index > 0 and basis.z.distance_to(axes[0].z.rotated(axes[0].y,deg_to_rad(data.step_degrees*index))) > 0.001:
+                return "misordered ring cameras"
         axes.append(basis)
         rects.append(Vector4(r.position.x, r.position.y, tile, tile))
         distances.append(distance)
@@ -219,21 +236,32 @@ func update(card: MeshInstance3D, camera: Camera3D, mesh: Node3D = null, switch_
         return "attach a card to its prop root first"
     if not camera.is_inside_tree() or not card.is_inside_tree() or not card.material_override is ShaderMaterial or card.material_override.shader != shader:
         return "card and camera must be active and use this impostor atlas"
+    if not is_finite(switch_distance) or switch_distance < 0:
+        return "invalid impostor switch distance"
     var model: Transform3D = card.get_parent().global_transform
     if not model.is_finite() or abs(model.basis.determinant()) < 1e-10:
         return "singular prop transform"
     var to_camera := camera.global_position - model*pivot
-    if mesh != null:
-        card.visible = to_camera.length() >= switch_distance
-        mesh.visible = not card.visible
-        if not card.visible:
-            return ""
+    if not to_camera.is_finite():
+        return "invalid camera displacement"
+    if mesh != null and to_camera.length() < switch_distance:
+        card.visible = false
+        mesh.visible = true
+        return ""
     if camera.projection == Camera3D.PROJECTION_ORTHOGONAL:
         to_camera = camera.global_basis.z
     var d := (model.basis.inverse()*to_camera).normalized()
     var chosen := select(d)
     if chosen.is_empty():
         return "invalid view direction"
+    if mesh != null:
+        # A hemisphere has no underside depth. Grazing source views
+        # cannot reconstruct a ray coming from below the horizon.
+        var below: bool = meta.kind == "octahedral" and meta.hemisphere and d.y < -0.00001
+        card.visible = not below
+        mesh.visible = below
+        if below:
+            return ""
     var up := _axes[0].y if meta.kind == "ring" else Vector3.UP
     if abs(up.dot(d)) > 0.99999:
         up = Vector3.FORWARD if d.y > 0 else Vector3.BACK
