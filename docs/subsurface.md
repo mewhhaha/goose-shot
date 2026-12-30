@@ -52,7 +52,7 @@ proportional to `1 − d²/R²` per unit area. It samples a tangent disk
 and traces back onto the triangles in world space. This can pick up
 light from outside the camera frame. The receiving point supplies
 the tint, outgoing view and surface layers. The entry point supplies
-the normal, illumination and shadows.
+the normal (including its normal map), illumination and shadows.
 
 A missing projection or a hit on another instance, material, back
 surface or a slope steeper than 60° keeps the local contribution.
@@ -75,8 +75,11 @@ noise along hard shadows. Use zero weight for inexpensive layout previews.
 [The stripe test](../tests/subsurface.goose) sends a 0.06-unit stripe
 onto a white slab. The root mean square distance of the light from the
 center was 0.1279, 0.0575 and 0.0272 units for radii of 0.31, 0.135 and
-0.051. Doubling the geometry, camera and radii reproduced the normalized
-profile. An adjacent slab sharing the same material stayed dark.
+0.051. A slit of width w convolved with this disk has variance
+`w²/12 + R²/6` along the measured axis. Each measured variance was
+within 1% of that prediction. Doubling the geometry, camera and radii
+reproduced the normalized profile. An adjacent slab sharing the same
+material stayed dark.
 
 ## Game handoff
 

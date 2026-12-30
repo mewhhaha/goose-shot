@@ -48,6 +48,11 @@ fn profile(scale: f32, split: bool, out: float3[>..]&) {
     let variance = moment/total;
     print("scale ",scale,", stripe RMS ",sqrt(variance.x)," ",sqrt(variance.y)," ",sqrt(variance.z));
     assert(variance.x > 3*variance.y && variance.y > 3*variance.z);
+    // The disk has mean squared distance R²/3, equally divided
+    // between its axes. Convolution adds the slit variance w²/12.
+    let expected = range_rgb*range_rgb/6+rgb(0.06*0.06/12);
+    let error = variance/expected-float3_1;
+    assert(abs(error.x) < 0.02 && abs(error.y) < 0.02 && abs(error.z) < 0.02);
     assert(abs(total.x/H-6) < 0.4 && abs(total.y/H-6) < 0.4 && abs(total.z/H-6) < 0.4);
     var other: float3[>..] = [];
     let area = Window { 70,3,68,9 };
@@ -83,6 +88,13 @@ fn other_lights() {
     let cfg = Render { width:W,height:H,spp:8 };
     render(s,cfg,pixels);
     assert(pixels[108].x > 0 && pixels[108].z == 0);
+    s.lights[0].beam = cutscene::Beam { v(0,0,-1),4,0.12,0.42 };
+    let point = pixels[108].x;
+    render(s,cfg,pixels);
+    assert(pixels[108].x > 0 && pixels[108].x < point && pixels[108].z == 0);
+    s.lights[0].beam.range = 2;
+    render(s,cfg,pixels);
+    for c in pixels { assert(c == float3_0); }
     s.lights.clear();
     area_light(s,v(0,0,2),float3_0,v(0,1,0),0.05,0.1,rgb(34));
     render(s,cfg,pixels);
@@ -100,6 +112,30 @@ fn other_lights() {
     for c,i in pixels { assert(c == clear[i]); }
 }
 
+// A constant tilted normal on a plane under uniform illumination has
+// the same diffuse response at the donor and receiver, even on UV1.
+fn mapped_plane() {
+    var s = Scene {};
+    var m = Mesh {};
+    panel(m);
+    for uv in m.uvs { m.uvs1.push(float2 { uv.y,uv.x }); }
+    let tex,problem = texture_rgb(s,1,1,[225,128,203],false);
+    assert(problem == "");
+    let mat = Material { albedo:float3_1,ior:1,normal_texture:tex,
+        uv_sets:UVSets { normal:1 },subsurface_radius:v(0.14,0,0.14) };
+    instance(s,add_mesh(s,m),Transform { scale:v(-1,1,1) },mat);
+    s.camera = Camera { eye:v(0,0,1),aim:float3_0,ortho_height:0.65 };
+    directional(s,v(-0.25,0,-1),0,rgb(PI));
+    assert(validate(s) == "");
+    let cfg = Render { width:27,height:27,spp:4 };
+    var a: float3[>..] = [];
+    var b: float3[>..] = [];
+    render(s,cfg,a);
+    s.materials[0].subsurface = 1;
+    render(s,cfg,b);
+    assert(a[0].x > 0.1 && a[0].x < 0.9 && a == b);
+}
+
 fn check_asset() {
     var s = Scene {};
     slit(s,1,false);
@@ -114,6 +150,14 @@ fn check_asset() {
     s.materials[0].subsurface_radius = range_rgb;
     s.materials[0].subsurface = 1.05;
     assert(validate(s) != "");
+    // An unlit fallback has no diffuse term. Keep the optional authoring
+    // data on reload in case the material becomes lit again.
+    s.materials[0] = Material { albedo:float3_0,emission:float3_1,ior:1,unlit_base:true,
+        subsurface:0.35,subsurface_radius:range_rgb };
+    assert(save_scene(s,"build/wax-unlit.gltf") == "");
+    assert(load_scene(copy,"build/wax-unlit.gltf") == "");
+    assert(copy.materials[0].unlit_base && copy.materials[0].subsurface == 0.35);
+    assert(copy.materials[0].subsurface_radius == range_rgb);
 }
 
 fn main() {
@@ -124,5 +168,6 @@ fn main() {
     for c,i in a { assert(distance(c,b[i]) < 0.000001); }
     profile(1,true,b);
     other_lights();
+    mapped_plane();
     check_asset();
 }

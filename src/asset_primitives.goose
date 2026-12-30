@@ -84,7 +84,7 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
         if scatter {
             var radius: f32[3] = [0;3];
             let radii = json::member(scatter,"radius");
-            if scalar(json::member(scatter,"version"),0) != 1 || !radii || !numbers(radii,radius) {
+            if integer(json::member(scatter,"version")) != 1 || !radii || !numbers(radii,radius) {
                 return "invalid Goose Shot subsurface settings";
             }
             m.subsurface = scalar(json::member(scatter,"weight"),-1);
@@ -97,7 +97,7 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             let base = m.albedo;
             m = Material { albedo: float3_0, roughness: 1.0, emission: base, ior: 1.0, coat_roughness: 0.0,
                            alpha: m.alpha, alpha_mask: m.alpha_mask, alpha_cutoff: m.alpha_cutoff,
-                           unlit_base: true };
+                           unlit_base: true, subsurface: m.subsurface, subsurface_radius: m.subsurface_radius };
         }
         let err = read_maps(m, s, item, pbr, path, views, sources, images, with_maps, object(unlit));
         if err.len != 0 { return err; }

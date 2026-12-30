@@ -461,7 +461,7 @@ fn diffusion::incident(tree: const Tree&, grid: const ShadowGrid&, shaders: cons
 // Sample a compact radial kernel proportional to 1-d²/r². Project the
 // tangent disk back onto the real geometry and fall back to the original
 // sample at open boundaries or changes of object, material or facing.
-fn diffusion::gather(w: const World&, tree: const Tree&, grid: const ShadowGrid&, shaders: const Shading&,
+fn diffusion::gather(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&, shaders: const Shading&,
                      m: const Material&, f: const Finish&, view: const ViewTerms&, pt: const SamplePoint&, id: i32,
                      weights: const Lobes&, paired: bool, key: u32, sample: i64, spp: i64) -> float3 {
     let source = incident(tree,grid,shaders,f,view,pt,id,weights,paired,key,sample,spp);
@@ -486,9 +486,13 @@ fn diffusion::gather(w: const World&, tree: const Tree&, grid: const ShadowGrid&
             if hit.id < 0 || w.facets[id].object != w.facets[hit.id].object ||
                w.facets[id].material != w.facets[hit.id].material { continue; }
             let p = start-pt.g*hit.t;
-            let donor = surface(w,hit.id,p,-pt.g,hit.u,hit.v);
+            var donor = surface(w,hit.id,p,-pt.g,hit.u,hit.v);
             if donor.front != pt.front || dot(donor.g,pt.g) < 0.5 ||
                length_sq(p-pt.p) > radius*radius { continue; }
+            if m.normal_texture >= 0 {
+                let uv = if m.uv_sets.normal == 1 { donor.uv1 } else { donor.uv };
+                donor.n = mapped_normal(s,m,w,hit.id,uv,p,donor.n,view.wo);
+            }
             let light = incident(tree,grid,shaders,f,view,donor,hit.id,weights,paired,key,sample,spp);
             delta += (light-source)*axis;
         }
@@ -535,7 +539,7 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
             result += throughput*sun;
         }
         if diffusion_enabled(m) && look.kd != float3_0 && (shaders.lights.len > 0 || shaders.suns.len > 0) {
-            let delta = diffusion::gather(w,tree,grid,shaders,m,look,view,pt,id,weights,more || sharp,
+            let delta = diffusion::gather(s,w,tree,grid,shaders,m,look,view,pt,id,weights,more || sharp,
                                           key+(bounce as u32)*0x36ab29d7,sample,cfg.spp);
             result += throughput*delta;
             result = v(max(0.0,result.x),max(0.0,result.y),max(0.0,result.z));
