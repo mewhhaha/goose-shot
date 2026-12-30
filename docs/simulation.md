@@ -54,6 +54,8 @@ enables fixed steps with swept collision tests along the motion in each step.
 
 ## Draping a cloth
 
+For open triangle meshes, joined panels and sleeves, see [sewn garments](garment.md).
+
 [Silk](../examples/silk.goose) combines both simulation systems. A swept
 cord follows the four moving edges of the blue cloth. The film reuses its
 cloth cache as the camera moves and samples the particle field separately.

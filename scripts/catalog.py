@@ -61,6 +61,10 @@ MODULES = {
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
             "sample swing reach Delta Morph capture morph Influence Weights pair skin SurfacePin sample_pin"),
     "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),
+    "garment_bind": ("garment", "Fabric Settings Weld Seam Status Report Particle Edge Bend Stitch State reset bind"),
+    "garment": ("garment", "step solve surface bytes"),
+    "garment_sleeve": ("garment", "Sleeve Pattern sleeve sew"),
+    "garment_detail": ("garment", "Space DetailPin Detail bind_detail restore drape unpose"),
     "body_binding": ("rigid", "bind_body"),
     "rigid": ("rigid", "Shape Body Plane Impact Config Pose State reset solve pose transform"),
     "groom": ("groom", "Brush Stroke Style Dynamics Guide Knot State clear reset guide scatter solve point fibres"),
