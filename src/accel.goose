@@ -257,9 +257,6 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
     let ox = ray.origin.x;
     let oy = ray.origin.y;
     let oz = ray.origin.z;
-    let dx = ray.dir.x;
-    let dy = ray.dir.y;
-    let dz = ray.dir.z;
     let ix = ray.inv.x;
     let iy = ray.inv.y;
     let iz = ray.inv.z;
@@ -275,41 +272,54 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
     // Its children already test their own conservative bounds.
     var i: i32 = if nodes.len > 1 { 1 } else { 0 };
     while i < nodes.len {
-        let node .= nodes[i];
-        // The entire parent chain contains the origin. Every box
-        // there intersects at t = 0. The unsigned difference checks
-        // i <= anchor < skip without branching on each comparison.
-        if ((anchor-i) as! u32) < ((node.skip-i) as! u32) { i += 1; continue; }
-        // If any far face is behind the origin, the entire box is
-        // behind on that axis. Compare coordinates before computing
-        // slab distances. X/Y/Z fold to constants for each octant.
-        let fy = if Y() == 0 { node.hi.y } else { node.lo.y };
-        let fz = if Z() == 0 { node.hi.z } else { node.lo.z };
-        let fx = if X() == 0 { node.hi.x } else { node.lo.x };
-        let past_y = if Y() == 0 { oy > fy } else { oy < fy };
-        let past_z = if Z() == 0 { oz > fz } else { oz < fz };
-        let past_x = if X() == 0 { ox > fx } else { ox < fx };
-        if ((past_y as i32) | (past_z as i32) | (past_x as i32)) != 0 {
-            i = node.skip;
-            continue;
+        // Find the next leaf before loading any triangle data. Keeping
+        // this scan separate reduces register spills on the AOT path.
+        var found = false;
+        while i < nodes.len {
+            let node .= nodes[i];
+            // The entire parent chain contains the origin. Every box
+            // there intersects at t = 0. The unsigned difference checks
+            // i <= anchor < skip without branching on each comparison.
+            if ((anchor-i) as! u32) < ((node.skip-i) as! u32) { i += 1; continue; }
+            // If any far face is behind the origin, the entire box is
+            // behind on that axis. Compare coordinates before computing
+            // slab distances. X/Y/Z fold to constants for each octant.
+            let fy = if Y() == 0 { node.hi.y } else { node.lo.y };
+            let fz = if Z() == 0 { node.hi.z } else { node.lo.z };
+            let fx = if X() == 0 { node.hi.x } else { node.lo.x };
+            let past_y = if Y() == 0 { oy > fy } else { oy < fy };
+            let past_z = if Z() == 0 { oz > fz } else { oz < fz };
+            let past_x = if X() == 0 { ox > fx } else { ox < fx };
+            if ((past_y as i32) | (past_z as i32) | (past_x as i32)) != 0 {
+                i = node.skip;
+                continue;
+            }
+            // The three slabs now overlap [0,+infinity). Reject if a
+            // pair is disjoint or a slab starts beyond the current hit.
+            let ly = ((if Y() == 0 { node.lo.y } else { node.hi.y }) - oy) * iy;
+            let hy = (fy - oy) * iy;
+            let lz = ((if Z() == 0 { node.lo.z } else { node.hi.z }) - oz) * iz;
+            let hz = (fz - oz) * iz;
+            let lx = ((if X() == 0 { node.lo.x } else { node.hi.x }) - ox) * ix;
+            let hx = (fx - ox) * ix;
+            if ly > hz || lz > hy || ly > hx || lx > hy || lz > hx || lx > hz ||
+               ly > max_t || lz > max_t || lx > max_t {
+                i = node.skip;
+                continue;
+            }
+            i += 1;
+            if node.skip == i { // Only leaves skip exactly one node.
+                found = true;
+                break;
+            }
         }
-        // The three slabs now overlap [0,+infinity). Reject if a
-        // pair is disjoint or a slab starts beyond the current hit.
-        let ly = ((if Y() == 0 { node.lo.y } else { node.hi.y }) - oy) * iy;
-        let hy = (fy - oy) * iy;
-        let lz = ((if Z() == 0 { node.lo.z } else { node.hi.z }) - oz) * iz;
-        let hz = (fz - oz) * iz;
-        let lx = ((if X() == 0 { node.lo.x } else { node.hi.x }) - ox) * ix;
-        let hx = (fx - ox) * ix;
-        if ly > hz || lz > hy || ly > hx || lx > hy || lz > hx || lx > hz ||
-           ly > max_t || lz > max_t || lx > max_t {
-            i = node.skip;
-            continue;
-        }
-        i += 1;
-        if node.skip != i { continue; } // Only leaves skip exactly one node.
+        if !found { break; }
+        let node .= nodes[i-1];
         let first = node.range >> 3;
         let end = leaf_end(node.range, nodes, i, triangles.len);
+        let dx = ray.dir.x;
+        let dy = ray.dir.y;
+        let dz = ray.dir.z;
         for &tri in triangles[first..end] {
             if tri.id == ignore { continue; }
             let px = dy * tri.e2.z - dz * tri.e2.y;
@@ -322,12 +332,14 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
             let ay = oy - tri.p.y;
             let az = oz - tri.p.z;
             let u = (ax * px + ay * py + az * pz) * inv;
-            if u < 0.0 || u > 1.0 { continue; }
             let qx = ay * tri.e1.z - az * tri.e1.y;
             let qy = az * tri.e1.x - ax * tri.e1.z;
             let qz = ax * tri.e1.y - ay * tri.e1.x;
             let bary_v = (dx * qx + dy * qy + dz * qz) * inv;
-            if bary_v < 0.0 || bary_v + u > 1.0 { continue; }
+            // Compute both coordinates before branching. The second
+            // cross product can overlap the determinant division.
+            if ((u < 0.0) as i32 | (u > 1.0) as i32 |
+                (bary_v < 0.0) as i32 | (bary_v + u > 1.0) as i32) != 0 { continue; }
             let t = (tri.e2.x * qx + tri.e2.y * qy + tri.e2.z * qz) * inv;
             if t > 1.0e-6 && t < max_t {
                 id = tri.id;
