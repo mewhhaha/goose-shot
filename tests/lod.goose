@@ -119,6 +119,39 @@ fn seams() {
     assert(lod::draw(empty,chain,0) != "" && empty.instances.len == 0);
 }
 
+fn crease_threshold() {
+    // Rotation rounds the normal on each side of the folded strip
+    // independently. The 50 degree crease must remain wholly protected.
+    var source = Mesh {};
+    let theta: f32 = 50*PI/180;
+    for row in 13 {
+        for col in 9 {
+            let x: f32 = (col-4)*0.25;
+            let y: f32 = (row-6)*0.25;
+            let p = if x < 0 { v(x*trig::cos(theta),y,-x*trig::sin(theta)) } else { v(x,y,0) };
+            mesh_vertex(source,p,v(0,0,1),float2_0);
+        }
+        if row > 0 { mesh_strip(source,(row-1)*9,row*9,8); }
+    }
+    let goal = [lod::Target { 1 }];
+    for i in [1,37,93,123,167] {
+        var m = Mesh {};
+        let rotation = spin(normalize(v(1,2,3)),i*0.017453293);
+        assert(append_transformed(m,source,Transform { rotation:rotation }) == "");
+        var chain = lod::Chain {};
+        assert(lod::build(chain,m,goal) == "" && chain.features.hard_edges == 12);
+        var out = Mesh {};
+        assert(lod::extract(out,chain,1) == "");
+        for row in 13 {
+            var found = false;
+            for p in out.positions { if m.positions[row*9+4] == p { found = true; break; } }
+            assert(found);
+        }
+        assert(lod::build(chain,m,goal,lod::Settings { hard_angle:50.01 }) == "");
+        assert(chain.features.hard_edges == 0);
+    }
+}
+
 fn limits() {
     var m = Mesh {};
     box(m,float3_1);
@@ -163,5 +196,6 @@ fn limits() {
 
 fn main() {
     seams();
+    crease_threshold();
     limits();
 }

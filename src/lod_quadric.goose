@@ -144,7 +144,9 @@ fn initialize(s: State&, m: const Mesh&, cfg: Settings, slots: const i64[:]) -> 
         s.points[id].fixed = true;
     }
     let degrees: f64 = cfg.hard_angle;
-    let threshold = trig::cos(degrees*PI/180);
+    // Match bevel selection at the threshold. A rotated f32 mesh can put
+    // different segments of the very same crease on either side of it.
+    let threshold = trig::cos(max(0.0,degrees*PI/180-1e-6));
     var edges = dictionary<i64,i32> {};
     s.corners.resize(m.faces.len*3,Corner { -1 });
     for f,index in m.faces {

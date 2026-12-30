@@ -53,7 +53,8 @@ level continues the same reduction.
   sockets or exact attachment points.
 - Boundary vertices, exact coincident render splits, endpoints of material
   transitions and sharp edges stay fixed. The default `hard_angle` is 50
-  degrees between adjacent geometric face normals. All render copies at
+  degrees between adjacent geometric face normals, with the same one
+  microradian threshold tolerance as beveling. All render copies at
   a UV, normal or color seam retain their original attributes.
 - Moving vertices interpolate normals, UVs, optional UV1 and linear RGBA.
   An edge must pass the local manifold link test. Surviving faces must keep
