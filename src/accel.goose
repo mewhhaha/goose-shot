@@ -1,6 +1,6 @@
 // Nodes follow depth-first order. A miss jumps over an entire subtree
-// through skip. Interiors have first == end, leaves own a contiguous range
-// of triangles. Rays need neither recursion nor a stack.
+// through skip. A leaf skips exactly one node and owns a contiguous
+// range of triangles. Rays need neither recursion nor a stack.
 import .world;
 
 struct Bounds {
@@ -10,11 +10,14 @@ struct Bounds {
 struct Bin { box: Bounds = Bounds {}, count: i64 = 0 }
 struct Primitive { box: Bounds, center: float3, id: i32 }
 struct Triangle { p: float3, e1: float3, e2: float3, id: i32 }
-struct Node { corners: float3[2], skip: i32, first: i32, end: i32 }
+// A 32-byte node stores a triangle offset and a three-bit count.
+// For an oversized leaf the next node starts at its exclusive end.
+struct Node { lo: float3, hi: float3, skip: i32, range: u32 }
 
 root struct Tree {
     nodes: Node[>..] = [],
     triangles: Triangle[>..] = [],
+    parents: i32[>..] = [], // Parent of the leaf containing each original facet.
 }
 
 fn min3(a: float3, b: float3) -> float3 { v(min(a.x,b.x), min(a.y,b.y), min(a.z,b.z)) }
@@ -119,7 +122,7 @@ fn partition(parts: Primitive[:], box: Bounds, centers: Bounds) -> i64 {
     return split_at(parts, axis, start + cut / scale);
 }
 
-recursive fn build_branch(tree: Tree&, w: const World&, parts: Primitive[:], level: i64) {
+recursive fn build_branch(tree: Tree&, w: const World&, parts: Primitive[:], level: i64, parent: i32 = -1) {
     var box = Bounds {};
     var centers = Bounds {};
     for &p in parts {
@@ -138,18 +141,19 @@ recursive fn build_branch(tree: Tree&, w: const World&, parts: Primitive[:], lev
     let lo = float3 { box.lo.x - px, box.lo.y - py, box.lo.z - pz };
     let hi = float3 { box.hi.x + px, box.hi.y + py, box.hi.z + pz };
     let at = tree.nodes.len;
-    let first = tree.triangles.len as i32;
-    tree.nodes.push(Node { [lo, hi], 0, first, first });
+    let first = tree.triangles.len as u32;
+    tree.nodes.push(Node { lo, hi, 0, first << 3 });
     var split = 0;
     if parts.len > 4 && level < 48 { split = partition(parts, box, centers); }
     if split > 0 && split < parts.len {
         // The high side comes first for the default +Z, Y-up camera.
-        build_branch(tree, w, parts[split..], level+1);
-        build_branch(tree, w, parts[..split], level+1);
+        build_branch(tree, w, parts[split..], level+1, at as i32);
+        build_branch(tree, w, parts[..split], level+1, at as i32);
     } else {
         let vertices = w.vertices[..];
         let faces = w.facets[..];
         for &p in parts {
+            tree.parents[p.id] = parent;
             let f .= faces[p.id].idx;
             let a .= vertices[f.x].p;
             let b .= vertices[f.y].p;
@@ -158,7 +162,7 @@ recursive fn build_branch(tree: Tree&, w: const World&, parts: Primitive[:], lev
             let e2 = float3 { c.x - a.x, c.y - a.y, c.z - a.z };
             tree.triangles.push(Triangle { a, e1, e2, p.id });
         }
-        tree.nodes[at].end = tree.triangles.len as i32;
+        if parts.len <= 7 { tree.nodes[at].range |= parts.len as u32; }
     }
     tree.nodes[at].skip = tree.nodes.len as i32;
 }
@@ -166,6 +170,9 @@ recursive fn build_branch(tree: Tree&, w: const World&, parts: Primitive[:], lev
 fn build_tree(tree: Tree&, w: const World&) {
     let vertices = w.vertices[..];
     let faces = w.facets[..];
+    // The 29-bit offset exceeds the capacity of a 1 GiB triangle stack.
+    assert(faces.len <= 1 << 29);
+    tree.parents.resize(faces.len,-1);
     tree.nodes.clear();
     tree.triangles.clear();
     if faces.len == 0 { return; }
@@ -197,7 +204,7 @@ inline fn reciprocal(d: f32) -> f32 { 1.0 / d }
 // three function arguments so that every node uses fixed offsets.
 struct RayQuery {
     origin: float3, dir: float3, inv: float3,
-    limit: f32, ignore: i32, any_hit: bool,
+    limit: f32, ignore: i32, any_hit: bool, anchor: i32,
 }
 
 inline fn octant_lo() -> i64 { 0 }
@@ -206,7 +213,8 @@ inline fn octant_hi() -> i64 { 1 }
 fn trace(tree: const Tree&, origin: float3, dir: float3, limit: f32,
          ignore: i32, any_hit: bool) -> Hit {
     let inv = float3 { reciprocal(dir.x), reciprocal(dir.y), reciprocal(dir.z) };
-    let ray = RayQuery { origin, dir, inv, limit, ignore, any_hit };
+    let anchor = source_node(tree, origin, ignore, limit);
+    let ray = RayQuery { origin, dir, inv, limit, ignore, any_hit, anchor };
     if inv.x < 0.0 { return trace_y(tree, ray, octant_hi); }
     return trace_y(tree, ray, octant_lo);
 }
@@ -219,6 +227,26 @@ inline fn trace_y<X>(tree: const Tree&, ray: const RayQuery&) -> Hit {
 inline fn trace_z<X, Y>(tree: const Tree&, ray: const RayQuery&) -> Hit {
     if ray.inv.z < 0.0 { return trace_octant(tree, ray, X, Y, octant_hi); }
     return trace_octant(tree, ray, X, Y, octant_lo);
+}
+
+// A secondary ray often starts in the parent of its source leaf.
+// Check the actual offset position, since a grazing ray can start
+// outside that box. Missing hints fall back to ordinary traversal.
+fn source_node(tree: const Tree&, p: float3, ignore: i32, limit: f32) -> i32 {
+    if ignore < 0 || ignore >= tree.parents.len || limit < 0.0 { return -1; }
+    let i = tree.parents[ignore];
+    if i < 0 { return -1; }
+    let box .= tree.nodes[i];
+    if p.x < box.lo.x || p.y < box.lo.y || p.z < box.lo.z ||
+       p.x > box.hi.x || p.y > box.hi.y || p.z > box.hi.z { return -1; }
+    i
+}
+
+inline fn leaf_end(range: u32, nodes: const Node[:], next: i64, size: i64) -> u32 {
+    let count = range & 7;
+    if count > 0 { return (range >> 3) + count; }
+    if next < nodes.len { return nodes[next].range >> 3; }
+    size as u32
 }
 
 // Möller-Trumbore with two-sided triangles. Ignore the originating facet
@@ -237,6 +265,7 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
     let iz = ray.inv.z;
     let ignore = ray.ignore;
     let any_hit = ray.any_hit;
+    let anchor = ray.anchor;
     var id: i32 = -1;
     var max_t = ray.limit;
     var hu: f32 = 0.0;
@@ -247,12 +276,16 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
     var i: i32 = if nodes.len > 1 { 1 } else { 0 };
     while i < nodes.len {
         let node .= nodes[i];
+        // The entire parent chain contains the origin. Every box
+        // there intersects at t = 0. The unsigned difference checks
+        // i <= anchor < skip without branching on each comparison.
+        if ((anchor-i) as! u32) < ((node.skip-i) as! u32) { i += 1; continue; }
         // If any far face is behind the origin, the entire box is
         // behind on that axis. Compare coordinates before computing
         // slab distances. X/Y/Z fold to constants for each octant.
-        let fy = node.corners[1-Y()].y;
-        let fz = node.corners[1-Z()].z;
-        let fx = node.corners[1-X()].x;
+        let fy = if Y() == 0 { node.hi.y } else { node.lo.y };
+        let fz = if Z() == 0 { node.hi.z } else { node.lo.z };
+        let fx = if X() == 0 { node.hi.x } else { node.lo.x };
         let past_y = if Y() == 0 { oy > fy } else { oy < fy };
         let past_z = if Z() == 0 { oz > fz } else { oz < fz };
         let past_x = if X() == 0 { ox > fx } else { ox < fx };
@@ -262,11 +295,11 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
         }
         // The three slabs now overlap [0,+infinity). Reject if a
         // pair is disjoint or a slab starts beyond the current hit.
-        let ly = (node.corners[Y()].y - oy) * iy;
+        let ly = ((if Y() == 0 { node.lo.y } else { node.hi.y }) - oy) * iy;
         let hy = (fy - oy) * iy;
-        let lz = (node.corners[Z()].z - oz) * iz;
+        let lz = ((if Z() == 0 { node.lo.z } else { node.hi.z }) - oz) * iz;
         let hz = (fz - oz) * iz;
-        let lx = (node.corners[X()].x - ox) * ix;
+        let lx = ((if X() == 0 { node.lo.x } else { node.hi.x }) - ox) * ix;
         let hx = (fx - ox) * ix;
         if ly > hz || lz > hy || ly > hx || lx > hy || lz > hx || lx > hz ||
            ly > max_t || lz > max_t || lx > max_t {
@@ -275,8 +308,9 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
         }
         i += 1;
         if node.skip != i { continue; } // Only leaves skip exactly one node.
-        for j in node.first..node.end {
-            let tri .= triangles[j];
+        let first = node.range >> 3;
+        let end = leaf_end(node.range, nodes, i, triangles.len);
+        for &tri in triangles[first..end] {
             if tri.id == ignore { continue; }
             let px = dy * tri.e2.z - dz * tri.e2.y;
             let py = dz * tri.e2.x - dx * tri.e2.z;

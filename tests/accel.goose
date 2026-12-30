@@ -111,9 +111,15 @@ fn check_rays() {
     var covered = 0;
     for &node, i in tree.nodes {
         assert(node.skip > i && node.skip <= tree.nodes.len);
-        if node.first == node.end { continue; }
-        assert(node.skip == i + 1 && node.first == covered);
-        covered = node.end;
+        if node.skip != i + 1 { continue; }
+        let first = node.range >> 3;
+        let end = leaf_end(node.range, tree.nodes, i+1, tree.triangles.len);
+        assert(first == covered && end > first);
+        for &tri in tree.triangles[first..end] {
+            let parent = tree.parents[tri.id];
+            assert(parent >= 0 && parent < i && tree.nodes[parent].skip > i);
+        }
+        covered = end;
     }
     assert(covered == tree.triangles.len);
 
@@ -134,6 +140,20 @@ fn check_rays() {
         assert(abs(nearest.u - h.u) < 0.00005 && abs(nearest.v - h.v) < 0.00005);
     }
     assert(hits > 80 && hits < 500);
+
+    // Check both hit modes against a full walk from the same surface.
+    for &tri in tree.triangles {
+        let start = tri.p + (tri.e1 + tri.e2)*0.25;
+        let d = point(seed);
+        let parent = tree.parents[tri.id];
+        assert(source_node(tree,start,tri.id,10.0) == parent);
+        for any in [true,false] {
+            let h = trace(tree,start,d,10.0,tri.id,any);
+            tree.parents[tri.id] = -1;
+            assert(trace(tree,start,d,10.0,tri.id,any) == h);
+            tree.parents[tri.id] = parent;
+        }
+    }
 }
 
 // Exercise angular bins and reduced per-face candidate sets on overlapping,
