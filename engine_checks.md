@@ -6,6 +6,11 @@ first domino in Godot, resets the row and switches to clip playback.
 The Wayfinder check changes the shield's team material in Godot and
 compares its response to a moving light in Blender.
 
+To check an existing delivery, run
+`./goose-shot assets --verify DIR --godot` on a
+[portable bundle](assets.md#package-and-verify-a-handoff). This checks
+the supplied files in a temporary project and leaves them unchanged.
+
 ## Set up the tools
 
 Run `./goose-shot setup` from the repository root. The full suite uses

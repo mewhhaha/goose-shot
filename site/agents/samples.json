@@ -1,0 +1,247 @@
+[
+  {
+    "degrees": 0,
+    "turn": "0",
+    "images": {
+      "beauty": "beauty-0.png",
+      "occlusion": "occlusion-0.png",
+      "masks": "masks-0.png"
+    },
+    "visible": 47343,
+    "isolated": 51935,
+    "blockers": [
+      {
+        "path": "/Wayfinder/Rim",
+        "pixels": 4592
+      }
+    ]
+  },
+  {
+    "degrees": 15,
+    "turn": "0.26",
+    "images": {
+      "beauty": "beauty-15.png",
+      "occlusion": "occlusion-15.png",
+      "masks": "masks-15.png"
+    },
+    "visible": 46833,
+    "isolated": 51423,
+    "blockers": [
+      {
+        "path": "/Wayfinder/Rim",
+        "pixels": 4590
+      }
+    ]
+  },
+  {
+    "degrees": 30,
+    "turn": "0.52",
+    "images": {
+      "beauty": "beauty-30.png",
+      "occlusion": "occlusion-30.png",
+      "masks": "masks-30.png"
+    },
+    "visible": 43265,
+    "isolated": 47732,
+    "blockers": [
+      {
+        "path": "/Wayfinder/Rim",
+        "pixels": 4467
+      }
+    ]
+  },
+  {
+    "degrees": 45,
+    "turn": "0.79",
+    "images": {
+      "beauty": "beauty-45.png",
+      "occlusion": "occlusion-45.png",
+      "masks": "masks-45.png"
+    },
+    "visible": 36407,
+    "isolated": 40586,
+    "blockers": [
+      {
+        "path": "/Wayfinder/Rim",
+        "pixels": 4179
+      }
+    ]
+  },
+  {
+    "degrees": 60,
+    "turn": "1.05",
+    "images": {
+      "beauty": "beauty-60.png",
+      "occlusion": "occlusion-60.png",
+      "masks": "masks-60.png"
+    },
+    "visible": 27003,
+    "isolated": 30640,
+    "blockers": [
+      {
+        "path": "/Wayfinder/Rim",
+        "pixels": 3637
+      }
+    ]
+  },
+  {
+    "degrees": 75,
+    "turn": "1.31",
+    "images": {
+      "beauty": "beauty-75.png",
+      "occlusion": "occlusion-75.png",
+      "masks": "masks-75.png"
+    },
+    "visible": 15670,
+    "isolated": 18729,
+    "blockers": [
+      {
+        "path": "/Wayfinder/Rim",
+        "pixels": 3059
+      }
+    ]
+  },
+  {
+    "degrees": 90,
+    "turn": "1.57",
+    "images": {
+      "beauty": "beauty-90.png",
+      "occlusion": "occlusion-90.png",
+      "masks": "masks-90.png"
+    },
+    "visible": 5593,
+    "isolated": 8006,
+    "blockers": [
+      {
+        "path": "/Wayfinder/Rim",
+        "pixels": 2413
+      }
+    ]
+  },
+  {
+    "degrees": 105,
+    "turn": "1.83",
+    "images": {
+      "beauty": "beauty-105.png",
+      "occlusion": "occlusion-105.png",
+      "masks": "masks-105.png"
+    },
+    "visible": 0,
+    "isolated": 11094,
+    "blockers": [
+      {
+        "path": "/Wayfinder/Rim",
+        "pixels": 6875
+      },
+      {
+        "path": "/Wayfinder/Grip",
+        "pixels": 4219
+      }
+    ]
+  },
+  {
+    "degrees": 120,
+    "turn": "2.09",
+    "images": {
+      "beauty": "beauty-120.png",
+      "occlusion": "occlusion-120.png",
+      "masks": "masks-120.png"
+    },
+    "visible": 0,
+    "isolated": 22990,
+    "blockers": [
+      {
+        "path": "/Wayfinder/Grip",
+        "pixels": 16903
+      },
+      {
+        "path": "/Wayfinder/Rim",
+        "pixels": 6087
+      }
+    ]
+  },
+  {
+    "degrees": 135,
+    "turn": "2.36",
+    "images": {
+      "beauty": "beauty-135.png",
+      "occlusion": "occlusion-135.png",
+      "masks": "masks-135.png"
+    },
+    "visible": 0,
+    "isolated": 34246,
+    "blockers": [
+      {
+        "path": "/Wayfinder/Grip",
+        "pixels": 28765
+      },
+      {
+        "path": "/Wayfinder/Rim",
+        "pixels": 5481
+      }
+    ]
+  },
+  {
+    "degrees": 150,
+    "turn": "2.62",
+    "images": {
+      "beauty": "beauty-150.png",
+      "occlusion": "occlusion-150.png",
+      "masks": "masks-150.png"
+    },
+    "visible": 0,
+    "isolated": 42305,
+    "blockers": [
+      {
+        "path": "/Wayfinder/Grip",
+        "pixels": 37667
+      },
+      {
+        "path": "/Wayfinder/Rim",
+        "pixels": 4638
+      }
+    ]
+  },
+  {
+    "degrees": 165,
+    "turn": "2.88",
+    "images": {
+      "beauty": "beauty-165.png",
+      "occlusion": "occlusion-165.png",
+      "masks": "masks-165.png"
+    },
+    "visible": 0,
+    "isolated": 47472,
+    "blockers": [
+      {
+        "path": "/Wayfinder/Grip",
+        "pixels": 43515
+      },
+      {
+        "path": "/Wayfinder/Rim",
+        "pixels": 3957
+      }
+    ]
+  },
+  {
+    "degrees": 180,
+    "turn": "3.14",
+    "images": {
+      "beauty": "beauty-180.png",
+      "occlusion": "occlusion-180.png",
+      "masks": "masks-180.png"
+    },
+    "visible": 0,
+    "isolated": 49814,
+    "blockers": [
+      {
+        "path": "/Wayfinder/Grip",
+        "pixels": 45890
+      },
+      {
+        "path": "/Wayfinder/Rim",
+        "pixels": 3924
+      }
+    ]
+  }
+]

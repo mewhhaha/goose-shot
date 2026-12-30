@@ -1,7 +1,9 @@
 # Find a Goose Shot API
 
-Use `./goose-shot catalog` to browse the functions and types you can use in
-a film. This optional command uses Python 3 and its standard library. Run
+Start with [recipes](recipes.md) for a whole task such as checking a
+character's movement or exporting a prop. Use `./goose-shot catalog` to
+browse the functions and types available in a film.
+This optional command uses Python 3 and its standard library. Run
 it before setup or while another film renders. It reads the local sources
 without downloading tools, compiling a film or writing a cache.
 
@@ -11,11 +13,14 @@ without downloading tools, compiling a film or writing a cache.
 ./goose-shot catalog Material.roughness
 ./goose-shot catalog glb import
 ./goose-shot catalog sim::cloth --kind fn
+./goose-shot catalog volume::splat --limit 1
 ```
 
 With no query, the catalog lists names grouped by source module. A search
-shows signatures, source lines, a related guide and, when available, a
-place to see the name in an example film. Each search word must match.
+shows signatures, source lines, a related guide and, when available,
+concrete uses. For example, `volume::splat` links to a call in the
+[flare study](../studies/flare.goose) and a shorter [volume example](volume.md).
+Each search word must match.
 Matching ignores case and accepts parts of names, argument types, fields,
 descriptions and module names. Start with `rig::` to search only that
 namespace. Exact spellings come first. Use `--kind fn`,
@@ -67,6 +72,13 @@ matches returns `[]`. Only an explicit `--limit` truncates JSON output.
 | `guide` | Related guide path relative to the repository |
 | `description` | Short usage note or source comment when available |
 | `example` | Example film path and line for this name, or `null`. Overloads share the same example |
+| `usages` | Array of `kind`, checkout-relative `path`, one-based `line` and trimmed `code`. Empty if no use was found |
+
+The index looks for calls, struct literals and enum selections in Goose
+source and fenced Goose snippets. It shows the first use per kind
+(`example`, `study` or `guide`), falling back to a `test` when necessary.
+These are spelling matches. Check the signature for the overload and
+context that apply to your film.
 
 The [catalog script](../scripts/catalog.py) selects film authoring symbols
 and reads declarations directly from the current checkout. It skips

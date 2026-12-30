@@ -30,6 +30,26 @@ If the Wasm bytes, wtime compiler, flags and last executable
 still match, `scripts/build` reuses that executable. Delete its `.aot`
 sidecar and run `./goose-shot build FILM` to force a fresh native compilation.
 
+## Isolate concurrent builds
+
+Give each running job its own `SHOT_WORKER` name. For example, two films
+named `scene.goose` can render concurrently from the same directory.
+
+```sh
+SHOT_WORKER=props ./goose-shot props/scene.goose --at f0 &
+SHOT_WORKER=rig ./goose-shot rig/scene.goose --at f0 &
+wait
+```
+
+Each job keeps its executable, Wasm, compiler cache and implicit still or
+movie under `build/workers/NAME/`. The first still above is
+`build/workers/props/scene.png`. A worker name can contain up to 96 letters,
+digits, dots, dashes or underscores and must start with a letter, digit or
+underscore. Use different names for simultaneous jobs. Choose separate
+destinations for explicit paths such as `--still` and `--export`. These,
+asset manifests and a manually set `SHOT_WASM_CACHE` keep their usual paths.
+Working directories and runtime inputs stay the same.
+
 ## Build for another CPU
 
 `SHOT_CPU=native` lets wtime select instructions for the local machine.
@@ -75,13 +95,26 @@ camera in `draw`.
 
 This copies the Wayfinder film and rewrites its imports relative to
 `films/`. It still uses this checkout's `src/` and `studies/` packages,
-so edits to shared modules reach the copy too. Only the film source is
-copied. Runtime asset paths stay relative to your working directory.
-Run `rig/dialogue`, `rig/mocap`, `rig/postmark` and their copies from
-the checkout root to read the cue and motion files under `examples/rig/`.
-For `game/breakwater`, the camera and lights come from
-`examples/game/breakwater.glb`. When running from another directory,
-keep the required inputs at these same relative paths.
+so edits to shared modules reach the copy too. By default only the film
+source is copied. Runtime paths stay relative to your working directory,
+including `examples/game/breakwater.glb` for Breakwater and the cues or
+motion files for `rig/dialogue`, `rig/mocap` and `rig/postmark`.
+
+To work from a separate project, run the launcher from that directory
+and add `--with-assets` (Python 3). For example, set `SHOT` to the absolute
+path of the launcher, then run
+
+```sh
+"$SHOT" new films/harbor.goose game/breakwater --with-assets
+"$SHOT" films/harbor.goose --at f0 --still build/harbor.png
+```
+
+This creates `films/harbor.goose` and `examples/game/breakwater.glb` under
+the current directory. Identical data is reused. A different file, a
+symbolic link in the runtime path or an existing film stops creation.
+Use plain `new` to keep custom inputs. With Python available, it reports
+which files to copy if any are missing. `list --json` lists the required
+inputs for each template.
 
 ## Review motion quickly
 
@@ -174,10 +207,30 @@ returns a compact row-major array of linear RGB values. Check user-supplied
 rectangles with `valid_window(area, settings.width, settings.height)`
 before rendering. Omit the window to render the full frame.
 
+## Check settings before rendering
+
+```sh
+./goose-shot orbit --info --draft
+./goose-shot celadon --params --set glaze=0.16
+```
+
+`--info` reports the film title, length, frame rate and effective render
+settings as JSON. `--params` lists the controls with their current values
+and bounds. Put either flag anywhere in the command. The first example
+reports 320 × 180, and the second shows a glaze value of 0.16.
+
+Add `--json` to `--params` or `--lint` for [parameter bounds, effective
+values, checked frames and structured errors](diagnostics.md).
+
+The film validates the full command before printing settings, help or
+the reader list. Invalid options return status 2 with no standard output.
+A query can include output paths without writing files or creating
+directories. It skips loading inputs and drawing the scene. Run other
+inspections, timing and streaming separately.
+
 ## Select and inspect a pose
 
 ```sh
-./goose-shot celadon --info
 ./goose-shot celadon --lint
 ./goose-shot orbit --qa --qa-object 1 --qa-margin 12 --qa-strict
 ./goose-shot celadon --range 12:20 --scout
@@ -185,7 +238,7 @@ before rendering. Omit the window to render the full frame.
 ./goose-shot celadon --at f57 --set lift=200 --set key_x=-3.1 --still build/lift.png
 ```
 
-`--info` is JSON. `--lint` builds and checks geometry, material and camera data for every selected frame. `--scout` reports projected instance bounds and whether vertices fall outside the view. Clipping is normal for studio floors and backdrops. `--pick` traces the center ray for one pixel and prints the object, material, triangle, axial depth, shading normal and UV. Use these commands before committing to a long render.
+`--lint` builds and checks geometry, material and camera data for every selected frame. `--scout` reports projected instance bounds and whether vertices fall outside the view. Clipping is normal for studio floors and backdrops. `--pick` traces the center ray for one pixel and prints the object, material, triangle, axial depth, shading normal and UV. Use these commands before committing to a long render.
 
 For [framing and continuity checks](qa.md), `--qa` examines the selected poses without rendering. The example above follows object 1, the orange sphere, through every frame and checks a 12-pixel inset. It emits one JSON line per pose and a summary. With `--qa-strict`, any finding sets the exit status to 3.
 

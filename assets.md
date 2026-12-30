@@ -15,6 +15,96 @@ Python 3.9+ on Linux coordinates the build. Each film still uses
 `scripts/build`, goose-to-wasm and wtime. All drawing, posing, texture
 work, budget checks and exports run inside the compiled Goose film.
 
+## Plan and select assets
+
+```sh
+./goose-shot assets game-assets.json --plan
+./goose-shot assets game-assets.json --only ring --plan
+./goose-shot assets game-assets.json --only ring
+```
+
+`--plan` (also `--dry-run`) prints JSON without launching a compiler,
+reader or exporter and without creating directories, receipts or output
+claims. It works before setup. Use `--only ID [ID ...]` to select jobs
+and their transitive prerequisites. Repeated selections combine.
+`--clean` applies to the selected set.
+
+Each entry in `plan` gives the asset `id`, `film`, known compiler
+`sources`, runtime `inputs`, `outputs`, `depends_on`, `generated_inputs`,
+an `action`, a machine-readable `reason` and a related `path` when
+available. All paths are relative to the manifest directory. The lists
+include dependencies from the last successful discovery. A cold plan
+only knows the film, declared paths and external glTF references.
+A cache hit also lists pose-dependent Godot files.
+
+| Action | Meaning |
+| --- | --- |
+| `build` | Compilation or export is needed. Look for reasons such as `film_not_cached`, `toolchain_unavailable`, `source_changed`, `settings_changed`, `input_changed`, `reader_input_changed` or `output_missing`. |
+| `skip` | Compiler inputs, declared settings, input files and output hashes match. |
+| `check` | A prerequisite is pending. Recreating a damaged GLB may reproduce the exact bytes that the icon already uses. The real build checks its hash. |
+| `failed` or `blocked` | Check `errors` and `blocked` for problems already visible before compilation. |
+
+### Use a generated model
+
+Save the following as `props.json` in the repository root. Run
+`./goose-shot assets props.json --only icon`. Even with the icon
+listed first, the builder exports the model before reading it.
+
+```json
+{
+  "version": 1,
+  "assets": [
+    {
+      "id": "icon",
+      "depends_on": ["prop"],
+      "film": "examples/orbit.goose",
+      "input": "build/props/prop.glb",
+      "outputs": [
+        {"kind": "still", "path": "build/props/icon.png", "options": {"size": "96x96", "fit": true}}
+      ]
+    },
+    {
+      "id": "prop",
+      "film": "examples/orbit.goose",
+      "outputs": [{"kind": "model", "path": "build/props/prop.glb"}]
+    }
+  ]
+}
+```
+
+Declare the producer's ID directly in `depends_on` and reference its
+declared file as a runtime input, for example in `input`, `maps` or
+`inputs`. The ID controls order. The file's contents control cache
+invalidation. Compiler imports, embedded files, implicit custom reader
+dependencies and pose-dependent shader filenames stay protected.
+Declare other runtime reads explicitly in `inputs` so they are protected
+even on a cold subset build. The builder checks declared paths and
+known dependencies of omitted jobs without running those films.
+
+A cycle or unknown ID fails the whole manifest. An individual failure
+blocks its dependents even if a previous good file still exists. Those
+IDs appear in `failed` and `blocked` maps each to the direct prerequisites
+that failed. Independent jobs continue. For output errors,
+`diagnostics` includes the asset, zero-based output index, path,
+arguments and message.
+
+### Share output directories
+
+Manifests in the same directory coordinate through the project lock and
+`build/.shot-assets/owners.json`. A regular build registers every declared
+destination, including reports, implicit sidecars and shader namespaces,
+even for a subset build. Conflicts identify the path and both owners.
+Planning checks existing claims without updating them. `--clean` respects
+ownership.
+
+When upgrading, run each existing manifest once, starting with the
+intended owner of any shared path. Give variants separate destinations.
+To transfer a path, remove the old declaration and run its manifest
+again before building the new owner. Removing a retired manifest also
+releases its claims on the next build. Neither action removes old output
+files. Separate project directories and checkouts have independent
+registries. Deleting the project cache forgets local claims.
+
 ## Manifest version 1
 
 An asset ID groups outputs that must succeed together. This minimal
@@ -63,7 +153,7 @@ manifest fits beside a project's films and art directory.
   same-stem JSON. For `godot`, `decals` and `vat`, see [effects
   bundles](#effects-bundles). Use unique paths for every output, including sidecars
   and reports. The builder checks declared paths before compilation.
-  The builder then compiles each film or reads its cached dependency list.
+  The builder compiles selected films or reads their cached dependency lists.
   It checks compiler inputs such as images loaded with `embed_file` and
   extra inputs reported by [custom readers](readers.md) against the full
   set of destinations. For example, an atlas cannot replace a PNG
@@ -105,7 +195,8 @@ For a Godot bundle named `guard.glb`, reserve the sibling names
 is a nonnegative index. The selected pose determines which files it
 generates. The build hashes and publishes the files referenced by the
 bindings, including shared textures. Files left over from older poses
-are left on disk. Follow the current JSON when packaging the game.
+are left on disk. [Package the current files](#package-and-verify-a-handoff)
+or follow the current JSON when copying them into a game.
 Budget reports apply to plain models and animations. The builder rejects
 budget profiles on shader and decal bundles. Limit VAT size separately
 with `vat-mib` and `vat-limit`.
@@ -122,6 +213,83 @@ remain available. Restore the original limit to reuse those good files.
 Run `python3 tests/asset_bundles.py` to check these cases in a temporary
 project.
 
+## Package and verify a handoff
+
+The following example delivers just the shield and its runtime files.
+Use a fresh destination. Move the entire directory to the receiving
+project before checking it.
+
+```sh
+./goose-shot assets game-effects.json --only guard --package build/shield-kit
+mv build/shield-kit build/received-shield
+./goose-shot assets --verify build/received-shield
+./goose-shot assets --verify build/received-shield --godot
+```
+
+`--package DIR` uses the manifest's working directory. It runs the
+incremental build, includes prerequisites and publishes the directory
+only when all selected jobs succeed. The builder checks copied files
+against the current receipts under the project lock. An obsolete shader
+from a previous pose stays in the work area. A failed build never
+packages previous good files as a new release. Choose a destination
+outside the output files and cache. Existing destinations are refused.
+
+The result includes `bundle.manifest` and a file count. Inside the
+directory, `bundle.json` uses format `goose-shot.bundle`, version 1.
+
+* `build` records the CPU setting, debug mode and both compiler hashes.
+* `assets` lists IDs in dependency order, film names, common arguments,
+  budget settings and each output's kind, relative path, arguments,
+  optional report and required Godot adapters. A film outside the project
+  is identified by its filename. These settings describe the build.
+  Rebuilding still requires the source project and its inputs.
+* `files` gives the relative path, role, byte count and SHA-256 of every
+  delivered file except the index. Asset files under `files/` retain
+  their project paths, keeping bindings and textures beside their GLB.
+  Shared scripts, runtime shaders and their license use `godot/`.
+
+For the example above, the receiving project can use
+`preload("res://godot/goose_shader.gd")` and
+`load_bundle("res://files/build/game/guard")` after copying both
+subdirectories into its project root. See the [shader guide](shader_godot.md)
+for runtime access and Godot export settings.
+
+### What the checks prove
+
+`--verify DIR` reads a directory relative to the **current** working
+directory. It requires Python and this launcher. It never consults a
+film, compiler or build cache. It checks sizes and hashes, derives the
+required files from output kinds and actual bindings, and rejects
+missing files, unlisted files, path aliases and symbolic links. A file
+can match its hash and still refer to the wrong mesh. Keep a trusted
+copy of the index if you need to detect deliberate replacement.
+
+Use `--godot` with trusted bundles and Godot 4.7.2 on PATH, or set
+`GODOT` to its absolute path. The checker copies the verified files into
+a temporary project and compares runtime adapter code to the installed
+checkout before loading it. Use the matching Goose Shot version. No
+examples are regenerated. The package stays unchanged.
+
+| Output | Headless check |
+| --- | --- |
+| GLB or embedded glTF | Instantiate the scene. When present, load live bodies and switch a material variant. |
+| Animation | Seek the imported clip at the start, midpoint and end. Apply animated color tracks when present. |
+| Godot shaders or decals | Match material overrides to the actual mesh nodes. Advance the live shader clock. |
+| VAT | Load vertex textures, seek to the middle and sample a vertex. |
+| Sprite atlas or PNG | Construct sprite frames with timing and pivot data, or decode a still. |
+
+`verified.godot.checked` lists the exercised outputs and measurements.
+OBJ, EXR, PFM and PPM receive file checks and appear under
+`verified.godot.file_only`. Requesting Godot for a bundle with no
+supported outputs fails. Headless checks do not compare rendered
+pixels or establish artistic quality. For graphical comparisons see
+[engine checks](engine_checks.md). Failures exit 2 with JSON errors.
+
+Run `python3 tests/asset_handoff.py --godot` for the relocation test.
+It removes the source project, disables the compilers, checks every
+output kind and rehashes a deliberately incorrect material binding to
+confirm the receiving engine detects the mismatch.
+
 ## Incremental builds and recovery
 
 The builder stores local receipts and compiled films under
@@ -137,6 +305,14 @@ sidecars and damaged models therefore trigger a rebuild. If an editor
 saves a source after the compiler has read it but before the builder
 records the result, the builder rejects the stale result. Rerun the
 command to compile the updated file.
+
+For [custom readers](readers.md#track-related-files), the builder also
+compares each reported buffer with its file, checks that the same file
+has consistent contents across outputs and checks it again at publication.
+If another editor saves the palette during a model or thumbnail export,
+a mismatch rejects the group and keeps the previous receipt. Rerun after
+the save finishes. Use `--clean` once if an older builder may have
+published a mixed set.
 
 List custom runtime reads in `inputs`. When changing module search paths
 or build plugins outside the recorded compiler dependencies, use
