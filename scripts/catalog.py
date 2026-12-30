@@ -16,6 +16,7 @@ MODULES = {
     "impostor": ("impostors", "Ring ViewData RingBake bake_ring save_ring ring_index"),
     "octahedral": ("impostors", "Octahedral OctBake oct_encode oct_decode oct_plan reconstruct bake_oct save_oct"),
     "sprites": ("sprites", "Settings Layout Sheet plan rect begin push metadata sidecar save"),
+    "costs": ("budgets", "Check save"),
     "options": ("films", "Film fail"),
     "events": ("events", "Marker Range Kind Signal Clip bake seconds active poll encode save"),
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "

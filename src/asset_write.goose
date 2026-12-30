@@ -114,7 +114,7 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
 }
 
 fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes: const SceneNode[:],
-                   first_pair: i64, pairs: i64, shapes: Shapes, first_shape: i64, lightmap: const i64[:]) {
+                   first_pair: i64, pairs: i64, shapes: Shapes, first_shape: i64, lightmap: const i64[:], costs: ExportCosts&) {
     // Link siblings in reverse order for a linear-time walk in scene order.
     var first: i64[>..] = [];
     var sibling: i64[>..] = [];
@@ -181,6 +181,10 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes
             let key = ((item.mesh as i64) << 32) | item.material;
             let next = variants.count;
             let id = variants.get_or_insert(key, next);
+            if costs.enabled {
+                costs.meshes[item.mesh].placements += 1;
+                if id == next { costs.meshes[item.mesh].primitives += 1; }
+            }
             if id == next {
                 if id != 0 { meshes.push(','); }
                 let a = (item.mesh as i64) * 4;
@@ -228,6 +232,13 @@ fn write_animation(out: u8[>..]&, s: const Scene&, glb: bool,
 fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip,
                   skin: SkinData = SkinData {}, actions: const ActionRange[:] = [],
                   curves: const CurveTrack[:] = [], shapes: Shapes = Shapes {}) -> const u8[:] {
+    var costs = ExportCosts {};
+    return encode_document(out,s,glb,clip,costs,skin,actions,curves,shapes);
+}
+
+fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip, costs: ExportCosts&,
+                   skin: SkinData = SkinData {}, actions: const ActionRange[:] = [],
+                   curves: const CurveTrack[:] = [], shapes: Shapes = Shapes {}) -> const u8[:] {
     var nodes: SceneNode[>..] = [];
     let issue = node_table(s,nodes);
     if issue.len != 0 { return issue; }
@@ -264,7 +275,15 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
             return "glTF morphs exceed the buffer limit";
         }
     }
-    write_instances(text,s,tangents,nodes,first_pair,pairs,shapes,first_shape,lightmap);
+    if costs.enabled {
+        for r,i in s.meshes {
+            var stride = if lightmap[i] >= 0 { 40 } else { 32 };
+            for role in 2 { if tangents[2*i+role] >= 0 { stride += 16; } }
+            let bytes = stride*r.vertex_count + r.face_count*(if r.vertex_count <= 65535 { 6 } else { 12 });
+            costs.meshes.push(MeshCost { bytes: bytes });
+        }
+    }
+    write_instances(text,s,tangents,nodes,first_pair,pairs,shapes,first_shape,lightmap,costs);
     if curves.len != 0 {
         if !write_curves(text,bin,views,acc,curves,clip.name,s.meshes.len,first_view,shapes.targets.len) {
             return "glTF curves exceed the buffer limit";
@@ -281,7 +300,7 @@ fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip
     }
     var indices: ImageIndices[>..] = [];
     indices.resize(s.textures.len, ImageIndices {});
-    let maps = write_images(text, s, bin, views, indices, first_view);
+    let maps = write_images(text, s, bin, views, indices, first_view,costs);
     if maps.len != 0 { return maps; }
     if !write_materials(text, s, indices) { return "invalid glTF material factors or UV transform"; }
     text.append(",\"bufferViews\":[");
