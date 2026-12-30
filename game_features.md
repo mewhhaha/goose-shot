@@ -5,7 +5,7 @@ dominoes. Its 88 feature issues cover the work between building a scene in
 Goose and using it in a game. Choose a guide to try the feature, an issue
 to see the acceptance checks or a pull request to inspect the code and review.
 
-[Start with a playable project](game_pipeline.md) · [Run the engine checks](engine_checks.md) · [See the combined examples](#combined-examples-and-follow-up-fixes)
+[Start with a playable project](game_pipeline.md) · [Agent workflows](agent_features.md) · [Run the engine checks](engine_checks.md) · [See the combined examples](#combined-examples-and-follow-up-fixes)
 
 - [Bring a scene into a game](#bring-a-scene-into-a-game)
 - [Rig and animate a character](#rig-and-animate-a-character)
