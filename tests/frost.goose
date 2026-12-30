@@ -61,6 +61,32 @@ fn internal_fraction() {
     assert(abs((reflected as f32)/count-(horizon-critical)) < 0.0002);
 }
 
+// White-furnace test. A closed lossless interface can return at most
+// the incident energy. Masking removes a small fraction at this width.
+// Remove the radiance scale on entry before combining both lobes.
+fn grazing_energy() {
+    var lut = Energy {};
+    prepare_energy(lut);
+    let n = v(0,0,1);
+    var seed: u32 = 14307;
+    for eta in [1.01 as f32,1.33,1.48,1.5] {
+        let m = Material { roughness:0.09,ior:eta,transmission:1,rough_transmission:true };
+        let f = finish(m);
+        for nv in [0.05 as f32,0.1,0.25] {
+            let w = normalize(v(sqrt(1-nv*nv),0,nv));
+            let view = view_terms(f,lut,w,nv);
+            let weights = sampled_lobes(f,nv,0,1);
+            var white: f64 = 0;
+            let count = 8192;
+            for i in count {
+                let path = scatter_view(m,f,view,weights,n,true,float3_1,seed);
+                white += path.weight.x * (if path.wi.z > 0 { 1.0 } else { eta*eta });
+            }
+            assert(white/count > 0.95 && white/count < 1.015);
+        }
+    }
+}
+
 fn slab(s: Scene&) {
     var mask: float3[>..] = [];
     for i in 120 {
@@ -156,5 +182,6 @@ fn grid() {
 fn main() {
     rays();
     internal_fraction();
+    grazing_energy();
     grid();
 }

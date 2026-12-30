@@ -69,13 +69,16 @@ pixel. Contrast was 1.000 at roughness 0, 0.208 at 0.24, and 0.009 at
 0.62. The test samples both sides of each boundary. It also checks
 57,344 entry and exit samples across grazing angles, the expected
 fraction of internally reflected rays at normal incidence and exact
-zero-roughness and opaque controls.
+zero-roughness and opaque controls. A white furnace check combines
+reflected and transmitted energy at three grazing angles and four
+indices of refraction. Both lobes use complementary Schlick weights
+even below IOR 1.5.
 
 The rough path samples an extra disk per transmitted ray. The number of
 continuation rays stays the same, but strongly blurred or reflective
 regions can need more samples for a clean image. On one worker of an
 AMD EPYC 9V74, a 256×144, 12-sample, four-bounce Solstice PFM took
-921 ms with rough transmission and 840 ms with ideal transmission.
+960 ms with rough transmission and 812 ms with ideal transmission.
 These are medians of seven warmed renders per mode, alternating order
 after a warmup. The gallery image uses 512 samples at 720×405 with
 `--denoise 0.96`.

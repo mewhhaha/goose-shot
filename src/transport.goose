@@ -68,8 +68,10 @@ fn sampled_lobes(f: const Finish&, nv: f32, metal: f32, transmission: f32) -> Lo
     let reflection = f.coat*(0.04+0.96*edge);
     // A rough surface can transmit through a tilted microfacet even at
     // grazing incidence. Correct this sampling probability at the hit.
-    let transmission_edge = if f.glass_roughness > 0 { edge*(1.0-f.rough) } else { edge };
-    let g = (1.0 - metal)*transmission*(1.0 - f.dielectric)*(1.0-f.tail*transmission_edge)*(1.0-reflection);
+    // Match the full Schlick term in evaluate_view even for IOR < 1.5.
+    // Keep the legacy grazing response only for the ideal interface.
+    let transmission_edge = if f.glass_roughness > 0 { edge*(1.0-f.rough) } else { f.tail*edge };
+    let g = (1.0 - metal)*transmission*(1.0 - f.dielectric)*(1.0-transmission_edge)*(1.0-reflection);
     let d = peak(f.kd)+peak(f.sheen);
     let r = peak(f.f0);
     // Give each active glossy lobe a nonzero sampling weight. A floor
@@ -143,8 +145,8 @@ fn rough_interface(m: const Material&, f: const Finish&, view: const ViewTerms&,
     let gl = if f.anisotropy > 0 && f.tangent != float3_0 { brushed_mask(f,wi,nl) }
              else { smith_denominator(nl,f.a2) };
     let g1 = 2.0*nl/gl;
-    let macro = 1.0-f.tail*fifth(1.0-view.nv)*(1.0-f.rough);
-    let travel = (1.0-f.tail*fifth(1.0-vh))/macro;
+    let macro = 1.0-fifth(1.0-view.nv)*(1.0-f.rough);
+    let travel = (1.0-fifth(1.0-vh))/macro;
     // At total internal reflection redirect the would-be transmitted
     // share, leaving the ordinary reflected component undisturbed.
     let tint = if front && !tir { color } else { float3_1 };
