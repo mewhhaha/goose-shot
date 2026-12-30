@@ -127,7 +127,11 @@ def probe(devices=False):
             "preview": preview(devices),
             "capabilities": {"stills": ["png", "ppm", "exr", "pfm"], "movies": ["mp4", "mov"],
                              "models": ["glb", "gltf", "obj"], "animation": ["glb", "gltf"],
-                             "reports": ["info", "measure", "pick", "scout", "qa", "catalog", "assets"],
+                             "reports": ["info", "params", "lint", "measure", "pick", "scout", "qa", "catalog",
+                                         "assets", "compare", "direction", "match", "visibility", "contacts"]
+                                        + [name for name in ("library", "recipes")
+                                           if (ROOT / "scripts" / (name + ".py")).is_file()],
+                             "mcp": {"transport": "stdio", "source_edits_by_default": False},
                              "cpu_targets": list(TARGETS), "max_jobs": 64, "max_matte_pairs": 8},
             "missing_example_inputs": [e for e in map(example, sorted(RUNTIME)) if e["missing"]]}
 
