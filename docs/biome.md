@@ -54,10 +54,12 @@ fn main() {
     for x,i in [0,32] {
         let tile = biome::Tile { x,0,33,49 };
         assert(biome::save(atlas,tile,str("build/valley-",i)) == "");
-        let mat,err = biome::material(s,atlas,tile,surfaces);
+        let baked,err = biome::material(s,atlas,tile,surfaces);
         assert(err == "");
+        var mat = baked;
         var m = Mesh {};
         assert(terrain::tile(m,f,x,0,33,49) == "");
+        assert(biome::local_uv(m,tile,mat));
         instance(s,add_mesh(s,m),Transform {},mat);
     }
     var water = Mesh {};
@@ -111,6 +113,12 @@ and rows along +Z. Apply the manifest transform as
 tiles include the shared border. Clamp texture addressing at the edges.
 Generate mips from the parent map before cutting tiles when a target
 renderer filters past tile boundaries.
+
+Far from the origin, a single-precision world transform can lose the
+half-texel offset. The example uses `biome::local_uv` on a mesh containing
+one terrain tile. It replaces that mesh's UVs with texel centres and
+resets the material's UV transform. In an engine, use
+`uv = (local_grid_index + 0.5) / size` for the same result.
 
 The [reference material](../src/biome.goose) uses these same bytes to
 blend linear albedo and roughness. It perturbs each tangent-space normal

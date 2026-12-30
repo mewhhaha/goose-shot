@@ -164,6 +164,35 @@ fn seam(f: const terrain::Field&, a: const biome::Atlas&) {
     assert(copy.textures.len == 6 && copy.instances.len == 2);
 }
 
+fn distant_seam() {
+    // At this distance one half-texel shift vanishes in a float32 world UV.
+    var f = terrain::Field {};
+    let g = terrain::Grid { 17,3,v(8000000,0,0),float2_1,0.5 };
+    assert(terrain::build(f,g) == "");
+    for &h,i in f.heights { h = if i%17 == 8 { 1 } else { 0 }; }
+    let layers = [biome::Layer { name:"stripe",elevation:biome::Band { 1,1 } },
+                  biome::Layer { name:"background" }];
+    var a = biome::Atlas {};
+    assert(biome::build(a,f,layers) == "");
+    var s = Scene {};
+    let surfaces = [biome::Surface { float3_1,1 },biome::Surface { float3_0,0 }];
+    for t in [biome::Tile { 0,0,9,3 },biome::Tile { 8,0,9,3 }] {
+        let baked,err = biome::material(s,a,t,surfaces);
+        assert(err == "");
+        var mat = baked;
+        var m = Mesh {};
+        assert(!biome::local_uv(m,t,mat) && mat == baked);
+        assert(terrain::tile(m,f,t.column,t.row,t.columns,t.rows) == "");
+        assert(biome::local_uv(m,t,mat));
+        for uv,i in m.uvs {
+            let sample = sample_material(s,mat,uv,m.positions[i]);
+            let expected: f32 = if i%9+t.column == 8 { 1 } else { 0 };
+            assert(abs(sample.albedo.x-expected) < 0.00001);
+            assert(abs(sample.roughness-expected) < 0.00001);
+        }
+    }
+}
+
 fn main() {
     var f = terrain::Field {};
     var a = biome::Atlas {};
@@ -171,6 +200,7 @@ fn main() {
     populate(f,a,13);
     inspect(a);
     seam(f,a);
+    distant_seam();
     populate(f,b,13);
     for w,i in a.weights { assert(w == b.weights[i]); }
     populate(f,b,14);

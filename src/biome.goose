@@ -243,6 +243,20 @@ fn mapping(a: const Atlas&, t: Tile) -> float2,float2 {
     return scale,offset;
 }
 
+// For one terrain tile in row-major order, address texel centers directly.
+// Large world coordinates can lose the half-texel shift in scale + offset.
+fn local_uv(m: Mesh&, t: Tile, surface: Material&) -> bool {
+    if terrain::field_bytes(t.columns,t.rows) == 0 || m.positions.len != t.columns*t.rows
+        || m.uvs.len != m.positions.len { return false; }
+    for &uv,i in m.uvs {
+        uv = float2 { (i%t.columns+0.5)/t.columns,(i/t.columns+0.5)/t.rows };
+    }
+    surface.uv_scale = float2_1;
+    surface.uv_offset = float2_0;
+    surface.uv_rotation = 0;
+    return true;
+}
+
 fn index(a: const Atlas&, t: Tile, i: i64) -> i64 {
     (t.row+i/t.columns)*a.grid.columns+t.column+i%t.columns
 }
