@@ -102,7 +102,7 @@ def godot(render):
             bundle.extractall(project)
         shutil.copyfile(HERE / "breakwater.gd", project / "check.gd")
         shutil.copyfile(BASE / "poses.json", project / "poses.json")
-        args = [os.environ.get("GODOT", "godot"), "--path", project, "--script", "res://check.gd"]
+        args = [os.environ.get("GODOT", "godot"), "--path", project, "--fixed-fps", "24", "--script", "res://check.gd"]
         if render:
             args += ["--audio-driver", "Dummy", "--resolution", "64x64", "--disable-vsync", "--", "--render"]
         else:

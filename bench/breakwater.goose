@@ -21,6 +21,34 @@ fn cache(path: const u8[:], c: const vat::Clip&) {
     print(path," ",c.ids.len," vertices, ",c.times.len," poses, ",report.file_bytes," bytes");
 }
 
+// glTF interpolates toward the hidden slots as well. Continue each
+// droplet's horizontal velocity under the water for the adjacent key.
+// Otherwise the last visible samples shoot back toward the launch point.
+fn submerged(edge: Transform, neighbor: Transform, y: f32) -> Transform {
+    let p = edge.translation*2-neighbor.translation;
+    Transform { v(p.x,y,p.z),edge.rotation,edge.scale }
+}
+
+fn park_spray(s: const Scene&, poses: Transform[>..]&) {
+    let root = find_node(s,"Spray");
+    assert(root >= 0);
+    let frames = breakwater::FRAMES;
+    let stride = poses.len/frames;
+    for &node,i in s.nodes {
+        if node.parent != root { continue; }
+        let parked = node.local;
+        var first: i64 = 0;
+        var last: i64 = frames-1;
+        while first < frames && poses[first*stride+i] == parked { first++; }
+        while last > first && poses[last*stride+i] == parked { last--; }
+        if last <= first { continue; }
+        let a = first*stride+i;
+        let b = last*stride+i;
+        if first > 1 { poses[a-stride] = submerged(poses[a],poses[a+stride],parked.translation.y); }
+        if last+1 < frames { poses[b+stride] = submerged(poses[b],poses[b-stride],parked.translation.y); }
+    }
+}
+
 // A few direct Goose probes per pose. The player does not need these.
 fn probes(out: u8[>..]&, s: const Scene&, mist: const water::Whitewater&, t: f32,
           tube: const Mesh&, cloth: const Mesh&, sea: const Mesh&) {
@@ -86,6 +114,7 @@ fn main() {
             plate(frame);
         }
     }
+    park_spray(rest,poses);
     let issue = save_animation(rest,"build/rescue/game/harbor.glb",ring.times,poses,"Breakwater");
     if issue != "" { fail(issue); }
     cache("build/rescue/game/tube.gsvat",ring);

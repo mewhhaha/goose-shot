@@ -19,6 +19,31 @@ func same(point: Vector3, expected: Array) -> void:
     check(error < 0.00002, "Off by %f at %f s" % [error, shot.seconds])
 
 
+func spray_path(spray: Node) -> void:
+    # Check engine interpolation on both sides of each visible path.
+    var counts := [0, 0]
+    var drift := 0.0
+    for f in range(12, 47):
+        check(shot.seek(f/24.0), "spray seek failed")
+        var edge := spray.get_children().map(func(p): return p.position)
+        for side in [0, 1]:
+            var step := -1 if side == 0 else 1
+            check(shot.seek((f+step)/24.0), "submerged seek failed")
+            var hidden := spray.get_children().map(func(p): return p.position.y < -0.3)
+            check(shot.seek((f-step)/24.0), "airborne seek failed")
+            var neighbor := spray.get_children().map(func(p): return p.position)
+            check(shot.seek((f+step*0.125)/24.0), "fractional spray seek failed")
+            for i in edge.size():
+                if edge[i].y < -0.3 or not hidden[i]:
+                    continue
+                counts[side] += 1
+                var want: Vector3 = edge[i] + (edge[i]-neighbor[i])*0.125
+                var delta: Vector3 = spray.get_child(i).position-want
+                drift = maxf(drift, Vector2(delta.x, delta.z).length())
+    print("Spray boundary checks ", counts, ", maximum lateral drift ", drift)
+    check(counts == [144, 144] and drift < 0.000002, "spray swerved toward parked nodes")
+
+
 func probe() -> void:
     var rows = JSON.parse_string(FileAccess.get_file_as_string("res://poses.json"))
     check(rows.size() == 49 and shot.ring.times.size() == 49, "missing samples")
@@ -55,6 +80,7 @@ func probe() -> void:
         if f == 14:
             flattened = tube[0].distance_to(inside[0])
     check(flattened > 1.2*first, "ring stayed rigid at impact")
+    spray_path(spray)
     print("Maximum camera, lamp and VAT probe error ", maximum, ". Tube width ", first, " -> ", flattened)
     check(shot.seek(14.5/24.0) and absf(shot.sea.weight-0.5) < 0.00001, "lost fractional sample")
     check(not shot.seek(NAN) and shot.seek(-1) and shot.seconds == 0, "invalid negative sample")
@@ -130,6 +156,12 @@ func run() -> void:
     view.add_child(demo)
     shot = demo.shot
     check(shot.playing and shot.stage != null, "project failed to start")
+    for i in 5:
+        await process_frame
+        var frame := roundi(shot.seconds * 24)
+        check(demo.slider.value == frame and demo.clock.text == ("f%02d  /  48" % frame),
+              "timeline lagged behind the rendered frame")
+    check(shot.seconds > 0, "playhead did not advance")
     demo.slider.value = 17
     check(not shot.playing and absf(shot.seconds-17.0/24) < 1e-6, "scrubber failed")
     demo.play.pressed.emit()

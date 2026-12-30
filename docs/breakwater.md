@@ -54,7 +54,7 @@ At frame 12 the ring reaches the water. Eight impulses around its footprint exci
 | `sea.gsvat` | 7,225 wave vertices | 11,659,568 |
 | `foam.r8` | One unsigned mask byte per sea animation texel | 356,352 |
 
-Droplet IDs give each particle a permanent node. Inactive slots sit below the opaque water. The regular film draws only airborne particles. The GLB and VAT payloads use the same coordinate system and frame times. Keep all five files together and readable as raw files when embedding the player in a game.
+Droplet IDs give each particle a permanent node. Inactive slots sit below the opaque water. The keys immediately before launch and after landing continue the droplet’s horizontal motion so interpolation cannot pull it back toward its source. The height of the transition into the water is an approximation at 24 fps. The regular film draws only airborne particles. The GLB and VAT payloads use the same coordinate system and frame times. Keep all five files together and readable as raw files when embedding the player in a game.
 
 The optional mask uses linear weights, stored as `round(255 × weight)` at byte `frame × 7225 + vertex`, then zero-padded to the sea texture's width times height. The [shader](../engine/godot/goose_vat.gdshader) interpolates two mask samples and blends albedo and roughness. The default `mask_color.a` is zero so earlier VAT clips need no extra file. The VAT format itself is unchanged.
 
@@ -91,4 +91,5 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 tests/engine/breakwater.py --render
 
 * Blender 4.3.2 and Goose Shot agreed within 0.000002 on camera position, direction, animated light position and the origin's normalized projection with axial depth at all 49 keys. The included, regenerated and game GLBs each passed Khronos validation with zero errors and zero warnings.
 * A direct seek to frame 17 produced the same EXR bytes as baking the sequence. Blender's ring, canvas and spray selections matched the stored coverage at every pixel.
+* At one eighth of a frame before the first airborne key and after the last, all 144 Godot spray paths followed the horizontal launch and landing velocities within 0.000001 m. At 24 fps the timeline and slider showed the current frame during playback.
 * In Godot 4.7.2 Compatibility with Mesa 25.0.7 llvmpipe software rendering, sampled camera, lamp and vertex vectors agreed with Goose within 0.000001. Returning to frame 17 after the end restored the entire image. Disabling foam and then hiding spray isolated 3,705 pixels brightened by foam and 2,600 by droplets in the 512 × 288 capture.

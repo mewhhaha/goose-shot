@@ -10,6 +10,8 @@ var slider := HSlider.new()
 
 
 func _ready() -> void:
+    # Read the playhead after Shot advances it for this frame.
+    process_priority = shot.process_priority + 1
     var issue: String = shot.load_clip()
     if not issue.is_empty():
         clock.text = issue
