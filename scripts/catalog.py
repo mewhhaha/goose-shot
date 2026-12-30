@@ -46,6 +46,7 @@ MODULES = {
     "roughness": ("roughness", "ScalarChannel roughness_map"),
     "textures": ("textures", "pattern_texture texture_linear texture_rgb texture_rgba load_texture load_environment "
                  "environment_color material_color Pigment sample_material"),
+    "normal_bake": ("normal_bake", "Settings Stats Result project bake"),
     "bake_texture": ("bake_texture", "bake_texture"),
     "baker": ("channel_bake", "Settings Channels Point Maps bake bake_with save"),
     "vat": ("vat", "Limits Status Report Plan Clip reason estimate plan record sample encode save"),

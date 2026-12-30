@@ -20,8 +20,9 @@ fn tangent_frame(n: float3, sum: TangentSum) -> float4 {
     return float4 { t.x, t.y, t.z, sign };
 }
 
-fn tangent_stream(s: const Scene&, r: MeshRange, bin: u8[>..]&, second: bool = false) {
-    var sums: TangentSum[>..] = [];
+// Shared by the high-to-low normal baker and the glTF tangent stream.
+fn tangent_sums<Source>(s: const Source&, r: MeshRange, sums: TangentSum[>..]&, second: bool) {
+    sums.clear();
     sums.resize(r.vertex_count, TangentSum {});
     let positions = s.positions[..];
     let uvs = if second { s.uvs1[..] } else { s.uvs[..] };
@@ -49,6 +50,11 @@ fn tangent_stream(s: const Scene&, r: MeshRange, bin: u8[>..]&, second: bool = f
             sum.v += dv;
         }
     }
+}
+
+fn tangent_stream(s: const Scene&, r: MeshRange, bin: u8[>..]&, second: bool = false) {
+    var sums: TangentSum[>..] = [];
+    tangent_sums(s,r,sums,second);
     for &sum, i in sums {
         let t = tangent_frame(unit_normal(s.normals[r.first_vertex+i]), sum);
         binary::write_f32le(bin, t.x);

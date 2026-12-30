@@ -37,6 +37,7 @@ python3 tests/curve_export.py
 python3 tests/chunk_export.py
 python3 tests/channel_export.py
 python3 tests/lightmap_export.py
+python3 tests/normal_bake_export.py
 python3 tests/vertex_color_export.py
 python3 tests/variant_export.py
 python3 tests/orthographic_export.py
