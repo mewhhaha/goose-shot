@@ -6,8 +6,12 @@ fn default_gltf_material() -> Material {
     Material { albedo: float3_1, roughness: 1.0, metallic: 1.0, coat_roughness: 0.0 }
 }
 
+// These extensions have supported scalar factors and unsupported texture
+// slots. Only optional uses can fall back to the factors on scene import.
+struct RequiredMaterials { clearcoat: bool = false, transmission: bool = false }
+
 fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const View[:],
-                  with_maps: bool, uv_sets: i64[>..]&) -> const u8[:] {
+                  with_maps: bool, required: RequiredMaterials, uv_sets: i64[>..]&) -> const u8[:] {
     var images: ImageSource[>..] = [];
     var sources: i64[>..] = [];
     if with_maps {
@@ -31,6 +35,24 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
         let transmission = json::member(extensions, "KHR_materials_transmission");
         let ior = json::member(extensions, "KHR_materials_ior");
         let emission = json::member(extensions, "KHR_materials_emissive_strength");
+        if (coat && !object(coat)) || (transmission && !object(transmission)) ||
+           (ior && !object(ior)) || (emission && !object(emission)) {
+            return "invalid glTF material extension";
+        }
+        if with_maps && required.transmission && json::member(transmission, "transmissionTexture") {
+            return "unsupported transmissionTexture in required KHR_materials_transmission";
+        }
+        if with_maps && required.clearcoat {
+            if json::member(coat, "clearcoatTexture") {
+                return "unsupported clearcoatTexture in required KHR_materials_clearcoat";
+            }
+            if json::member(coat, "clearcoatRoughnessTexture") {
+                return "unsupported clearcoatRoughnessTexture in required KHR_materials_clearcoat";
+            }
+            if json::member(coat, "clearcoatNormalTexture") {
+                return "unsupported clearcoatNormalTexture in required KHR_materials_clearcoat";
+            }
+        }
         var rgba: f32[4] = [1.0; 4];
         var rgb: f32[3] = [0.0; 3];
         let energy = scalar(json::member(emission, "emissiveStrength"), 1.0);

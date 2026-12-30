@@ -86,9 +86,9 @@ are rejected.
   Base color, metallic, roughness, emission, IOR, transmission and clearcoat
   factors round-trip. Keep all color and unit factors in the range [0, 1],
   emission nonnegative and IOR at least 1.
-- Supported extensions are `KHR_materials_ior`, `KHR_materials_transmission`,
-  `KHR_materials_clearcoat`, `KHR_materials_emissive_strength` and
-  `KHR_texture_transform`. Other required extensions produce an error.
+- The importer supports `KHR_materials_ior`, `KHR_materials_emissive_strength`,
+  `KHR_texture_transform` and the scalar factors of `KHR_materials_transmission`
+  and `KHR_materials_clearcoat`. Other required extensions produce an error.
 - The adapter omits vertex colors, alpha, cameras,
   lighting and render-specific settings. Export uncompressed triangle geometry
   first for assets with compressed mesh data.
@@ -221,8 +221,13 @@ tangent in the exported file.
 Unsupported image formats such as WebP on import and procedural textures
 on export leave the material's constant factors in place. An unreadable PNG
 or JPEG returns an error. To embed procedural base color,
-[bake it to an image](bake_texture.md) before saving. Occlusion, clearcoat
-and transmission texture slots are omitted.
+[bake it to an image](bake_texture.md) before saving. Occlusion maps are omitted.
+
+Optional transmission and clearcoat maps fall back to their scalar factors.
+If the file lists `KHR_materials_transmission` or `KHR_materials_clearcoat`
+in `extensionsRequired`, scene import rejects any texture slot of that
+required extension, including clearcoat roughness and normal maps.
+`load_mesh` still reads the geometry without these maps.
 
 ## Wavefront OBJ
 

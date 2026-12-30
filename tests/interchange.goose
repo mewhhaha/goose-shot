@@ -344,6 +344,53 @@ fn check_pbr_maps() {
     assert(save_scene(dual, path) != "" && load_scene(result, path) == "");
 }
 
+// Reuse a textured triangle. Mark the extension with a map as optional
+// while keeping the other required, then require both on the same asset.
+fn check_required_maps(prefix: const u8[:]) {
+    let path = "build/required-maps.gltf";
+    let all = "\"KHR_materials_transmission\",\"KHR_materials_clearcoat\",\"KHR_materials_ior\",\"KHR_materials_emissive_strength\"";
+    var s = Scene {};
+    for slot, i in ["", "transmissionTexture", "clearcoatTexture", "clearcoatRoughnessTexture", "clearcoatNormalTexture"] {
+        for required in [false,true] {
+            var text: u8[>..] = [];
+            text.append(prefix);
+            let names = if required { all } else if i == 1 { "\"KHR_materials_clearcoat\"" }
+                        else { "\"KHR_materials_transmission\"" };
+            format(text, "\"extensionsUsed\":[",all,"],\"extensionsRequired\":[",names,"],");
+            text.append("\"materials\":[{\"emissiveFactor\":[1,0,0],\"extensions\":{");
+            text.append("\"KHR_materials_ior\":{\"ior\":1.25},\"KHR_materials_emissive_strength\":{\"emissiveStrength\":2},");
+            text.append("\"KHR_materials_transmission\":{\"transmissionFactor\":0.5");
+            if i == 1 { format(text,",\"",slot,"\":{\"index\":0}"); }
+            text.append("},\"KHR_materials_clearcoat\":{\"clearcoatFactor\":0.75,\"clearcoatRoughnessFactor\":0.25");
+            if i > 1 { format(text,",\"",slot,"\":{\"index\":0}"); }
+            text.append("}}}]}");
+            assert(write_file(path,text));
+            if required && i > 0 { s.instances[0].transform.translation = v(5,6,7); }
+            let err = load_scene(s,path);
+            if required && i > 0 {
+                var expected: u8[>..] = [];
+                format(expected,"unsupported ",slot," in required KHR_materials_",
+                       if i == 1 { "transmission" } else { "clearcoat" });
+                assert(err == expected);
+                assert(s.instances[0].transform.translation == v(5,6,7));
+                var mesh = Mesh {};
+                assert(load_mesh(mesh,path) == "" && mesh.faces.len == 1);
+            } else { assert(err == ""); }
+            assert(s.instances.len == 1 && s.textures.len == 0);
+            let m = s.materials[0];
+            assert(m.transmission == 0.5 && m.clearcoat == 0.75 && m.coat_roughness == 0.25);
+            assert(m.ior == 1.25 && m.emission == v(2,0,0));
+        }
+    }
+    for list in ["\"KHR_materials_clearcoat\"", "[0]", "[\"EXT_unknown\"]"] {
+        var text: u8[>..] = [];
+        text.append(prefix);
+        format(text, "\"extensionsRequired\":",list,",\"materials\":[{}]}");
+        assert(write_file(path,text));
+        assert(load_scene(s,path) != "");
+    }
+}
+
 fn check_map_sources() {
     // One external PNG is interpreted as both sRGB and linear data.
     var bytes: u8[>..] = [];
@@ -364,6 +411,7 @@ fn check_map_sources() {
     text.append("{\"componentType\":5126,\"count\":3,\"type\":\"VEC2\",\"bufferView\":1}],");
     text.append("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"TEXCOORD_0\":1,\"TEXCOORD_1\":1},\"material\":0}]}],");
     text.append("\"textures\":[{\"source\":0}],\"images\":[{\"uri\":\"slots.png\"}],");
+    check_required_maps(text[..]);
     text.append("\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},");
     text.append("\"metallicRoughnessTexture\":{\"index\":0}},\"emissiveTexture\":{\"index\":0},\"normalTexture\":");
     let start = text.len;
