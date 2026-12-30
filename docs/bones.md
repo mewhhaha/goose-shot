@@ -79,3 +79,6 @@ Names can occupy up to 96 bytes. `bone::frame` returns the posed landmarks
 and axes. The simpler `bone::capsule` uses the line between the two
 landmarks and the shaft radius. `bone::clearance` measures signed distance
 to this capsule, which intentionally omits the decorative joint flares.
+
+See [muscles and tendons](muscle.md) to connect those landmarks into a pair
+of deforming paths with independently animated effort.

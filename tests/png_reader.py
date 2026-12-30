@@ -4,7 +4,10 @@ import zlib
 
 
 def read_png(path, channels=4):
-    data = path.read_bytes()
+    return decode_png(path.read_bytes(), channels)
+
+
+def decode_png(data, channels=4):
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     pos = 8
     compressed = bytearray()
