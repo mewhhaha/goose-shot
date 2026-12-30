@@ -538,9 +538,11 @@ dialog video { display: block; width: 100%; aspect-ratio: 16/9; background: #000
 #shield-light:disabled { opacity: .35; cursor: default }
 .shield-links { display: flex; flex-wrap: wrap; align-items: center; gap: 17px 24px; margin-top: 24px }
 .shield-links .button { padding-inline: 18px; font-size: 15px; min-height: 46px; gap: 12px }
+.game-assets .play-projects { font-size: 15px; margin-top: 34px; max-width: none; text-wrap: balance }
+.play-projects kbd, .play-projects code { color: var(--text); font-size: 14px }
 .asset-examples {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 30px var(--gap); list-style: none; padding: 0; margin-top: 34px;
+  gap: 30px var(--gap); list-style: none; padding: 0; margin-top: 16px;
 }
 .asset-art {
   display: flex; overflow: hidden; aspect-ratio: 16/9; border-radius: 12px;
@@ -559,7 +561,10 @@ dialog video { display: block; width: 100%; aspect-ratio: 16/9; background: #000
 }
 .asset-examples h3 a:hover { color: var(--accent) }
 .asset-examples h3 .icon { width: 17px; height: 17px; color: var(--muted) }
-.asset-examples p { font-size: 15px }
+.asset-examples li { display: flex; flex-direction: column }
+.asset-examples p { font-size: 15px; flex-grow: 1 }
+.asset-examples .project { padding-block: 10px; min-height: 44px }
+.asset-examples .project .icon { color: var(--accent) }
 @media (min-width: 721px) and (max-width: 1010px) {
   .mast { grid-template-columns: auto 1fr auto; gap: 20px }
   nav { justify-content: center; gap: clamp(13px, 1.95vw, 20px) }
