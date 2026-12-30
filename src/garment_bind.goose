@@ -2,6 +2,7 @@
 // welds only. Two panels can touch while retaining independent particles.
 namespace garment;
 import .rig;
+import .garment_grain;
 import .layer;
 import dictionary;
 
@@ -26,7 +27,7 @@ struct Seam {
     close_time: f32 = 0.0,
 }
 enum Status { Ok, BadMesh, BadWeld, BadFabric, BadPin, BadMotion, BadDetail, Nonmanifold,
-              Orientation, Boundary, Duplicate, Length, Unstable, BadCollider, BadContact, ContactLimit }
+              Orientation, Boundary, Duplicate, Length, Unstable, BadCollider, BadContact, ContactLimit, BadGrain }
 struct Report {
     status: Status = Status.Ok,
     vertex: i64 = -1,
@@ -61,6 +62,9 @@ root struct State {
     particles: Particle[>..] = [],
     edges: Edge[>..] = [],
     bends: Bend[>..] = [],
+    threads: Thread[>..] = [],
+    hinges: Hinge[>..] = [],
+    weave_hz: i64 = 0,          // rate used to scale XPBD compliance
     stitches: Stitch[>..] = [],
     faces: int3[>..] = [],       // particle triangles
     indices: i32[>..] = [],      // render vertex -> particle
@@ -329,6 +333,9 @@ fn bind(out: State&, rest: const Mesh&, settings: Settings = Settings {},
     out.particles.append(s.particles);
     out.edges.clear();
     out.edges.append(s.edges);
+    out.threads.clear();
+    out.hinges.clear();
+    out.weave_hz = 0;
     out.bends.clear();
     out.bends.append(s.bends);
     out.stitches.clear();
