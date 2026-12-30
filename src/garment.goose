@@ -1,5 +1,6 @@
 namespace garment;
 import .garment_weave;
+import .sim_clock;
 
 fn project(points: float3[:], particles: const Particle[:], a: i32, b: i32, rest: f32, amount: f32) {
     let wa = particles[a].movable;
@@ -130,18 +131,15 @@ fn step(s: State&) -> Report {
 }
 
 fn solve(s: State&, seconds: f32) -> Report {
-    var ticks = seconds*s.settings.hz;
+    let ticks = sim::tick_at(seconds,s.settings.hz);
     if s.tick < 0 || !(ticks >= 0 && ticks < 16777216) { return Report { Status.BadMotion }; }
-    // Recover exact tick timestamps that rounded up during multiplication.
-    let closest = floor(ticks+0.5);
-    if seconds == closest/s.settings.hz { ticks = closest; }
     let goal = ceil(ticks) as i64;
     if s.tick > goal { reset(s); }
     while s.tick < goal {
         let result = step(s);
         if result.status != Status.Ok { return result; }
     }
-    let weight = ticks-(goal-1);
+    let weight = (ticks-(goal-1)) as f32;
     for &p,i in s.work { p = if weight == 1 { s.current[i] } else { lerp(s.previous[i],s.current[i],weight) }; }
     let result = measure(s,s.work[..],s.tick);
     if result.status == Status.Ok { for p,i in s.work { s.sample[i] = p; } }

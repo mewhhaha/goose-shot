@@ -76,12 +76,10 @@ fn revision(m: const Motion&) -> u64 {
 // Cache one pair of consecutive fixed ticks. A rewind beyond this interval,
 // a new binding or any key edit replays the motion from its initial pose.
 fn seek(s: State&, d: Driver&, m: const Motion&, seconds: f32) -> Report {
-    var ticks = seconds*s.settings.hz;
+    let ticks = sim::tick_at(seconds,s.settings.hz);
     if s.tick < 0 || !(ticks >= 0 && ticks < 16777216) || !valid_motion(m) {
         return Report { Status.BadMotion };
     }
-    let closest = floor(ticks+0.5);
-    if seconds == closest/s.settings.hz { ticks = closest; }
     let goal = ceil(ticks) as i64;
     let version = revision(m);
     let replay = !d.cached || d.revision != version || d.binding != signature(d,s) ||
@@ -95,7 +93,7 @@ fn seek(s: State&, d: Driver&, m: const Motion&, seconds: f32) -> Report {
         d.revision = version;
         d.cached = true;
     }
-    let factor = ticks-(goal-1);
+    let factor = (ticks-(goal-1)) as f32;
     if factor == 1 {
         for p,i in s.current { s.sample[i] = p; }
         return d.report;
