@@ -467,6 +467,27 @@ rotates the launch order. Speedups compare median wall times at each
 resolution. The image check compares the two Goose modes with the same
 higher-sample Goose image. It does not evaluate Bloodshot's display grade.
 
+### Time the camera move
+
+Add `--sequence` to deliver eight consecutive PNGs from one process
+instead of launching a film for each still. Frames 50 through 57 cover a
+moving part of Celadon's camera lift. Each launch starts in a fresh
+directory and includes scene setup, all samples, filtering and PNG
+writes. This test exercises reuse across poses.
+
+```sh
+taskset -c 0-3 python3 bench/time_celadon.py "$BLOODSHOT" --sequence --trials 3 \
+    --include-preview --save-images build/celadon-move >build/celadon-move.json
+```
+
+The report lists each batch time and the median time per frame.
+It records the eight PNG hashes in frame order for every launch.
+The script checks dimensions and distinct images, and reports whether
+each engine produced identical results across launches. Files saved
+with `--save-images` include the frame number, for example
+`preview-1920x1080-f57.png`. Compare that file with the same frame
+rendered individually to check repeatability.
+
 ### Audit the preview on five films
 
 Run the [gallery comparison](check_preview.py) from the repository root

@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench"))
 from check_denoise import metrics
 from compare import identify
 from replay import replay
+from time_celadon import png_files
 from time_inputs import FRAME_BYTES, FRAMES, HEADER, check_stream
 
 
@@ -147,6 +148,28 @@ def check_setup():
         invoke("compare_setup", 2, "before", "after", "test.mesh", "--size", value)
 
 
+def check_stills(root):
+    folder = root / "sequence"
+    folder.mkdir()
+    first = folder / "f000050.png"
+    last = folder / "f51.png"
+    first.touch()
+    last.touch()
+    assert png_files(first, [50]) == [first]
+    assert png_files(folder, [51, 50]) == [last, first]
+    for extra, frames in [(None, [50, 52]), ("f50.png", [50, 51]), ("frame.png", [50, 51])]:
+        if extra:
+            (folder / extra).touch()
+        try:
+            png_files(folder, frames)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("invalid still sequence accepted")
+        if extra:
+            (folder / extra).unlink()
+
+
 def check_inputs():
     invoke("time_inputs", 2, "before", "after", "--launches", "0")
     invoke("time_inputs", 2, "before", "after", "--models", "..")
@@ -182,6 +205,7 @@ if __name__ == "__main__":
         check_pixels(Path(directory))
         check_speed(Path(directory))
         check_setup()
+        check_stills(Path(directory))
         check_inputs()
         check_denoise()
     print("benchmark report tests passed")
