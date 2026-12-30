@@ -28,6 +28,7 @@ import .rock;
 import .species;
 import .foliage;
 import .grass;
+import .wind;
 import .options;
 import .inspect;
 import .fit;
