@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # Goose modules also contain renderer internals. Select the author-facing names
 # here and read every overload, field and default from the actual source.
 MODULES = {
-    "shot": ("films", "film render render_covered save_frame append_pose"),
+    "shot": ("films", "film save_frame append_pose"),
+    "frame_render": ("films", "render render_covered"),
+    "impostor": ("impostors", "Ring ViewData RingBake bake_ring save_ring ring_index"),
     "sprites": ("sprites", "Settings Layout Sheet plan rect begin push metadata sidecar save"),
     "options": ("films", "Film fail"),
     "events": ("events", "Marker Range Kind Signal Clip bake seconds active poll encode save"),
@@ -34,6 +36,8 @@ MODULES = {
     "fit": ("interchange", "fit_camera"),
     "bone": ("bones", "Bone Landmark Model Frame Capsule add find attach point local_frame frame capsule closest clearance surface draw inspect"),
     "arm": ("bones", "Shape Rig build pose"),
+    "muscle_path": ("muscle", "Profile Wrap Command Status Report Binding Section Sample activation inspect_clearance"),
+    "muscle": ("muscle", "bind upper sample animate surface draw inspect"),
     "character_model": ("characters", "Diagnostic Text Node Span Part Change Property Track Sample Clip Model label names target_names find instantiate"),
     "character": ("characters", "load"),
     "character_tracks": ("characters", "sample"),
