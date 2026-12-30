@@ -102,6 +102,19 @@ fn receiver_lists() {
         let expected = if count > 2 { 0 } else { count*2 };
         assert(grid.local[0].indices.len == expected);
         assert(grid.unoccluded[0] == (count == 0));
+        // A span can enter and leave the same blocker. Its mask must
+        // agree with individual probes for both local lists and grid bins.
+        let lamp = Light { center: grid.origin, intensity: v(1,1,1) };
+        let cam = view(Camera { eye: float3_0, aim: v(0,0,1) },17,1);
+        let samples = [Visible { 1.0,0 }; 17];
+        let row = v(-1.97,0,1.54)*(4.0/3.0);
+        let step = v(1.0/6.0,0,0);
+        let probe = shadow_probe(grid);
+        let lit = span_visibility(probe,0,cam,lamp,0.0,row,step,samples[..]);
+        for j in 17 {
+            let p = row + step*j;
+            assert(((lit & (1 << j)) == 0) == blocked(grid,p,0));
+        }
         for i in 3 {
             let p = v(i-1.97,0,1.54)*(4.0/3.0);
             assert(blocked(grid,p,0) == (i < count));

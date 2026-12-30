@@ -108,6 +108,8 @@ fn point_strip(s: const Scene&, grid: const ShadowGrid&, facets: const Facet[:],
 inline fn with_emission() -> bool { true }
 inline fn without_emission() -> bool { false }
 
+let POINT_SPAN_MASK: i32 = 0x1ffff; // one bit per sample in a 17-pixel span
+
 // Use scalar expressions inside the loop. The standalone Wasm ABI would
 // otherwise materialize each intermediate vector in linear memory.
 fn point_rows<Emits>(s: const Scene&, grid: const ShadowProbe&, data: const PointData&, cam: const View&, band: Band,
@@ -176,6 +178,7 @@ fn point_rows<Emits>(s: const Scene&, grid: const ShadowProbe&, data: const Poin
                     let nz = f.normal.z;
                     var light = [float3_0; 3];
                     var outside = 15;
+                    var visible: i32 = -1; // no shadow query yet
                     var first = float3_0;
                     for j in 3 {
                         let dx = ax + (sx + j*8) * rx;
@@ -207,11 +210,19 @@ fn point_rows<Emits>(s: const Scene&, grid: const ShadowProbe&, data: const Poin
                             if proj_z > -0.01 { outside &= 11; }
                             if proj_z < grid.size+0.01 { outside &= 7; }
                         }
+                        // Once outside clears it cannot be set again. Test
+                        // visibility now so a covered span needs no GGX.
+                        // Still check the remaining span eligibility rules.
+                        if j != 1 && visible < 0 && (outside == 0 || !grid.planar) && !safe[id] {
+                            visible = span_visibility(grid,id,cam,lamp,sx,v(ax,ay,az),v(rx,ry,rz),hits[i..i+17]);
+                        }
+                        if visible == 0 { continue; }
                         if nv < 0.0 { nl = -nl; nv = -nv; }
                         if nl <= 0.0 { continue; }
                         light[j] = point_color(data,f.material,dx,dy,dz,tx,ty,tz,nv,nl);
                     }
                     if full {
+                        if !Emits() && visible == 0 { x += 16; continue; }
                         var r = light[0].x;
                         var g = light[0].y;
                         var b = light[0].z;
@@ -221,13 +232,10 @@ fn point_rows<Emits>(s: const Scene&, grid: const ShadowProbe&, data: const Poin
                         var dr = (light[1].x-r)*0.125-rr*3.5;
                         var dg = (light[1].y-g)*0.125-gg*3.5;
                         var db = (light[1].z-b)*0.125-bb*3.5;
-                        if (outside == 0 || !grid.planar) && !safe[id] {
+                        // Keep emission after the direct addition for tested spans.
+                        if visible >= 0 && (Emits() || visible != POINT_SPAN_MASK) {
                             for &target,j in output[x..x+17] {
-                                let t = 1.0 / hits[i+j].q;
-                                let px = ex + t*(ax + (sx+j)*rx);
-                                let py = ey + t*(ay + (sx+j)*ry);
-                                let pz = ez + t*(az + (sx+j)*rz);
-                                if !blocked_delta(grid, px-lx, py-ly, pz-lz, id) {
+                                if (visible & (1 << j)) != 0 {
                                     target.x += r;
                                     target.y += g;
                                     target.z += b;
@@ -312,4 +320,60 @@ fn point_rows<Emits>(s: const Scene&, grid: const ShadowProbe&, data: const Poin
             dst.z += direct.z;
         }
     }
+}
+
+// All samples share a triangle. Reuse its candidate list, but evaluate
+// every shadow at its own position. Match blocked_delta's planar grid
+// projection exactly and use the standard query for hemispheres.
+fn span_visibility(grid: const ShadowProbe&, id: i32, cam: const View&, lamp: const Light&,
+                   sx: f32, row: float3, step: float3, hits: const Visible[:]) -> i32 {
+    let ex = cam.eye.x; let ey = cam.eye.y; let ez = cam.eye.z;
+    let lx = lamp.center.x; let ly = lamp.center.y; let lz = lamp.center.z;
+    let ax = row.x; let ay = row.y; let az = row.z;
+    let rx = step.x; let ry = step.y; let rz = step.z;
+    if grid.blockers.len == 0 { return POINT_SPAN_MASK; }
+    let local = if id < grid.local.len { grid.local[id].indices[..] } else { grid.list[..0] };
+    let list = grid.list;
+    let bins = grid.bins;
+    let blockers = grid.blockers;
+    let n: f32 = grid.size;
+    var lit: i32 = 0;
+    var last_cell = -1;
+    var last_blocker: i32 = 0;
+    for j in 17 {
+        let t = 1.0 / hits[j].q;
+        let dx = ex + t*(ax + (sx+j)*rx) - lx;
+        let dy = ey + t*(ay + (sx+j)*ry) - ly;
+        let dz = ez + t*(az + (sx+j)*rz) - lz;
+        if !grid.planar {
+            if !blocked_delta(grid,dx,dy,dz,id) { lit |= 1 << j; }
+            continue;
+        }
+        var candidates = local;
+        var cell = -2; // local candidate list, distinct from all grid cells
+        if candidates.len == 0 {
+            let inv = 1.0 / dy;
+            let x = dx * inv * grid.sx + grid.tx;
+            let z = dz * inv * grid.sz + grid.tz;
+            if x < 0.0 || x >= n || z < 0.0 || z >= n { lit |= 1 << j; continue; }
+            cell = small_index(floor(x)) + small_index(floor(z))*grid.size;
+            let bin .= bins[cell];
+            if abs(dy) > bin.far { continue; }
+            if bin.first == bin.end { lit |= 1 << j; continue; }
+            candidates = list[bin.first..bin.end];
+        }
+        // Check a previous blocker first only in the same list.
+        if cell == last_cell && covers(blockers[last_blocker],dx,dy,dz,id) { continue; }
+        var hit = false;
+        for k in candidates {
+            if covers(blockers[k],dx,dy,dz,id) {
+                last_cell = cell;
+                last_blocker = k;
+                hit = true;
+                break;
+            }
+        }
+        if !hit { lit |= 1 << j; }
+    }
+    lit
 }
