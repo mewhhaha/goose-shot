@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Goose Shot — A code-first 3D film pipeline</title>
-  <meta name="description" content="Model, animate and render 3D films in Goose. Explore 12 example films, see CPU benchmarks and compile your first film to a native executable.">
+  <title>Goose Shot — 3D films and game assets in Goose</title>
+  <meta name="description" content="Render films, animate characters and build game assets in Goose. Watch 12 films, inspect a 3D shield and download a playable Godot project.">
   <meta name="theme-color" content="#0a0c0f">
   <link rel="icon" type="image/svg+xml" href="site/goose.svg">
   <link rel="canonical" href="https://mewhhaha.github.io/goose-shot/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Goose Shot — A code-first 3D film pipeline">
-  <meta property="og:description" content="Write a 3D film in Goose and compile it to a single native executable. Watch the reel and explore the source.">
+  <meta property="og:title" content="Goose Shot — 3D films and game assets in Goose">
+  <meta property="og:description" content="Model, animate and render in Goose. Watch the reel, try a game asset and explore the source.">
   <meta property="og:url" content="https://mewhhaha.github.io/goose-shot/">
   <meta property="og:image" content="https://mewhhaha.github.io/goose-shot/site/goose-shot.png">
   <meta property="og:image:type" content="image/png">
@@ -19,8 +19,9 @@
   <meta property="og:image:alt" content="A white origami goose floating on a dark pool, rendered with Goose Shot">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="site/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site/style.css?v=3">
+  <link rel="stylesheet" href="site/style.css?v=4">
   <script defer src="site/site.js?v=3"></script>
+  <script defer src="site/wayfinder.js?v=1"></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -29,6 +30,7 @@
       <a class="brand" href="#top"><img src="site/goose.svg" width="39" height="34" alt="">Goose Shot</a>
       <nav id="navigation" aria-label="Main">
         <a href="#showcase">Showcase</a>
+        <a href="#game-assets">Game assets</a>
         <a href="#quickstart">Quickstart</a>
         <a href="#performance">Performance</a>
         <a href="https://github.com/mewhhaha/goose-shot#guides">Docs <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a>
@@ -46,7 +48,7 @@
         <div class="intro">
           <div class="kicker"><span class="stripes" aria-hidden="true"></span>Open-source 3D pipeline</div>
           <h1 id="headline">Goose Shot</h1>
-          <p>Model, animate, and render 3D films in Goose. Compile each film into a single native executable.</p>
+          <p>Make 3D films and game assets in Goose. Compile each scene into a single native executable.</p>
           <div class="hero-links">
             <a class="button primary" href="#quickstart">Get started <svg class="icon" aria-hidden="true"><use href="site/icons.svg#right"></use></svg></a>
             <a class="button secondary" href="gallery/reel.mp4" data-reel><svg class="icon" aria-hidden="true"><use href="site/icons.svg#play"></use></svg>Watch reel<span class="duration">0:16</span></a>
@@ -199,6 +201,80 @@
             </div>
             <div class="film-name"><strong>Orbit</strong><span>Transforms</span></div>
           </a>
+        </li>
+      </ul>
+    </section>
+
+    <section class="page game-assets" id="game-assets" aria-labelledby="games-title">
+      <div class="section-top">
+        <h2 id="games-title">Game assets</h2>
+        <a class="text-link" href="https://github.com/mewhhaha/goose-shot/blob/main/docs/assets.md">Build guide <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a>
+      </div>
+      <div id="shield">
+        <figure class="shield-stage">
+          <img id="shield-still" src="wayfinder/goose-12.png" alt="A worn turquoise shield with a raised brass compass rose" width="384" height="384" loading="lazy">
+          <canvas id="shield-canvas" hidden tabindex="0" role="img" aria-label="Wayfinder shield in 3D" aria-describedby="shield-help"></canvas>
+          <figcaption class="shield-caption">
+            <span id="shield-help" role="status">Rendered in Goose Shot</span>
+            <button type="button" class="live-only" id="shield-reset">Reset view</button>
+          </figcaption>
+        </figure>
+        <div class="shield-details">
+          <div class="kicker"><span class="stripes" aria-hidden="true"></span>5,220 triangles</div>
+          <h3>Wayfinder</h3>
+          <p>Chipped enamel, a brass rim and a stitched leather grip. Both team colors share the same baked compass relief.</p>
+          <div class="shield-settings enhanced">
+            <div class="shield-setting" role="group" aria-labelledby="team-label">
+              <span id="team-label">Team</span>
+              <div class="shield-teams">
+                <button type="button" data-team="Tide" aria-pressed="true">Tide</button>
+                <button type="button" data-team="Ember" aria-pressed="false">Ember</button>
+              </div>
+            </div>
+            <label class="shield-setting live-only" for="shield-channel">Surface
+              <select id="shield-channel">
+                <option value="0">Lit material</option>
+                <option value="1">Base color</option>
+                <option value="2">Roughness</option>
+                <option value="3">Metallic</option>
+                <option value="4">Normal map</option>
+              </select>
+            </label>
+            <label class="shield-setting live-only" for="shield-light">Key light
+              <input id="shield-light" type="range" min="-100" max="100" step="1" value="-40">
+            </label>
+          </div>
+          <div class="shield-links">
+            <a class="button primary" href="wayfinder/wayfinder.glb" id="shield-download" download>Download GLB <svg class="icon" aria-hidden="true"><use href="site/icons.svg#down"></use></svg></a>
+            <a class="text-link" href="https://github.com/mewhhaha/goose-shot/blob/main/docs/wayfinder.md">How it works <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a>
+          </div>
+        </div>
+      </div>
+      <ul class="asset-examples">
+        <li>
+          <a class="asset-art" href="gallery/cascade-godot.zip" download>
+            <img src="gallery/cascade-game.png" width="1280" height="720" loading="lazy" alt="Download the Cascade domino project for Godot">
+            <svg class="icon" aria-hidden="true"><use href="site/icons.svg#down"></use></svg>
+          </a>
+          <h3><a href="https://github.com/mewhhaha/goose-shot/blob/main/docs/cascade.md">Cascade <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a></h3>
+          <p>Push the first domino in Godot or replay the baked fall.</p>
+        </li>
+        <li>
+          <a class="asset-art" href="gallery/postmark.mp4">
+            <img src="gallery/postmark.png" width="432" height="480" loading="lazy" alt="Watch the red panda courier walk and wave">
+            <img src="gallery/postmark-tall.png" width="432" height="480" loading="lazy" alt="">
+            <svg class="icon" aria-hidden="true"><use href="site/icons.svg#play"></use></svg>
+          </a>
+          <h3><a href="https://github.com/mewhhaha/goose-shot/blob/main/docs/postmark.md">Postmark <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a></h3>
+          <p>Compare one walk, wave and greeting on two different rigs.</p>
+        </li>
+        <li>
+          <a class="asset-art" href="valley.jpg">
+            <img src="valley.jpg" width="1280" height="720" loading="lazy" alt="Enlarge the comparison of full and streamed terrain">
+            <svg class="icon" aria-hidden="true"><use href="site/icons.svg#expand"></use></svg>
+          </a>
+          <h3><a href="https://github.com/mewhhaha/goose-shot/blob/main/docs/valley.md">Alder Ford <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a></h3>
+          <p>Walk from a meadow into a forest of windblown trees.</p>
         </li>
       </ul>
     </section>
