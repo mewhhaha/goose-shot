@@ -128,7 +128,7 @@ def parse_asset(item, targets):
     name = label(item.get("id"), "asset id")
     film = item.get("film")
     require(isinstance(film, str) and film.endswith(".goose"), f"{name} needs a .goose film")
-    film = Path(film).absolute()
+    film = Path(os.path.abspath(film))
     target_name = item.get("target")
     require(target_name is None or isinstance(target_name, str) and target_name in targets,
             f"{name} has unknown target {target_name}")
@@ -164,14 +164,16 @@ def parse_asset(item, targets):
         require(isinstance(kind, str) and kind in KINDS, f"unsupported output kind {kind}")
         path = local(output.get("path"))
         files = [path]
+        valid = {"model": (".gltf", ".glb", ".obj"), "animation": (".glb", ".gltf"),
+                 "atlas": (".png",), "still": (".png", ".ppm", ".pfm", ".exr")}
+        require(path.suffix.lower() in valid[kind], f"invalid {kind} destination {path}")
         if kind == "atlas":
-            require(path.suffix == ".png", "sprite atlas needs a PNG")
             files.append(path.with_suffix(".json"))
         if "report" in output:
             report = local(output["report"])
-            require(kind in ("model", "animation") and report.suffix == ".json", "reports require a glTF output")
+            require(kind in ("model", "animation") and path.suffix.lower() != ".obj" and report.suffix == ".json", "reports require a glTF output")
             files.append(report)
-        elif kind in ("model","animation") and target or "level" in output:
+        elif (kind in ("model", "animation") and target) or "level" in output:
             raise ValueError(f"{name} needs an asset report to check a profile or LOD")
         options = item.get("options", {})
         override = output.get("options", {})
@@ -269,6 +271,21 @@ def tools():
     return env, digest(encode(identity))
 
 
+def source_state(paths):
+    # A new source or .build file can change module resolution before
+    # a previously observed import changes. Also catch symlink retargets.
+    directories = {Path(p).parent for p in paths}
+    state = {"sources": snapshot(paths), "listing": {}, "links": {}}
+    for path in paths:
+        resolved = str(Path(path).resolve())
+        if resolved != str(path):
+            state["links"][str(path)] = resolved
+    for directory in directories:
+        names = sorted(p.name for p in directory.iterdir() if p.suffix == ".goose" or p.name.endswith(".build"))
+        state["listing"][str(directory)] = names
+    return state
+
+
 def compile_film(film, toolchain, clean):
     env, version = toolchain
     folder = CACHE / "films" / digest(os.fsencode(film))
@@ -281,8 +298,9 @@ def compile_film(film, toolchain, clean):
     # Check contents, including when a file has the old size and timestamp.
     if not clean and version == old.get("tools") and os.access(exe, os.X_OK) and wasm.is_file():
         try:
-            if (isinstance(old.get("sources"), dict) and str(film) in old["sources"]
-                    and snapshot(old["sources"]) == old["sources"]
+            state = old.get("inputs", {})
+            if (isinstance(state, dict) and isinstance(state.get("sources"), dict)
+                    and str(film) in state["sources"] and source_state(state["sources"]) == state
                     and snapshot([exe, wasm]) == old.get("compiled")):
                 return exe, digest(encode(old))
         except OSError:
@@ -294,7 +312,7 @@ def compile_film(film, toolchain, clean):
         for entry in json.loads(deps.read_bytes()):
             if entry.get("path") and entry.get("exists", True) and entry.get("kind") != "probe":
                 sources.add(Path(entry["path"]).absolute())
-        data = {"tools": version, "sources": snapshot(sources), "compiled": snapshot([exe, wasm])}
+        data = {"tools": version, "inputs": source_state(sources), "compiled": snapshot([exe, wasm])}
         deps.write_bytes(encode(data))
         deps.replace(receipt)
         return exe, digest(encode(data))
@@ -400,7 +418,7 @@ def main():
     results = {"version": 1, "built": [], "skipped": [], "failed": [], "errors": {}}
     try:
         build(options.manifest.resolve(), options.clean, results)
-    except (OSError, ValueError, OverflowError) as error:
+    except (OSError, ValueError, OverflowError, RuntimeError) as error:
         results["errors"]["manifest"] = str(error)
     print(json.dumps(results))
     return 2 if results["errors"] else 0

@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "targets": {
+    "desktop": {"budgets": "examples/budgets.json", "profile": "desktop", "strict": true}
+  },
+  "assets": [
+    {
+      "id": "dominoes",
+      "film": "examples/cascade.goose",
+      "target": "desktop",
+      "params": {"push": 0.65},
+      "outputs": [
+        {"kind": "animation", "path": "build/game/dominoes.glb", "report": "build/game/dominoes-cost.json", "level": "LOD0"},
+        {"kind": "atlas", "path": "build/game/fall.png", "options": {"at": "f0,f24,f48,f71", "size": "192x108", "spp": 2, "columns": 2}}
+      ]
+    },
+    {
+      "id": "ring",
+      "film": "examples/orbit.goose",
+      "options": {"at": "f12"},
+      "outputs": [
+        {"kind": "model", "path": "build/game/ring.glb"},
+        {"kind": "still", "path": "build/game/ring.png", "options": {"size": "256x144", "spp": 2}}
+      ]
+    }
+  ]
+}
