@@ -9,6 +9,10 @@ stride. The example uses rigid pieces so you can bake it directly to GLB.
 ./goose-shot examples/rig/wave.goose --export-animation build/wave.glb
 ```
 
+[Postmark](postmark.md) combines the arm mask with a moving prop,
+dialogue cues and planted feet on two different body proportions.
+It includes a side-by-side film and a Godot replay check.
+
 ## Author once, sample any frame
 
 Load [BVH motion capture](bvh.md) directly or write tracks as shown below.
