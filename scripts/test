@@ -15,8 +15,15 @@ for src in tests/*.goose; do
     scripts/build "$src" "$exe"
     "$exe" --allow-files . --allow-fork --
 done
-for src in examples/*.goose; do
-    exe="build/tests/$(basename "$src" .goose)"
+shopt -s globstar
+for src in examples/**/*.goose; do
+    # Keep top-level paths for CLI tests. Nested films use their full
+    # path so examples/rig/ can coexist with the rig test executable.
+    if [[ "$src" == examples/*/* ]]; then
+        exe="build/tests/${src%.goose}"
+    else
+        exe="build/tests/$(basename "$src" .goose)"
+    fi
     scripts/build "$src" "$exe"
     "$exe" --allow-files . --allow-fork -- "${selection[@]}" --lint
 done
