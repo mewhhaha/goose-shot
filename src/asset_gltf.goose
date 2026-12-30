@@ -37,12 +37,11 @@ fn node_matrix(node: json::Node?, trs: Transform&, poses: const NodePose[:], id:
         let pose .= poses[id];
         if pose.translation { trs.translation = pose.value.translation; }
         if pose.rotation { trs.rotation = pose.value.rotation; }
-        if pose.scale {
-            trs.scale = pose.value.scale;
-            // A sampled all-zero scale hides this subtree for one pose.
-            if trs.scale == float3_0 { return matrix(trs), true; }
-        }
+        if pose.scale { trs.scale = pose.value.scale; }
     }
+    // Both authored and keyed zero scale hide ordinary descendants. Keep
+    // the matrix for any joints and always traverse the subtree.
+    if trs.scale == float3_0 { return matrix(trs), true; }
     // No inverse mesh transform is needed to bake a skinned primitive.
     if json::member(node,"skin") { return matrix(trs), true; }
     return matrix(trs), valid_transform(trs);
@@ -201,7 +200,7 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
         }
     }
     if !scenes && queue.len != nodes.len { return "cyclic glTF node hierarchy"; }
-    if s.instances.len == 0 { return "glTF scene contains no mesh instances"; }
+    if s.instances.len == 0 { return "glTF pose has no visible mesh instances"; }
     return apply_skins(s,skins,seen,parent,views,accessors);
 }
 

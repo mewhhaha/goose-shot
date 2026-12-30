@@ -2,7 +2,7 @@ import interchange from "../src";
 
 fn near(a: float3, b: float3) -> bool { length_sq(a-b) < 1e-9 }
 
-fn keys(data: u8[>..]&) {
+fn keys(data: u8[>..]&, reveal: bool = false) {
     for p in [v(0,0,0), v(1,0,0), v(0,1,0)] { asset::write3(data,p); }
     // Two keys at seconds 1 and 3. The second rotation is the negative
     // quaternion for +120 degrees, so a long-arc implementation fails.
@@ -17,13 +17,15 @@ fn keys(data: u8[>..]&) {
         binary::write_f32le(data,f);
     }
     data.append([0,0,0,127, 0,0,128,0]); // Signed normalized quaternion.
-    for p in [v(1,1,1), v(0,0,0)] { asset::write3(data,p); }
+    asset::write3(data,if reveal { float3_0 } else { float3_1 });
+    asset::write3(data,if reveal { float3_1 } else { float3_0 });
     assert(data.len == 324);
 }
 
-fn document(text: u8[>..]&, glb: bool, extra: const u8[:] = "", node: const u8[:] = "") {
+fn document(text: u8[>..]&, glb: bool, extra: const u8[:] = "", node: const u8[:] = "",
+            parent: const u8[:] = "", bin: const u8[:] = "pose.bin") {
     text.append("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":324");
-    if !glb { text.append(",\"uri\":\"pose.bin\""); }
+    if !glb { format(text,",\"uri\":\"",bin,"\""); }
     text.append("}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36,\"target\":34962},");
     text.append("{\"buffer\":0,\"byteOffset\":36,\"byteLength\":288}],\"accessors\":[");
     text.append("{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]},");
@@ -36,7 +38,9 @@ fn document(text: u8[>..]&, glb: bool, extra: const u8[:] = "", node: const u8[:
     text.append("{\"bufferView\":1,\"byteOffset\":256,\"componentType\":5120,\"normalized\":true,\"count\":2,\"type\":\"VEC4\"},");
     text.append("{\"bufferView\":1,\"byteOffset\":264,\"componentType\":5126,\"count\":2,\"type\":\"VEC3\"}],");
     text.append("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],\"scene\":0,\"scenes\":[{\"nodes\":[0,2]}],");
-    text.append("\"nodes\":[{\"children\":[1],\"translation\":[9,0,0]},{\"mesh\":0,\"translation\":[1,0,0]},{\"mesh\":0");
+    text.append("\"nodes\":[{\"children\":[1],\"translation\":[9,0,0]");
+    text.append(parent);
+    text.append("},{\"mesh\":0,\"translation\":[1,0,0]},{\"mesh\":0");
     text.append(node);
     text.append("}],");
     text.append("\"animations\":[{\"samplers\":[{\"input\":1,\"output\":2},{\"input\":1,\"output\":3,\"interpolation\":\"LINEAR\"},");
@@ -116,7 +120,8 @@ fn check_retained(path: const u8[:]) {
     pose.camera.eye = v(5,6,7);
     let result = with_input(base,path,0) { doc =>
         for sample in [asset::AnimationSample {0,2}, asset::AnimationSample {4,3},
-                       asset::AnimationSample {0,-1}, asset::AnimationSample {0,2}] {
+                       asset::AnimationSample {0,-1}, asset::AnimationSample {0,2},
+                       asset::AnimationSample {4,1}, asset::AnimationSample {4,2}] {
             var expected = Scene {};
             assert(load_scene_at(expected,path,sample.clip,sample.time) == "");
             assert(apply_model(pose,base) == "");
@@ -129,6 +134,52 @@ fn check_retained(path: const u8[:]) {
         }
     };
     assert(result == "" && pose.instances.len == 2);
+}
+
+fn check_visibility() {
+    let path = "build/reveal.gltf";
+    let hidden = ",\"scale\":[0,0,0]";
+    var data: u8[>..] = [];
+    keys(data,true);
+    assert(write_file("build/reveal.bin",data));
+    var text: u8[>..] = [];
+    document(text,false,"","",hidden,"reveal.bin");
+    assert(write_file(path,text));
+    var s = Scene {};
+    var mesh = Mesh {};
+    assert(load_mesh(mesh,path) == "" && mesh.faces.len == 1);
+    assert(load_scene(s,path) == "" && s.instances.len == 1);
+    // Clip 0 changes the parent's translation and rotation and gives its
+    // child a nonzero scale. None of those keys reveals the parent.
+    assert(load_scene_at(s,path,0,3) == "" && s.instances.len == 1);
+    assert(s.instances[0].transform == Transform {});
+    for t in [0.98,1.0,1.02,2.0,3.0,1.0] {
+        assert(load_scene_at(s,path,4,t as f32) == "");
+        assert(s.instances[0].transform == Transform {});
+        if t <= 1.0 { assert(s.instances.len == 1); continue; }
+        assert(s.instances.len == 2);
+        let k: f32 = (t as f32 - 1.0)*0.5;
+        let child = s.instances[1].transform;
+        assert(near(child.scale,v(k,k,k)) && near(child.translation,v(9+k,0,0)));
+    }
+    check_retained(path);
+
+    // The usual clip hides the parent at t=3. If its sibling is already
+    // hidden, this would leave no visible mesh. Keep the last good pose.
+    text.clear();
+    document(text,false,"",hidden);
+    let edge = "build/visibility-edge.gltf";
+    assert(write_file(edge,text));
+    assert(load_scene_at(s,edge,4,2.99) == "" && s.instances.len == 1);
+    let previous = s.instances[0];
+    for t in [3.0,3.01] {
+        assert(load_scene_at(s,edge,4,t as f32) == "glTF pose has no visible mesh instances");
+        assert(s.instances.len == 1 && s.instances[0] == previous);
+    }
+    text.clear();
+    document(text,false,"",",\"scale\":[0,1,1]");
+    assert(write_file(edge,text));
+    assert(load_scene(s,edge) == "invalid glTF node transform");
 }
 
 fn check_errors(data: u8[>..]&) {
@@ -197,6 +248,7 @@ fn main() {
     check_samples("build/pose.gltf");
     check_retained("build/pose.glb");
     check_retained("build/pose.gltf");
+    check_visibility();
     check_errors(data);
     print("asset animation tests passed");
 }

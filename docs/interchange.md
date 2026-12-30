@@ -128,10 +128,15 @@ and `CUBICSPLINE` (Hermite interpolation with tangents per second). Use tightly
 packed animation data with float32 timestamps and values. Rotation and morph
 weight keys can also use normalized signed or unsigned bytes and shorts.
 
-A sampled scale of `[0, 0, 0]` hides ordinary instances in that subtree.
-Skinned meshes follow the transforms of their joints. At least one mesh
-instance must remain. Sampling rejects other singular transforms and
-transform channels targeting matrix nodes.
+A node scale of `[0, 0, 0]` hides its ordinary meshes and those of its
+descendants. This applies to both the authored scale and the sampled value.
+A clip that keys only translation or rotation keeps an initially hidden
+node hidden. Skinned meshes still follow their joints.
+
+Hidden meshes take no instance slots, so later object IDs can shift when a
+node appears or disappears. Keep at least one mesh instance visible at every
+sample, including during shutter exposures. Other singular transforms and
+transform channels targeting matrix nodes are unsupported.
 
 Each library call to `load_scene_at` rereads the file and produces a
 static pose. You can seek in any order. `save_scene` writes that pose without

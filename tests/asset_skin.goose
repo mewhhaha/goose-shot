@@ -30,7 +30,7 @@ fn fixture(data: u8[>..]&) {
 }
 
 fn document(attrs: const u8[:] = attributes, skeleton: const u8[:] = skin,
-            scale: i64 = 3, roots: const u8[:] = "0,1,4,5,6") {
+            scale: i64 = 3, roots: const u8[:] = "0,1,4,5,6", hidden_parent: bool = false) {
     var text: u8[>..] = [];
     text.append("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":412,\"uri\":\"skinned.bin\"}],");
     let offset = [0,36,72,84,132,260,268,292,328,336,360,372,384,408,412];
@@ -61,7 +61,9 @@ fn document(attrs: const u8[:] = attributes, skeleton: const u8[:] = skin,
     format(text,"\"scene\":0,\"scenes\":[{\"nodes\":[",roots,"]}],\"nodes\":[");
     text.append("{\"mesh\":0,\"skin\":0,\"translation\":[99,0,0]},{\"children\":[2],\"translation\":[3,2,0]},");
     format(text,"{\"children\":[3]},{\"translation\":[2,0,0],\"scale\":[",scale,",1,1]},");
-    text.append("{\"mesh\":0,\"skin\":0,\"scale\":[0,0,0]},{\"mesh\":0},{\"mesh\":0,\"skin\":1}],");
+    text.append("{\"mesh\":0,\"skin\":0,\"scale\":[0,0,0]},{\"mesh\":0},{\"mesh\":0,\"skin\":1}");
+    if hidden_parent { text.append(",{\"children\":[0,5],\"scale\":[0,0,0]}"); }
+    text.append("],");
     text.append("\"animations\":[{\"samplers\":[{\"input\":5,\"output\":6},{\"input\":5,\"output\":8}],");
     text.append("\"channels\":[{\"sampler\":0,\"target\":{\"node\":3,\"path\":\"translation\"}},");
     text.append("{\"sampler\":1,\"target\":{\"node\":0,\"path\":\"weights\"}}]}]}");
@@ -114,6 +116,15 @@ fn check_pose(s: Scene&) {
         assert(near(s.positions[first(s,1)],v(3+t,2,0)));
         assert(near(s.positions[first(s,2)],v(0.25,0,0)));
         assert(near(s.positions[first(s,3)],v(4.5+t,2,0)));
+    }
+    // Node 7 hides the plain copy (5). The skinned child (0) still
+    // follows the external skeleton and its own animated morph weights.
+    document(attributes,skin,3,"1,4,6,7",true);
+    for t in [1,0,2] {
+        assert(load_scene_at(s,path,0,t) == "" && s.instances.len == 3);
+        assert(near(s.positions[first(s,0)],v(3+t,2,0)));
+        assert(near(s.positions[first(s,1)],v(4.5+t,2,0)));
+        assert(near(s.positions[first(s,2)],v(2.5+2*t,2,0)));
     }
     document("\"JOINTS_0\":9,\"WEIGHTS_0\":11,\"JOINTS_1\":10,\"WEIGHTS_1\":12");
     assert(load_scene(s,path) == "");
