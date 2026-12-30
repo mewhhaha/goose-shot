@@ -1,6 +1,7 @@
 // Reusable bipeds, two-bone goals and torque-limited hinge motors.
 namespace body;
 import .rig;
+import .body_guard;
 
 // Metres, facing +Z with +Y up. Pelvis is absolute. Chest and tail are
 // relative to pelvis, head and right shoulder to chest, jaw to head.

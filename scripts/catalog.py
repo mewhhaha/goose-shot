@@ -97,6 +97,7 @@ MODULES = {
     "joint_path": ("retarget", "find write"),
     "retarget": ("retarget", "Rule Settings Diagnostic Mapping build apply Contact Status Result plant"),
     "ik": ("rigging", "Limit Status Result solve"),
+    "body_guard": ("body", "Ball Clearance avoid"),
     "body": ("body", "Shape adult Ids names labels build Flex Reach reach Motor Impact hit Sample sample drive"),
     "action": ("actions", "Channel Track Clip Pose add sample crossfade overlay additive apply"),
     "bvh": ("bvh", "Channel Joint Space Take Diagnostic parse load"),
