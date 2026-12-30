@@ -210,7 +210,7 @@ gives the exact frame ranges for each shot.
 - [Cloth and particles](docs/simulation.md), [rigid bodies](docs/rigid.md), [soft bodies](docs/soft.md), [fracture](docs/fracture.md), [water](docs/water.md)
 - [Textures and environments](docs/textures.md), [daylight and haze](docs/daylight.md), [UV island packing](docs/unwrap.md), [texture baking](docs/bake_texture.md), [grading](docs/grade.md), [image formats](docs/images.md), [multilayer EXR and Cryptomatte](docs/layers.md)
 - [GLB, glTF and OBJ interchange](docs/interchange.md), [mesh LODs](docs/lod.md), [asset budgets](docs/budgets.md), [incremental builds](docs/assets.md), [sprite atlases](docs/sprites.md), [impostors](docs/impostors.md)
-- [Reproducing the CPU and build benchmarks](bench/README.md)
+- [Reproducing the CPU and build benchmarks](bench/README.md), [optional OpenGL preview](docs/gpu_preview.md)
 - [Previewing and publishing the GitHub Pages site](docs/site/README.md)
 
 ## Checking a change
@@ -219,9 +219,10 @@ Run `./goose-shot test` with Python 3 installed. The test runner builds and exec
 
 ## Scope
 
-This is a CPU implementation of the 3D film workflow. It supports point, area
+The standalone CPU renderer supports point, area
 and directional lights, GGX reflection, clearcoat, ideal refraction, indirect
-light, motion blur and depth of field.
+light, motion blur and depth of field. The [optional OpenGL preview](docs/gpu_preview.md)
+handles one point light and reports CPU fallback for unsupported scenes.
 
 Model exchange supports [animated glTF transforms](docs/interchange.md#sample-a-transform-animation),
 [morph targets](docs/interchange.md#morph-targets), [skinning](docs/interchange.md#skinned-meshes)
