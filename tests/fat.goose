@@ -69,6 +69,14 @@ fn compressed() {
     ceiling[0] = 0.001;
     assert(fat::step(s,rest,ceiling[..]).status == fat::Status.Crushed);
     assert(s.current[0] == previous && s.tick == 1);
+    // At 2^17 metres the smallest positive increment is 15.625 mm.
+    // A computed 6 mm depth must not silently cross the strap.
+    ceiling[0] = 0.006;
+    for &p in rest.positions { p.y = 131072; }
+    let remote = fat::reset(s,rest,ceiling[..]);
+    assert(remote.status == fat::Status.BadMotion && remote.vertex == 0);
+    assert(s.current[0] == previous && s.tick == 1);
+    for &p in rest.positions { p.y = 0; }
     var scene = Scene {};
     assert(fat::inspect(scene,s,0.017));
     assert(fat::inspect(scene,s,0.017,at(v(1,0,0)),true));
@@ -81,12 +89,38 @@ fn compressed() {
     assert(fat::reset(s,rest).status == fat::Status.Ok && s.tick == 0);
 }
 
+fn turning() {
+    var rest = Mesh {};
+    plane(rest,0.4,0.18);
+    var s = fat::State {};
+    let profile = fat::Region { thickness:0.012,compression:0.65 };
+    assert(fat::bind(s,rest,[profile]).status == fat::Status.Ok);
+    for tick in 721 {
+        let phase: f32 = min(tick,480)*0.0130899694;
+        let rotation = spin(v(0,0,1),phase);
+        let shift = v(trig::sin(phase),trig::cos(phase)-1,0)*0.2;
+        var support = Mesh {};
+        assert(append_transformed(support,rest,Transform { translation:shift,rotation:rotation }) == "");
+        let limit: f32 = if tick < 480 { 0.006+0.002*sq(trig::sin(phase)) } else { 0.024 };
+        assert(fat::step(s,support,[limit;4]).status == fat::Status.Ok);
+        var mesh = Mesh {};
+        assert(fat::surface(mesh,s));
+        for p,i in mesh.positions {
+            let actual = dot(p-support.positions[i],normalize(support.normals[i]));
+            assert(actual <= limit+1e-6 && actual >= 0.0042-1e-6);
+            if tick == 720 { assert(abs(actual-profile.thickness) < 1e-6); }
+        }
+    }
+}
+
 fn invalid() {
     var s = fat::State {};
     var rest = Mesh {};
     plane(rest,0.4,0.18);
     assert(!fat::surface(rest,s));
     let nan = binary::f32_of_bits(0x7fc00000);
+    var ceiling: f32[>..] = [];
+    assert(!fat::strap(ceiling,[0.0],0,2e38,2e38,0,1));
     assert(fat::bind(s,rest,[fat::Region { thickness:-0.01 }]).status == fat::Status.BadMap);
     assert(fat::bind(s,rest,[fat::Region { damping:nan }]).status == fat::Status.BadMap);
     assert(fat::bind(s,rest,[fat::Region { compression:1.2 }]).status == fat::Status.BadMap);
@@ -166,6 +200,7 @@ fn main() {
     supports();
     stopped();
     compressed();
+    turning();
     invalid();
     print("fat layer tests passed");
 }

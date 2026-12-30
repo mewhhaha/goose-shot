@@ -112,9 +112,17 @@ fn update(s: State&, source: const Mesh&, map: const Region[:], limits: const f3
         if !is_finite(limit) || limit < 0 { return Report { Status.BadMotion,tick,i }; }
         if limit < p.thickness*(1.0-p.compression) { return Report { Status.Crushed,tick,i }; }
         let last = if initial { Motion {} } else { s.current[i] };
-        let next = move(last,position,normalize(normal),p,limit,settings.hz,initial);
+        let axis = normalize(normal);
+        let next = move(last,position,axis,p,limit,settings.hz,initial);
         let point = next.goal+next.lag;
         if !mesh_finite(point) || !mesh_finite(next.velocity) || !mesh_finite(next.carrier) {
+            return Report { Status.BadMotion,tick,i };
+        }
+        // A small compression far from the origin may round away or
+        // cross the strap. Test the separation of the actual mesh.
+        let depth = dot(point-position,axis);
+        let tolerance = max(0.000001,p.thickness*0.00001);
+        if !is_finite(depth) || abs(depth-next.depth) > tolerance || (next.depth > 0 && depth <= 0) {
             return Report { Status.BadMotion,tick,i };
         }
         s.points[i] = point;
@@ -199,7 +207,8 @@ fn bind(s: State&, source: const Mesh&, regions: const Region[:], paint: const P
 fn strap(out: f32[>..]&, coordinate: const f32[:], center: f32,
          half_width: f32, feather: f32, clearance: f32, loose: f32) -> bool {
     if !is_finite(center) || !is_finite(half_width) || half_width < 0 ||
-       !is_finite(feather) || feather < 0 || !is_finite(clearance) || clearance < 0 ||
+       !is_finite(feather) || feather < 0 || !is_finite(half_width+feather) ||
+       !is_finite(clearance) || clearance < 0 ||
        !is_finite(loose) || loose < clearance { return false; }
     for x in coordinate { if !is_finite(x) { return false; } }
     out.clear();

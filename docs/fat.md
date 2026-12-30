@@ -86,6 +86,11 @@ clearance no lower than `thickness * (1 - compression)`. An impossible
 contact reports `Crushed` with the vertex and tick. A failed step keeps
 the last accepted surface.
 
+Work near the model origin and use an instance transform for large world
+translations. If rounding erases the offset or changes its normal depth
+by more than 1 µm or 0.001% of the rest thickness, whichever is larger,
+the step reports `BadMotion` and keeps the previous surface.
+
 ## Check motion and folds
 
 The default rate is 120 Hz. `seek` asks the supplied function to build a
