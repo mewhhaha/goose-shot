@@ -7,9 +7,10 @@ Shaded frames were **11.81× to 20.76× faster** than Bloodshot on one
 or four CPUs. Seven of the eight cases also reached 10× with setup.
 One-sample Skyline on four CPUs reached 9.90× on the first frame.
 
-The [five-bounce lighting preview](preview.md) rendered Celadon at
-1080p in 1.098 seconds including PNG delivery. This measured 12.25×
-against Bloodshot. Full shading took 5.751 seconds and reached 2.34×.
+For [five-bounce Celadon](3cd92af.md#five-bounces-and-two-area-lights),
+full shading took 4.901 seconds at 1080p and reached 2.32×. The
+optional preview delivered a PNG in 0.947 seconds, reaching 11.99×.
+See the [earlier preview study](preview.md) for stills and error measurements.
 
 **[Measurements for 2b1e303](2b1e303.md)** cover 1080p and 4K
 direct light, the five-bounce Celadon film and complete builds.

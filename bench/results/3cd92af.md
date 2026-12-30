@@ -61,6 +61,78 @@ miss in the two 1080p depth passes. Linear RGB agreement at one and
 four samples was 48.78 and 56.32 dB PSNR on Pottery and 40.43 and
 51.00 dB on Skyline. The engines use different subpixel positions.
 
+## First frames across Goose builds
+
+In paired tests on four CPUs, Goose Shot 3cd92af was faster on the first
+frame than [2b1e303](2b1e303.md) in all eight cases. We alternated launch
+order and compared medians of 12 fresh processes per build. Every pair
+produced identical linear RGB. These times include setup and one
+exposure. They exclude loading the mesh and writing the result to disk.
+
+| Scene | Pixels | Samples | 2b1e303 | 3cd92af | Speedup |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Pottery | 1920 × 1080 | 1 | 47.98 ms | 41.00 ms | 1.17× |
+| Pottery | 1920 × 1080 | 4 | 108.11 ms | 96.41 ms | 1.12× |
+| Skyline | 1920 × 1080 | 1 | 81.23 ms | 77.36 ms | 1.05× |
+| Skyline | 1920 × 1080 | 4 | 175.55 ms | 161.31 ms | 1.09× |
+| Pottery | 320 × 180 | 1 | 17.84 ms | 16.64 ms | 1.07× |
+| Pottery | 320 × 180 | 4 | 22.72 ms | 21.15 ms | 1.07× |
+| Skyline | 320 × 180 | 1 | 40.79 ms | 37.50 ms | 1.09× |
+| Skyline | 320 × 180 | 4 | 48.14 ms | 46.02 ms | 1.05× |
+
+[1080p trials](setup-3cd92af.json) · [320 × 180 trials](small-setup-3cd92af.json)
+
+The smaller runs measure improvements between Goose builds. In a separate
+[comparison with Bloodshot](122a022.md#preview-setup), the one-sample
+Skyline preview missed the image threshold at 320 × 180. The
+[matched-sample test](../bloodshot/center.md) isolates the effect of
+the different sample positions.
+
+## Five bounces and two area lights
+
+[Celadon](../../docs/from-bloodshot.md) measures the full time from
+film launch through PNG output. Both engines render frame 57 at 0.95
+seconds with four spatial samples per pixel and zero shutter angle.
+Each time is the median of five launches on four CPUs. We rotated the
+three commands' starting order. Full-rate shading traces an independent
+path per camera sample. The [preview preset](../../docs/films.md#preview-indirect-lighting)
+shares light paths across similar nearby surfaces.
+
+| Resolution | Bloodshot | Full rate | Preview | Full vs Bloodshot | Preview vs Bloodshot |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 640 × 360 | 2.991 s | 0.686 s | 0.170 s | 4.36× | 17.61× |
+| 1920 × 1080 | 11.360 s | 4.901 s | 0.947 s | 2.32× | 11.99× |
+
+The two engines use different material models, lens samples, grades
+and filters. Bloodshot uses SwiftShader for Vulkan presentation here.
+Every PNG matched the corresponding output from the [previous run](preview.md).
+At 1080p, mean absolute channel error against the 48-sample Goose Shot
+[gallery still](../../docs/gallery/celadon.png) was 0.914 for
+[full shading](celadon/goose_shot-1920x1080.png) and 1.004 for
+[preview](celadon/preview-d67133b.png) on a 0–255 scale. Shared paths
+can soften shadows, reflections and small details.
+
+[Raw trials](celadon-3cd92af.json) · [Display errors](quality-3cd92af.json) · [Preview quality on five films](../README.md#audit-the-preview-on-five-films)
+
+## Build and delivery
+
+The [Pottery CLI comparison](cli-3cd92af.json) uses fresh Goose Shot
+measurements and reuses the [earlier Bloodshot CLI observations](cli-c2af749.json)
+on this host. The cold build starts with an empty compiler cache.
+It is a single measurement. The remaining rows show medians of three
+launches. The operating system's file cache was left intact. Both
+tools build a complete film. The linters check different scene properties.
+The PNG rows include process launch, scene setup, display and file writing.
+
+| Operation | Bloodshot | Goose Shot | Speedup |
+| --- | ---: | ---: | ---: |
+| First build with empty compiler cache | 62.108 s | 0.574 s | 108.20× |
+| Rebuild unchanged | 2.310 s | 0.047 s | 49.15× |
+| Rebuild after a roughness edit | 7.651 s | 0.530 s | 14.44× |
+| Validate 60 poses | 0.019 s | 0.014 s | 1.36× |
+| Write a PNG at 1 spp | 6.590 s | 0.122 s | 54.02× |
+| Write a PNG at 4 spp | 7.597 s | 0.156 s | 48.70× |
+
 ## Verify and reproduce
 
 Check the raw observations in this checkout with Python 3.
@@ -93,3 +165,35 @@ and the generated meshes and saved reports.
 ```sh
 python3 bench/replay.py --renderer build/render-3cd92af bench/results/{pottery,skyline}-3cd92af.json
 ```
+
+Follow the [film comparison setup](../README.md#time-the-celadon-port)
+before timing Celadon. Set `BLOODSHOT` to the root of your Bloodshot checkout.
+The second command checks the two published 1080p renders against the
+48-sample reference, independently of the timing run.
+
+```sh
+taskset -c 0-3 python3 bench/time_celadon.py "$BLOODSHOT" --trials 5 \
+    --include-preview --save-images build/celadon-test >build/celadon-test.json
+python3 bench/check_celadon.py bench/results/celadon \
+    --preview-image bench/results/celadon/preview-d67133b.png \
+    --report bench/results/celadon-3cd92af.json | cmp - bench/results/quality-3cd92af.json
+```
+
+To compare first frames with [2b1e303](https://github.com/mewhhaha/goose-shot/tree/2b1e303a59dde20fde17bfbb075d5b4b12907e3b),
+build each renderer against its own source tree.
+
+```sh
+export PATH="$PWD/.tools/goose-to-wasm-v2026.6-35/bin:$PWD/.tools/wtime-v0.18.59:$PATH"
+for rev in 2b1e303 3cd92af; do
+    mkdir -p "build/src-$rev"
+    git archive "$rev" src scripts bench | tar -x -C "build/src-$rev"
+    (cd "build/src-$rev" && scripts/build bench/render.goose "../render-$rev")
+done
+for size in 1920x1080 320x180; do
+    taskset -c 0-3 python3 bench/compare_setup.py build/render-2b1e303 build/render-3cd92af \
+        build/bloodshot/pottery.mesh build/skyline.mesh --size "$size" --launches 12
+done
+```
+
+See the [film build and iteration instructions](../README.md#film-builds-and-iteration)
+to time the compiler and complete PNG delivery.

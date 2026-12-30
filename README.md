@@ -108,18 +108,18 @@ A [check with matched sample positions](bench/bloodshot/center.md)
 raised one-sample agreement from 32.58 to 56.46 dB. The speed tests
 use the usual sample positions of each engine.
 
-In the [build benchmark](bench/results/2b1e303.md#build-and-delivery), the
-Goose film built in 0.517 seconds with an empty compiler cache,
-0.052 seconds with no change and 0.614 seconds after changing roughness.
-The [paired first-frame test](bench/results/2b1e303.md#first-frames-across-goose-builds)
+In the [build benchmark](bench/results/3cd92af.md#build-and-delivery), the
+Goose film built in 0.574 seconds with an empty compiler cache,
+0.047 seconds with no change and 0.530 seconds after changing roughness.
+The [paired first-frame test](bench/results/3cd92af.md#first-frames-across-goose-builds)
 compares two Goose Shot builds at 320 × 180 and 1920 × 1080.
 
-The [Celadon film test](bench/results/preview.md) measures process launch
+The [Celadon film test](bench/results/3cd92af.md#five-bounces-and-two-area-lights) measures process launch
 through a finished PNG with two area lights, four camera samples per pixel
-and five bounces. At 1080p, Bloodshot took 13.45 seconds and full-rate
-Goose Shot took 5.75 seconds (**2.34×**). The optional
+and five bounces. At 1080p, Bloodshot took 11.36 seconds and full-rate
+Goose Shot took 4.90 seconds (**2.32×**). The optional
 [`--preview` preset](docs/films.md#preview-indirect-lighting) took
-1.10 seconds (**12.25×**). It traces fewer independent light paths.
+0.95 seconds (**11.99×**). It traces fewer independent light paths.
 [Compare the images](bench/results/preview.md#image-agreement) for the
 effect on noise and fine detail.
 
