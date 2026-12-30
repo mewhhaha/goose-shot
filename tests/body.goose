@@ -43,9 +43,33 @@ fn biped() {
     before.append(s.joints);
     for bad in [body::adult(-1), body::Shape { width:0 }, body::Shape { upper:nan },
                 body::Shape { chest:v(0,0,nan) }, body::Shape { thigh:1e28 },
-                body::Shape { pelvis:v(0,1e15,0) }] {
+                body::Shape { pelvis:v(0,1e15,0) },body::Shape { arm_spread:-0.01 },
+                body::Shape { arm_spread:1.571 },body::Shape { arm_spread:nan }] {
         let invalid, problem = body::build(s,bad);
         assert(problem != "" && invalid.pelvis == -1 && s.joints == before);
+    }
+}
+
+fn spread() {
+    var s = rig::Skeleton {};
+    for radians in [0 as f32,0.93,1.57079633] {
+        let shape = body::Shape { arm_spread:radians };
+        let ids, err = body::build(s,shape);
+        assert(err == "");
+        for side in [-1,1] {
+            let shoulder = if side < 0 { ids.shoulder_l } else { ids.shoulder_r };
+            let hand = if side < 0 { ids.grip } else { ids.paw };
+            let pivot = s.joints[shoulder].world.translation;
+            let rest = pivot+v(side*trig::sin(radians),-trig::cos(radians),0)*(shape.upper+shape.forearm);
+            same(s.joints[hand].world.translation,rest);
+            let orientation = spin(v(0,1,0),0.38*side);
+            let goal = pivot+v(0.08*side,-0.23,0.19);
+            let result = body::reach(s,hand,goal,pivot+v(0,-1,-1),orientation,body::Flex { 0,2.4,true });
+            assert(result.message == "" && !result.limited && result.residual < 1e-5);
+            close(abs(dot(orientation,s.joints[hand].world.rotation)),1);
+            rig::reset(s);
+            same(s.joints[hand].world.translation,rest);
+        }
     }
 }
 
@@ -215,6 +239,7 @@ fn effort() {
 
 fn main() {
     biped();
+    spread();
     placement();
     impacts();
     effort();

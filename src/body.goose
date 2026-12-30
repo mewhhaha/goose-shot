@@ -17,6 +17,7 @@ struct Shape {
     shoulder: float3 = float3 { 0.185,0.239,0 },
     upper: f32 = 0.195,
     forearm: f32 = 0.204,
+    arm_spread: f32 = 0, // radians out from -Y in the bind pose
     has_jaw: bool = true,
     has_tail: bool = true,
 }
@@ -67,6 +68,9 @@ fn build(out: rig::Skeleton&, shape: Shape = Shape {}) -> Ids, const u8[:] {
     for size in [shape.width,shape.thigh,shape.shin,shape.shoulder.x,shape.upper,shape.forearm] {
         if size <= 0 || !mesh_positive(size*size) { return Ids {},"invalid biped length or width"; }
     }
+    if !(shape.arm_spread >= 0 && shape.arm_spread <= 1.57079633) {
+        return Ids {},"arm spread must be between zero and a quarter turn";
+    }
     var s = rig::Skeleton {};
     var ids = Ids {};
     ids.pelvis = rig::joint(s,-1,shape.pelvis);
@@ -81,10 +85,11 @@ fn build(out: rig::Skeleton&, shape: Shape = Shape {}) -> Ids, const u8[:] {
     ids.knee_r = rig::joint(s,ids.hip_r,v(0,-shape.thigh,0));
     ids.foot_r = rig::joint(s,ids.knee_r,v(0,-shape.shin,0));
     let a = shape.shoulder;
-    ids.shoulder_l = rig::joint(s,ids.chest,v(-a.x,a.y,a.z));
+    let spread = spin(v(0,0,1),shape.arm_spread);
+    ids.shoulder_l = rig::joint(s,ids.chest,v(-a.x,a.y,a.z),conjugate(spread));
     ids.elbow_l = rig::joint(s,ids.shoulder_l,v(0,-shape.upper,0));
     ids.grip = rig::joint(s,ids.elbow_l,v(0,-shape.forearm,0));
-    ids.shoulder_r = rig::joint(s,ids.chest,a);
+    ids.shoulder_r = rig::joint(s,ids.chest,a,spread);
     ids.elbow_r = rig::joint(s,ids.shoulder_r,v(0,-shape.upper,0));
     ids.paw = rig::joint(s,ids.elbow_r,v(0,-shape.forearm,0));
     for j in s.joints {

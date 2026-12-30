@@ -61,7 +61,13 @@ skull. Model and attach geometry separately with `rig::place` or
 | `chest`, `tail` | Offsets from the pelvis |
 | `head`, `shoulder` | Offsets from the chest. The right shoulder's X is mirrored on the left |
 | `upper`, `forearm` | Shoulder to elbow and elbow to wrist lengths |
+| `arm_spread` | Outward bind rotation of each shoulder, in radians from 0 to π/2 |
 | `jaw` | Offset from the head |
+
+Use `body::Shape { arm_spread:0.93 }` for an A-pose with room for sleeves
+or `1.57079633` for a T-pose. The left arm rotates toward −X, the right
+toward +X. Joint deltas are relative to these rest rotations. A world-space
+hand goal still uses the same coordinates. The default is arms down.
 
 `body::build(s)` uses the 17-joint layout of [Postmark](postmark.md).
 Its root starts below the height for straight legs, ready for a crouched
