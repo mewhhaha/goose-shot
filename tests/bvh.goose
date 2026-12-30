@@ -80,6 +80,10 @@ fn check_errors() {
     let truncated = str(header,"Frame Time: 0.5\n1 2\n3");
     let short = bvh::parse(take,s,clip,truncated[..]);
     assert(short.message.len > 0 && short.line == 6 && short.column == 2);
+    // The short-input guard should also report where motion data runs out.
+    let missing = str(header,"Frame Time: 0.5\r\n1");
+    let eof = bvh::parse(take,s,clip,missing[..]);
+    assert(eof.message.len > 0 && eof.line == 5 && eof.column == 2);
     for text in ["HIERARCHY ROOT H {OFFSET 0 0 0 CHANNELS 2 Xposition Xposition}",
                  "HIERARCHY ROOT H {OFFSET 0 0 0 CHANNELS 1 Wrotation}",
                  "HIERARCHY ROOT H {OFFSET 0 0 0 CHANNELS 0 End Site { OFFSET 0 0 0 ",

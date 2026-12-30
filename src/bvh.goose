@@ -200,7 +200,11 @@ fn parse(take: Take&, skeleton: rig::Skeleton&, clip: action::Clip&, text: const
     if width == 0 { return error(c,"no motion channels"); }
     // Every declared channel sample needs at least one source byte.
     // Avoid allocating a large key buffer for a truncated header.
-    if frames*width > text.len-c.at { return error(c,"truncated BVH frame data"); }
+    if frames*width > text.len-c.at {
+        // Report the missing data at EOF, even on this early exit.
+        while word(text,c).len > 0 {}
+        return error(c,"truncated BVH frame data");
+    }
     var keys: Key<rig::Pose>[>..] = [];
     let initial = Key<rig::Pose> { 0,rig::Pose {},Ease.Linear };
     keys.resize(frames*tracks.len,initial);

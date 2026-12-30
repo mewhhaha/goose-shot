@@ -34,7 +34,7 @@ fn draw(s: Scene&, f: Frame) {
     assert(action::apply(puppet,pose).len == 0);
     bones(s,source,v(-2,0,0),v(0.02,0.4,0.47));
     bones(s,puppet,v(1.2,0,0),v(0.95,0.18,0.027));
-    let center = source.joints[0].world.translation + v(0,0.65,0);
+    let center = source.joints[0].world.translation + v(0,1.15,0);
     let eye = center+v(2.8,2.4,8.0);
     s.camera = Camera { eye:eye,aim:center,fov:28.5,focus:distance(eye,center) };
     area_light(s,center+v(-2,4,3),center,v(0,1,0),3,3,v(121,113,98));
