@@ -21,5 +21,6 @@
 
 ## Ship a game asset
 
+- [Procedural prop library](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/library.md) explains seeded generators, composable models and budgeted exports.
 - [Game pipeline](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/game_pipeline.md) covers modeling, animation, materials and engine integration.
 - [Asset manifests](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/assets.md) covers planning, incremental builds and bundle validation.

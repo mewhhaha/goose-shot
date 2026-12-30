@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#0a0c0f">
   <link rel="icon" type="image/svg+xml" href="site/goose.svg">
   <link rel="canonical" href="https://mewhhaha.github.io/goose-shot/agents.html">
-  <link rel="stylesheet" href="site/style.css?v=6">
+  <link rel="stylesheet" href="site/style.css?v=7">
   <link rel="stylesheet" href="site/agents.css?v=1">
   <script defer src="site/agents.js?v=1"></script>
 </head>
@@ -68,14 +68,14 @@
         <span id="reproduce"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#terminal"></use></svg> Run this check</span>
         <button type="button" id="copy-check" class="enhanced"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#copy"></use></svg><span>Copy</span></button>
       </div>
-      <pre tabindex="0"><code id="command">./goose-shot visibility game/wayfinder --draft --object Enamel --set turn=0 --min-visible 0.90</code></pre>
+      <pre tabindex="0"><code id="command">./goose-shot visibility game/wayfinder <span>--draft</span> <span>--object Enamel</span> <span>--set turn=<span id="turn">0</span></span> <span>--min-visible <span id="threshold">0.90</span></span></code></pre>
     </section>
     <p class="method">These 13 poses were rendered in Goose at one sample per pixel, with rotations rounded to two decimal places in radians. A failed check exits 3 and saves review images. <a href="site/agents/samples.json">Measurements</a> · <a href="https://github.com/mewhhaha/goose-shot/blob/main/docs/visibility.md">How visibility works</a></p>
 
     <section id="start" aria-labelledby="start-title">
       <div class="kicker"><span class="stripes" aria-hidden="true"></span>Get started</div>
       <h2 id="start-title">Run a project with an agent</h2>
-      <p>Use the <a href="https://github.com/mewhhaha/goose-shot">main branch</a> for these tools. On Linux x86-64-v2 or newer with glibc 2.38+ and Python 3.9+, <a href="https://github.com/mewhhaha/goose-shot#first-frame">run setup</a> and check <code>./goose-shot probe --json</code>.</p>
+      <p>The agent tools are in development on the <a href="https://github.com/mewhhaha/goose-shot">main branch</a>. On Linux x86-64-v2 or newer with glibc 2.38+ and Python 3.9+, <a href="https://github.com/mewhhaha/goose-shot#first-frame">run setup</a> and check <code>./goose-shot probe --json</code>.</p>
       <div class="guides">
         <article>
           <h3><a href="https://github.com/mewhhaha/goose-shot/blob/main/skills/goose-shot/SKILL.md">Use the skill <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a></h3>
@@ -85,12 +85,12 @@
         <article>
           <h3><a href="https://github.com/mewhhaha/goose-shot/blob/main/docs/mcp.md">Connect over MCP <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a></h3>
           <p>Launch a local server for a trusted project. Inspect controls, create a preview and export a GLB from the same session.</p>
-          <code>./goose-shot mcp --project .</code>
+          <code>./goose-shot mcp <span>--project .</span></code>
         </article>
         <article>
           <h3><a href="https://github.com/mewhhaha/goose-shot/blob/main/docs/assets.md">Deliver a game asset <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a></h3>
           <p>Check what needs rebuilding, package the outputs and test the relocated files in Godot.</p>
-          <code>./goose-shot assets game-assets.json --plan</code>
+          <code>./goose-shot assets game-assets.json <span>--plan</span></code>
         </article>
       </div>
     </section>

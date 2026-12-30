@@ -142,11 +142,17 @@ def agents(browser, url):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
-    page.goto(urljoin(url, "agents.html"), wait_until="networkidle")
+    page.set_viewport_size({"width": 375, "height": 812})
+    page.goto(url, wait_until="networkidle")
+    page.locator(".menu-button").press("Enter")
+    page.locator('nav a[href="agents.html"]').press("Enter")
+    page.wait_for_url(urljoin(url, "agents.html"))
     page.locator("#angle").wait_for(state="visible")
-    for width in (320, 375, 640, 841, 1024, 1440):
+    page.evaluate("document.fonts.ready")
+    for width in (320, 375, 640, 721, 841, 1024, 1440):
         page.set_viewport_size({"width": width, "height": 900})
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), width
+        assert page.locator(".terminal pre").evaluate("el => el.scrollWidth <= el.clientWidth"), width
     assert page.inner_text("#percent") == "91.2%" and page.text_content("#verdict") == "Pass"
     page.locator("#minimum").press("End")
     assert page.text_content("#verdict") == "Fail"
@@ -158,13 +164,17 @@ def agents(browser, url):
     page.click("#copy-check")
     page.wait_for_function("document.querySelector('#copy-check span').textContent === 'Copied'")
     assert page.evaluate("navigator.clipboard.readText()") == page.text_content("#command")
-    assert "--set turn=3.14" in page.text_content("#command")
+    assert page.text_content("#command") == (
+        "./goose-shot visibility game/wayfinder --draft --object Enamel --set turn=3.14 --min-visible 0.01"
+    )
     page.locator("#angle").press("Home")
     for degree in range(0, 181, 15):
         for mode in ("occlusion", "masks", "beauty"):
             page.locator(f"[data-view={mode}]").press("Enter")
             assert page.locator("#sample").get_attribute("src").endswith(f"{mode}-{degree}.png")
-            page.wait_for_function("document.querySelector('#sample').naturalWidth === 320")
+            page.wait_for_function(
+                "() => { const i = document.querySelector('#sample'); return i.complete && i.naturalWidth === 320 }"
+            )
         page.locator("#angle").press("ArrowRight")
     assert not errors, errors
     page.close()
@@ -186,9 +196,14 @@ def check(browser, url):
     page.evaluate("document.fonts.ready")
     assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.endsWith('.mp4'))")
 
-    for width in (320, 390, 550, 720, 721, 850, 1024, 1280, 1920):
+    for width in (320, 390, 550, 720, 721, 850, 851, 1011, 1024, 1141, 1280, 1920):
         page.set_viewport_size({"width": width, "height": 820})
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), width
+        if width > 720:
+            brand = page.locator(".mast .brand").bounding_box()
+            first = page.locator("nav a").first.bounding_box()
+            assert first["x"] >= brand["x"] + brand["width"] + 10, width
+            assert page.locator('nav a[href="#game-assets"]').bounding_box()["height"] == first["height"], width
         assert page.locator(".art-controls").evaluate(
             "el => el.getBoundingClientRect().left >= 0 && el.getBoundingClientRect().right <= innerWidth"
         ), width

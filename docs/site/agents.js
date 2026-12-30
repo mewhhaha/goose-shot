@@ -44,8 +44,8 @@
       const names = row.blockers.map(b => b.path.split("/").pop() + " (" + number.format(b.pixels) + ")");
       byId("blockers").textContent = names.length ?
         "Blocked pixels by part · " + names.join(" · ") : "No enamel pixels are blocked at this angle.";
-      command.textContent = "./goose-shot visibility game/wayfinder --draft --object Enamel --set turn=" +
-        row.turn + " --min-visible " + goal.toFixed(2);
+      byId("turn").textContent = row.turn;
+      byId("threshold").textContent = goal.toFixed(2);
       copy.querySelector("span").textContent = "Copy";
       copy.classList.remove("copied");
     }
