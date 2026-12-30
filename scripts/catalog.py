@@ -57,6 +57,7 @@ MODULES = {
     "species": ("species", "Form Stage Detail Profile Branch Leaf Counts Tree oak pine willow estimate socket grow season"),
     "foliage": ("foliage", "Tree grow"),
     "grass": ("grass", "Patch Blade Vertex Clump triangles grow material bloom"),
+    "wind": ("wind", "Field Motion Vertex Binding Bundle sample motion point normal deform bind_bark bind_leaves bind_grass register save"),
     "fracture": ("fracture", "Piece Surface Block voronoi mesh"),
     "rock": ("rock", "Profile Mask Info triangles build seat collider"),
     "soft": ("soft", "Config State bind solve center volume surface"),
