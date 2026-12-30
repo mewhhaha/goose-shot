@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # here and read every overload, field and default from the actual source.
 MODULES = {
     "shot": ("films", "film render render_covered save_frame append_pose"),
+    "sprites": ("sprites", "Settings Layout Sheet plan rect begin push metadata sidecar save"),
     "options": ("films", "Film fail"),
     "events": ("events", "Marker Range Kind Signal Clip bake seconds active poll encode save"),
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
@@ -64,6 +65,8 @@ MODULES = {
     "fracture": ("fracture", "Piece Surface Block voronoi mesh"),
     "rock": ("rock", "Profile Mask Info triangles build seat collider"),
     "soft": ("soft", "Config State bind solve center volume surface"),
+    "solid_bind": ("solid", "Cell Cage Region Settings Status Report Element Particle Edge Binding State grid reset bind"),
+    "solid": ("solid", "Target MotionKey Drive Strain strain step solve surface bytes"),
     "water": ("water", "Drop Barrier Pool State frequency solve height surface"),
     "corridor": ("corridor", "Kind Knot Station Route Sample build query carve ribbon"),
     "biome": ("biome", "Band Layer Input Paint Atlas Tile Surface build name density sample save material local_uv"),
