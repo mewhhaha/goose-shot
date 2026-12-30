@@ -180,6 +180,35 @@ when another object enters the shot or a triangle collapses.
 Use [`rig::sample_pin`](rigging.md#attach-a-badge-to-a-moving-surface)
 to get both the position and orientation of an attachment.
 
+### Inspect the lights at a pixel
+
+```sh
+./goose-shot celadon --size 640x360 --at f57 --pick 320,180 --lights --json
+```
+
+At the center of the cup, 52 of the first panel's 64 samples face the
+surface and 50 reach it. The second panel has no eligible samples. Moving a
+blocker cannot bring that light above the shading horizon.
+
+Leave out `--json` for one text line per light. In JSON, `--lights` adds
+a `lights` array to each pick. A miss or a scene without explicit lights
+gives an empty array. Indices start at zero. Each entry has these fields.
+
+| Fields | Meaning |
+| --- | --- |
+| `index`, `kind`, `slot` | Report order follows `s.lights` (`point` or `panel`), then `s.suns` (`sun`). `slot` indexes the corresponding scene array. |
+| `samples`, `tested`, `visible` | Total samples, samples facing both receiver and emitter, and how many of those reached the light. Shadow tests include camera-hidden meshes and panels with `cast_shadow` enabled. |
+| `visibility`, `occluded`, `partially_occluded` | Visibility is `visible / tested`. When `tested` is zero it reads zero and both flags are false. Otherwise the flags mean all or some tested rays were blocked. |
+| `rgb`, `unoccluded_rgb`, `luma`, `unoccluded_luma` | Direct scene-linear RGB and luminance with and without blockers. Highlights and distance affect each sample's brightness, so a half-visible light can lose more than half its energy. |
+| `angle_from_reflect_deg`, `in_reflection` | Angle between `reflect_dir` and the light center, in degrees. The flag means the mirror ray reaches an emitting panel or a finite sun disk. Points and zero-radius suns have no visible extent. |
+
+The probe uses the picked normal and sampled material. A point or
+zero-radius sun takes one sample. Panels and finite suns use 64 of the
+renderer's light samples, keyed by pixel and `--seed`, independent of
+`--spp` and `--bounces`. Very narrow highlights may need a render to judge.
+The estimate excludes the sky, material emission, indirect paths, exposure
+and grading.
+
 ### Animate a pose
 
 A film defines `frames` and `fps`. The draw function receives a fresh `Scene` and a `Frame` with the zero-based frame number, time in seconds, frame rate, duration in frames and parameter table. Animate continuous motion with `f.time`. For stepped animation, use `f.number`. `progress(f)` runs from 0 to 1 inclusive.

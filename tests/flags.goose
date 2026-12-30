@@ -9,9 +9,21 @@ fn draw(s: Scene&, f: Frame) {
     panel(sheet);
     let id = add_mesh(s,sheet);
     instance(s,id,at(v(0,0,1)),Material { albedo: float3_0, camera_visible: false });
-    let ground = Material { albedo: v(0.7,0.5,0.2), ior: 1.0, camera_visible: f.number == 0 };
+    let ground = Material { albedo: v(0.7,0.5,0.2), ior: 1.0, camera_visible: f.number != 1 };
     instance(s,id,Transform { scale: v(5,5,1) },ground);
     point_light(s,v(0,0,2.4),rgb(50));
+    if f.number == 2 {
+        // Half of the panel fits behind the flag as seen from the center.
+        point_light(s,v(2,0,2),rgb(20));
+        area_light(s,v(0,0,2.4),float3_0,v(0,1,0),4.8,1.5,rgb(80));
+        directional(s,v(-1,0,-1),0,rgb(2));
+        directional(s,v(0,0,-1),2,rgb(2));
+    } else if f.number == 3 {
+        s.instances[0].transform = at(v(8,0,1));
+        area_light(s,v(0,0,1),float3_0,v(0,1,0),1,1,rgb(4),false,true);
+        area_light(s,v(0,0,2),v(0,0,3),v(0,1,0),1,1,rgb(4));
+        directional(s,v(0,0,-1),2,rgb(2));
+    }
 }
 
 fn check_primary() {
@@ -100,7 +112,7 @@ fn check_framing() {
 }
 
 fn main() {
-    if args().len > 1 { film(Film { title: "Flags", frames: 2 },draw); return; }
+    if args().len > 1 { film(Film { title: "Flags", frames: 4 },draw); return; }
     check_primary();
     check_reflection();
     check_framing();

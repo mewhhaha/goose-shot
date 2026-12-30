@@ -1,5 +1,6 @@
 import .interchange;
 import .render;
+import .pick_lights;
 
 fn nonnegative(x: float3) -> bool { finite3(x) && x.x >= 0.0 && x.y >= 0.0 && x.z >= 0.0 }
 fn normalized(x: f32) -> bool { x >= 0.0 && x <= 1.0 }
@@ -113,7 +114,8 @@ fn pick(s: const Scene&, cam: const View&, x: i64, y: i64) {
 }
 
 fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
-                        number: i64, as_json: bool) -> const u8[:] {
+                        number: i64, as_json: bool, lights: bool = false,
+                        seed: u32 = 0) -> const u8[:] {
     let ray = camera_ray(cam,x,y);
     if as_json && (!is_finite(cam.focal) || cam.focal <= 0.0 ||
                    !is_finite(length_sq(ray)) || length_sq(ray) < 0.5) {
@@ -131,8 +133,11 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         format(line,",\"x\":",x,",\"y\":",y,",\"hit\":",h.id >= 0);
     }
     if h.id < 0 {
-        if as_json { line.push('}'); print(line); }
-        else { print("background"); }
+        if as_json {
+            if lights { line.append(",\"lights\":[]"); }
+            line.push('}');
+            print(line);
+        } else { print("background"); }
         return "";
     }
     let f = w.facets[h.id];
@@ -145,12 +150,20 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     let m .= s.materials[f.material];
     let color = sample_material(s,m,pt.uv,pt.p);
     let normal = mapped_normal(s,m,w,h.id,pt.uv,pt.p,pt.n,-ray);
+    let toward_eye = -unit(ray);
+    let reflected = unit(normal*(2.0*dot(normal,toward_eye))-toward_eye);
+    var reports: LightReport[>..] = [];
+    if lights {
+        // Hidden cards are absent only from the camera's acceleration structure.
+        if tree.triangles.len < w.facets.len { build_tree(tree,w); }
+        let key = ((y*cam.width+x) as u32) + seed;
+        let problem = probe_lights(reports,s,tree,m,color,pt,h.id,normal,toward_eye,reflected,key);
+        if problem.len > 0 { return problem; }
+    }
     if as_json {
         // camera_ray has unit axial depth. Off-axis distances are longer
         // than depth, while a pixel at that depth spans depth/focal.
         let depth = h.t+cam.near;
-        let toward_eye = -unit(ray);
-        let reflected = unit(normal*(2.0*dot(normal,toward_eye))-toward_eye);
         let uv = texture::transform_uv(m,pt.uv) + m.uv_offset;
         if !finite3(pt.p) || !finite3(pt.g) || !finite3(normal) || !finite3(reflected) ||
            !texture::finite2(pt.uv) || !texture::finite2(uv) || !finite3(color.albedo) ||
@@ -174,7 +187,9 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         vector(line,"emission",color.emission);
         format(line,",\"roughness\":",color.roughness,",\"metallic\":",color.metallic,
                ",\"clearcoat\":",color.clearcoat,",\"coat_roughness\":",color.coat_roughness,
-               ",\"transmission\":",color.transmission,",\"ior\":",m.ior,",\"normal_scale\":",m.normal_scale,"}");
+               ",\"transmission\":",color.transmission,",\"ior\":",m.ior,",\"normal_scale\":",m.normal_scale);
+        if lights { format_lights(line,reports); }
+        line.push('}');
         print(line);
         return "";
     }
@@ -183,5 +198,32 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
           " albedo=", color.albedo, " roughness=", color.roughness,
           " metallic=", color.metallic, " emission=", color.emission,
           " face=",faces[h.id]," weights=",weights);
+    for &r,i in reports {
+        print("light=",i," kind=",r.kind," slot=",r.slot,
+              " visibility=",visibility(r)," visible=",r.visible," tested=",r.tested," samples=",r.samples,
+              " angle_from_reflect_deg=",r.angle," in_reflection=",r.aligned,
+              " rgb=",r.rgb," unoccluded_rgb=",r.unoccluded);
+    }
     return "";
+}
+
+fn inspect::visibility(r: const LightReport&) -> f32 {
+    if r.tested > 0 { (r.visible as f32)/r.tested } else { 0.0 }
+}
+
+fn inspect::format_lights(line: u8[>..]&, reports: const LightReport[:]) {
+    line.append(",\"lights\":[");
+    for &r,i in reports {
+        if i > 0 { line.push(','); }
+        format(line,"{\"index\":",i,",\"kind\":\"",r.kind,"\",\"slot\":",r.slot,
+               ",\"samples\":",r.samples,",\"tested\":",r.tested,",\"visible\":",r.visible,
+               ",\"visibility\":",visibility(r),",\"occluded\":",r.tested > 0 && r.visible == 0,
+               ",\"partially_occluded\":",r.visible > 0 && r.visible < r.tested,
+               ",\"angle_from_reflect_deg\":",r.angle,",\"in_reflection\":",r.aligned,
+               ",\"luma\":",luminance(r.rgb),",\"unoccluded_luma\":",luminance(r.unoccluded));
+        vector(line,"rgb",r.rgb);
+        vector(line,"unoccluded_rgb",r.unoccluded);
+        line.push('}');
+    }
+    line.push(']');
 }

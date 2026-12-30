@@ -36,7 +36,7 @@ struct Options {
     trials: i64 = 0,
     audit: bool = false, strict: bool = false,
     qa_settings: qa::Settings = qa::Settings {},
-    picked: bool = false, x: i64 = 0, y: i64 = 0,
+    picked: bool = false, pick_lights: bool = false, x: i64 = 0, y: i64 = 0,
     aperture: f32 = -1.0,
     shutter: f32 = 0.0, temporal: i64 = 1,
     lint: bool = false, scout: bool = false, quiet: bool = false, pipe: bool = false,
@@ -126,6 +126,7 @@ fn help(spec: const Film&) {
     print("  --measure N         Report setup, first frame and N warm timings as JSON");
     print("  --scout             Report projected object bounds without rendering");
     print("  --pick X,Y          Inspect the centre ray of one pixel");
+    print("  --lights            Add direct lighting and shadow details to --pick");
     print("  --json              Write --pick and --scout results as JSON Lines");
     print("  --info              Print title and defaults as JSON");
     print("  --quiet             Omit frame timings");
@@ -301,6 +302,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if key == "--qa" { opt.audit = true; continue; }
         if key == "--qa-all" { opt.qa_settings.include_large = true; qa_option = true; continue; }
         if key == "--qa-strict" { opt.strict = true; qa_option = true; continue; }
+        if key == "--lights" { opt.pick_lights = true; continue; }
         if key == "--scout" { opt.scout = true; continue; }
         if key == "--draft" {
             if preview { fail("choose --draft or --preview"); }
@@ -419,6 +421,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--measure" { opt.trials = integer(value,1,1000); }
         else { fail("unknown option, see --help"); }
     }
+    if opt.pick_lights && !opt.picked { fail("--lights requires --pick X,Y"); }
     if opt.json_output {
         if !opt.picked && !opt.scout { fail("--json requires --pick X,Y or --scout"); }
         if opt.still.len > 0 || opt.directory.len > 0 || opt.model.len > 0 || opt.pipe ||

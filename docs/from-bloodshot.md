@@ -73,13 +73,12 @@ The bowl is instance zero. [QA](qa.md) checks its projected bounds and
 motion. The GLB captures the mesh and materials of one pose. A mesh export
 does not include the camera animation or a simulation cache.
 
-For a Bloodshot-style highlight check, use `--pick X,Y --json` at the
+For a Bloodshot-style highlight check, use `--pick X,Y --lights --json` at the
 intended `--size`. Goose Shot writes one record per frame. On a hit,
 `position + reflect_dir * d` gives a candidate light position at distance
-`d` from the surface in scene units. Check for blockers in a preview.
-The [inspection fields](films.md#read-picks-and-bounds-as-json-lines)
-describe geometry and sampled materials. Per-light attribution is unavailable.
-Add `--scout` to include the projected bounds of every instance.
+`d` from the surface in scene units. Check the [light breakdown](films.md#inspect-the-lights-at-a-pixel)
+for the panel’s angle, visibility and direct contribution before and
+after shadows. Add `--scout` to include projected instance bounds.
 
 ## Render for review
 

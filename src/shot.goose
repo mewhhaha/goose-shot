@@ -273,7 +273,8 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                     if problem.len > 0 { fail(problem); }
                 }
                 if opt.picked {
-                    let problem = inspect::report_pick(s,cam,opt.x,opt.y,number,opt.json_output);
+                    let problem = inspect::report_pick(s,cam,opt.x,opt.y,number,opt.json_output,
+                                                       opt.pick_lights,cfg.seed);
                     if problem.len > 0 { fail(problem); }
                 }
                 if opt.model.len > 0 {

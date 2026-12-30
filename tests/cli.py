@@ -231,6 +231,43 @@ def check_unlit(tmp):
             assert result.read_bytes() == expected
 
 
+def check_pick_lights():
+    query = ("--size", "97x65", "--pick", "48,32")
+    plain = run(*query, "--lights", film="flags")
+    assert plain.startswith("object=1") and "light=0 kind=point slot=0 visibility=0" in plain
+    assert not run("--lights", "--scout", film="flags", ok=False)
+    flags = (*query, "--range", "0:3", "--json")
+    hits = list(map(json.loads, run(*flags, film="flags").splitlines()))
+    lit = run("--lights", *flags, film="flags")
+    assert lit == run(*flags, "--spp", "4", "--bounces", "5", "--lights", film="flags")
+    rows = list(map(json.loads, lit.splitlines()))
+    dark, miss, mixed, cards = (row.pop("lights") for row in rows)
+    assert rows == hits and not miss  # The query leaves all ordinary pick fields intact.
+
+    blocked, clear, panel, beam, disk = mixed
+    assert [r["index"] for r in mixed] == list(range(5))
+    assert [r["slot"] for r in mixed] == [0, 1, 2, 0, 1]
+    assert [r["kind"] for r in mixed] == ["point", "point", "panel", "sun", "sun"]
+    assert dark == [blocked] and blocked["occluded"] and blocked["visibility"] == 0
+    assert blocked["rgb"] == [0, 0, 0] and blocked["unoccluded_luma"] > 0
+    assert clear["rgb"] == clear["unoccluded_rgb"] and clear["visibility"] == 1
+    # Lambertian receiver. The point is sqrt(8) away and 45 degrees off axis.
+    expected = [c * 20 / (8 * math.pi * math.sqrt(2)) for c in hits[2]["albedo"]]
+    assert math.dist(clear["rgb"], expected) < 1e-6
+    assert math.isclose(clear["angle_from_reflect_deg"], 45, abs_tol=1e-5)
+    assert panel["visible"] == 32 and panel["tested"] == panel["samples"] == 64
+    assert panel["visibility"] == 0.5 and panel["partially_occluded"] and not panel["in_reflection"]
+    assert 0 < panel["luma"] < panel["unoccluded_luma"]
+    assert beam["samples"] == beam["visible"] == 1 and disk["samples"] == 64 and disk["occluded"]
+
+    # A shadow-casting panel replaces the hidden flag. It can reflect
+    # in the receiver and must never intercept its own direct samples.
+    point, card, back, sun = cards
+    assert point["occluded"] and sun["occluded"] and not sun["in_reflection"]
+    assert card["in_reflection"] and card["visibility"] == 1 and card["luma"] > 0
+    assert back["tested"] == 0 and not back["occluded"] and not back["in_reflection"]
+
+
 def check_inspection(tmp):
     flags = ("--at", "f0,f1", "--size", "97x65", "--json")
     front, empty = map(json.loads, run(*flags, "--pick", "48,32", film="flags").splitlines())
@@ -294,6 +331,18 @@ def check_inspection(tmp):
     for key, value in (("clearcoat", 0.75 * 128/255), ("coat_roughness", 0.5 * 64/255),
                        ("transmission", 0.375 * 128/255)):
         assert math.isclose(changed[key], value, rel_tol=1e-6) and changed[key] != hit[key]
+    # The Orbit rig has one point light. At one sample the pinhole
+    # estimate plus emission should reproduce the linear beauty pixel.
+    lit = json.loads(run(*flags, *layers, "--lights"))
+    light, = lit.pop("lights")
+    assert lit == changed and light["kind"] == "point"
+    expected = [a + b for a, b in zip(light["rgb"], lit["emission"])]
+    plate = tmp / "picked.pfm"
+    run(*size, "--input", "build/slots.glb", "--fit", *layers, "--spp", "1",
+        "--bounces", "1", "--exact", "--jobs", "1", "--still", plate)
+    data = plate.read_bytes().split(b"\n", 3)[-1]
+    pixel = (lit["height"] - 1 - lit["y"]) * lit["width"] + lit["x"]  # PFM rows start at the bottom.
+    assert math.dist(expected, struct.unpack_from("<fff", data, 12 * pixel)) < 1e-5
     saved = tmp / "layers.gltf"
     run("--input", "build/slots.glb", *layers, "--export", saved)
     extensions = json.loads(saved.read_text())["materials"][0]["extensions"]
@@ -893,6 +942,7 @@ if __name__ == "__main__":
         check_fit(tmp)
         check_output_paths(tmp)
         check_unlit(tmp)
+        check_pick_lights()
         check_inspection(tmp)
         check_draft(tmp)
         check_crop(tmp)
