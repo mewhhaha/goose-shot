@@ -24,6 +24,10 @@ def blocked(tmp):
     assert rows[1]["center_px"] == [30, 25] and rows[2]["center_px"] is None
     assert rows[2]["blockers"] == [{"label": "/Shutter", "min_pixels": 1200, "max_pixels": 1200}]
     assert rows[3]["blockers"] == []
+    # The fixture defaults to a grayscale depth pass. Review pictures must
+    # still show the orange target and blue shutter in color.
+    beauty = b"".join(read_png(out/rows[0]["images"]["beauty"], 3))
+    assert beauty[0::3] != beauty[2::3]
     for row in rows:
         images = row["images"]
         assert all((out/path).is_file() for path in images.values())
