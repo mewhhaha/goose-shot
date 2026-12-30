@@ -33,7 +33,10 @@ def check(path):
         assert switch[bisect.bisect_right(times, seconds)-1] == (expected, 0, 0)
     times, door = channel(1, "translation", "CUBICSPLINE")
     assert times == [0, 0.25, 1.25] and len(door) == 9
-    for t, expected in [(0, 0), (0.125, 0.09375), (0.25, 0.25), (0.75, 0.75), (1.25, 1)]:
+    # Distinct start and end slopes expose swapped incoming/outgoing arrays.
+    assert [v[0] for v in door[::3]] == [0, 1, 0.25]
+    assert [v[0] for v in door[2::3]] == [0.5, 1, 0]
+    for t, expected in [(0, 0), (0.125, 0.109375), (0.25, 0.25), (0.75, 0.71875), (1.25, 1)]:
         i = min(bisect.bisect_right(times, t)-1, len(times)-2)
         dt = times[i+1]-times[i]
         u = (t-times[i])/dt

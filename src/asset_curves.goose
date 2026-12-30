@@ -44,15 +44,19 @@ fn asset::check_curves(s: const Scene&, curves: const CurveTrack[:]) -> const u8
     var nodes: SceneNode[>..] = [];
     let err = node_table(s,nodes);
     if err.len > 0 { return err,-1; }
+    // One bit per TRS component keeps duplicate checks linear for a
+    // large scene with several independently keyed channels per node.
+    var seen: u8[>..] = [];
+    seen.resize(nodes.len,0);
     for &c,i in curves {
         if c.node < 0 || c.node >= nodes.len { return "curve node out of range",i; }
         if c.path != "translation" && c.path != "scale" && c.path != "rotation" {
             return "unsupported transform curve path",i;
         }
         if c.path == "scale" && nodes[c.node].physics_root { return "physics body cannot animate scale",i; }
-        for &earlier in curves[..i] {
-            if earlier.node == c.node && earlier.path == c.path { return "duplicate curve target",i; }
-        }
+        let bit: u8 = if c.path == "translation" { 1 } else if c.path == "rotation" { 2 } else { 4 };
+        if (seen[c.node] & bit) != 0 { return "duplicate curve target",i; }
+        seen[c.node] |= bit;
         let problem = check_curve(c,if c.path == "rotation" { 4 } else { 3 });
         if problem.len > 0 { return problem,i; }
     }
