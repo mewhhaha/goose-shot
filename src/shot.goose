@@ -18,8 +18,12 @@ import .image;
 import .texture_io;
 import .bake_texture;
 
+fn linear_plate(path: const u8[:]) -> bool {
+    file_format::has_suffix(path, ".pfm") || file_format::has_suffix(path, ".exr")
+}
+
 fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], pipe: bool = false) -> const u8[:] {
-    if file_format::has_suffix(path, ".pfm") || file_format::has_suffix(path, ".exr") {
+    if linear_plate(path) {
         return save_linear(path, cfg.width, cfg.height, pixels);
     }
     var display = grade;
@@ -121,6 +125,11 @@ fn apply_overrides(s: Scene&, images: const Scene&, opt: const Options&) {
     }
 }
 
+fn fail_pose(issue: const u8[:], number: i64, step: i64, temporal: i64) {
+    if temporal > 1 { fail(str("f",number," shutter sample ",step+1,"/",temporal," - ",issue)); }
+    fail(str("f",number," - ",issue));
+}
+
 fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                input: const asset::Document&, start: i64) {
     let write = opt.still.len > 0 || opt.directory.len > 0 || opt.pipe;
@@ -143,22 +152,26 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             check_output(opt,path);
         } else { path.append(opt.still); }
         let tick = clock_ns();
-        let passes = if write { opt.temporal } else { 1 };
+        // A pose query or export uses the first sample, even without
+        // image output. Lint visits every pose a render would use.
+        let passes = if write || opt.lint { opt.temporal } else { 1 };
+        let display = spec.render.pass == Pass.Beauty && !linear_plate(path);
         var pixels: float3[>..] = [];
         var sum: float3[>..] = [];
-        var grade = spec.grade;
+        var first_exposure: f32 = 1.0;
+        var varying = false;
         for step in passes {
             var s = Scene {};
-            let offset: f32 = if write { (step+0.5)*opt.shutter/(360.0*passes) } else { 0.0 };
+            let offset: f32 = (step+0.5)*opt.shutter/(360.0*opt.temporal);
             let seconds = (number + offset) / spec.fps;
             Draw(s, Frame { number, seconds, spec.fps, spec.frames, spec.params });
             if opt.input.len > 0 {
                 let err = asset::stage_model(s,model,true);
-                if err.len > 0 { fail(err); }
+                if err.len > 0 { fail_pose(err,number,step,opt.temporal); }
                 if opt.clip >= 0 {
                     let sample = asset::AnimationSample { opt.clip,seconds };
                     let problem = asset::pose_model(s,input,sample);
-                    if problem.len > 0 { fail(problem); }
+                    if problem.len > 0 { fail_pose(problem,number,step,opt.temporal); }
                 }
             }
             // Descriptors are ordered by source. An authored sky, when
@@ -173,15 +186,15 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             }
             if opt.aperture >= 0.0 { s.camera.aperture = opt.aperture; }
             let err = if shared { validate_pose(s) } else { validate(s) };
-            if err.len > 0 { fail(err); }
+            if err.len > 0 { fail_pose(err,number,step,opt.temporal); }
             if opt.fit {
                 let problem = fit_validated(s,spec.render.width,spec.render.height);
-                if problem.len > 0 { fail(problem); }
+                if problem.len > 0 { fail_pose(problem,number,step,opt.temporal); }
             }
             var cfg = spec.render;
             cfg.seed += step as u32;
             if step == 0 {
-                grade.exposure *= s.exposure;
+                if display { first_exposure = s.exposure; }
                 if opt.trials > 0 {
                     var timings = Timings {};
                     measure(s,cfg,opt.trials,timings);
@@ -211,7 +224,19 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                 render(s, cfg, pixels);
                 if passes > 1 {
                     if step == 0 { sum.resize(pixels.len, float3_0); }
-                    for p,i in pixels { sum[i] += p; }
+                    // Keep a constant exposure in the grade, preserving
+                    // its rounding and denoise order. On the first change,
+                    // expose the accumulated samples once and continue
+                    // weighting each new sample by its own scene gain.
+                    if display && !varying && s.exposure != first_exposure {
+                        for &p in sum { p *= first_exposure; }
+                        varying = true;
+                    }
+                    if varying {
+                        for p,i in pixels { sum[i] += p * s.exposure; }
+                    } else {
+                        for p,i in pixels { sum[i] += p; }
+                    }
                 }
             }
         }
@@ -219,6 +244,8 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             if passes > 1 {
                 for p,i in sum { pixels[i] = p / passes; }
             }
+            var grade = spec.grade;
+            if !varying { grade.exposure *= first_exposure; }
             let err = save_frame(path, spec.render, grade, pixels, opt.pipe);
             if err.len > 0 { fail(err); }
             if opt.pipe && opt.progress && !opt.quiet {

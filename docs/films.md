@@ -151,6 +151,17 @@ The world is right-handed with Y up. `Camera.fov` is vertical in degrees. The ca
 
 A positive shutter angle enables motion blur. Each temporal sample rebuilds the scene at the midpoint of a slice of the exposure, starting at the nominal frame time. Specifying just a positive angle selects four time samples. Specifying just a count above one uses a 180° shutter. An explicit `--shutter 0` gives one unshifted pose. With a positive angle and `--temporal 1`, the single pose is at the midpoint of the exposure. Spatial samples and temporal samples multiply. One spatial sample uses the center of the pixel and lens. Depth always uses one pinhole sample per time.
 
+Use the same shutter settings with `--lint` to validate every pose that
+the render will sample. For example, `--at f12 --shutter 180 --temporal 4`
+checks offsets of 1/16, 3/16, 5/16 and 7/16 of a frame after frame 12.
+A validation error identifies the frame and the sample, counting from 1.
+
+With these settings, `--export` and the text forms of `--pick` and
+`--scout` use the first midpoint, 1/16 of a frame after frame 12. The
+pose stays the same when you also request an image. This includes imported
+animations and `--fit`. Use `--shutter 0` for the nominal pose. JSON
+queries, QA and timings require a closed shutter.
+
 ## Illuminate the scene
 
 Colors are linear RGB. `point_light(s, position, intensity)` follows inverse-square falloff. `area_light(s, center, aim, up, width, height, flux)` is a one-sided rectangular emitter with total flux in each channel. Changing its dimensions changes the penumbra while preserving flux. Pass `true` after `flux` to emit the same power on the reverse side, as in [Celadon](../examples/celadon.goose). The panels contribute to reflections and lighting but stay invisible to the camera. Add emissive geometry for visible light fixtures.

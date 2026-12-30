@@ -321,6 +321,78 @@ def check_endgame(tmp):
     assert white["material"] != black["material"] and nodes[67:71] == nodes[72:76]
 
 
+def check_shutter(tmp):
+    # This one-pixel film has known radiance and exposure at every time.
+    # Four samples of a 180-degree shutter land on 1,3,5,7 sixteenths.
+    src = tmp / "shutter.goose"
+    src.write_text(f'import shot from "{os.path.relpath("src", tmp)}";\n' + """
+fn draw(s: Scene&, f: Frame) {
+    let u = f.time*f.fps - f.number;
+    s.camera = Camera { eye: v(0,0,1), aim: float3_0 };
+    if f.number < 2 { s.exposure = 1.0 + u; }
+    if f.number == 2 { s.exposure = if u < 0.25 { 0.0 } else { 2.0 }; }
+    if f.number == 3 { s.exposure = 1.25; }
+    if f.number == 4 && u >= 0.3125 { s.exposure = -1.0; }
+    if f.number == 6 { s.exposure = if u < 0.25 { 1.5 } else { 0.5 }; }
+    let light = if f.number == 1 { u } else { 0.25 };
+    var wall = Mesh {};
+    panel(wall);
+    instance(s,add_mesh(s,wall),Transform {},Material { emission: rgb(light) });
+}
+fn main() {
+    film(Film { title: "Shutter", frames: 7, fps: 8,
+                render: Render { width: 1, height: 1, spp: 1 } },draw);
+}
+""")
+    exe = tmp / "shutter"
+    sp.run(["./scripts/build", src, exe], check=True)
+    cmd = [exe, "--allow-files", ".", "--", "--curve", "linear", "--shutter", "180"]
+
+    def frame(n, *flags, ext="ppm"):
+        out = tmp / f"gain.{ext}"
+        sp.run([*cmd, "--at", f"f{n}", "--still", out, "--quiet", *flags], check=True)
+        return out.read_bytes()
+
+    fixed = frame(3)
+    assert fixed.endswith(bytes([80] * 3))  # 0.25 * 1.25
+    assert fixed == frame(0) == frame(0, "--temporal", "1") == frame(5, "--exposure", "1.25")
+    assert fixed == sp.check_output([*cmd, "--at", "f0", "--pipe"])
+    assert frame(0, "--exposure", "2").endswith(bytes([159] * 3))
+    # Mean of u*(1+u) is 85/256. Multiplying the means gives 80/256.
+    assert frame(1).endswith(bytes([85] * 3))
+    pick = [*cmd, "--at", "f1", "--pick", "0,0", "--quiet"]
+    first = sp.check_output(pick)
+    assert b"0.0625" in first and first == sp.check_output([*pick, "--still", tmp / "pick.png"])
+    assert frame(2) == frame(5) == frame(6)  # Zero and late exposure changes.
+    for ext in ("pfm", "exr"):
+        assert frame(0, "--exposure", "3", ext=ext) == frame(5, ext=ext)
+    assert frame(0, "--pass", "emission", "--exposure", "3") == frame(5)
+
+    # The nominal pose and first two shutter samples pass validation.
+    lint = [*cmd, "--at", "f4", "--lint", "--quiet"]
+    sp.run([*lint, "--shutter", "0"], check=True)
+    result = sp.run(lint, capture_output=True)
+    assert result.returncode == 2 and b"f4 shutter sample 3/4" in result.stderr
+
+    # Both the exported mesh and the camera query use the first midpoint.
+    # A companion still must not move either of them to a different time.
+    for ext in ("gltf", "glb"):
+        out = tmp / "timed.obj"
+        flags = ("--at", "f36", "--input", f"build/pose.{ext}", "--clip", "0", "--fit",
+                 "--spp", "1", "--size", "67x37", "--export", out, "--scout", "--quiet")
+        for count in (1, 4):
+            args = (*flags, "--temporal", str(count), "--shutter", "180")
+            bounds = run(*args)
+            mesh = out.read_bytes()
+            vertices = [line.split()[1:] for line in mesh.splitlines() if line.startswith(b"v ")]
+            x, y, _ = map(float, vertices[3])
+            t = (36 + 0.25 / count) / 24 - 1
+            assert abs(x - (2 + 2*t + math.cos(math.pi*t/3))) < 1e-5
+            assert abs(y - math.sin(math.pi*t/3)) < 1e-5
+            assert bounds and run(*args, "--still", tmp / "timed.png") == bounds
+            assert out.read_bytes() == mesh
+
+
 def check_shared_shading(tmp):
     args = ["--size", "101x53", "--spp", "4", "--bounces", "3", "--at", "f57"]
     assert json.loads(run("--info"))["shade_block"] == 1
@@ -546,6 +618,7 @@ if __name__ == "__main__":
         tmp = Path(directory).resolve().relative_to(Path.cwd())
         check_catalog(tmp)
         check(tmp)
+        check_shutter(tmp)
         check_fit(tmp)
         check_output_paths(tmp)
         check_unlit(tmp)

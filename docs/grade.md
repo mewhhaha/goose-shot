@@ -26,6 +26,14 @@ The options `--exposure 2` and `--denoise 0.6` override the corresponding
 film settings. The CLI writes raw linear values for EXR and PFM. It also
 keeps diagnostic passes independent of the beauty grade.
 
+For PNG, PPM and movies, a changing `s.exposure` weights each beauty
+sample before the [shutter samples](films.md#frame-the-shot) are averaged.
+For example, if the gain rises linearly from 1 to 1.5 while the shutter
+is open, a constant image receives a gain of 1.25. When the scene also
+moves, each sample contributes its own radiance times its own gain.
+The film grade runs once on the combined image. A scene gain that stays
+constant throughout the exposure is applied with the film grade.
+
 ## Controls
 
 | Field | Default | Effect |
@@ -96,7 +104,7 @@ fn preview(plate: const float3[:], width: i64, height: i64) -> const u8[:] {
 }
 ```
 
-The filter runs before exposure. Bloom extracts the excess over the threshold
+The filter runs before the grade's exposure. Bloom extracts the excess over the threshold
 with one multiplier for all three channels. A separable Gaussian spreads it
 on a grid whose spacing grows with the requested radius. Bilinear weights
 for accumulation and reconstruction let a moving highlight cross grid
