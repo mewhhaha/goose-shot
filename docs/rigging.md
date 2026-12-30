@@ -114,3 +114,60 @@ are allowed. Normals are normalized after blending. Supply normal deltas
 where bending changes the surface direction. Keep the delta arrays alive
 while using their slices. For a shape animation without a skeleton, use
 `rig::morph(live, rest, targets)`.
+
+## Attach a badge to a moving surface
+
+A `rig::SurfacePin` holds a zero-based face index in a `Mesh` and three
+barycentric weights in that face's `x, y, z` corner order. A weight of
+`v(1,0,0)` picks the first corner. `v(1,1,1)` picks the centroid.
+Keep the same pin and sample the posed mesh after skinning, morphing or
+cloth simulation. Rebind it if you change the topology or corner order.
+
+For an existing shot, [pick the attachment point](films.md#read-picks-and-bounds-as-json-lines)
+with `--pick X,Y --json`. Copy the reported `face` and `weights` into the pin.
+For imported geometry, [extract the local mesh](modeling.md#extract-and-combine-parts)
+with `extract_mesh(part, scene, item.mesh)` and pass `item.transform` to
+`sample_pin`. This preserves the corner order even on a mirrored instance.
+
+This brass badge follows the lower right corner of a flexible blue sheet.
+
+```goose
+import shot from "../src";
+
+fn draw(s: Scene&, f: Frame) {
+    var rest = Mesh {};
+    panel(rest);
+    let lift = [rig::Delta { vertex: 1, position: v(0,0,0.7) }];
+    var sheet = Mesh {};
+    rig::morph(sheet, rest, [rig::Morph { lift[..], trig::sin(f.time*3.141593) }]);
+    recompute_normals(sheet);
+    let owner = Transform { translation: v(0,0.8,0), scale: v(2.4,1.8,1) };
+    instance(s, add_mesh(s, sheet), owner, Material { albedo: v(0.03,0.16,0.3) });
+
+    let pin = rig::SurfacePin { face: 0, weights: v(0.3,0.35,0.35) };
+    var t, ok = rig::sample_pin(sheet, pin, owner);
+    if ok {
+        var badge = Mesh {};
+        rounded_box(badge, v(0.46,0.26,0.08), 0.035, 3);
+        t.translation += rotate(t.rotation, v(0,0,0.041));
+        instance(s, add_mesh(s, badge), t, Material {
+            albedo: v(0.85,0.5,0.14), metallic: 0.8, roughness: 0.28
+        });
+    }
+    s.camera = Camera { eye: v(-1,1.35,3.8), aim: v(0,0.8,0), fov: 34 };
+    point_light(s, v(-1.5,3,3), v(45,42,38));
+}
+
+fn main() { film(Film { title: "Badge", fps: 30, frames: 60 }, draw); }
+```
+
+The returned transform has unit scale. Local +X follows the first edge
+and +Z points along the geometric face normal. The example offsets the
+badge by half its thickness plus a small clearance along +Z. Pass the
+sheet's instance transform for scene coordinates, including mirrored or
+uneven scaling. Omit it for mesh coordinates.
+
+Check `ok` before placing an attachment. Missing faces or vertices,
+collapsed or nearly collinear edges, singular transforms and nonfinite
+inputs return `false` with an identity transform. Weights must be finite,
+nonnegative and have a positive sum. The sampler normalizes them.

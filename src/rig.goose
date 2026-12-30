@@ -253,3 +253,55 @@ fn skin(out: Mesh&, base: const Mesh&, s: const Skeleton&, weights: const Weight
         out.normals[i] = rotate(rot, out.normals[i]);
     }
 }
+
+// A point on one local triangle. Keep the face and its ordered vertex
+// indices fixed across poses, even when the mesh is instanced or mirrored.
+struct SurfacePin { face: i64, weights: float3 }
+
+fn pin_vector(p: float3) -> double3 { double3 { p.x, p.y, p.z } }
+
+// Rigid attachment frame. +X follows the first edge, +Z follows the
+// geometric normal. A fixed edge prevents the roll from jumping when
+// the triangle turns past a world axis or its longest edge changes.
+fn sample_pin(m: const Mesh&, pin: SurfacePin, owner: Transform = Transform {}) -> Transform, bool {
+    if pin.face < 0 || pin.face >= m.faces.len { return Transform {}, false; }
+    let ids = m.faces[pin.face];
+    for i in [ids.x, ids.y, ids.z] {
+        if i < 0 || i >= m.positions.len || !mesh_finite(m.positions[i]) { return Transform {}, false; }
+    }
+    let w = pin_vector(pin.weights);
+    let sum = w.x + w.y + w.z;
+    if w.x < 0.0 || w.y < 0.0 || w.z < 0.0 || !is_finite(sum) || sum <= 0.0 {
+        return Transform {}, false;
+    }
+    let s = pin_vector(owner.scale);
+    let q = owner.rotation;
+    let rotation = doubleq { q.x, q.y, q.z, q.w };
+    let norm = length_sq(rotation);
+    if !mesh_finite(owner.translation) || !mesh_finite(owner.scale) || s.x*s.y*s.z == 0.0 ||
+       !is_finite(norm) || norm <= 0.0 { return Transform {}, false; }
+
+    // Work on scaled edges before translation, in double precision. The
+    // sine test rejects a collapsed frame independently of authored units.
+    let a = pin_vector(m.positions[ids.x]);
+    let b = pin_vector(m.positions[ids.y]);
+    let c = pin_vector(m.positions[ids.z]);
+    let ab = (b-a)*s;
+    let ac = (c-a)*s;
+    if length_sq(ab) == 0.0 || length_sq(ac) == 0.0 { return Transform {}, false; }
+    let x = normalize(ab);
+    let area = cross(x, normalize(ac));
+    if length_sq(area) <= 1.0e-24 { return Transform {}, false; }
+    // A mirrored instance reverses the renderer's winding, not the
+    // source indices used to locate the attachment.
+    var z = normalize(area);
+    if s.x*s.y*s.z < 0.0 { z = -z; }
+    let turn = rotation / sqrt(norm);
+    let frame = mul(turn, quat_cast([x, cross(z,x), z]));
+    let local = (a*w.x + b*w.y + c*w.z) / sum;
+    let p = rotate(turn, local*s) + pin_vector(owner.translation);
+    let point = v(p.x as f32, p.y as f32, p.z as f32);
+    if !mesh_finite(point) { return Transform {}, false; }
+    let r = floatq { frame.x as f32, frame.y as f32, frame.z as f32, frame.w as f32 };
+    return Transform { translation: point, rotation: normalize(r) }, true;
+}

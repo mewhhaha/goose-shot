@@ -1,4 +1,5 @@
 import rig from "../src";
+import binary;
 
 fn close(a: float3, b: float3) { assert(distance(a, b) < 0.00005); }
 
@@ -180,6 +181,97 @@ fn check_morph() {
     assert(!rig::capture(base, shape, deltas) && deltas.len == 0);
 }
 
+fn check_pins() {
+    var rest = Mesh {};
+    var live = Mesh {};
+    panel(rest);
+    let pin = rig::SurfacePin { face: 0, weights: v(2,3,5) };
+    let base, ok = rig::sample_pin(rest, pin);
+    assert(ok && base.scale == float3_1);
+    close(base.translation, v(-0.2,0,0));
+    close(rotate(base.rotation, v(1,0,0)), v(1,0,0));
+    let corner, found = rig::sample_pin(rest, rig::SurfacePin { 1, v(1,0,0) });
+    assert(found && corner.translation == rest.positions[2]);
+    // Both squared edge lengths would leave the f32 range.
+    for units in [1.0e-26, 1.0e26] {
+        let size = units as f32;
+        let placed, stable = rig::sample_pin(rest, pin, Transform { scale: v(size,size,size) });
+        assert(stable);
+        close(placed.translation / size, base.translation);
+        close(rotate(placed.rotation, v(0,0,1)), v(0,0,1));
+    }
+
+    // Stretch the second edge past the first. The original smooth
+    // normals are still +Z, but the rigid attachment tilts with the face.
+    let pull = [rig::Delta { vertex: 1, position: v(0,0,1) },
+                rig::Delta { vertex: 2, position: v(0,1,0) }];
+    rig::morph(live, rest, [rig::Morph { pull[..], 1 }]);
+    let tilted, valid = rig::sample_pin(live, pin);
+    assert(valid && abs(length_sq(tilted.rotation)-1.0) < 1e-6);
+    close(tilted.translation, v(-0.2,0.5,0.3));
+    close(rotate(tilted.rotation, v(1,0,0)), normalize(v(1,0,1)));
+    close(rotate(tilted.rotation, v(0,1,0)), v(0,1,0));
+    close(rotate(tilted.rotation, v(0,0,1)), normalize(v(-1,0,1)));
+
+    let owner = Transform { v(1,2,3), spin(v(0,0,1), 1.57079633), v(-2,3,0.5) };
+    let world, attached = rig::sample_pin(live, pin, owner);
+    assert(attached && world.scale == float3_1);
+    close(world.translation, v(-0.5,2.4,3.15));
+    close(rotate(world.rotation, v(1,0,0)), normalize(v(0,-2,0.5)));
+    close(rotate(world.rotation, v(0,0,1)), normalize(v(0,0.5,2)));
+
+    // Revisit a pose after turning fully upside down. No previous
+    // frame, dominant-axis guess or world-space up vector is required.
+    var arm = rig::Skeleton {};
+    let root = rig::joint(arm, -1, float3_0);
+    for angle in [0.0, 1.57079633, 3.14159265, -1.57079633, 0.0] {
+        let q = spin(v(0,1,0), angle as f32);
+        rig::orient(arm, root, q);
+        rig::skin(live, rest, arm, [rig::pair(root,root,1); 4]);
+        let turned, placed = rig::sample_pin(live, pin);
+        assert(placed);
+        close(turned.translation, rotate(q, base.translation));
+        close(rotate(turned.rotation, v(1,2,3)), rotate(q, v(1,2,3)));
+    }
+}
+
+fn reject_pin(m: const Mesh&, pin: rig::SurfacePin, owner: Transform = Transform {}) {
+    let t, ok = rig::sample_pin(m, pin, owner);
+    assert(!ok && t == Transform {});
+}
+
+fn check_invalid_pins() {
+    var m = Mesh {};
+    let pin = rig::SurfacePin { 0, float3_1 };
+    reject_pin(m, pin);
+    panel(m);
+    let nan = binary::f32_of_bits(0x7fc00000);
+    reject_pin(m, rig::SurfacePin { -1, float3_1 });
+    reject_pin(m, rig::SurfacePin { 2, float3_1 });
+    for w in [float3_0, v(1,1,-1), v(nan,1,0)] { reject_pin(m, rig::SurfacePin { 0, w }); }
+    reject_pin(m, pin, Transform { scale: v(1,0,1) });
+    reject_pin(m, pin, Transform { rotation: floatq { 0,0,0,0 } });
+    reject_pin(m, pin, at(v(0,nan,0)));
+    m.faces[0] = int3 { 0,-1,2 };
+    reject_pin(m, pin);
+    m.faces[0] = int3 { 0,1,4 };
+    reject_pin(m, pin);
+    m.faces[0] = int3 { 1,1,2 };
+    reject_pin(m, pin);
+    m.faces[0] = int3 { 0,1,2 };
+    m.positions[2] = v(2,-0.5,0);
+    reject_pin(m, pin);
+    m.positions[2] = v(0,1,nan);
+    reject_pin(m, pin);
+    // A valid triangle, but scaling pushes the attachment past f32.
+    m.positions[0] = v(2.0e38,2.0e38,0);
+    m.positions[1] = v(1.0e38,2.0e38,0);
+    m.positions[2] = v(2.0e38,1.0e38,0);
+    let large, valid = rig::sample_pin(m, rig::SurfacePin { 0, v(1,0,0) });
+    assert(valid && large.translation == m.positions[0]);
+    reject_pin(m, rig::SurfacePin { 0, v(1,0,0) }, Transform { scale: v(3,3,3) });
+}
+
 fn main() {
     check_hierarchy();
     check_sampler();
@@ -188,5 +280,7 @@ fn main() {
     check_attachments();
     check_skin();
     check_morph();
+    check_pins();
+    check_invalid_pins();
     print("rig tests passed");
 }

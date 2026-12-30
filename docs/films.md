@@ -145,6 +145,8 @@ For corners A, B and C, the local point in a new pose is
 transform to get its world position. This works while the mesh keeps
 the same face and corner order. The global `triangle` number can change
 when another object enters the shot or a triangle collapses.
+Use [`rig::sample_pin`](rigging.md#attach-a-badge-to-a-moving-surface)
+to get both the position and orientation of an attachment.
 
 ### Animate a pose
 

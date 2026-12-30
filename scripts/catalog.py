@@ -30,7 +30,7 @@ MODULES = {
     "fit": ("interchange", "fit_camera"),
     "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_mesh"),
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
-            "sample swing reach Delta Morph capture morph Influence Weights pair skin"),
+            "sample swing reach Delta Morph capture morph Influence Weights pair skin SurfacePin sample_pin"),
     "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),
     "rigid": ("rigid", "Shape Body Plane Impact Config Pose State reset solve pose transform"),
     "groom": ("groom", "Brush Stroke Style Dynamics Guide Knot State clear reset guide scatter solve point fibres"),
