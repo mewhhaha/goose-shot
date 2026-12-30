@@ -83,12 +83,26 @@ Both functions also dispatch the standard model extensions.
 
 ## Track related files
 
-For each external image, buffer or other data file that the reader uses,
-call `importer::dependency(log,path)` with its path relative to the project
-working directory. Resolve any model-relative URIs first. The reader
-should report the actual path passed to `read_file`. With a quiet file
-export, `--input-deps` emits a version 1 JSON object with a `files` list.
-Keep diagnostic output on stderr in this mode.
+Pass the exact bytes you read to `importer::dependency` before decoding
+or reusing a buffer. Resolve model-relative URIs first and use the same
+project-relative path in both calls. For example, the
+[PLY reader](../readers/ply.goose) calls
+`importer::dependency(log,paint,bytes[..])` immediately after
+`read_file(paint,bytes)` succeeds.
+
+With a quiet file export, `--input-deps` emits a version 1 JSON object.
+The `files` array lists paths in read order. The corresponding entries
+in `observed` give the byte count, CRC-32 and Adler-32 of each buffer.
+These checksums detect edits during a build. The builder checks them
+against the same data it hashes with SHA-256 for the receipt. Keep
+diagnostics on stderr in this mode.
+
+The earlier `importer::dependency(log,path)` reports a path with a
+`null` observation. For a newly discovered path, a manifest build
+discards the first export, takes a snapshot and repeats that output.
+Use the three-argument form to avoid the extra run and verify the
+actual contents read. The two-argument form can only check the file
+before and after the repeated command.
 
 A custom input in an [asset manifest](assets.md) accepts
 `"reader_options": {"units":"cm","color-file":"palette/red.txt"}` and

@@ -5,6 +5,7 @@ from pathlib import Path
 import struct
 import subprocess
 import tempfile
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 SHOT = ROOT / "goose-shot"
@@ -18,7 +19,14 @@ def check(project):
     source += '''
 fn counted(s: Scene&, file: const importer::File&, log: importer::Result&) -> const u8[:] {
     write_stderr("read PLY once\\n");
-    return ply::read(s,file,log);
+    let issue = ply::read(s,file,log);
+    // Simulate an editor saving the palette after the reader consumed
+    // it and before the film hands the dependency report to the builder.
+    var changed: u8[>..] = [];
+    if issue.len == 0 && read_file("recolor.txt",changed) {
+        if !write_file_atomic(importer::option(file,"color-file"),changed) { return "test recolor failed"; }
+    }
+    issue
 }
 '''
     (project/"preview.goose").write_text(source)
@@ -49,6 +57,8 @@ fn counted(s: Scene&, file: const importer::File&, log: importer::Result&) -> co
     output = project / "preview.glb"
     record = json.loads(run(*settings,"--quiet","--input-deps","--fit","--export",output.name))
     assert record["files"] == [color.name]
+    tint = color.read_bytes()
+    assert record["observed"] == [[len(tint), zlib.crc32(tint), zlib.adler32(tint)]]
     glb = output.read_bytes()
     n, = struct.unpack_from("<I",glb,12)
     model = json.loads(glb[20:20+n])
@@ -69,14 +79,42 @@ fn counted(s: Scene&, file: const importer::File&, log: importer::Result&) -> co
             "outputs":[{"kind":"model","path":"out/sample.glb"}]}
     manifest = project/"models.json"
 
-    def build(status):
+    def build(status, clean=False):
         manifest.write_text(json.dumps({"version":1,"assets":[item]}))
-        result = subprocess.run([SHOT,"assets",manifest], cwd=project, capture_output=True, text=True)
+        cmd = [SHOT,"assets",manifest] + (["--clean"] if clean else [])
+        result = subprocess.run(cmd, cwd=project, capture_output=True, text=True)
         assert result.returncode == (2 if status == "failed" else 0), (result.stdout, result.stderr)
-        assert json.loads(result.stdout)[status] == ["painted"], result.stdout
+        result_doc = json.loads(result.stdout)
+        assert result_doc[status] == ["painted"], result.stdout
+        return result_doc
 
-    build("built")
-    build("skipped")
+    item["outputs"].append({"kind":"still","path":"out/sample.png","options":{"size":"32x32","fit":True}})
+    flip = project/"recolor.txt"
+
+    def published():
+        return {p:p.read_bytes() for p in [*(project/"out").glob("sample.*"),
+                                          *(project/"build/.shot-assets/assets").glob("*/painted.json")]}
+
+    # Cold discovery, an invalidated receipt and a forced clean build
+    # must all reject a changed dependency and retain the previous group.
+    for clean, first, second in [(False, "1 0 0", "0 1 0"),
+                                 (False, "0 0 1", "1 1 0"),
+                                 (True, "1 1 0", "0.3 0.6 0.9")]:
+        prior = published()
+        color.write_text(first+"\n")
+        flip.write_text(second+"\n")
+        failure = build("failed", clean)
+        assert "reader input changed" in failure["errors"]["painted"], failure
+        assert color.read_bytes() == flip.read_bytes() and published() == prior
+        flip.unlink()
+        build("built")
+        build("skipped")
+        assert len(published()) == 3
+        fresh = (project/"out/sample.glb").read_bytes()
+        length, = struct.unpack_from("<I",fresh,12)
+        material = json.loads(fresh[20:20+length])["materials"][0]["pbrMetallicRoughness"]
+        assert material["baseColorFactor"][:3] == list(map(float,second.split()))
+
     original = (project/"out/sample.glb").read_bytes()
     guard = {"id":"guard", "film":str(ROOT/"examples/game/aegis.goose"),
              "outputs":[{"kind":"godot","path":"guard colors.glb"}]}
@@ -108,6 +146,19 @@ fn counted(s: Scene&, file: const importer::File&, log: importer::Result&) -> co
     color.unlink()
     build("failed")
     assert latest == (project/"out/sample.glb").read_bytes()
+    # Older readers only returned paths. The discovery export must be
+    # discarded, then rerun after taking a snapshot of the new palette.
+    module = project/"ply.goose"
+    module.write_text(module.read_text().replace("dependency(log,paint,bytes[..])", "dependency(log,paint)"))
+    color.write_text("1 0 0")
+    flip.write_text("0 1 0")
+    build("built")
+    flip.unlink()
+    build("skipped")
+    fresh = (project/"out/sample.glb").read_bytes()
+    length, = struct.unpack_from("<I",fresh,12)
+    material = json.loads(fresh[20:20+length])["materials"][0]["pbrMetallicRoughness"]
+    assert material["baseColorFactor"][:3] == [0,1,0]
     item.pop("reader_options")
     build("built")
     build("skipped")

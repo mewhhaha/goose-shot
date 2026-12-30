@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 from urllib.parse import unquote
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path("build/.shot-assets")
@@ -273,11 +274,19 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def file_hash(path):
+def file_hash(path, observed=None):
+    """Check optional reader observations against the same bytes we hash."""
     h = hashlib.sha256()
+    size, crc, adler = 0, 0, 1
     with Path(path).open("rb") as stream:
         for block in iter(lambda: stream.read(1024*1024), b""):
             h.update(block)
+            if observed is not None:
+                size += len(block)
+                crc = zlib.crc32(block, crc)
+                adler = zlib.adler32(block, adler)
+    if observed is not None:
+        require(observed == [size, crc, adler], f"reader input changed during export: {path}")
     return h.hexdigest()
 
 
@@ -403,8 +412,15 @@ def compile_film(film, toolchain, clean, protect):
             raise
 
 
-def publish(staged):
+def publish(staged, reader_inputs=None):
     """Keep the original files until every replacement has succeeded."""
+    def check_inputs():
+        for path, expected in (reader_inputs or {}).items():
+            require(file_hash(path) == expected, f"reader input changed during publication: {path}")
+
+    check_inputs()
+    if not staged:
+        return
     prior = {}
     try:
         for index, (dest, source) in enumerate(staged.items()):
@@ -414,6 +430,9 @@ def publish(staged):
                 os.link(dest, backup)
             source.replace(dest)
             prior[dest] = backup
+        # A later reader can hold this group in staging. Recheck while
+        # the previous receipt and every file can still be rolled back.
+        check_inputs()
     except BaseException:
         for dest, backup in reversed(prior.items()):
             if backup is not None:
@@ -480,15 +499,31 @@ def stage_asset(asset, exe, program, inputs, record, clean, reserved):
                 # missing file invalidates the receipt and lets the reader run.
                 if all(local(p).is_file() for p in extra) and snapshot(extra) == extra:
                     reader_paths(extra, reserved)
-                    yield None
+                    yield None, ({**before, **extra} if asset.custom else None)
                     return
-    reader_inputs = set()
+    reader_inputs = {}
+    replay = False
 
     def observe(output):
+        nonlocal replay
         doc = json.loads(output)
         require(isinstance(doc, dict) and doc.get("version") == 1 and isinstance(doc.get("files"), list),
                 "invalid input reader dependency record")
-        reader_inputs.update(reader_paths(doc["files"], reserved))
+        names = doc["files"]
+        reader_paths(names, reserved)
+        observations = doc.get("observed", [None]*len(names))
+        require(isinstance(observations, list) and len(observations) == len(names),
+                "invalid input reader observations")
+        for raw, observed in zip(names, observations):
+            path = str(local(raw))
+            actual = file_hash(path, observed)
+            prior = reader_inputs.get(path, before.get(path))
+            require(prior is None or prior == actual, f"reader input changed during export: {path}")
+            if observed is None and prior is None:
+                # A path-only callback cannot prove what it read. Treat
+                # this output as discovery and rerun against a known hash.
+                replay = True
+            reader_inputs[path] = actual
 
     with ExitStack() as stack:
         folders = {}
@@ -509,7 +544,12 @@ def stage_asset(asset, exe, program, inputs, record, clean, reserved):
                     if asset.target.get("strict", True):
                         command.append("--budget-strict")
             if asset.custom:
+                replay = False
                 run([*command, "--input-deps"], observe=observe)
+                if replay:
+                    replay = False
+                    run([*command, "--input-deps"], observe=observe)
+                    require(not replay, "reader discovered new inputs during replay")
             else:
                 run(command)
         require(before == snapshot(inputs), f"inputs changed during {asset.name}")
@@ -517,8 +557,8 @@ def stage_asset(asset, exe, program, inputs, record, clean, reserved):
         staged.update(shader_files(asset, staged))
         outputs = {str(path): file_hash(source) for path, source in staged.items()}
         staged[record] = receipt
-        receipt.write_bytes(encode({"key": key, "outputs": outputs, "reader_inputs": snapshot(reader_inputs)}))
-        yield staged
+        receipt.write_bytes(encode({"key": key, "outputs": outputs, "reader_inputs": reader_inputs}))
+        yield staged, ({**before, **reader_inputs} if asset.custom else None)
 
 
 def build(file, clean, results):
@@ -585,9 +625,8 @@ def build(file, clean, results):
             if asset.name not in errors:
                 try:
                     group = nullcontext(readers[asset.name]) if asset.custom else prepare(asset)
-                    with group as staged:
-                        if staged is not None:
-                            publish(staged)
+                    with group as (staged, inputs):
+                        publish(staged, inputs)
                         results["skipped" if staged is None else "built"].append(asset.name)
                 except (OSError, ValueError) as error:
                     errors[asset.name] = str(error)
