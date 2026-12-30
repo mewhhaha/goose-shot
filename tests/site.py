@@ -63,15 +63,20 @@ def check_links(page):
                 assert parts.fragment in (icons if parts.path else page.ids), url
 
 
-def guide_links():
+def guide_links(page):
     # The pipeline guide and README link to individual workflows across
     # the repository. Check local inline links against files and headings.
+    routes = page.ids | {"film/" + tag["data-film"] for tag in page.tags if "data-film" in tag}
+    if any("data-reel" in tag for tag in page.tags):
+        routes.add("reel")
     for path in [Path("README.md"), *DOCS.rglob("*.md")]:
         text = path.read_text(encoding="utf-8")
         for link in re.findall(r"\]\(([^ )\n]+)\)", text):
             uri = urlsplit(link)
             if link.startswith(SITE):
-                target = DOCS / unquote(urlsplit(link[len(SITE):]).path)
+                target = DOCS / (unquote(urlsplit(link[len(SITE):]).path) or "index.html")
+                if target == DOCS / "index.html" and uri.fragment:
+                    assert unquote(uri.fragment) in routes, (path, link)
             elif uri.netloc or uri.scheme:
                 continue
             else:
@@ -171,6 +176,6 @@ if __name__ == "__main__":
     page.feed((DOCS / "index.html").read_text(encoding="utf-8"))
     page.close()
     check_links(page)
-    guide_links()
+    guide_links(page)
     game_assets(page)
     check_films(page, Path(sys.argv[1]) if len(sys.argv) > 1 else None)

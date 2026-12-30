@@ -37,7 +37,7 @@ description. Only one system writes their transforms at a time.
 | Editable skeleton or facial controls | `save_rig` or `save_morphs` | [Skin and inverse bind matrices](interchange.md#export-an-editable-rig) and [shape weights](interchange.md#export-editable-shapes) |
 | A fixed-topology simulation | `.gsvat` with `--export-vat` | [Rest mesh, position and normal textures](vat.md) |
 | Editable surface effects | GLB and adjacent files with `--export-godot` or `--export-decals` | [Spatial shaders](shader_godot.md) and [decal delivery](decal_delivery.md) |
-| A 2D character or effect | Transparent PNG or atlas and JSON | [Alpha](images.md), [isometric tiles](films.md) and [sprite playback](sprites.md) |
+| A 2D character or effect | Transparent PNG or atlas and JSON | [Alpha](images.md), [isometric tiles](films.md#fixed-scale-isometric-tiles) and [sprite playback](sprites.md) |
 | A distant tree or prop | Billboard or octahedral atlas | [Full and half spheres](impostors.md#full-sphere-and-hemisphere-octahedral-views) and [Godot relighting](impostors.md#play-and-light-a-prop-in-godot-4) |
 
 A standard glTF viewer can show the portable parts of a GLB. Keep
@@ -141,10 +141,12 @@ the unchanged placements away from the work area.
 ## Add a cutscene or effect
 
 [Breakwater](breakwater.md) follows a flexing life ring through a splash.
-It reads a [Blender camera and lamp](cutscene.md), exports the deformation
-for [vertex texture playback](vat.md) and keeps [foam and spray](splash.md)
-separate in a [multilayer EXR](layers.md). Open the EXR in Blender to
-change the ring color or fog without rerendering it.
+It reads a [Blender camera and lamp](cutscene.md) and exports the deformation
+for [vertex texture playback](vat.md). Godot reads a separate mask for
+[surface foam](splash.md). The [multilayer EXR](layers.md) shades the foam
+into the water and gives the airborne droplets their own `Spray` matte.
+Open the EXR in Blender to warm the spray or change the fog without
+rerendering the shot.
 
 Other examples cover [smoke, dust and flame](volume.md), [rigid impacts](rigid.md),
 [fracture](fracture.md), [bonded debris](bonds.md), [soft bodies](soft.md),
