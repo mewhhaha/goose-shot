@@ -28,6 +28,9 @@ godot --path build/cascade-game
 The Cascade, Postmark, Alder Ford and Breakwater builders print a
 command you can paste into a shell. If Godot is outside your PATH,
 set `GODOT` to the executable's absolute path before running a builder.
+Choose a separate path for `--zip`. The builders check for conflicts
+with the files they copy and the game assets they generate before
+replacing those files.
 
 [The film](../examples/cascade.goose) records a stronger push in the
 animation. The live game still uses the original impulse. Press **M**

@@ -4,14 +4,17 @@ from io import StringIO
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess as sp
 import sys
+import tempfile
 from unittest.mock import patch
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "engine"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import suite
-from godot_zip import play_command
+from godot_zip import play_command, write_project
 
 
 def launch():
@@ -21,6 +24,37 @@ def launch():
             assert shlex.split(play_command(project)) == [engine, "--path", str(project)]
     with patch.dict(os.environ, {}, clear=True):
         assert play_command(Path("build/game")) == "godot --path build/game"
+
+
+def archive_paths():
+    # A conflict with a known project input must fail before invoking
+    # the compiler or replacing a previous build. This copy has no tools.
+    cases = {
+        "scripts/cascade_game.py": ["examples/game/cascade/project.godot", "build/cascade-game/cascade.glb"],
+        "scripts/postmark_game.py": ["examples/rig/postmark.cues", "build/postmark-game/tall.glb"],
+        "scripts/breakwater_game.py": ["engine/godot/goose_vat.gd", "build/rescue/game/foam.r8"],
+        "bench/valley.py": ["engine/godot/goose_chunks.gd", "build/valley/game/valley.tscn"],
+    }
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        for name in (*cases, "scripts/godot_zip.py", "tests/engine/check.py"):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(Path(__file__).resolve().parents[1] / name, root / name)
+        for builder, paths in cases.items():
+            for name in (*paths, "LICENSE"):
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b"previous contents")
+                result = sp.run([sys.executable, builder, "--zip", name], cwd=root,
+                                capture_output=True, text=True)
+                assert result.returncode and "is a project input" in result.stderr, result
+                assert target.read_bytes() == b"previous contents"
+        # A custom download name need not end in .zip.
+        output = root / "My game" / "download"
+        with redirect_stdout(StringIO()):
+            write_project(output, {"LICENSE": root / "LICENSE"})
+        with zipfile.ZipFile(output) as archive:
+            assert archive.read("LICENSE") == b"previous contents"
 
 
 def selection():
@@ -55,6 +89,7 @@ def completion():
 
 
 launch()
+archive_paths()
 selection()
 completion()
 print("Engine launch, suite selection, continuation, retry and completion checks passed")

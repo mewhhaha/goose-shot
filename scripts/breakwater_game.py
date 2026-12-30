@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess as sp
 
-from godot_zip import play_command, write_project
+from godot_zip import check_archive, play_command, write_project
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path("build/rescue")
@@ -17,6 +17,11 @@ PAYLOAD = ("harbor.glb", "tube.gsvat", "canvas.gsvat", "sea.gsvat", "foam.r8")
 
 
 def build(rig, archive):
+    names = [*(source.name for source in SOURCES), *PAYLOAD]
+    files = {name: ROOT / GAME / name for name in names}
+    inputs = [rig or ROOT / "examples/game/breakwater.glb", ROOT / "bench/breakwater.goose",
+              ROOT / OUT / "impact.exr", ROOT / OUT / "poses.json", *(ROOT / source for source in SOURCES)]
+    check_archive(archive, [*inputs, *files.values()], executable=ROOT / OUT / "bake")
     (ROOT / GAME).mkdir(parents=True, exist_ok=True)
     sp.run(["scripts/build", "bench/breakwater.goose", OUT / "bake"], cwd=ROOT, check=True)
     args = [OUT / "bake", "--allow-files", ".", "--allow-fork", "--"]
@@ -26,8 +31,7 @@ def build(rig, archive):
     for source in SOURCES:
         shutil.copyfile(ROOT / source, ROOT / GAME / source.name)
     if archive:
-        names = [*(source.name for source in SOURCES), *PAYLOAD]
-        write_project(archive, {name: ROOT / GAME / name for name in names})
+        write_project(archive, files)
     print("Play with", play_command(ROOT / GAME))
 
 

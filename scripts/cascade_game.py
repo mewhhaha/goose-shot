@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from godot_zip import play_command, write_project
+from godot_zip import check_archive, play_command, write_project
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "examples/game/cascade"
@@ -14,8 +14,11 @@ SOURCE += [ROOT / "engine/godot/goose_bodies.gd", ROOT / "LICENSE"]
 
 
 def build(push, archive):
-    TARGET.mkdir(parents=True, exist_ok=True)
     clip = TARGET / "cascade.glb"
+    files = {file.name: TARGET / file.name for file in [*SOURCE, clip]}
+    check_archive(archive, [ROOT / "examples/cascade.goose", *SOURCE, *files.values()],
+                  executable=ROOT / "build/cascade")
+    TARGET.mkdir(parents=True, exist_ok=True)
     command = ["./goose-shot", "cascade"]
     if push is not None:
         command.extend(["--set", f"push={push}"])
@@ -24,7 +27,7 @@ def build(push, archive):
         shutil.copyfile(source, TARGET / source.name)
     if archive:
         # Only the sources and the fresh GLB, never editor state or test files.
-        write_project(archive, {file.name: TARGET / file.name for file in [*SOURCE, clip]})
+        write_project(archive, files)
     print("Play with", play_command(TARGET))
 
 
