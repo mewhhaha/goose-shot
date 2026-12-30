@@ -11,6 +11,7 @@ import .fracture;
 import .foliage;
 import .options;
 import .inspect;
+import .fit;
 import .qa;
 import .measure;
 import .image;
@@ -150,7 +151,7 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             }
             apply_overrides(s,overrides,opt);
             if opt.aperture >= 0.0 { s.camera.aperture = opt.aperture; }
-            let err = validate(s);
+            let err = if opt.fit { fit_camera(s,spec.render.width,spec.render.height) } else { validate(s) };
             if err.len > 0 { fail(err); }
             var cfg = spec.render;
             cfg.seed += step as u32;

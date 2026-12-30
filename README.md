@@ -36,6 +36,14 @@ Ask a film for its parameters and adjust them without recompiling. Frames are ze
 
 Use `--draft` for a quick motion check at up to 320 pixels on the long side. Only movie encoding requires FFmpeg. For the full film, `./goose-shot render orbit` writes `build/orbit.mp4`. Use `movie` to choose another output path, with `.mp4` for H.264 and `.mov` for ProRes. The launcher grants a film access to the current directory and permission to start rendering workers. Run trusted films from your project directory.
 
+To inspect your own GLB, glTF or OBJ, use [`--fit`](docs/interchange.md#frame-an-imported-model)
+to frame it and `--pass normal` to see the surfaces independently of the lights.
+For an animated glTF, add `--clip 0` to sample its first animation.
+
+```sh
+./goose-shot orbit --input model.glb --fit --pass normal --at f12 --still build/model.png
+```
+
 With Python 3 installed, [search the local API](docs/catalog.md) for signatures, defaults, source lines and examples. The catalog also works before compiler setup.
 
 ```sh

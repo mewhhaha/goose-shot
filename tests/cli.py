@@ -111,6 +111,39 @@ def check_build(tmp):
     assert sp.check_output([out]).strip() == b"two"
 
 
+def check_fit(tmp):
+    # This unscaled panel lies far behind Orbit's authored camera.
+    source = tmp / "translated.obj"
+    source.write_text("v 10000 20000 50000\nv 10800 20000 50000\n"
+                      "v 10800 20600 50000\nv 10000 20600 50000\nf 1 2 3\nf 1 3 4\n")
+    flags = ("--input", source, "--at", "f0", "--size", "97x65", "--jobs", "1")
+    assert "--fit" in run("--help")
+    run("--fit", "--scout", ok=False)
+    assert "behind camera" in run(*flags, "--scout")
+    assert run(*flags, "--pick", "48,32").strip() == "background"
+    assert "clipped=false" in run("--fit", *flags, "--scout")
+    assert "object=0 material=0" in run(*flags, "--fit", "--pick", "48,32")
+    qa = run(*flags, "--fit", "--qa", "--qa-all", "--qa-margin", "3", "--qa-strict")
+    assert json.loads(qa.splitlines()[-1])["issues"] == 0
+
+    # Check actual raster coverage and that the fitted camera never
+    # affects the world coordinates written by an export.
+    image = tmp / "fit.ppm"
+    run(*flags, "--fit", "--pass", "depth", "--depth-range", "5000", "--still", image)
+    rgb = image.read_bytes().split(b"\n", 3)[-1]
+    assert len(rgb) == 97 * 65 * 3 and rgb[0] == 0 and rgb[len(rgb) // 2] > 0
+    run(*flags, "--export", tmp / "before.obj")
+    run(*flags, "--fit", "--export", tmp / "after.obj")
+    assert (tmp / "before.obj").read_bytes() == (tmp / "after.obj").read_bytes()
+
+    # Each selected pose must fit independently, after clip sampling.
+    poses = run("--input", "build/pose.glb", "--clip", "0", "--fit", "--at", "f0,f32,f47",
+                "--size", "83x61", "--qa", "--qa-all", "--qa-margin", "3", "--qa-jump", "0",
+                "--qa-strict")
+    summary = json.loads(poses.splitlines()[-1])
+    assert summary["checked"] == 6 and summary["issues"] == 0
+
+
 def check_draft(tmp):
     info = json.loads(run("--info"))
     draft = json.loads(run("--draft", "--info"))
@@ -348,6 +381,7 @@ if __name__ == "__main__":
         tmp = Path(directory).resolve().relative_to(Path.cwd())
         check_catalog(tmp)
         check(tmp)
+        check_fit(tmp)
         check_draft(tmp)
         check_shared_shading(tmp)
         check_template(tmp)
