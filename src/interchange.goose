@@ -18,6 +18,21 @@ fn save_scene(scene: const Scene&, path: const u8[:]) -> const u8[:] {
     return "";
 }
 
+// A transform clip is frame-major. Each row has one entry for each
+// instance, in scene order, starting at the base pose at time zero.
+fn save_animation(scene: const Scene&, path: const u8[:], times: const f32[:],
+                  poses: const Transform[:]) -> const u8[:] {
+    let glb = file_format::has_suffix(path, ".glb");
+    if !glb && !file_format::has_suffix(path, ".gltf") { return "animation needs a .glb or .gltf file"; }
+    let checked = asset::check_scene(scene);
+    if checked.len != 0 { return checked; }
+    var out: u8[>..] = [];
+    let err = asset::write_animation(out,scene,glb,times,poses);
+    if err.len != 0 { return err; }
+    if !write_file_atomic(path, out) { return "unable to write animation file"; }
+    return "";
+}
+
 fn save_mesh(mesh: const Mesh&, path: const u8[:]) -> const u8[:] {
     var scene = Scene {};
     let id = add_mesh(scene, mesh);

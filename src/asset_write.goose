@@ -1,6 +1,7 @@
 namespace asset;
 import .asset_image_write;
 import .asset_tangents;
+import .asset_tracks;
 import dictionary;
 import base64;
 
@@ -145,6 +146,18 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:]) {
 }
 
 fn write_gltf(out: u8[>..]&, s: const Scene&, glb: bool) -> const u8[:] {
+    return write_document(out, s, glb, TransformClip {});
+}
+
+fn write_animation(out: u8[>..]&, s: const Scene&, glb: bool,
+                   times: const f32[:], poses: const Transform[:]) -> const u8[:] {
+    var targets: TransformTarget[>..] = [];
+    let err = transform_targets(s, times, poses, targets);
+    if err.len != 0 { return err; }
+    return write_document(out, s, glb, TransformClip { times, poses, targets[..] });
+}
+
+fn write_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformClip) -> const u8[:] {
     var bin: u8[>..] = [];
     var views: u8[>..] = [];
     var acc: u8[>..] = [];
@@ -153,9 +166,12 @@ fn write_gltf(out: u8[>..]&, s: const Scene&, glb: bool) -> const u8[:] {
     text.append("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Goose Shot\"}");
     var tangents: i64[>..] = [];
     tangents.resize(s.meshes.len, -1);
-    let first_view = write_tangents(s, bin, views, acc, tangents);
+    var first_view = write_tangents(s, bin, views, acc, tangents);
     if first_view < 0 { return "glTF tangent stream exceeds the buffer limit"; }
     write_instances(text, s, tangents);
+    if clip.targets.len != 0 && !write_tracks(text, bin, views, acc, s, clip, first_view) {
+        return "glTF animation exceeds the buffer limit";
+    }
     var indices: ImageIndices[>..] = [];
     indices.resize(s.textures.len, ImageIndices {});
     let maps = write_images(text, s, bin, views, indices, first_view);

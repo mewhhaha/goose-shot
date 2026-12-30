@@ -1,0 +1,125 @@
+// One sampled transform clip. Node indices follow write_instances order,
+// even when several nodes share one mesh and one material variant.
+namespace asset;
+import .asset_common;
+
+struct TransformTarget { node: i64, path: const u8[:] }
+struct TransformClip {
+    times: const f32[:] = [],
+    poses: const Transform[:] = [],
+    targets: const TransformTarget[:] = [],
+}
+
+// Divide by the largest component first so squaring a finite, nonzero
+// quaternion cannot overflow or underflow during normalization.
+fn key_rotation(q: floatq) -> floatq {
+    let peak = max(max(abs(q.x),abs(q.y)),max(abs(q.z),abs(q.w)));
+    normalize(q / peak)
+}
+
+fn transform_targets(s: const Scene&, times: const f32[:], poses: const Transform[:],
+                     targets: TransformTarget[>..]&) -> const u8[:] {
+    if times.len < 2 { return "glTF animation needs at least two samples"; }
+    let stride = s.instances.len;
+    if stride == 0 || poses.len % times.len != 0 || poses.len / times.len != stride {
+        return "glTF animation needs one transform per instance per sample";
+    }
+    for t,i in times {
+        if !finite(t) || (i == 0 && t != 0.0) || (i > 0 && t <= times[i-1]) {
+            return "glTF animation times must start at zero and increase strictly in finite seconds";
+        }
+    }
+    for node in stride {
+        let base .= s.instances[node].transform;
+        let initial = key_rotation(base.rotation);
+        var moved = false;
+        var turned = false;
+        var scaled = false;
+        for frame in times.len {
+            let p .= poses[frame*stride+node];
+            let q = p.rotation;
+            if !finite(p.translation) || !finite(p.scale) || p.scale.x == 0.0 ||
+               p.scale.y == 0.0 || p.scale.z == 0.0 {
+                return "glTF animation needs finite transforms and nonzero scale axes";
+            }
+            if !finite(q.x) || !finite(q.y) || !finite(q.z) || !finite(q.w) ||
+               (q.x == 0.0 && q.y == 0.0 && q.z == 0.0 && q.w == 0.0) {
+                return "glTF animation needs finite, nonzero rotations";
+            }
+            moved = moved || p.translation != base.translation;
+            scaled = scaled || p.scale != base.scale;
+            if !turned {
+                // Both signs encode the same orientation. Comparing the
+                // components also detects tiny moves whose dot rounds to 1.
+                let r = key_rotation(q);
+                turned = r != initial && r != -initial;
+            }
+            if frame == 0 && (moved || turned || scaled) {
+                return "glTF animation must start at the base scene pose";
+            }
+            // An axis sign change would pass through a singular transform
+            // during LINEAR interpolation, even with valid endpoint scales.
+            if (p.scale.x < 0.0) != (base.scale.x < 0.0) ||
+               (p.scale.y < 0.0) != (base.scale.y < 0.0) ||
+               (p.scale.z < 0.0) != (base.scale.z < 0.0) {
+                return "glTF animation cannot change the sign of a scale axis";
+            }
+        }
+        if moved { targets.push(TransformTarget { node, "translation" }); }
+        if turned { targets.push(TransformTarget { node, "rotation" }); }
+        if scaled { targets.push(TransformTarget { node, "scale" }); }
+    }
+    if targets.len == 0 { return "glTF animation is stationary (no instance transforms change)"; }
+    return "";
+}
+
+// Insert one shared time accessor and one tightly packed output per channel
+// after the tangent streams. Image views follow, with no accessor or target.
+fn write_tracks(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
+                s: const Scene&, clip: TransformClip, view: i64&) -> bool {
+    let count = clip.times.len;
+    // Each mesh has four accessors and two views. A tangent adds one of each.
+    let input = view + 2*s.meshes.len;
+    if count > (1500000000 - bin.len) / 4 { return false; }
+    format(views, ",{\"buffer\":0,\"byteOffset\":", bin.len, ",\"byteLength\":", 4*count, "}");
+    format(acc, ",{\"bufferView\":", view, ",\"componentType\":5126,\"count\":", count,
+           ",\"type\":\"SCALAR\",\"min\":[0],\"max\":[", clip.times[count-1], "]}");
+    bin.append(bytes_of(clip.times));
+    view++;
+
+    text.append(",\"animations\":[{\"samplers\":[");
+    for &target,i in clip.targets {
+        if i != 0 { text.push(','); }
+        format(text, "{\"input\":", input, ",\"output\":", input+1+i, ",\"interpolation\":\"LINEAR\"}");
+        let rotation = target.path == "rotation";
+        let translation = target.path == "translation";
+        let size = count * (if rotation { 16 } else { 12 });
+        if bin.len + size > 1500000000 { return false; }
+        format(views, ",{\"buffer\":0,\"byteOffset\":", bin.len, ",\"byteLength\":", size, "}");
+        format(acc, ",{\"bufferView\":", view, ",\"componentType\":5126,\"count\":", count,
+               ",\"type\":\"", if rotation { "VEC4" } else { "VEC3" }, "\"}");
+        view++;
+        // Wasm stores float3 and floatq as packed little-endian floats.
+        var previous = floatq_identity;
+        for frame in count {
+            let p .= clip.poses[frame*s.instances.len+target.node];
+            if rotation {
+                var q = key_rotation(p.rotation);
+                if frame > 0 && dot(previous,q) < 0.0 { q = -q; }
+                bin.append(bytes_of([q]));
+                previous = q;
+            } else {
+                let v = if translation { p.translation } else { p.scale };
+                bin.append(bytes_of([v]));
+            }
+        }
+    }
+    text.append("],\"channels\":[");
+    for &target,i in clip.targets {
+        if i != 0 { text.push(','); }
+        format(text, "{\"sampler\":", i, ",\"target\":{\"node\":", target.node,
+               ",\"path\":\"", target.path, "\"}}");
+    }
+    text.append("]}]");
+    return true;
+}

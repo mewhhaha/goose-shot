@@ -29,7 +29,7 @@ MODULES = {
                  "environment_color material_color Pigment sample_material"),
     "bake_texture": ("bake_texture", "bake_texture"),
     "fit": ("interchange", "fit_camera"),
-    "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_mesh"),
+    "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_animation save_mesh"),
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
             "sample swing reach Delta Morph capture morph Influence Weights pair skin SurfacePin sample_pin"),
     "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),
@@ -57,6 +57,7 @@ HINTS = {
     "sdf::surface": "Pass a distance function, e.g. sdf::surface(m, lo, hi, 96) { p => sdf::sphere(p, 0.5) }.",
     "directional": "Sunlight. Pass a direction toward the scene, angular radius in degrees and beam-normal irradiance.",
     "save_scene": "Export a scene to GLB, glTF or OBJ.",
+    "save_animation": "Write sampled translation, rotation and scale tracks to a GLB or embedded glTF file.",
     "save_mesh": "Export a mesh to GLB, glTF or OBJ.",
     "load_scene": "Import a scene from GLB, glTF or OBJ.",
     "load_scene_at": "Sample glTF or GLB transforms, morph weights and skinned meshes by clip and time in seconds.",
