@@ -114,6 +114,13 @@ fn check_limits() {
     assert(m.faces.len == 2 && m.positions.len == 4);
     assert(terrain::tile(m,f,0,0,2,2) == "");
     assert(m.positions.len == 8 && m.faces[2].x >= 4);
+    // Edits can also invalidate the sample used for a shared border normal.
+    assert(terrain::build(f,terrain::Grid { 4,3 }) == "");
+    f.heights[11] = NAN;
+    let q,ok = terrain::sample(f,float2 { 2,2 });
+    assert(!ok && terrain::tile(m,f,0,0,3,3) != "");
+    assert(m.positions.len == 8 && m.normals.len == 8 && m.uvs.len == 8 && m.faces.len == 4);
+    assert(terrain::tile(m,f,0,0,2,2) == "");
 }
 
 fn main() {

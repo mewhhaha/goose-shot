@@ -181,8 +181,9 @@ fn sample(f: const Field&, xz: float2) -> Ground, bool {
     let i = row*g.columns+col;
     let y = (f.heights[i] as f64)*a + (f.heights[cz*g.columns+cx] as f64)*b
           + (f.heights[i+g.columns+1] as f64)*c;
-    let normal = mesh_unit(vertex_normal(f,col,row)*a + vertex_normal(f,cx,cz)*b
-                         + vertex_normal(f,col+1,row+1)*c, v(0,1,0));
+    let n = vertex_normal(f,col,row)*a + vertex_normal(f,cx,cz)*b + vertex_normal(f,col+1,row+1)*c;
+    if !is_finite(y as f32) || !mesh_finite(n) { return Ground {},false; }
+    let normal = mesh_unit(n, v(0,1,0));
     let slope = trig::atan2(sqrt(normal.x*normal.x+normal.z*normal.z),normal.y);
     return Ground { y as f32, normal, slope },true;
 }
@@ -201,13 +202,26 @@ fn tile(m: Mesh&, f: const Field&, x: i64, z: i64, columns: i64, rows: i64,
     if bytes > max_bytes || m.positions.len > 2147483647-columns*rows {
         return "terrain tile exceeds byte or vertex budget";
     }
+    let start = m.positions.len;
+    let face_start = m.faces.len;
     for row in z..z+rows {
         let first = m.positions.len;
         let pz = coordinate(g.origin.z,g.spacing.y,row);
         for col in x..x+columns {
             let px = coordinate(g.origin.x,g.spacing.x,col);
-            m.positions.push(v(px,f.heights[row*g.columns+col],pz));
-            m.normals.push(vertex_normal(f,col,row));
+            let py = f.heights[row*g.columns+col];
+            let normal = vertex_normal(f,col,row);
+            // A field may have been edited after build(), including samples
+            // just outside this tile that contribute to its border normals.
+            if !is_finite(py) || !mesh_finite(normal) {
+                m.positions.resize(start);
+                m.normals.resize(start);
+                m.uvs.resize(start);
+                m.faces.resize(face_start);
+                return "non-finite terrain height or normal";
+            }
+            m.positions.push(v(px,py,pz));
+            m.normals.push(normal);
             m.uvs.push(float2 { px*g.uv_scale,pz*g.uv_scale });
         }
         if row > z { mesh_strip(m,first,first-columns,columns-1); }
