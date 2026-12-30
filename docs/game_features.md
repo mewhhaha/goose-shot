@@ -88,7 +88,7 @@ to see the acceptance checks or a pull request to inspect the code and review.
 | [Bake and pack material channels](channel_bake.md) | [#27](https://github.com/mewhhaha/goose-shot/issues/27) | [#147](https://github.com/mewhhaha/goose-shot/pull/147) |
 | [Bake sculpt detail into a normal map](normal_bake.md) | [#28](https://github.com/mewhhaha/goose-shot/issues/28) | [#148](https://github.com/mewhhaha/goose-shot/pull/148) |
 | [Animate material properties](material_keys.md) | [#30](https://github.com/mewhhaha/goose-shot/issues/30) | [#152](https://github.com/mewhhaha/goose-shot/pull/152) |
-| [Use separate roughness and gloss maps](roughness.md) | [#72](https://github.com/mewhhaha/goose-shot/issues/72) | [#144](https://github.com/mewhhaha/goose-shot/pull/144) |
+| [Use a standalone roughness or smoothness map](roughness.md) | [#72](https://github.com/mewhhaha/goose-shot/issues/72) | [#144](https://github.com/mewhhaha/goose-shot/pull/144) |
 | [Blur transmission through frosted glass](frost.md) | [#73](https://github.com/mewhhaha/goose-shot/issues/73) | [#170](https://github.com/mewhhaha/goose-shot/pull/170) |
 | [Filter distant highlights](gloss.md) | [#74](https://github.com/mewhhaha/goose-shot/issues/74) | [#172](https://github.com/mewhhaha/goose-shot/pull/172) |
 | [Project a decal over UV seams](decals.md) | [#75](https://github.com/mewhhaha/goose-shot/issues/75) | [#174](https://github.com/mewhhaha/goose-shot/pull/174) |
@@ -160,9 +160,9 @@ Breakwater combines a camera move with vertex textures and spray.
 | --- | ---: |
 | [Switch between live dominoes and clip playback](cascade.md) | [#178](https://github.com/mewhhaha/goose-shot/pull/178) |
 | [Combine walking, a wave, delivery and dialogue](postmark.md) | [#179](https://github.com/mewhhaha/goose-shot/pull/179) |
-| [Change the shield paint and compare lighting in three tools](wayfinder.md) | [#180](https://github.com/mewhhaha/goose-shot/pull/180) |
+| [Switch shield paint in Godot and compare lighting in Goose Shot and Blender](wayfinder.md) | [#180](https://github.com/mewhhaha/goose-shot/pull/180) |
 | [Publish effects from one manifest](assets.md#effects-bundles) | [#181](https://github.com/mewhhaha/goose-shot/pull/181) |
-| [Match screen effects to the final camera](volume.md) | [#182](https://github.com/mewhhaha/goose-shot/pull/182) |
+| [Match screen effects to the final camera](volume.md#light-and-occlusion) | [#182](https://github.com/mewhhaha/goose-shot/pull/182) |
 | [Compare loop modeling and clay under the same bend](pinna.md) | [#183](https://github.com/mewhhaha/goose-shot/pull/183) |
 | [Inspect the exported shield in the browser](https://mewhhaha.github.io/goose-shot/#game-assets) | [#184](https://github.com/mewhhaha/goose-shot/pull/184) |
 | [Play a Blender camera move and a splash in Godot](breakwater.md) | [#185](https://github.com/mewhhaha/goose-shot/pull/185) |
@@ -170,8 +170,8 @@ Breakwater combines a camera move with vertex textures and spray.
 | [Check exports in Godot, Blender and two glTF readers](engine_checks.md) | [#187](https://github.com/mewhhaha/goose-shot/pull/187) |
 | [Make a new film from a nested example](game_pipeline.md#finish-a-prop) | [#188](https://github.com/mewhhaha/goose-shot/pull/188) |
 | [Change the opening push and replay the result](game_pipeline.md#make-a-change) | [#189](https://github.com/mewhhaha/goose-shot/pull/189) |
-| [Seek fractional times in garment and solid simulations](solid.md) | [#190](https://github.com/mewhhaha/goose-shot/pull/190) |
+| [Sample garments](garment.md#choose-a-material-and-timing) and [deformable solids](solid.md#direct-the-motion) between ticks | [#190](https://github.com/mewhhaha/goose-shot/pull/190) |
 | [Protect embedded files when rebuilding assets](assets.md#incremental-builds-and-recovery) | [#191](https://github.com/mewhhaha/goose-shot/pull/191) |
-| [Keep scaled plants visible as they sway](wind.md) | [#192](https://github.com/mewhhaha/goose-shot/pull/192) |
+| [Keep scaled plants visible as they sway](chunks.md#prepare-a-reusable-library) | [#192](https://github.com/mewhhaha/goose-shot/pull/192) |
 | [Compare render times with and without setup](https://mewhhaha.github.io/goose-shot/#performance) | [#193](https://github.com/mewhhaha/goose-shot/pull/193) |
 | [Reuse compiled Wasm on repeat launches](films.md) | [#194](https://github.com/mewhhaha/goose-shot/pull/194) |
