@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Goose modules also contain renderer internals. Select the author-facing names
 # here and read every overload, field and default from the actual source.
 MODULES = {
-    "shot": ("films", "film render append_pose"),
+    "shot": ("films", "film render render_covered save_frame append_pose"),
     "options": ("films", "Film fail"),
     "events": ("events", "Marker Range Kind Signal Clip bake seconds active poll encode save"),
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
@@ -71,7 +71,7 @@ MODULES = {
     "render": ("films", "Pass Render"),
     "window": ("films", "Window valid_window"),
     "grade": ("grade", "Curve Grade develop"),
-    "image": ("images", "save_rgb save_linear"),
+    "image": ("images", "save_rgb save_rgba save_linear"),
     "texture_io": ("images", "load_rgb load_hdr"),
     "inspect": ("films", "validate scout pick"),
     "qa": ("qa", "Settings Counts Reason Issue Finding State check format_frame format_summary "
@@ -93,6 +93,7 @@ HINTS = {
     "load_mesh": "Import GLB, glTF or OBJ geometry as a single mesh in world coordinates.",
     "load_rgb": "Read PNG, JPG, JPEG or PPM into RGB bytes.",
     "load_hdr": "Read an HDR, RGBE or PFM file into linear RGB.",
+    "save_rgba": "Write straight RGBA bytes to a PNG.",
     "save_rgb": "Write RGB bytes to PNG or PPM.",
     "save_linear": "Write linear RGB to OpenEXR or PFM.",
     "foliage::grow": "Generate wind-blown branches and leaves as two reusable meshes.",

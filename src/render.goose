@@ -22,6 +22,7 @@ struct Render {
     interpolate: bool = true,
     shade_block: i64 = 1,
     balanced_preview: bool = false,
+    transparent: bool = false, // camera misses contribute zero to RGBA
 }
 
 // Exact rendering and data passes always use the full shading rate.
@@ -504,6 +505,7 @@ fn primary_color(s: const Scene&, w: const World&, tree: const Tree&, grid: cons
                  lut: const Energy&, shaders: const Shading&, cfg: Render, cam: const View&,
                  x: i64, y: i64, sample: i64, hit: Visible, slot: i64) -> float3 {
     if hit.q == 0.0 {
+        if cfg.transparent { return float3_0; }
         if s.environment_texture < 0 { return s.environment; }
         return environment_color(s, unit(camera_ray(cam,x,y)));
     }
@@ -571,7 +573,7 @@ fn shade_blocks(s: const Scene&, w: const World&, tree: const Tree&, grid: const
                     let hit = hits[row*width+x];
                     var c = color;
                     if hit.q == 0.0 {
-                        c = if s.environment_texture < 0 { s.environment } else {
+                        c = if cfg.transparent { float3_0 } else if s.environment_texture < 0 { s.environment } else {
                             environment_color(s, unit(camera_ray(cam,x,y)))
                         };
                     } else if !(share && same_receiver(w,source,hit)) && (x != ax || row != ay) {
@@ -598,7 +600,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
     }
     if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 && !cam.orthographic {
         point_strip(s, grid, w.facets, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out,
-                    weight, cfg.interpolate,area,shaders.has_emission);
+                    weight, cfg.interpolate,area,shaders.has_emission,cfg.transparent);
         return;
     }
     let point = pass == Pass.Beauty && cfg.bounces == 1 && grid.size > 0;
@@ -615,7 +617,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
         for x in area.x..area.x+area.width {
             let i = row + x;
             if hits[i].q == 0.0 {
-                if cfg.pass == Pass.Beauty {
+                if cfg.pass == Pass.Beauty && !cfg.transparent {
                     let bg = if s.environment_texture < 0 { s.environment }
                              else { environment_color(s, unit(camera_ray(cam, x, y))) };
                     output[x] += bg * weight;
@@ -678,6 +680,16 @@ var color_pages = ColorBuffer {};
 let blank_rgb = [float3 { 0.0,0.0,0.0 }; 2048];
 let blank_hit = [Visible { 0.0,0 }; 2048];
 
+// Keep exact counts of visible primary samples in a separate plane.
+// Scheduling matches the color plate even when one worker owns an entire
+// lens sample. No alpha allocation or pixel loop is needed for RGB output.
+var coverage_pages = DepthBuffer {};
+
+fn count_covered(hits: const Visible[:], offset: i64) {
+    let dst = coverage_pages.storage[offset..offset+hits.len];
+    for &hit,i in hits { if hit.q > 0.0 { dst[i] += 1.0; } }
+}
+
 fn reserve_color(cfg: Render, copies: i64 = 1) -> i64 {
     let dst .= color_pages;
     let count = cfg.width * cfg.height * copies;
@@ -695,6 +707,17 @@ fn reserve_color(cfg: Render, copies: i64 = 1) -> i64 {
             dst.shared = true;
             dst.blank = dst.storage.len - 2*GUARD;
         } else { n = 1; }
+    }
+    if cfg.transparent {
+        let alpha .= coverage_pages;
+        if alpha.storage.len < count+2*GUARD {
+            grow_blank(alpha.storage,count+2*GUARD,blank_depth);
+            alpha.shared = false;
+        }
+        if n > 1 && !alpha.shared {
+            alpha.shared = share_depth(alpha.storage,4) != 0;
+            if !alpha.shared { n = 1; }
+        }
     }
     n
 }
@@ -721,7 +744,15 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
     let blank = dst.blank;
     let pixels = dst.storage[GUARD..GUARD+count];
     // A black upper margin can stay untouched between exposures.
-    let black = cfg.pass != Pass.Beauty || (s.environment_texture < 0 && s.environment == float3_0);
+    if cfg.transparent {
+        let begin = first*TILE_H*cfg.width;
+        let end = min(cfg.height,tiles*TILE_H)*cfg.width;
+        for i in copies {
+            let start = GUARD + i*count;
+            clear_blank(coverage_pages.storage[start+begin..start+end],blank_depth);
+        }
+    }
+    let black = cfg.transparent || cfg.pass != Pass.Beauty || (s.environment_texture < 0 && s.environment == float3_0);
     dst.blank = if fixed && black && cfg.height == area.height { empty_prefix(shaders.offsets,cfg.width,cfg.height) } else { 0 };
     let dynamic = fixed && n > 1 && reset_worklist();
     workers(n) { lane, total =>
@@ -740,11 +771,11 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                 let hits = storage[..cfg.width*(end-top)];
                 let span = shaders.order[shaders.offsets[tile]..shaders.offsets[tile+1]];
                 let targets = pixels[top*cfg.width..end*cfg.width];
-                if span.len == 0 && (cfg.pass != Pass.Beauty || s.environment_texture < 0) {
+                if span.len == 0 && (cfg.transparent || cfg.pass != Pass.Beauty || s.environment_texture < 0) {
                     // Sum in the usual sample order once, so the sky on
                     // this strip is bit-identical to adjacent background.
                     var solid = float3_0;
-                    if cfg.pass == Pass.Beauty && s.environment != float3_0 {
+                    if !cfg.transparent && cfg.pass == Pass.Beauty && s.environment != float3_0 {
                         let spp: f32 = cfg.spp;
                         let sky = s.environment*(1.0/spp);
                         for sample in cfg.spp { solid += sky; }
@@ -761,6 +792,7 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                     let cam = view(s.camera,cfg.width,cfg.height,pixel);
                     let jitter = float2 { cam.cx-0.5*(cfg.width-1), cam.cy-0.5*(cfg.height-1) };
                     rasterize_tile(cam,band,jitter,hits,none,shaders.plan,span,false,mask_probe(tree));
+                    if cfg.transparent { count_covered(hits,GUARD+top*cfg.width); }
                     shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels,area);
                 }
                 tile = if dynamic { first+take_tile() } else { tile+total };
@@ -789,6 +821,7 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                         clear_blank(plate[top*cfg.width..end*cfg.width],blank_rgb);
                     }
                     rasterize_tile(cam,band,float2_0,hits,none,edges,order[offsets[tile]..offsets[tile+1]],false,mask_probe(tree));
+                    if cfg.transparent { count_covered(hits,start+top*cfg.width); }
                     shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,plate,area);
                     tile += step;
                 }
@@ -802,6 +835,12 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
         let start = first*TILE_H*cfg.width;
         let end = min(cfg.height,tiles*TILE_H)*cfg.width;
         let source = dst.storage[GUARD..GUARD+copies*count];
+        if cfg.transparent {
+            let alpha = coverage_pages.storage[GUARD..GUARD+copies*count];
+            for k in 1..copies {
+                for i in start..end { alpha[i] += alpha[k*count+i]; }
+            }
+        }
         for i in start..end {
             let p .= pixels[i];
             const for <k> in [1,2,3] {
