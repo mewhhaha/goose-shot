@@ -312,8 +312,8 @@
       <div class="section-intro">
         <div class="kicker"><span class="stripes" aria-hidden="true"></span>Performance</div>
         <h2 id="perf-title">On the CPU</h2>
-        <p>Goose Shot rendered direct lighting <strong>12.40× to 19.51× faster</strong> than Bloodshot across eight warm 1080p tests. With setup included, 7 of 8 reached 10×. Compare those frames with a five-bounce film render.</p>
-        <a class="text-link" href="https://github.com/mewhhaha/goose-shot/blob/main/bench/results/d6961a5.md">Read the benchmarks <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a>
+        <p>Goose Shot rendered direct lighting <strong>12.18× to 18.29× faster</strong> than Bloodshot across eight warm 1080p tests. With setup included, 7 of 8 reached 10×. Compare those frames with a five-bounce film render.</p>
+        <a class="text-link" href="https://github.com/mewhhaha/goose-shot/blob/main/bench/results/78ef118.md">Read the benchmarks <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a>
       </div>
       <div class="comparison">
         <div class="toolbar">
@@ -372,28 +372,28 @@
           </label>
         </div>
         <!-- CPU measurements -->
-        <script id="timing-data" type="application/json" data-revision="d6961a5">
-          {"skyline":{"1-1":{"warm":[111.109225,1609.289504],"first":[183.168103,2256.6643249999997]},
-          "1-4":{"warm":[407.315343,6279.956733],"first":[481.674932,7067.592739]},
-          "4-1":{"warm":[40.333924,500.254082],"first":[78.345486,759.984881]},
-          "4-4":{"warm":[133.692,1756.565755],"first":[187.67005,2105.3949890000004]}},
-          "pottery":{"1-1":{"warm":[73.068009,1425.220495],"first":[110.529497,2121.25599]},
-          "1-4":{"warm":[269.005734,5225.551759],"first":[306.78476,5975.054634]},
-          "4-1":{"warm":[26.517678,398.643511],"first":[49.558133999999995,626.0921950000001]},
-          "4-4":{"warm":[87.581024,1525.113192],"first":[110.12581700000001,1777.0384450000001]}},
-          "celadon":{"640x360":{"blood":3.447371505,"full":0.727366832,"preview":0.17370224},
-          "1920x1080":{"blood":13.894304488,"full":5.599407665,"preview":1.000596953}},
-          "celadon-move":{"640x360":{"blood":10.572458123,"full":5.368833701,"preview":1.157837421},
-          "1920x1080":{"blood":80.515785526,"full":42.070385757,"preview":6.864048419}}}
+        <script id="timing-data" type="application/json" data-revision="78ef118">
+          {"skyline":{"1-1":{"warm":[130.277526,1710.643258],"first":[207.569182,2591.2732570000003]},
+          "1-4":{"warm":[443.749358,6642.211885],"first":[570.082504,7319.772168]},
+          "4-1":{"warm":[43.35916,528.13448],"first":[92.289003,836.743283]},
+          "4-4":{"warm":[132.239268,1884.301005],"first":[198.509542,2158.556161]}},
+          "pottery":{"1-1":{"warm":[77.738456,1354.239487],"first":[111.70503400000001,1931.0118]},
+          "1-4":{"warm":[297.555996,5440.817722],"first":[348.33687899999995,6007.366591]},
+          "4-1":{"warm":[31.616576,445.952717],"first":[55.11641900000001,703.4447349999999]},
+          "4-4":{"warm":[102.115731,1649.026135],"first":[127.602011,1989.1776499999999]}},
+          "celadon":{"640x360":{"blood":3.534449479,"full":0.777946581,"preview":0.18365571},
+          "1920x1080":{"blood":13.767710172,"full":6.116065161,"preview":1.140684005}},
+          "celadon-move":{"640x360":{"blood":11.1687847,"full":6.215496348,"preview":1.374227107},
+          "1920x1080":{"blood":88.760160795,"full":50.823807638,"preview":7.822020715}}}
         </script>
         <figure aria-live="polite" aria-atomic="true">
-          <figcaption class="stats"><strong id="factor">12.40×</strong> faster<span>1080p · 4 CPUs</span></figcaption>
+          <figcaption class="stats"><strong id="factor">12.18×</strong> faster<span>1080p · 4 CPUs</span></figcaption>
           <div class="bar ours">
-            <div class="label">Goose Shot <strong>40.33 ms</strong></div>
-            <div class="track"><div style="width: 8.06%"></div></div>
+            <div class="label">Goose Shot <strong>43.36 ms</strong></div>
+            <div class="track"><div style="width: 8.21%"></div></div>
           </div>
           <div class="bar theirs">
-            <div class="label">Bloodshot <strong>500.25 ms</strong></div>
+            <div class="label">Bloodshot <strong>528.13 ms</strong></div>
             <div class="track"><div></div></div>
           </div>
           <p id="method">Skyline with one point light and one sample per pixel. Median of 15 warm frames, excluding setup and output.</p>

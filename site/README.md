@@ -36,6 +36,20 @@ is outside your PATH. With the local server running, use
 `python3 tests/site_browser.py` or pass the deployed URL as an argument
 to test GitHub Pages directly.
 
+## Update the CPU comparisons
+
+The [performance chart](https://mewhhaha.github.io/goose-shot/#performance)
+reads medians embedded in the page, so it works without fetching benchmark
+files. The static Skyline example shows the same measurements with
+JavaScript disabled. Use the [chart generator](../../bench/README.md#update-the-performance-chart-on-github-pages)
+to update both from one measured revision.
+
+`python3 tests/site.py` compares the chart with the raw reports. The
+browser check selects each of the 16 direct-light and eight film cases.
+It checks both times, their ratio and the relative bar length. When
+testing a deployment, use the checkout that supplied its reports and
+game downloads.
+
 ## Rebuild the media
 
 The site includes the rendered assets. To change one, set up the
