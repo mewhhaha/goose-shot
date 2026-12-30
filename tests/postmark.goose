@@ -86,7 +86,12 @@ fn shot_at(line: const viseme::Performance&, t: f32, mail: bool, talk: bool,
         assert(socket == -1 && find_node(s,"Paper") == -1);
         assert(actor.joints[13].world.translation.y < actor.joints[11].world.translation.y);
     }
-    assert(find_node(s,"Mouth",3) >= 0);
+    let plane = find_node(s,"LipPlane",3);
+    assert(plane >= 0 && s.nodes[plane].local.scale == float3_1);
+    for label in ["Mouth","Smile","Round","Tongue","Teeth"] {
+        let contour = find_node(s,label,plane);
+        assert(contour >= 0 && s.nodes[contour].local.rotation == floatq_identity);
+    }
     let blink = s.nodes[find_node(s,"IrisR")].local.scale.y;
     if t == 0.875 { assert(abs(blink-0.0043) < 0.00001); }
     else { assert(abs(blink-0.043) < 0.00001); }

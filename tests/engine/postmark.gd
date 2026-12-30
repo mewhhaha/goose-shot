@@ -20,7 +20,7 @@ func read_model(path: String) -> Node:
         mat.vertex_color_use_as_albedo = true
     for path0 in ["Pelvis/Chest/ShoulderL/ElbowL/Grip/MailSocket/Letter/WaxSeal",
                   "Pelvis/Chest/ShoulderR/ElbowR/Paw",
-                  "Pelvis/Chest/Head/Jaw/Mouth", "Pelvis/Chest/Head/EyeR/IrisR",
+                  "Pelvis/Chest/Head/Jaw/LipPlane/Mouth", "Pelvis/Chest/Head/EyeR/IrisR",
                   "Pelvis/HipL/KneeL/FootL/SoleL", "Pelvis/HipR/KneeR/FootR/SoleR"]:
         if not model.has_node(path0):
             return null
@@ -43,7 +43,7 @@ func verify(scene: Node, tall: bool, plain: Node) -> String:
     var letter: Node3D = grip.get_node("MailSocket/Letter")
     var paw: Node3D = chest.get_node("ShoulderR/ElbowR/Paw")
     var jaw: Node3D = chest.get_node("Head/Jaw")
-    var mouth: Node3D = jaw.get_node("Mouth")
+    var mouth: Node3D = jaw.get_node("LipPlane/Mouth")
     var iris: Node3D = chest.get_node("Head/EyeR/IrisR")
     var feet: Array[Node3D] = [pelvis.get_node("HipL/KneeL/FootL"), pelvis.get_node("HipR/KneeR/FootR")]
     var soles: Array[Node3D] = [feet[0].get_node("SoleL"), feet[1].get_node("SoleR")]

@@ -249,6 +249,9 @@ fn smile(s: Scene&, c: Palette, take: Take) {
     let slope = trig::atan2(face_depth(0,py+0.001)-face_depth(0,py-0.001),0.002 as f32);
     let center = rotate(conjugate(jaw.rotation),v(0,py,face_depth(0,py)+0.0006)-jaw.translation);
     let pitch = mul(conjugate(jaw.rotation),x(slope));
+    // Godot 4.7.2 can mix animated rotation into nonuniform scale on
+    // import. Orient one rigid parent and animate each contour below it.
+    let plane = add_node(s,JAW,Transform { center,pitch },"LipPlane");
     let bend = face_depth(0,py)-face_depth(width,py);
     var mouth = Mesh {};
     uv_sphere(mouth,1,44,22);
@@ -257,7 +260,7 @@ fn smile(s: Scene&, c: Palette, take: Take) {
         p.z = (if p.z > 0 { 0.19 } else { 3.2 })*p.z-p.x*p.x;
     }
     recompute_normals(mouth);
-    part(s,JAW,"Mouth",add_mesh(s,mouth),ink0,center,pitch,v(width,height,bend));
+    part(s,plane,"Mouth",add_mesh(s,mouth),ink0,float3_0,floatq_identity,v(width,height,bend));
 
     // A soft upturn at rest, a broad flashed smile on E, a round aperture
     // on O. All contours and their depths follow the jaw's tangent plane.
@@ -271,11 +274,11 @@ fn smile(s: Scene&, c: Palette, take: Take) {
     }
     recompute_normals(lip);
     let extent = 1.18-0.77*call;
-    part(s,JAW,"Smile",add_mesh(s,lip),ink0,center,pitch,
+    part(s,plane,"Smile",add_mesh(s,lip),ink0,float3_0,floatq_identity,
          v(width*extent,0.009*curl,bend*extent*extent));
     let round0 = 0.02+0.98*fur_blend(w[3],0,0.78);
-    oval(s,c,JAW,"Round",ink0,center+rotate(pitch,v(0,0.001,0.002*(round0-1))),
-         v(width*1.24*round0,height*1.015*round0,0.0014*round0),pitch);
+    oval(s,c,plane,"Round",ink0,v(0,0.001,0.002*(round0-1)),
+         v(width*1.24*round0,height*1.015*round0,0.0014*round0));
     var tongue = Mesh {};
     uv_sphere(tongue,1,36,14);
     for &p in tongue.positions {
@@ -284,8 +287,8 @@ fn smile(s: Scene&, c: Palette, take: Take) {
     }
     recompute_normals(tongue);
     let show = 0.02+0.98*(w[1]+0.62*w[2]+0.93*w[3]);
-    part(s,JAW,"Tongue",add_mesh(s,tongue),c.rose,
-         center+rotate(pitch,v(0,-0.46*height,0.0019-0.004*(1-call))),pitch,
+    part(s,plane,"Tongue",add_mesh(s,tongue),c.rose,
+         v(0,-0.46*height,0.0019-0.004*(1-call)),floatq_identity,
          v(width*0.54*show,0.285*height*show,0.0014*show));
     var teeth = Mesh {};
     uv_sphere(teeth,1,32,14);
@@ -295,8 +298,9 @@ fn smile(s: Scene&, c: Palette, take: Take) {
     }
     recompute_normals(teeth);
     let flash = 0.02+0.98*w[2];
-    part(s,JAW,"Teeth",add_mesh(s,teeth),c.paper,center+rotate(pitch,v(0,0.43*height,0.003-0.007*(1-flash))),
-         pitch,v(width*0.81*flash,height*0.23*flash,0.0018*flash));
+    part(s,plane,"Teeth",add_mesh(s,teeth),c.paper,
+         v(0,0.43*height,0.003-0.007*(1-flash)),floatq_identity,
+         v(width*0.81*flash,height*0.23*flash,0.0018*flash));
 }
 
 // Turn a folded outer lip and an inset shell, then taper both towards the
