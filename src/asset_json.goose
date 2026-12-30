@@ -38,9 +38,16 @@ fn gltf_json(text: const u8[:], doc: json::Node[>..]&, decoded: u8[>..]&) -> jso
             r.pos += 1;
         }
         let ch = json::peek(r);
-        let nested = ch == '{' || ch == '[';
+        // Retain application metadata as a validated JSON slice, including
+        // exact integer spelling. It is opaque to the model reader.
+        let opaque = name == "extras";
+        let nested = !opaque && (ch == '{' || ch == '[');
         var val = json::Value.Null;
-        if nested { r.pos += 1; }
+        if opaque {
+            let at = r.pos;
+            json::skip(r);
+            val = json::Value.Str { text[at..r.pos] };
+        } else if nested { r.pos += 1; }
         else if ch == '"' { val = json::Value.Str { json::read_string(r,decoded) }; }
         else if ch == 'n' { json::word(r,"null"); }
         else if ch == 't' || ch == 'f' { val = json::Value.Bool { json::read_bool(r) }; }

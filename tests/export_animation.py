@@ -99,6 +99,33 @@ def check(tmp):
         run("--input", path, "--clip", "0", "--export-animation", alias, ok=False)
         assert hashlib.sha256(path.read_bytes()).digest() == digest
 
+    # Give the first animated root a parent, a mesh child and a socket.
+    # A sampled re-export must keep the rotation on the empty hinge.
+    source, _ = unpack(path)
+    hinge = source["nodes"][0]
+    door = {"mesh": hinge.pop("mesh"), "name": "Door", "translation": [0.5, 0, 0]}
+    hinge.update(name="Hinge", children=[3])
+    spawn = {"name": "PlayerSpawn", "extras": {"team": 2, "text": "Space & ☃"}}
+    room = {"name": "Room", "children": [0, 4], "translation": [1, 0, 2]}
+    source["nodes"].extend([door, spawn, room])
+    source["scenes"][0]["nodes"][0] = 5
+    level = tmp / "room.gltf"
+    level.write_text(json.dumps(source))
+    recut = tmp / "recut.glb"
+    run("--input", level, "--clip", "0", "--at", "f0,f1,f2", "--export-animation", recut)
+    result, _ = unpack(recut)
+    tree = result["nodes"]
+    named = {v["name"]: i for i, v in enumerate(tree) if "name" in v}
+    assert tree[named["PlayerSpawn"]]["extras"] == spawn["extras"]
+    assert tree[named["Room"]]["children"] == [named["Hinge"], named["PlayerSpawn"]]
+    assert tree[named["Hinge"]]["children"] == [named["Door"]]
+    channel, = result["animations"][0]["channels"]
+    assert channel["target"] == {"node": named["Hinge"], "path": "rotation"}
+    assert tree[named["Door"]]["translation"] == door["translation"]
+    source["nodes"].append({"children": [6]})
+    level.write_text(json.dumps(source))
+    run("--input", level, "--at", "f0", "--lint", ok=False)
+
     # An embedded image follows the tangent and motion accessors. Recut
     # an animated input to exercise the shared image path on a later pass.
     normal = tmp / "normal.ppm"

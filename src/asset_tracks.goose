@@ -1,7 +1,7 @@
 // One sampled transform clip. Node indices follow write_instances order,
 // even when several nodes share one mesh and one material variant.
 namespace asset;
-import .asset_common;
+import .scene_nodes;
 
 struct TransformTarget { node: i64, path: const u8[:] }
 struct TransformClip {
@@ -20,9 +20,12 @@ fn key_rotation(q: floatq) -> floatq {
 fn transform_targets(s: const Scene&, times: const f32[:], poses: const Transform[:],
                      targets: TransformTarget[>..]&) -> const u8[:] {
     if times.len < 2 { return "glTF animation needs at least two samples"; }
-    let stride = s.instances.len;
+    var nodes: SceneNode[>..] = [];
+    let problem = node_table(s,nodes);
+    if problem.len > 0 { return problem; }
+    let stride = nodes.len;
     if stride == 0 || poses.len % times.len != 0 || poses.len / times.len != stride {
-        return "glTF animation needs one transform per instance per sample";
+        return "glTF animation needs one local transform per node per sample";
     }
     for t,i in times {
         if !finite(t) || (i == 0 && t != 0.0) || (i > 0 && t <= times[i-1]) {
@@ -30,7 +33,7 @@ fn transform_targets(s: const Scene&, times: const f32[:], poses: const Transfor
         }
     }
     for node in stride {
-        let base .= s.instances[node].transform;
+        let base .= nodes[node].local;
         let initial = key_rotation(base.rotation);
         var moved = false;
         var turned = false;
@@ -65,6 +68,7 @@ fn transform_targets(s: const Scene&, times: const f32[:], poses: const Transfor
                 return "glTF animation cannot change the sign of a scale axis";
             }
         }
+        if scaled && nodes[node].physics_root { return "physics body cannot animate scale"; }
         if moved { targets.push(TransformTarget { node, "translation" }); }
         if turned { targets.push(TransformTarget { node, "rotation" }); }
         if scaled { targets.push(TransformTarget { node, "scale" }); }
@@ -102,7 +106,7 @@ fn write_tracks(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
         // Wasm stores float3 and floatq as packed little-endian floats.
         var previous = floatq_identity;
         for frame in count {
-            let p .= clip.poses[frame*s.instances.len+target.node];
+            let p .= clip.poses[frame*(clip.poses.len/count)+target.node];
             if rotation {
                 var q = key_rotation(p.rotation);
                 if frame > 0 && dot(previous,q) < 0.0 { q = -q; }

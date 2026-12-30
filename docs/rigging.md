@@ -221,3 +221,71 @@ fn main() {
   limit references the tip, a link is shorter than 1e-7 scene units, or
   the selected root is outside the chain. This solver targets position
   and does not resolve mesh collisions.
+
+## Transfer a binding to a new mesh
+
+Put both meshes in the skeleton's rest space. Run `weights::transfer` once
+when building the asset. The resulting records follow the **target** vertex
+order and work directly with `rig::skin` on every frame. This example adds
+vertices to a panel and pins one corner to the parent joint.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var arm = rig::Skeleton {};
+    let shoulder = rig::joint(arm,-1,float3_0);
+    let elbow = rig::joint(arm,shoulder,v(0.1,0,0));
+    var coarse = Mesh {};
+    panel(coarse);
+    var detailed = Mesh {};
+    panel(detailed);
+    subdivide(detailed,1);
+    var source: rig::Weights[>..] = [];
+    for p in coarse.positions {
+        source.push(rig::pair(shoulder,elbow,p.x+0.5));
+    }
+    let edits = [weights::Correction { 0,rig::pair(shoulder,elbow,0.0) }];
+    let limits = weights::Settings { max_distance: 0.1, warn_distance: 0.02,
+                                     max_influences: 2, inspect_joint: elbow };
+    var binding = weights::Binding {};
+    let err = weights::transfer(binding,arm,coarse,source[..],detailed,limits,[],edits);
+    assert(err.len == 0 && binding.unmapped == 0);
+    for &report,i in binding.reports {
+        if report.far { print(i," distance ",report.distance); }
+        print(i," elbow ",report.inspected);
+    }
+    rig::orient(arm,elbow,spin(v(0,0,1),0.7));
+    var live = Mesh {};
+    rig::skin(live,detailed,arm,binding.weights[..]);
+}
+```
+
+The optional face mask after the settings takes one boolean per source
+triangle. An empty mask permits every face. Restrict it to the correct
+body part when nearby surfaces overlap. A spatial index finds the nearest
+point on any permitted nondegenerate face, including edges and corners.
+Exact distance ties choose the lowest source face index.
+
+Each source corner contributes its normalized weights in proportion to
+its barycentric coordinate. Empty corners contribute nothing. Duplicate
+joints merge before the largest one to four influences are selected.
+Equal weights favor the lower joint ID. `dropped` reports the discarded
+fraction before the retained weights are normalized. `inspected` is the
+final weight of the requested joint, or zero when absent or disabled.
+
+- `Projected` records carry the source face, its barycentric coordinates
+  and the distance in rest-space units. A distance above `warn_distance`
+  sets `far` and increments `warnings`, even for rejected projections.
+- `TooFar` retains that information for points beyond `max_distance`.
+  `NoSurface` means no usable triangle. `Unweighted` means no positive
+  influences. These three statuses increment `unmapped` and leave the
+  vertex unbound. The binding also counts permitted degenerate faces.
+- Pass the same corrections on subsequent transfers to keep manual edits.
+  They bypass projection and distance checks and use the same influence
+  limit. A positive correction gets `Corrected`. Remap the indices if
+  you reorder the target vertices.
+
+A nonempty error message means the inputs were invalid. Check for duplicate
+corrections, out-of-range indices, nonfinite values or a missing source
+record. The previous binding stays intact on error.

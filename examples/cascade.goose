@@ -49,8 +49,12 @@ fn draw(s: Scene&, f: Frame) {
         let color = if i == 5 { v(0.58, 0.044, 0.018) } else if i % 2 == 0 {
             v(0.016, 0.075, 0.18)
         } else { v(0.76, 0.67, 0.52) };
-        instance(s, model, xf, Material { albedo: color, roughness: 0.34, clearcoat: 0.16 });
-        instance(s, marks, xf, brass);
+        let first = s.instances.len;
+        instance(s, model, Transform {}, Material { albedo: color, roughness: 0.34, clearcoat: 0.16 });
+        instance(s, marks, Transform {}, brass);
+        let name = str("Domino",i);
+        let problem = rigid::bind_body(s,name,row[i],xf,[first,first+1]);
+        if problem.len != 0 { fail(problem); }
     }
     var cove = Mesh {};
     cyclorama(cove, 24, 8, -4.0, 1.9, 8);

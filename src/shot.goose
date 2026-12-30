@@ -2,14 +2,16 @@
 import .mesh;
 import .sdf;
 import .sim;
-import .rigid;
+import .body_binding;
 import .rig;
 import .ik;
+import .weights;
 import .groom;
 import .water;
 import .terrain;
 import .soft;
 import .fracture;
+import .rock;
 import .foliage;
 import .grass;
 import .options;
@@ -201,6 +203,10 @@ fn draw_pose<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: con
             if problem.len > 0 { fail_pose(problem,number,step,opt.temporal); }
         }
     }
+    if opt.input.len == 0 && s.nodes.len > 0 {
+        let issue = evaluate_nodes(s);
+        if issue.len != 0 { fail_pose(issue,number,step,opt.temporal); }
+    }
     // Descriptors are ordered by source. An authored sky, when
     // present, precedes the model. File overrides come last.
     let split = s.textures.len;
@@ -225,6 +231,14 @@ fn draw_pose<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: con
 // The model and override image arrays are immutable throughout the clip.
 fn check_animation_pose(base: const Scene&, s: const Scene&) -> const u8[:] {
     if s.instances.len != base.instances.len { return "animation changed the instance count"; }
+    if s.nodes.len != base.nodes.len || s.node_text != base.node_text {
+        return "animation changed the scene hierarchy";
+    }
+    for &node,i in s.nodes {
+        var before = base.nodes[i];
+        before.local = node.local;
+        if before != node { return "animation changed a node binding"; }
+    }
     for &item,i in s.instances {
         if item.mesh != base.instances[i].mesh || item.material != base.instances[i].material {
             return "animation changed an instance's mesh or material binding";
@@ -240,16 +254,28 @@ fn check_animation_pose(base: const Scene&, s: const Scene&) -> const u8[:] {
     return "";
 }
 
+fn append_pose(poses: Transform[>..]&, scene: const Scene&) {
+    if scene.nodes.len == 0 {
+        for &item in scene.instances { poses.push(item.transform); }
+        return;
+    }
+    var nodes: SceneNode[>..] = [];
+    let err = asset::node_table(scene,nodes);
+    if err.len > 0 { fail(err); }
+    for &node in nodes { poses.push(node.local); }
+}
+
 fn export_animation<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                           input: asset::Document, overrides: const Scene&, frames: i64) {
     var base = Scene {};
     draw_pose(base,spec,opt,model,input,overrides,opt.first,0,Draw);
     // Keep two scenes and a dense array of transforms. Bound the latter
     // before looping over a potentially long user-supplied frame range.
-    if frames > (512*1024*1024)/(40*base.instances.len+4) { fail("animation samples exceed 512 MiB"); }
+
     var times: f32[>..] = [0];
     var poses: Transform[>..] = [];
-    for &item in base.instances { poses.push(item.transform); }
+    append_pose(poses,base);
+    if frames > (512*1024*1024)/(40*poses.len+4) { fail("animation samples exceed 512 MiB"); }
     for index in 1..frames {
         let number = if opt.selection.len > 0 { opt.selection[index] } else { opt.first+index };
         var s = Scene {};
@@ -257,7 +283,7 @@ fn export_animation<Draw>(spec: const Film&, opt: const Options&, model: const S
         let err = check_animation_pose(base,s);
         if err.len > 0 { fail_pose(err,number,0,1); }
         times.push(((number-opt.first) as f32)/spec.fps);
-        for &item in s.instances { poses.push(item.transform); }
+        append_pose(poses,s);
     }
     let problem = save_animation(base,opt.animation,times,poses);
     if problem.len > 0 { fail(problem); }
