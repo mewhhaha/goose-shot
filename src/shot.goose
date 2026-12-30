@@ -17,6 +17,7 @@ import .viseme;
 import .groom;
 import .scatter;
 import .ecology;
+import .chunks;
 import .water;
 import .corridor;
 import .biome;
