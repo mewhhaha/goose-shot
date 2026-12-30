@@ -37,6 +37,8 @@ MODULES = {
     "mesh": ("modeling", "rectangle panel plane cyclorama lathe_profile lathe ring uv_sphere sphere "
              "torus cylinder box rounded_box LoftOptions loft SweepPoint sweep spline subdivide "
              "recompute_normals twist"),
+    "bevel_edges": ("bevel", "Settings Kind Face Report"),
+    "bevel": ("bevel", "apply part"),
     "mesh_parts": ("modeling", "append_transformed extract_mesh"),
     "unwrap_chart": ("unwrap", "Settings Seam Chart Layout"),
     "unwrap": ("unwrap", "pack"),

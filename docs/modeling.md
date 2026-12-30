@@ -74,6 +74,9 @@ Supply positive sizes and at least three radial sides.
 | `lathe(m, path, segments)` | Smooth Y revolution with uniform V steps per profile point |
 | `lathe_profile(m, path, segments, crease_deg, arc_uv)` | Split normals where the turn exceeds the threshold in degrees. Enable `arc_uv` for uniform spacing by profile distance |
 
+For an existing hard-surface mesh, [bevel individual edges](bevel.md) or
+select by dihedral angle. This also handles triangulated panels.
+
 Walk a lathe profile up the outside and down the inside. Repeat its first
 point at the end to close a loop. A zero radius creates a fan at the axis.
 For a cyclorama, leave room for both flat spans by choosing
