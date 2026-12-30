@@ -117,6 +117,9 @@ seek, rewind or change of dynamics replays from rest when needed.
   avoid overlapping obstacles with incompatible constraints. Contacts
   damp motion using `physics.friction` and ignore `bounce`.
 
+For rotating roots, deforming triangles, moving shoulders and
+child clearance, use the [character driver](locks.md).
+
 This model has fixed or translating roots and one-way propagation down
 each guide. It does not simulate torsion, strand-to-strand collisions or
 swept collisions between ticks. Child fibres can cross obstacles. Reserve

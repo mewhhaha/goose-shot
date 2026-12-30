@@ -58,12 +58,18 @@ root struct State {
     knots: Knot[>..] = [],
     settings: Dynamics = Dynamics {},
     tick: i64 = 0,
+    driven: bool = false,
+    revision: u64 = 0,
+    sample_time: f32 = 0,
 }
 
 fn clear(s: State&) {
     s.guides.clear();
     s.knots.clear();
     s.tick = 0;
+    s.driven = false;
+    s.revision = 0;
+    s.sample_time = 0;
 }
 
 fn reset(s: State&) {
@@ -74,6 +80,9 @@ fn reset(s: State&) {
         k.point = k.rest;
     }
     s.tick = 0;
+    s.driven = false;
+    s.revision = 0;
+    s.sample_time = 0;
 }
 
 fn transverse(n: float3) -> float3 {
@@ -88,7 +97,7 @@ fn guide(s: State&, points: const float3[:], seed: u64, normal: float3 = float3_
     for i in 1..points.len {
         if !mesh_positive(length_sq(points[i]-points[i-1])) { return false; }
     }
-    if s.tick != 0 { reset(s); }
+    if s.tick != 0 || s.driven { reset(s); }
     var axis = mesh_unit(normal, normalize(points[1]-points[0]));
     var side = transverse(axis);
     s.guides.push(Guide { s.knots.len, points.len, seed, axis, side });
@@ -318,7 +327,7 @@ fn solve(s: State&, d: Dynamics, time: f32) -> bool {
     let ticks = max(time,0.0)*d.physics.hz;
     if !(ticks < 9.22e18) { return false; }
     let target = ceil(ticks) as i64;
-    if target < s.tick || d != s.settings {
+    if s.driven || target < s.tick || d != s.settings {
         reset(s);
         s.settings = d;
     }
@@ -448,12 +457,17 @@ fn tube(m: Mesh&, path: const float3[:], frames: const Section[:], g: Guide, sty
 
 // Append one indexed mesh, sharing frame and centerline scratch across all
 // strands. A dye chart gives each strand a stable pigment coordinate.
-fn fibres(m: Mesh&, s: const State&, style: Style = Style {}) -> bool {
+fn valid_style(m: const Mesh&, s: const State&, style: Style) -> bool {
     if style.children < 1 || style.sides < 3 || style.sides > 2147483646 ||
        !mesh_positive(style.radius) || !unit_range(style.tip) || !unit_range(style.clump) ||
        !unit_range(style.trim) || style.trim == 1.0 || !is_finite(style.spread) ||
        style.spread < 0.0 || !is_finite(style.frizz) || style.frizz < 0.0 ||
        s.knots.len > (2147483647-m.positions.len)/style.children/(style.sides+1) { return false; }
+    true
+}
+
+fn fibres(m: Mesh&, s: const State&, style: Style = Style {}) -> bool {
+    if s.driven || !valid_style(m,s,style) { return false; }
     if s.guides.len == 0 { return true; }
     let ring = mesh_circle(style.sides);
     var path: float3[>..] = [];
