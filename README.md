@@ -149,6 +149,14 @@ fn main() {
 build/orbit --allow-files . --allow-fork -- --at f12 --size 1920x1080 --still build/orbit.exr
 ```
 
+By default wtime targets the build machine's CPU. For a film you can copy
+to another Linux x86-64-v2 or newer machine, use
+[`SHOT_CPU=generic`](docs/films.md#build-for-another-cpu).
+
+```sh
+SHOT_CPU=generic ./goose-shot build orbit
+```
+
 ## Explore the examples
 
 [![Frames from all twelve films, in reel order](docs/gallery/reel.png)](docs/gallery/reel.mp4)

@@ -117,6 +117,34 @@ def check_build(tmp):
     assert sp.check_output([out]).strip() == b"two"
 
 
+def check_cpu(tmp):
+    # The launcher caches examples before asking either compiler to run.
+    # An explicit target change must also reach the native build cache.
+    cmd = [Path("goose-shot").resolve(), "orbit", "--info"]
+    out = tmp / "build/orbit"
+    stamp = out.with_suffix(".src")
+    signature = out.with_suffix(".aot")
+
+    def build(cpu):
+        env = dict(os.environ, SHOT_CPU=cpu)
+        info = json.loads(sp.check_output(cmd, cwd=tmp, env=env))
+        assert info["title"] == "Orbit"
+        assert stamp.read_text().split(" ", 2)[1] == (cpu or "native")
+        lines = signature.read_text().splitlines()
+        assert lines[lines.index("--target-cpu")+1] == (cpu or "native")
+        return out.stat().st_ino, out.with_suffix(".wasm").read_bytes()
+
+    native, wasm = build("")
+    assert build("native") == (native, wasm)
+    generic, other = build("generic")
+    assert native != generic and other == wasm
+    assert build("generic") == (generic, wasm)
+    bad = sp.run(cmd, cwd=tmp, env=dict(os.environ, SHOT_CPU="typo"), capture_output=True)
+    assert bad.returncode == 2 and b"SHOT_CPU" in bad.stderr
+    assert build("generic") == (generic, wasm)
+    assert build("native")[1] == wasm
+
+
 def check_fit(tmp):
     # This unscaled panel lies far behind Orbit's authored camera.
     source = tmp / "translated.obj"
@@ -527,4 +555,5 @@ if __name__ == "__main__":
         check_endgame(tmp)
         check_template(tmp)
         check_build(tmp)
+        check_cpu(tmp)
     print("film CLI tests passed")

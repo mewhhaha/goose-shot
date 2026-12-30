@@ -472,7 +472,9 @@ scene.
   [goose-to-wasm v2026.6-35](https://github.com/mewhhaha/goose-to-wasm/releases/tag/v2026.6-35)
   and [wtime-aot v0.18.59](https://github.com/mewhhaha/wtime/releases/tag/v0.18.59)
   by release and SHA-256. [scripts/build](../scripts/build) selects optimized
-  Wasm64 and the x64 backend. The workload is in [render.goose](render.goose)
+  Wasm64 and the x64 backend. The reports use wtime's native CPU
+  selection. Leave `SHOT_CPU` unset to reproduce it on your machine.
+  The workload is in [render.goose](render.goose)
   and [fixture.goose](fixture.goose).
 - The [reference harness](bloodshot/reference.c) uses the unmodified Linux
   C renderer at [anomalyco/bloodshot c5612c0](https://github.com/anomalyco/bloodshot/tree/c5612c0df46951f28f5bdbe543177db1345400e1).

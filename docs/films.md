@@ -1,6 +1,28 @@
 # Directing a film
 
-Run `./goose-shot list` for examples and `./goose-shot orbit --help` for the complete film CLI. The launcher rebuilds an example when its source, the library or `SHOT_DEBUG` changes. For custom paths it invokes Goose on each run so external modules stay current. Goose has its own incremental cache. If the Wasm bytes, wtime compiler, flags and last executable still match, `scripts/build` reuses that executable. Delete its `.aot` sidecar and run `./goose-shot build FILM` to force a fresh native compilation.
+Run `./goose-shot list` for examples and `./goose-shot orbit --help` for the complete film CLI. The launcher rebuilds an example when its source, the library, `SHOT_CPU` or `SHOT_DEBUG` changes. For custom paths it invokes Goose on each run so external modules stay current. Goose has its own incremental cache. If the Wasm bytes, wtime compiler, flags and last executable still match, `scripts/build` reuses that executable. Delete its `.aot` sidecar and run `./goose-shot build FILM` to force a fresh native compilation.
+
+## Build for another CPU
+
+`SHOT_CPU=native` lets wtime select instructions for the local machine.
+When sharing a film with other Linux users, pick a CPU level all the
+target machines support. `generic` and `x86-64-v2` select the baseline.
+`x86-64-v3` and `x86-64-v4` require [additional CPU features](https://github.com/mewhhaha/wtime/blob/v0.18.59/docs/wtime-aot/x64-abi.md#1-target-platform--isa-policy).
+
+```sh
+SHOT_CPU=generic ./goose-shot build orbit
+cp build/orbit build/orbit-portable
+build/orbit-portable --allow-files . --allow-fork -- --at f12 --still build/orbit.png
+```
+
+An executable built for an unsupported CPU exits with `Unsupported CPU ISA`.
+Rebuild it with `SHOT_CPU=generic` for the widest compatibility.
+
+Copy the executable and any assets your film reads. The executable contains
+the wtime runtime. It can render without the compilers or the Wasm file.
+Changing `SHOT_CPU` selects a new native build and leaves the Wasm code
+unchanged. A later `./goose-shot orbit` uses the default target again
+unless you export `SHOT_CPU` in your shell.
 
 ## Start a film
 

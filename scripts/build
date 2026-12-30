@@ -9,6 +9,11 @@ if ! command -v "$goosew" >/dev/null || ! command -v "$aot" >/dev/null; then
     echo "Install the compilers first with ./scripts/setup" >&2
     exit 1
 fi
+cpu=${SHOT_CPU:-native}
+case "$cpu" in
+    native|generic|x86-64-v2|x86-64-v3|x86-64-v4) ;;
+    *) echo "Use SHOT_CPU=native, generic, x86-64-v2, x86-64-v3 or x86-64-v4." >&2; exit 2 ;;
+esac
 src=${1:-examples/celadon.goose}
 flags=()
 if [[ ${SHOT_DEBUG:-0} == 1 ]]; then flags+=(--debug); fi
@@ -22,7 +27,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 # Goose tracks edits in imported packages. Keep the last native build when
 # its actual input, flags, compiler and executable all match, even for a
 # custom film. A missing or replaced executable always gets rebuilt.
-aot_flags=(--backend x64 --guard-pages --whole-program --huge-pages)
+aot_flags=(--backend x64 --guard-pages --whole-program --huge-pages --target-cpu "$cpu")
 signature() {
     printf '%s\n' "${aot_flags[@]}"
     sha256sum < "$(command -v "$aot")"
@@ -38,5 +43,5 @@ else
     mv -- "$tmp/film" "$out"
     mv -- "$tmp/key" "$out.aot"
 fi
-printf '%s %s\n' "${SHOT_DEBUG:-0}" "$(realpath -- "$src")" > "$tmp/source"
+printf '%s %s %s\n' "${SHOT_DEBUG:-0}" "$cpu" "$(realpath -- "$src")" > "$tmp/source"
 mv -- "$tmp/source" "$out.src"
