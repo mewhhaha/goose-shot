@@ -23,11 +23,18 @@ uniform float surface_metallic = 0.0;
 uniform sampler2D rough_map : hint_default_white;
 uniform sampler2D metal_map : hint_default_white;
 uniform sampler2D occlusion : hint_default_white;
+uniform bool base_uv2;
+uniform bool finish_uv2;
+uniform bool normal_uv2;
 uniform bool occlusion_uv2;
+uniform float occlusion_strength = 1.0;
 uniform sampler2D normal_map : hint_normal;
 uniform float normal_depth;
 uniform vec2 tile_scale = vec2(1.0);
 uniform vec2 tile_offset;
+uniform vec2 tile_rotation = vec2(1.0, 0.0);
+varying vec2 first_uv;
+varying vec2 second_uv;
 
 vec3 wind_rotate(vec3 p, vec3 axis, float turn) {
     float c = cos(turn);
@@ -69,19 +76,22 @@ void vertex() {
         wind_hinge(VERTEX,NORMAL,TANGENT,BINORMAL,CUSTOM1,axis,amp);
         wind_hinge(VERTEX,NORMAL,TANGENT,BINORMAL,CUSTOM0,axis,amp);
     }
-    UV = UV*tile_scale+tile_offset;
+    mat2 rotation = mat2(tile_rotation, vec2(-tile_rotation.y, tile_rotation.x));
+    first_uv = rotation*(UV*tile_scale)+tile_offset;
+    second_uv = rotation*(UV2*tile_scale)+tile_offset;
 }
 
 void fragment() {
-    vec4 albedo = base_color*texture(base_map,UV);
+    vec4 albedo = base_color*texture(base_map,base_uv2 ? second_uv : first_uv);
     if (painted) { albedo *= COLOR; }
     if (albedo.a < cutoff) { discard; }
     ALBEDO = albedo.rgb;
-    ROUGHNESS = surface_roughness*texture(rough_map,UV).g;
-    METALLIC = surface_metallic*texture(metal_map,UV).b;
-    AO = texture(occlusion,occlusion_uv2 ? UV2 : UV).r;
+    vec2 finish_uv = finish_uv2 ? second_uv : first_uv;
+    ROUGHNESS = surface_roughness*texture(rough_map,finish_uv).g;
+    METALLIC = surface_metallic*texture(metal_map,finish_uv).b;
+    AO = mix(1.0,texture(occlusion,occlusion_uv2 ? second_uv : first_uv).r,occlusion_strength);
     if (normal_depth > 0.0) {
-        NORMAL_MAP = texture(normal_map,UV).rgb;
+        NORMAL_MAP = texture(normal_map,normal_uv2 ? second_uv : first_uv).rgb;
         NORMAL_MAP_DEPTH = normal_depth;
     }
 }

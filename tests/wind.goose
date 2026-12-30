@@ -26,6 +26,7 @@ fn gusts() {
     assert(wind::sample(f,x,1) == wind::sample(f,y,3));
     assert(wind::sample(f,y,3) == wind::sample(f,y,11));
     assert(wind::sample(f,x,-7) == wind::sample(f,x,1));
+    assert(wind::sample(f,v(2,0,1e15),1) == float3_0);
     let seam = v(-4,0,1)+v(8,0,0);
     assert(wind::sample(f,seam,2) == wind::sample(f,v(4,0,1),2));
     var other = f;
@@ -156,10 +157,14 @@ fn main() {
     let ao,err = texture_linear(s,1,1,[v(0.84,0.84,0.84)]);
     assert(err == "");
     let brown = add_material(s,Material { albedo: v(0.29,0.16,0.04),
-        occlusion_texture: ao, uv_sets: UVSets { occlusion: 1 } });
+        occlusion_texture: ao, occlusion_strength: 0.32, uv_sets: UVSets { occlusion: 1 } });
+    // Godot can swap UV and UV2 on the AO-only bark but leave them in
+    // glTF order on the textured variant. Both use a single binding.
+    let tiled = add_material(s,Material { texture: ao,uv_scale: float2 { 2,3 },
+        uv_rotation: 0.25,occlusion_texture: ao,uv_sets: UVSets { occlusion: 1 } });
     let green = add_material(s,Material { albedo: v(0.22,0.47,0.08) });
-    for xf in [first,second] {
-        instance(s,trunk_id,xf,brown);
+    for xf,i in [first,second] {
+        instance(s,trunk_id,xf,if i == 0 { brown } else { tiled });
         instance(s,leaf_id,xf,green);
     }
     instance(s,blade_id,patch,green);
@@ -180,6 +185,12 @@ fn main() {
     probes(out,4,blades,flex,patch,scales[4],[0,6,blades.positions.len-1]);
     out.push(']');
     assert(write_file_atomic("build/tests/wind-probes.json",out));
+    let parent = add_node(s,-1,Transform { scale:v(1,2,1) });
+    add_node(s,parent,first,"bark",0);
+    assert(wind::save(bundle,s,field(),"build/tests/wind-bad-parent") != "");
+    s.nodes.clear();
     s.positions[0].y += 1;
+    assert(wind::save(bundle,s,field(),"build/tests/wind") != "");
+    s.positions.clear();
     assert(wind::save(bundle,s,field(),"build/tests/wind") != "");
 }

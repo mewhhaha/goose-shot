@@ -79,8 +79,8 @@ Copy the [adapter](../engine/godot/goose_wind.gd) and
 [shader](../engine/godot/goose_wind.gdshader) into one folder. Keep
 `gust.glb`, `gust.wind.json` and `gust.wind.bin` together. The GLB is
 the static fallback. The adapter loads it at runtime, checks the source
-order, builds one weighted mesh per binding and assigns per-instance
-response and culling margins.
+order, builds one shared weighted mesh per binding and tangent layout
+and assigns per-instance response and culling margins.
 
 ```gdscript
 extends Node3D
@@ -113,11 +113,15 @@ The four little-endian float32 vectors map to these attributes.
 | CUSTOM3 | Leaf socket | Flutter phase, zero disables |
 
 The adapter rejects occupied custom channels and incompatible vertex
-order. It preserves color, UV and lightmap arrays. The example material
-handles base color, alpha cutout, glTF roughness and metallic maps,
+order. It preserves color and restores both authored UV sets from the
+GLB when Godot swaps them on import. Two instances can use different
+base and occlusion textures without changing the UV layout of their
+shared mesh. The example material handles base color, alpha cutout,
+glTF roughness and metallic maps,
 normal detail and occlusion. For additional material features, carry
 the shader's vertex stage into the target material. Keep model scale
-uniform and include the JSON and binary assets in game exports.
+positive and uniform throughout the node hierarchy. Include the JSON
+and binary assets in game exports.
 
 ## Verification
 

@@ -15,6 +15,21 @@ func verify(adapter) -> String:
     var streams: Array = bark.mesh.surface_get_arrays(0)
     if streams[Mesh.ARRAY_TEX_UV2] == null or material.get_shader_parameter("occlusion") == null:
         return "lost lightmap UV or AO texture"
+    var tiled := adapter.nodes[2].material_override as ShaderMaterial
+    if not material.get_shader_parameter("occlusion_uv2") or not tiled.get_shader_parameter("occlusion_uv2"):
+        return "AO must address the authored second UV set on both materials"
+    if not is_equal_approx(material.get_shader_parameter("occlusion_strength"), 0.32):
+        return "lost AO strength"
+    if tiled.get_shader_parameter("base_uv2") or tiled.get_shader_parameter("tile_scale") != Vector2(2, 3):
+        return "lost base UV selection or scale"
+    var rotation: Vector2 = tiled.get_shader_parameter("tile_rotation")
+    if not rotation.is_equal_approx(Vector2.from_angle(0.25)):
+        return "lost UV rotation"
+    for i in streams[Mesh.ARRAY_VERTEX].size():
+        var first: Vector2 = streams[Mesh.ARRAY_TEX_UV][i]
+        var second: Vector2 = streams[Mesh.ARRAY_TEX_UV2][i]
+        if not second.is_equal_approx(first * 0.75):
+            return "shared bark swapped or discarded authored UV sets"
     for channel in 4:
         if streams[Mesh.ARRAY_CUSTOM0 + channel].size() != streams[Mesh.ARRAY_VERTEX].size() * 4:
             return "missing a custom weight stream"

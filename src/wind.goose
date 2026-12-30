@@ -62,7 +62,7 @@ fn sample(f: Field, world: float3, time: f32) -> float3 {
     if !(abs(u) < 1) { return float3_0; }
     let gust = 1-u*u;
     let wave = dot(p,side)*1.73+front*2.37+phase(f);
-    if !is_finite(wave) { return float3_0; }
+    if !(abs(wave) <= 1e12) { return float3_0; }
     let heading = normalize(dir+side*(f.turbulence*trig::sin(wave)));
     return v(heading.x,0,heading.y)*(f.strength*gust*gust);
 }
@@ -79,7 +79,9 @@ fn motion(f: Field, t: Transform, time: f32, response: f32 = 1) -> Motion {
     if !(amplitude > 0) { return Motion {}; }
     let axis = rotate(conjugate(normalize(t.rotation)),v(gust.z,0,-gust.x)/amplitude);
     let frequency = if f.loop_seconds > 0 { 43.982297/f.loop_seconds } else { 8.0 };
-    return Motion { normalize(axis),amplitude*response,phase(f)+seconds(f,time)*frequency };
+    let flutter = phase(f)+seconds(f,time)*frequency;
+    if !(abs(flutter) <= 1e12) { return Motion {}; }
+    return Motion { normalize(axis),amplitude*response,flutter };
 }
 
 fn pivot(a: float4) -> float3 { v(a.x,a.y,a.z) }
@@ -111,15 +113,21 @@ fn normal(n: float3, a: Vertex, m: Motion) -> float3 { apply(n,a,m,true) }
 // Always seek from the immutable source mesh, even for the next frame.
 fn deform(out: Mesh&, source: const Mesh&, binding: const Binding&, m: Motion) -> bool {
     let n = source.positions.len;
-    if n == 0 || binding.vertices.len != n || source.normals.len != n || source.uvs.len != n { return false; }
+    if n == 0 || binding.vertices.len != n || source.normals.len != n || source.uvs.len != n ||
+       (source.uvs1.len != 0 && source.uvs1.len != n) { return false; }
     out.positions.clear();
     out.normals.clear();
     out.uvs.clear();
     out.uvs1.clear();
     out.faces.clear();
-    for a,i in binding.vertices {
-        out.positions.push(point(source.positions[i],a,m));
-        out.normals.push(normal(source.normals[i],a,m));
+    if m.angle == 0 {
+        out.positions.append(source.positions);
+        out.normals.append(source.normals);
+    } else {
+        for a,i in binding.vertices {
+            out.positions.push(point(source.positions[i],a,m));
+            out.normals.push(normal(source.normals[i],a,m));
+        }
     }
     out.uvs.append(source.uvs);
     out.uvs1.append(source.uvs1);
@@ -212,7 +220,7 @@ fn register(b: Bundle&, s: const Scene&, mesh: i32, binding: const Binding&) -> 
     if mesh < 0 || mesh >= s.meshes.len { return "invalid wind mesh ID"; }
     for e in b.entries { if e.mesh == mesh { return "duplicate wind mesh"; } }
     let m = s.meshes[mesh];
-    if m.vertex_count <= 0 || m.vertex_count != binding.vertices.len ||
+    if !asset::check_range(m.first_vertex,m.vertex_count,s.positions.len) || m.vertex_count != binding.vertices.len ||
        !(binding.reach >= 0 && is_finite(binding.reach)) { return "invalid wind binding"; }
     let start = b.bytes.len;
     b.bytes.append(bytes_of(s.positions[m.first_vertex..m.first_vertex+m.vertex_count]));
@@ -238,10 +246,14 @@ fn save(b: const Bundle&, s: const Scene&, f: Field, prefix: const u8[:],
     format(out,"\"seed\":",f.seed,",\"phase\":",phase(f),",\"strength\":",f.strength,
            ",\"speed\":",f.speed,",\"width\":",f.width,",\"turbulence\":",f.turbulence,
            ",\"loop_seconds\":",f.loop_seconds,"},\"meshes\":[");
+    var binding_for: i64[>..] = [];
+    binding_for.resize(s.meshes.len,-1);
     for e,i in b.entries {
         if e.mesh < 0 || e.mesh >= s.meshes.len { return "wind source mesh missing"; }
+        binding_for[e.mesh] = i;
         let m = s.meshes[e.mesh];
-        if m.vertex_count != e.count || e.offset < 0 || e.offset+76*e.count > b.bytes.len ||
+        if !asset::check_range(m.first_vertex,m.vertex_count,s.positions.len) ||
+           m.vertex_count != e.count || e.offset < 0 || e.offset+76*e.count > b.bytes.len ||
            bytes_of(s.positions[m.first_vertex..m.first_vertex+m.vertex_count]) != b.bytes[e.offset..e.offset+12*e.count] {
             return "wind mesh changed after registration";
         }
@@ -250,19 +262,26 @@ fn save(b: const Bundle&, s: const Scene&, f: Field, prefix: const u8[:],
     }
     out.append("],\"instances\":[");
     var count = 0;
+    var uniform_chain: bool[>..] = [];
     for node,i in nodes {
+        // The GLB uses node-local transforms, even if a caller has yet to
+        // update the flattened instance transform with evaluate_nodes.
+        let valid_scale = (node.parent < 0 || uniform_chain[node.parent]) && transform_ok(node.local);
+        uniform_chain.push(valid_scale);
         let id = node.instance_id;
         if id < 0 { continue; }
         let obj = s.instances[id];
-        for e,j in b.entries {
-            if obj.mesh != e.mesh { continue; }
-            if !transform_ok(obj.transform) { return "wind instances require positive uniform scale"; }
-            let k: f32 = if responses.len > 0 { responses[id] } else { 1 };
-            if count > 0 { out.push(','); }
-            format(out,"{\"node\":",i,",\"binding\":",j,",\"response\":",k,
-                   ",\"displacement\":",e.reach*f.strength*k,"}");
-            count += 1;
+        if obj.mesh < 0 || obj.mesh >= binding_for.len { return "invalid wind scene mesh"; }
+        let j = binding_for[obj.mesh];
+        if j < 0 { continue; }
+        if !valid_scale || node.source_mesh >= 0 {
+            return "wind instances and ancestors require positive uniform scale without shear";
         }
+        let k: f32 = if responses.len > 0 { responses[id] } else { 1 };
+        if count > 0 { out.push(','); }
+        format(out,"{\"node\":",i,",\"binding\":",j,",\"response\":",k,
+               ",\"displacement\":",b.entries[j].reach*f.strength*k,"}");
+        count += 1;
     }
     if count == 0 { return "no wind instances in scene"; }
     out.append("]}\n");

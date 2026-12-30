@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Load a Goose wind bundle. The imported GLB remains a normal static model
-# for clients without this adapter. Each unique binding builds one ArrayMesh.
+# for clients without this adapter. Share each binding and tangent layout.
 const WIND_SHADER = preload("goose_wind.gdshader")
 
 var model: Node3D
@@ -14,7 +14,31 @@ func seek(seconds: float) -> void:
     for m in materials:
         m.set_shader_parameter("wind_time", seconds)
 
-func weighted_mesh(source: ArrayMesh, info: Dictionary, raw: PackedByteArray) -> ArrayMesh:
+# Godot may swap UV and UV2 for an AO-only material. A second instance
+# can use a different material on this same mesh, so keep the GLB layout
+# for both. Goose writes float VEC2 data with either 8 or 32 byte stride.
+func read_uv(state: GLTFState, index: int, count: int) -> PackedVector2Array:
+    var doc := state.json
+    var acc: Dictionary = doc.accessors[index]
+    if acc.type != "VEC2" or acc.componentType != 5126 or acc.count != count or acc.has("sparse"):
+        return PackedVector2Array()
+    var view: Dictionary = doc.bufferViews[int(acc.bufferView)]
+    var bytes: PackedByteArray = state.get_buffers()[int(view.buffer)]
+    var step := int(view.get("byteStride", 8))
+    var start := int(view.get("byteOffset", 0)) + int(acc.get("byteOffset", 0))
+    if start < 0 or step < 8 or start + (count - 1) * step + 8 > bytes.size():
+        return PackedVector2Array()
+    if step == 8:
+        return bytes.slice(start, start + count * 8).to_vector2_array()
+    var values := PackedVector2Array()
+    values.resize(count)
+    for i in count:
+        var pos := start + step * i
+        values[i] = Vector2(bytes.decode_float(pos), bytes.decode_float(pos + 4))
+    return values
+
+func weighted_mesh(source: ArrayMesh, info: Dictionary, raw: PackedByteArray,
+                   state: GLTFState, attrs: Dictionary) -> ArrayMesh:
     if source.get_surface_count() != 1 or source.get_blend_shape_count() != 0:
         return null
     var a := source.surface_get_arrays(0)
@@ -30,6 +54,13 @@ func weighted_mesh(source: ArrayMesh, info: Dictionary, raw: PackedByteArray) ->
             return null
     # Undo the importer's optional position quantization after checking order.
     a[Mesh.ARRAY_VERTEX] = rest
+    if attrs.has("TEXCOORD_1"):
+        var first := read_uv(state, int(attrs.TEXCOORD_0), count)
+        var second := read_uv(state, int(attrs.TEXCOORD_1), count)
+        if first.size() != count or second.size() != count:
+            return null
+        a[Mesh.ARRAY_TEX_UV] = first
+        a[Mesh.ARRAY_TEX_UV2] = second
     var data := raw.slice(start + count * 12, start + count * 76).to_float32_array()
     var flags := 0
     for channel in 4:
@@ -50,7 +81,7 @@ func weighted_mesh(source: ArrayMesh, info: Dictionary, raw: PackedByteArray) ->
     mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
     return mesh if mesh.get_surface_count() == 1 else null
 
-func wind_material(source: BaseMaterial3D, response: float) -> ShaderMaterial:
+func wind_material(source: BaseMaterial3D, response: float, description: Dictionary) -> ShaderMaterial:
     var m := ShaderMaterial.new()
     m.shader = WIND_SHADER
     m.set_shader_parameter("wind_direction", Vector2(field.direction[0], field.direction[1]))
@@ -67,8 +98,25 @@ func wind_material(source: BaseMaterial3D, response: float) -> ShaderMaterial:
             m.set_shader_parameter("cutoff", source.alpha_scissor_threshold)
         m.set_shader_parameter("surface_roughness", source.roughness)
         m.set_shader_parameter("surface_metallic", source.metallic)
-        m.set_shader_parameter("tile_scale", Vector2(source.uv1_scale.x, source.uv1_scale.y))
-        m.set_shader_parameter("tile_offset", Vector2(source.uv1_offset.x, source.uv1_offset.y))
+        var pbr: Dictionary = description.get("pbrMetallicRoughness", {})
+        var maps := {
+            "base": pbr.get("baseColorTexture", {}),
+            "finish": pbr.get("metallicRoughnessTexture", {}),
+            "normal": description.get("normalTexture", {}),
+            "occlusion": description.get("occlusionTexture", {})
+        }
+        # All Goose texture slots share a transform, but choose their own UV set.
+        for key in maps:
+            var slot: Dictionary = maps[key]
+            m.set_shader_parameter(key + "_uv2", slot.get("texCoord", 0) == 1)
+            var xform: Dictionary = slot.get("extensions", {}).get("KHR_texture_transform", {})
+            if not xform.is_empty():
+                var scale_uv: Array = xform.get("scale", [1, 1])
+                var offset_uv: Array = xform.get("offset", [0, 0])
+                var angle: float = xform.get("rotation", 0.0)
+                m.set_shader_parameter("tile_scale", Vector2(scale_uv[0], scale_uv[1]))
+                m.set_shader_parameter("tile_offset", Vector2(offset_uv[0], offset_uv[1]))
+                m.set_shader_parameter("tile_rotation", Vector2(cos(angle), sin(angle)))
         if source is StandardMaterial3D:
             m.set_shader_parameter("rough_map", source.roughness_texture)
             m.set_shader_parameter("metal_map", source.metallic_texture)
@@ -77,7 +125,7 @@ func wind_material(source: BaseMaterial3D, response: float) -> ShaderMaterial:
             m.set_shader_parameter("metal_map", source.orm_texture)
         if source.ao_enabled:
             m.set_shader_parameter("occlusion", source.orm_texture if source is ORMMaterial3D else source.ao_texture)
-            m.set_shader_parameter("occlusion_uv2", source.ao_on_uv2)
+            m.set_shader_parameter("occlusion_strength", maps.occlusion.get("strength", 1.0))
         if source.normal_enabled:
             m.set_shader_parameter("normal_map", source.normal_texture)
             m.set_shader_parameter("normal_depth", source.normal_scale)
@@ -102,6 +150,7 @@ func load_bundle(prefix: String) -> String:
     var meshes := {}
     var cache := {}
     var sources := state.get_nodes()
+    var gltf := state.json
     for entry in data.instances:
         var i := int(entry.node)
         var k := int(entry.binding)
@@ -114,15 +163,19 @@ func load_bundle(prefix: String) -> String:
             scene.free()
             return "Wind node has no mesh."
         var source := target.get_active_material(0) as BaseMaterial3D
-        if not meshes.has(k):
-            meshes[k] = weighted_mesh(target.mesh, data.meshes[k], raw)
-        if meshes[k] == null:
+        var primitive: Dictionary = gltf.meshes[int(gltf.nodes[i].mesh)].primitives[0]
+        var attrs: Dictionary = primitive.attributes
+        # Tangents depend on the material's normal-map coordinates.
+        var layout := [k, attrs.get("TANGENT", -1)]
+        if not meshes.has(layout):
+            meshes[layout] = weighted_mesh(target.mesh, data.meshes[k], raw, state, attrs)
+        if meshes[layout] == null:
             scene.free()
             return "Invalid wind data, reordered vertices, or occupied CUSTOM attributes."
-        var key := [source, entry.response]
+        var key := [source, primitive.material, entry.response]
         if not cache.has(key):
-            cache[key] = wind_material(source, entry.response)
-        target.mesh = meshes[k]
+            cache[key] = wind_material(source, entry.response, gltf.materials[int(primitive.material)])
+        target.mesh = meshes[layout]
         target.material_override = cache[key]
         target.extra_cull_margin = entry.displacement
         nodes[i] = target
