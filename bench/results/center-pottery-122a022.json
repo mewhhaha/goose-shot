@@ -1,0 +1,70 @@
+{
+  "width": 320,
+  "height": 180,
+  "spp": 1,
+  "mesh": {
+    "path": "build/bloodshot/pottery.mesh",
+    "sha256": "b026a3673495c97ddf967a5bb7eabd37223e587449f20fcff7ab40b4b7fbb931"
+  },
+  "renderer": {
+    "path": "build/render-122a022",
+    "sha256": "ec6d76349b11c34c3396c45efbb13638190b12d17ad30fa6f013e910b1f206b4"
+  },
+  "normal": {
+    "jitter": {
+      "mae": 0.0012850860653665958,
+      "rmse": 0.010179633904314868,
+      "max_abs": 0.509019672870636,
+      "mask": "rgb_peak_above_0.0001",
+      "bloodshot_pixels": 30720,
+      "goose_shot_pixels": 30718,
+      "mask_differences": 404,
+      "mask_difference_rate": 0.007013888888888889,
+      "foreground_mae": 0.002393872547222346,
+      "psnr_db": 39.845356809719675
+    },
+    "goose_sha256": "c7ce919b4bcc4a1cb4610539357650d6a3961ea95f22b499c95ea652f2ec527c",
+    "center": {
+      "mae": 4.4886368016942465e-05,
+      "rmse": 0.0018093550749775295,
+      "max_abs": 0.1893453150987625,
+      "mask": "rgb_peak_above_0.0001",
+      "bloodshot_pixels": 30746,
+      "goose_shot_pixels": 30718,
+      "mask_differences": 28,
+      "mask_difference_rate": 0.0004861111111111111,
+      "foreground_mae": 8.409070847895466e-05,
+      "psnr_db": 54.8495239422807
+    }
+  },
+  "jitter_sha256": "75ff85c3068fcc5bfe016ed457c2871296c9cf6a52faf1d4e9c56e7f28e443eb",
+  "center_sha256": "d010581f3dd1f1d6af378bd6beec3a0dd9e2946ba85b22c80b3f8f2c68a72225",
+  "exact": {
+    "jitter": {
+      "mae": 0.0012850860653665958,
+      "rmse": 0.010179633904314868,
+      "max_abs": 0.509019672870636,
+      "mask": "rgb_peak_above_0.0001",
+      "bloodshot_pixels": 30720,
+      "goose_shot_pixels": 30718,
+      "mask_differences": 404,
+      "mask_difference_rate": 0.007013888888888889,
+      "foreground_mae": 0.002393872547222346,
+      "psnr_db": 39.845356809719675
+    },
+    "goose_sha256": "c7ce919b4bcc4a1cb4610539357650d6a3961ea95f22b499c95ea652f2ec527c",
+    "center": {
+      "mae": 4.4886368016942465e-05,
+      "rmse": 0.0018093550749775295,
+      "max_abs": 0.1893453150987625,
+      "mask": "rgb_peak_above_0.0001",
+      "bloodshot_pixels": 30746,
+      "goose_shot_pixels": 30718,
+      "mask_differences": 28,
+      "mask_difference_rate": 0.0004861111111111111,
+      "foreground_mae": 8.409070847895466e-05,
+      "psnr_db": 54.8495239422807
+    }
+  },
+  "matched_report": "bench/results/preview-122a022.json"
+}

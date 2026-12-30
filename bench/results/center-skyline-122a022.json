@@ -1,0 +1,70 @@
+{
+  "width": 320,
+  "height": 180,
+  "spp": 1,
+  "mesh": {
+    "path": "build/skyline.mesh",
+    "sha256": "8ca7d70092d3e3f5db5e528d537d5e207b74eb6a25a33831be5ec54e9140924b"
+  },
+  "renderer": {
+    "path": "build/render-122a022",
+    "sha256": "ec6d76349b11c34c3396c45efbb13638190b12d17ad30fa6f013e910b1f206b4"
+  },
+  "normal": {
+    "jitter": {
+      "mae": 0.005357362882041344,
+      "rmse": 0.023495695309239853,
+      "max_abs": 0.3988388180732727,
+      "mask": "rgb_peak_above_0.0001",
+      "bloodshot_pixels": 30401,
+      "goose_shot_pixels": 30303,
+      "mask_differences": 1490,
+      "mask_difference_rate": 0.025868055555555554,
+      "foreground_mae": 0.009923275621622065,
+      "psnr_db": 32.58023396706791
+    },
+    "goose_sha256": "5d98238c43e7b35c30b33028eb68d7a69c9cd5f58b89e4f2101c1eeb8470bfc9",
+    "center": {
+      "mae": 3.7099029976548924e-05,
+      "rmse": 0.001502625022662553,
+      "max_abs": 0.16787850856781006,
+      "mask": "rgb_peak_above_0.0001",
+      "bloodshot_pixels": 30331,
+      "goose_shot_pixels": 30303,
+      "mask_differences": 30,
+      "mask_difference_rate": 0.0005208333333333333,
+      "foreground_mae": 7.045047029569794e-05,
+      "psnr_db": 56.46298766579125
+    }
+  },
+  "jitter_sha256": "86eee19cc5b682292bce28300b765edf6f62cfbb02ba3e14afd2f9c0fb73ca37",
+  "center_sha256": "6d1cbff1124e643e7f937a0bd991679ad927cd53d7dc51d94f83c8a1f419e016",
+  "exact": {
+    "jitter": {
+      "mae": 0.005357362882041344,
+      "rmse": 0.023495695309239853,
+      "max_abs": 0.3988388180732727,
+      "mask": "rgb_peak_above_0.0001",
+      "bloodshot_pixels": 30401,
+      "goose_shot_pixels": 30303,
+      "mask_differences": 1490,
+      "mask_difference_rate": 0.025868055555555554,
+      "foreground_mae": 0.009923275621622065,
+      "psnr_db": 32.58023396706791
+    },
+    "goose_sha256": "5d98238c43e7b35c30b33028eb68d7a69c9cd5f58b89e4f2101c1eeb8470bfc9",
+    "center": {
+      "mae": 3.7099029976548924e-05,
+      "rmse": 0.001502625022662553,
+      "max_abs": 0.16787850856781006,
+      "mask": "rgb_peak_above_0.0001",
+      "bloodshot_pixels": 30331,
+      "goose_shot_pixels": 30303,
+      "mask_differences": 30,
+      "mask_difference_rate": 0.0005208333333333333,
+      "foreground_mae": 7.045047029569794e-05,
+      "psnr_db": 56.46298766579125
+    }
+  },
+  "matched_report": "bench/results/small-skyline-122a022.json"
+}

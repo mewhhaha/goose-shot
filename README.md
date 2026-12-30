@@ -70,6 +70,9 @@ PSNR on Pottery and 51.00 dB on Skyline.
 Small images fall short of those speedups. The [320 × 180 tests](bench/results/122a022.md#preview-setup)
 show the effect of optimizing scene setup. At that size Skyline missed
 the color tolerance at one sample per pixel and passed at four.
+A [check with matched sample positions](bench/bloodshot/center.md)
+raised one-sample agreement from 32.58 to 56.46 dB. The speed tests
+use the usual sample positions of each engine.
 
 In the [build benchmark](bench/results/README.md#editing-and-delivery), the Goose film built in 0.554 seconds with an empty compiler cache, 0.067 seconds with no change and 0.530 seconds after changing roughness. See [measurements and limitations](bench/results/README.md) for first frames, smaller previews, software versions and raw trials.
 

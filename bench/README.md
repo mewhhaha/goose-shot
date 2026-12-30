@@ -65,7 +65,8 @@ python3 bench/compare.py --mesh build/skyline.mesh --size 1920x1080 --trials 7 \
 
 At small preview sizes, the engines' different sample locations can
 cause the color test to fail on thin silhouettes. Leave the thresholds
-unchanged to compare both scenes at the measured size.
+unchanged to compare both scenes at the measured size. The optional
+[sample position check](bloodshot/center.md) isolates this difference.
 
 ## What runs
 
