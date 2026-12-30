@@ -311,7 +311,8 @@ inline fn covers(b: const Blocker&, dx: f32, dy: f32, dz: f32, id: i32) -> bool 
     let z = b.plane.x*dx + b.plane.y*dy + b.plane.z*dz;
     if z <= 1.000001 { return false; }
     let x = b.u.x*dx + b.u.y*dy + b.u.z*dz;
-    if x < 0.0 || x > z { return false; }
+    // The final half-space test with y >= 0 also bounds x above by z.
+    if x < 0.0 { return false; }
     let y = b.v.x*dx + b.v.y*dy + b.v.z*dz;
     y >= 0.0 && x + y <= z
 }
@@ -325,10 +326,11 @@ inline fn blocked_xyz(grid: const ShadowGrid&, px: f32, py: f32, pz: f32, id: i3
     let dy = py - grid.origin.y;
     let dz = pz - grid.origin.z;
     let n = grid.size;
-    if grid.blockers.len == 0 { return false; }
+    let blockers = grid.blockers[..];
+    if blockers.len == 0 { return false; }
     if id >= 0 && id < grid.local.len && grid.local[id].indices.len > 0 {
         for k in grid.local[id].indices {
-            if covers(grid.blockers[k],dx,dy,dz,id) { return true; }
+            if covers(blockers[k],dx,dy,dz,id) { return true; }
         }
         return false;
     }
@@ -344,11 +346,11 @@ inline fn blocked_xyz(grid: const ShadowGrid&, px: f32, py: f32, pz: f32, id: i3
         let y = abs(dy);
         cell = bin_coord(dx, y, n) + n * bin_coord(dz, y, n) + (if dy < 0.0 { n*n } else { 0 });
     }
-    for i in grid.begin[cell]..grid.begin[cell+1] {
-        if covers(grid.blockers[grid.list[i]], dx, dy, dz, id) { return true; }
+    for k in grid.list[grid.begin[cell]..grid.begin[cell+1]] {
+        if covers(blockers[k], dx, dy, dz, id) { return true; }
     }
     for i in grid.wide {
-        if covers(grid.blockers[i], dx, dy, dz, id) { return true; }
+        if covers(blockers[i], dx, dy, dz, id) { return true; }
     }
     return false;
 }
