@@ -103,6 +103,7 @@ def check_speed(root):
 
     check_replay(json.loads(json.dumps(report)))
     assert "1/1" in check(0)
+    assert "1/1 launch pairs" in check(0, "--per-launch")
     check(1, "--minimum", "10.00001")
     check(1, "--first-frame")
     check(0, "--first-frame", "--minimum", "6")
@@ -130,7 +131,19 @@ def check_speed(root):
     check(0)
     check(0, "--first-frame", "--minimum", "6")
     check(1, "--first-frame")
+    assert "3/3 launch pairs" in check(0, "--per-launch")
+    assert "1/3 launch pairs" in check(1, "--per-launch", "--first-frame")
+    # Keep the pooled median unchanged while the middle launch falls below 10x.
+    run["goose_shot"]["times_ms"][3:6] = [1, 2, 2]
+    check(0)
+    output = check(1, "--per-launch")
+    assert "2/3 launch pairs" in output and "pair 2/3  5.0000x  BELOW" in output
+    check(0, "--per-launch", "--minimum", "5")
+    report["trials"] = 3.0
+    check(2, "--per-launch")
+    report["trials"] = 3
     run["launch_orders"][1] = order
+    check(2, "--per-launch")
     check(2)
     run["launch_orders"][1] = order[::-1]
     starts = run["goose_shot"]["starts"]

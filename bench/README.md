@@ -204,6 +204,16 @@ it at full precision. It exits with status 0 when all selected cases meet
 the target, 1 when any fall below it, or 2 for an invalid report, failed
 image checks or an absent pass.
 
+With `--per-launch`, each pair of processes must reach the target. For
+each engine the tool takes the median of just that process’s warm frames.
+Add `--first-frame` to compare each pair’s setup plus first render. This
+can expose variation that a single median across launches hides.
+
+```sh
+python3 bench/check_speed.py --per-launch build/repeated.json
+python3 bench/check_speed.py --per-launch --first-frame build/repeated.json
+```
+
 ## Replay pixel checks without a Bloodshot build
 
 Use a saved report to check whether a new compiler or renderer changed
