@@ -98,3 +98,98 @@ Each view contains its inner `rect` as x, y, width, height, the camera
 `angle_degrees` and the unwrapped lower and upper `range_degrees`.
 The camera looks along `forward` in prop space. In texture space, V
 increases down the image.
+
+## Full-sphere and hemisphere octahedral views
+
+With `impostor::bake_oct`, all three textures come from the same
+orthographic visibility samples. The renderer shades each hit once and
+keeps only a strip of temporary samples. This avoids separate depth,
+albedo and normal renders of the same view.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var scene = Scene {};
+    var model = Mesh {};
+    rounded_box(model,v(1,1.3,0.64),0.11,4);
+    instance(scene,add_mesh(scene,model),at(v(0.18,0,0)),Material { albedo: v(0.65,0.4,0.09) });
+    var color = sprite::Sheet {};
+    var normal = sprite::Sheet {};
+    var depth = sprite::Sheet {};
+    var bake = impostor::OctBake { color,normal,depth };
+    let config = impostor::Octahedral { grid: 5,size: 96,hemisphere: true,texture_bytes: 8000000 };
+    let issue = impostor::bake_oct(bake,scene,[],config);
+    if issue != "" { print(issue); return; }
+    let err = impostor::save_oct(bake,"prop.png");
+    if err != "" { print(err); }
+}
+```
+
+The example writes `prop.png`, `prop-normal.png`, `prop-depth.png` and
+`prop.json`. Use a full sphere for freely rotated objects and the upper
+hemisphere for terrain props. An odd grid from 3 to 65 cells per side
+includes the central pole. Each tile covers a sphere centered on the same
+pivot. Its radius comes from the group's largest horizontal and vertical
+distances. The sensor is square and all tiles have one span and depth range.
+
+### Direction mapping
+
+Coordinates are right-handed with +Y up. Start with the direction **from
+the prop toward the camera**. For a hemisphere, project a direction below
+the horizon onto the horizon. Directly below the pivot choose +Z. Normalize
+the direction so that `abs(x) + abs(y) + abs(z) = 1`.
+
+* For the full sphere, start with `(a,b) = (x,z)`. When Y is negative,
+  fold to `((1-abs(z))*sign(x), (1-abs(x))*sign(z))`. The sign of zero is +1.
+* For the upper hemisphere, use `(a,b) = (x+z,z-x)`.
+* Map to `uv = (a,b)*0.5+0.5`. The view at column i and row j uses
+  `(i,j)/(grid-1)`, including the endpoints. Row zero is at the top.
+  Mirrored samples along a full-sphere edge represent the same direction.
+  All four corners are −Y. This duplication keeps adjacent samples on
+  both sides of the fold available to a local filter.
+
+To decode, start with `(a,b) = 2*uv-1`. On the hemisphere recover
+`(x,z) = ((a-b)/2,(a+b)/2)` and `y = 1-abs(x)-abs(z)`. For the full
+sphere compute `y = 1-abs(a)-abs(b)` and use `(x,z) = (a,b)` above
+the fold. Below it, apply the same fold rule to `(a,b)` while preserving
+the negative Y. Normalize the resulting vector to unit length.
+`oct_encode` returns (−1,−1) for an invalid direction and `oct_decode`
+returns a zero vector outside the square. At either pole the camera's
+right axis is +X. Its up axis is −Z at the top and +Z at the bottom.
+
+### Decode and reconstruct
+
+The version 1 `octahedral` sidecar lists the three filenames and per-view
+camera bases. The rectangles omit the repeated border and separator.
+Read all textures at the same inner UV. Each has 8-bit straight coverage in
+alpha. Uncovered pixels are all zero and must be excluded before decoding.
+
+| Layer | Interpretation |
+| --- | --- |
+| `image` | Straight sRGB base color, without lighting. |
+| `normal` | Linear RGB. Normalize `2*rgb-1` for the object-space shading normal. |
+| `depth` | Linear bytes. Compute `code = 256*R+G`, then `depth_min + (depth_max-depth_min)*code/65535` in scene units. B is reserved. |
+
+At a covered pixel center let `u = (x+0.5)/tile_width` and
+`v = (y+0.5)/tile_height`. Reconstruct the object-space point with
+`eye + right*(u-0.5)*span + up*(0.5-v)*span + forward*depth`.
+Each basis comes from the matching view. One sample per pixel gives
+center-ray geometry. Higher sample counts average covered depth, color
+and normals before encoding. A pixel straddling several surfaces then
+represents an average. For accurate geometry at a discontinuity, use one
+sample and reject uncovered neighbors during playback.
+
+Call `oct_plan` before allocating to obtain the raw texture byte count.
+All three RGBA8 textures, padding and repeated edges cost
+`12*atlas_width*atlas_height` bytes before mipmaps. The default budget
+is 256 MiB. This is separate from the renderer's working memory and the
+compressed PNG file sizes. The baker checks both the edge limit and the
+byte budget before projecting any geometry. Store data maps as linear
+textures and use the base level. Generate any lower-resolution levels
+per tile, filtering covered values and renormalizing normals.
+
+The [independent decoder](../tests/oct_export.py) reconstructs the
+[asymmetric axis fixture](../tests/octahedral.goose) in both projections.
+It checks each reconstructed point against the corresponding box face
+within 0.00005 scene units, including the underside of the full sphere.
