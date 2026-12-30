@@ -42,20 +42,36 @@ With Python 3 installed, [search the local API](docs/catalog.md) for signatures,
 
 ## Performance
 
-On the 1080p pottery study, Goose Shot rendered shaded frames **11.94× to 16.64× faster** than Bloodshot's Linux CPU renderer after warm-up. These medians cover seven renders of 21,026 triangles under one point light on an AMD EPYC 9V74.
+On two static, direct-light scenes at 1920 × 1080, the
+[measured build](bench/results/122a022.md) rendered shaded frames
+**11.50× to 17.07× faster** than Bloodshot’s Linux CPU renderer after
+warm-up. All eight tests reached 10× at steady state. Five reached it
+including setup. The numbers below are medians of seven renders per
+case on an AMD EPYC 9V74, with a single point light and hard shadows.
 
-| CPUs | Samples per pixel | Bloodshot | Goose Shot | Speedup |
-| ---: | ---: | ---: | ---: | ---: |
-| 1 | 1 | 1,497.54 ms | 90.01 ms | 16.64× |
-| 1 | 4 | 5,484.92 ms | 347.50 ms | 15.78× |
-| 4 | 1 | 409.90 ms | 34.34 ms | 11.94× |
-| 4 | 4 | 1,542.93 ms | 106.48 ms | 14.49× |
+| Scene | CPUs | Samples per pixel | Bloodshot | Goose Shot | Speedup |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pottery | 1 | 1 | 1,401.02 ms | 88.89 ms | 15.76× |
+| Pottery | 1 | 4 | 5,573.94 ms | 326.48 ms | 17.07× |
+| Pottery | 4 | 1 | 430.29 ms | 32.18 ms | 13.37× |
+| Pottery | 4 | 4 | 1,698.36 ms | 111.46 ms | 15.24× |
+| Skyline | 1 | 1 | 1,653.42 ms | 143.73 ms | 11.50× |
+| Skyline | 1 | 4 | 6,385.70 ms | 508.41 ms | 12.56× |
+| Skyline | 4 | 1 | 513.57 ms | 43.14 ms | 11.90× |
+| Skyline | 4 | 4 | 1,926.57 ms | 158.67 ms | 12.14× |
 
-Goose Shot rasterizes primary visibility. For flat, rough, untextured surfaces it can interpolate smooth lighting. It resolves shadow edges at each sample and skips checks where an entire triangle or span is clear. The two renderers use different subpixel patterns. At four samples the linear images agreed to 56.32 dB PSNR.
+Goose Shot rasterizes primary visibility. On flat, rough, untextured
+surfaces it can interpolate smooth lighting. It resolves shadow edges at
+each sample. An [earlier run without interpolation](bench/results/README.md#per-sample-shading-and-small-previews)
+reached 10× in six of eight cases. The engines use different subpixel
+patterns. At four samples, the 1080p linear images agreed to 56.32 dB
+PSNR on Pottery and 51.00 dB on Skyline.
 
-The [Skyline study](bench/results/README.md#a-second-scene) used 59,774 triangles and measured 10.13× to 13.42× for shaded frames. Across the two studies, 8 of 8 shaded cases reached 10× after warm-up and 5 of 8 did so including setup. In a separate test on the previous build with [interpolation disabled](bench/results/README.md#per-sample-shading-and-small-previews), 6 of 8 reached 10× after warm-up. These tests cover static, direct-light scenes. Performance varies with scene, resolution and hardware.
+Small images fall short of those speedups. The [320 × 180 tests](bench/results/122a022.md#preview-setup)
+show the effect of optimizing scene setup. At that size Skyline missed
+the color tolerance at one sample per pixel and passed at four.
 
-The Goose film built in 0.554 seconds with an empty compiler cache, 0.067 seconds with no change and 0.530 seconds after changing roughness. See [measurements and limitations](bench/results/README.md) for first frames, smaller previews, software versions and raw trials.
+In the [build benchmark](bench/results/README.md#editing-and-delivery), the Goose film built in 0.554 seconds with an empty compiler cache, 0.067 seconds with no change and 0.530 seconds after changing roughness. See [measurements and limitations](bench/results/README.md) for first frames, smaller previews, software versions and raw trials.
 
 For the [ported Celadon film](bench/results/README.md#the-ported-celadon-film), the speedup from launch through PNG output was 4.13× at 640 × 360 and 2.20× at 1920 × 1080. The film uses two area lights, four samples per pixel and five bounces. These times include each film's own filtering, grading and output.
 

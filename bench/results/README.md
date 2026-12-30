@@ -8,6 +8,11 @@ direct lighting. **8 of 8** shaded cases reached 10× after warm-up.
 A one-off image, a smaller frame, a new animation pose
 or an indirect path has different costs.
 
+The [follow-up on the twelve-film build](122a022.md) reached
+11.50× to 17.07× after warm-up with identical 1080p buffers. It also
+tests preview setup and reports a one-sample color mismatch on
+Skyline at 320 × 180.
+
 Each pair reads the same indexed geometry and normals. The camera, black
 environment, single point light, dielectric material, GGX reflection,
 IOR 1.5, hard shadows and one lighting bounce match. Both renderers
