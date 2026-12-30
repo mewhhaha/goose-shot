@@ -91,21 +91,22 @@ fn sculpt(m: Mesh&, masks: Mask[>..]&, p: const Profile&) {
         cuts.push(Plane { n,0.64+0.38*next_random(seed) });
     }
     let up = normalize(p.bedding);
-    let base = p.size.y*0.5;
+    let half = p.size*0.5;
     for vertex,i in m.positions {
         let d = normalize(vertex);
-        let point = d * p.size * 0.5;
+        let point = d * half;
         let form = radius(d,cuts,p);
         let rough = texture::noise(point*form/p.detail_size,p.seed);
         let bedding = dot(point*form,up)/p.layer_spacing + 0.09*rough;
         let gap = abs(bedding-floor(bedding+0.5));
         let band = max(0.0,1.0-gap*6.0);
-        let cracks = band*band*(1.0-abs(dot(d,up)));
+        let cracks = band*band*max(0.0,1.0-abs(dot(d,up)));
         let weather = 0.62*rough + 0.38*texture::noise(point*form*2.7/p.detail_size,p.seed^0xb132657d);
         let cut = form * (1.0-p.chips*weather-p.layer_depth*cracks);
         let fade = clamp(8*(d.y+1.0),0.0,1.0);
         let r = lerp((1.0 as f32),max(0.25,cut),fade);
-        m.positions[i] = point*r + v(0,base,0);
+        // Keep the uncut envelope exact at the box limit despite rounding.
+        m.positions[i] = min3(half,max3(-half,point*r)) + v(0,half.y,0);
         m.normals[i] = d;
         if p.masks { masks.push(Mask { 0,cracks*fade,weather*fade }); }
     }
@@ -159,7 +160,7 @@ fn build(out: Mesh&, dst: Info&, p: Profile, max_triangles: i64 = 131072) -> con
             out.uvs.push(project(pt,n));
             if p.masks {
                 var mask = masks[i];
-                mask.exposure = max(0.0,normal.y);
+                mask.exposure = clamp(normal.y,0.0,1.0);
                 dst.masks.push(mask);
             }
         }

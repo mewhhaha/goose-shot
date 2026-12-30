@@ -79,6 +79,12 @@ fn main() {
     assert(rock::build(copy,info2,rock::Profile { bedding: float3_0 }) != "");
     assert(rock::build(copy,info2,rock::Profile { size: v(0,0,2) }) != "");
     assert(copy.faces.len == 512 && info2.lo == info.lo);
+    // At full boxiness, rounding the reciprocal radius can overshoot
+    // the base plane by one float step. Keep the pivot exact.
+    let sharp = rock::Profile { levels: 5, size: v(3,1.3,1.7), cuts: 0,
+                                boxiness: 1, layer_depth: 0, chips: 0 };
+    assert(rock::build(copy,info2,sharp) == "");
+    assert(info2.lo == v(-1.5,0,-0.85) && info2.hi == v(1.5,1.3,0.85));
     p.levels = 2;
     p.masks = false;
     assert(rock::build(copy,info2,p) == "" && info2.masks.len == 0);
