@@ -1,0 +1,14 @@
+ply
+format ascii 1.0
+comment One metre tall, counterclockwise from +Z
+element vertex 3
+property float x
+property float y
+property float z
+element face 1
+property list uchar int vertex_indices
+end_header
+-0.7 0 0
+0.65 0 0
+-0.2 1 0
+3 0 1 2
