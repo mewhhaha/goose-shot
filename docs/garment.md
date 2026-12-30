@@ -20,6 +20,8 @@ Use [rectangular cloth](simulation.md#draping-a-cloth) for a single sheet
 with its built-in pins and simple colliders. The garment solver accepts
 your own indexed triangles, seams and physical welds.
 
+For a directional material, [assign warp, weft and shear](weave.md) after binding.
+
 ## Cut and join a sleeve
 
 ```goose

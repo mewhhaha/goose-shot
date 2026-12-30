@@ -2,6 +2,7 @@
 // welds only. Two panels can touch while retaining independent particles.
 namespace garment;
 import .rig;
+import .garment_grain;
 import .layer;
 import dictionary;
 
@@ -25,7 +26,7 @@ struct Seam {
     strength: f32 = 1.0,
     close_time: f32 = 0.0,
 }
-enum Status { Ok, BadMesh, BadWeld, BadFabric, BadPin, BadMotion, BadDetail, Nonmanifold,
+enum Status { Ok, BadMesh, BadWeld, BadFabric, BadPin, BadMotion, BadDetail, Nonmanifold, BadGrain,
               Orientation, Boundary, Duplicate, Length, Unstable, BadCollider }
 struct Report {
     status: Status = Status.Ok,
@@ -61,6 +62,8 @@ root struct State {
     particles: Particle[>..] = [],
     edges: Edge[>..] = [],
     bends: Bend[>..] = [],
+    threads: Thread[>..] = [],
+    hinges: Hinge[>..] = [],
     stitches: Stitch[>..] = [],
     faces: int3[>..] = [],       // particle triangles
     indices: i32[>..] = [],      // render vertex -> particle
@@ -329,6 +332,8 @@ fn bind(out: State&, rest: const Mesh&, settings: Settings = Settings {},
     out.particles.append(s.particles);
     out.edges.clear();
     out.edges.append(s.edges);
+    out.threads.clear();
+    out.hinges.clear();
     out.bends.clear();
     out.bends.append(s.bends);
     out.stitches.clear();

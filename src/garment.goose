@@ -1,5 +1,5 @@
 namespace garment;
-import .garment_bind;
+import .garment_weave;
 
 fn project(points: float3[:], particles: const Particle[:], a: i32, b: i32, rest: f32, amount: f32) {
     let wa = particles[a].movable;
@@ -25,6 +25,8 @@ fn predict(s: State&) {
     let cfg = s.settings;
     let dt: f32 = 1.0/cfg.hz;
     let travel = dt/(1+cfg.fabric.damping*dt);
+    for &t in s.threads { t.lambda = float3_0; }
+    for &h in s.hinges { h.lambda = 0; }
     for &p,i in s.particles {
         p.movable = if p.fixed { 0.0 } else { p.inverse };
         s.work[i] = if p.fixed { p.rest } else { s.current[i]+(p.velocity+cfg.acceleration*dt)*travel };
@@ -36,14 +38,17 @@ fn relax(s: State&, pass: i64, strain_threshold: f32 = 0) {
     let fabric = s.settings.fabric;
     let x = s.work[..];
     let particles = s.particles[..];
-    for i in s.edges.len {
-        let e .= s.edges[if reverse { s.edges.len-1-i } else { i }];
-        project(x,particles,e.a,e.b,e.rest,fabric.stretch);
-    }
-    if fabric.bend > 0 {
-        for i in s.bends.len {
-            let e = s.bends[if reverse { s.bends.len-1-i } else { i }];
-            project(x,particles,e.a,e.b,e.rest,fabric.bend);
+    if s.threads.len > 0 { project_weave(s,reverse); }
+    else {
+        for i in s.edges.len {
+            let e .= s.edges[if reverse { s.edges.len-1-i } else { i }];
+            project(x,particles,e.a,e.b,e.rest,fabric.stretch);
+        }
+        if fabric.bend > 0 {
+            for i in s.bends.len {
+                let e = s.bends[if reverse { s.bends.len-1-i } else { i }];
+                project(x,particles,e.a,e.b,e.rest,fabric.bend);
+            }
         }
     }
     join_seams(s);
@@ -158,6 +163,7 @@ fn coarse(out: Mesh&, s: const State&, rest: bool) -> bool {
 fn surface(out: Mesh&, s: const State&) -> bool { coarse(out,s,false) }
 
 fn bytes(s: const State&) -> i64 {
+    bytes_of(s.threads[..]).len + bytes_of(s.hinges[..]).len +
     bytes_of(s.particles[..]).len + bytes_of(s.edges[..]).len + bytes_of(s.bends[..]).len +
     bytes_of(s.stitches[..]).len + bytes_of(s.faces[..]).len + bytes_of(s.indices[..]).len +
     bytes_of(s.triangles[..]).len + bytes_of(s.normals[..]).len + bytes_of(s.uvs[..]).len +
