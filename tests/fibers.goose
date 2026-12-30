@@ -110,6 +110,12 @@ fn cloth() {
         print("cloth z ",z," red ",fuzz.x,"  control ",control.x);
         assert(fuzz.x > 2*control.x && fuzz.x > fuzz.y && fuzz.y > fuzz.z);
     }
+    // With no diffuse or Fresnel reflection, the cloth lobe can be the
+    // only source of light. It must still be shaded.
+    s.materials[0].ior = 1;
+    s.materials[0].albedo = float3_0;
+    render(s,Render { width:33,height:33,spp:1 },pixels);
+    assert(pixels[pixels.len/2].x > 0.1);
 }
 
 // Independently integrate the reflected energy and the probability that
