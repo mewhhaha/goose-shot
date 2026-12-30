@@ -93,6 +93,16 @@ fn limits() {
     assert(normal_bake::project(out,source,target,cfg,at(v(0,0,0.001))) == "");
     assert(out.stats.missed == 256 && out.stats.padded == 0);
     assert(normal_bake::project(out,source,target,cfg) == "" && out.stats.hits == 256);
+    // Extending one direction must never silently open the opposite side.
+    cfg.inward = 1000000;
+    assert(normal_bake::project(out,source,target,cfg,at(v(0,0,0.00005))) == "");
+    assert(out.stats.missed == 256);
+    cfg.inward = 0;
+    cfg.outward = 1000000;
+    assert(normal_bake::project(out,source,target,cfg,at(v(0,0,-0.00005))) == "");
+    assert(out.stats.missed == 256);
+    cfg.inward = 0.125;
+    cfg.outward = 0;
     // Opposite winding and coincident back walls must never win a hit.
     for &f in source.faces { swap(f.y,f.z); }
     assert(normal_bake::project(out,source,target,cfg) == "" && out.stats.missed == 256);
@@ -104,6 +114,10 @@ fn limits() {
     assert(missing == -1 && err != "" && out.stats.missed == 256);
     assert(empty.texels.len == 0 && empty.materials[1].normal_texture == -1);
     empty.instances[0].transform = Transform {};
+    empty.materials[1].unlit_base = true;
+    let _,unlit = normal_bake::bake(empty,out,0,1,cfg);
+    assert(unlit != "" && empty.textures.len == 0);
+    empty.materials[1].unlit_base = false;
     empty.materials[1].uv_offset = float2_1;
     let _,bad = normal_bake::bake(empty,out,0,1,cfg);
     assert(bad != "" && empty.textures.len == 0);
@@ -143,7 +157,46 @@ fn variants() {
     assert(bad != "" && s.materials[1].normal_texture == -1);
 }
 
+// A scaled parent rotates this target into a shear. Its two triangles
+// have different local tangent directions at the shared diagonal.
+fn shear() {
+    var low = Mesh {};
+    panel(low);
+    low.positions[3].y += 0.7;
+    var high = Mesh {};
+    rectangle(high,float3_0,v(10,0,0),v(0,10,0));
+    let z = v(0,0,1);
+    let n = normalize(v(0.7,0.2,1));
+    for &p in high.normals { p = n; }
+    let scale = v(3,1,1);
+    let turn = spin(z,0.6);
+    var scene = Scene {};
+    instance(scene,add_mesh(scene,high),Transform {},Material {});
+    instance(scene,add_mesh(scene,low),Transform {},Material {});
+    add_node(scene,-1,Transform {},"High",0);
+    let parent = add_node(scene,-1,Transform { scale:scale });
+    add_node(scene,parent,Transform { rotation:turn },"Low",1);
+    assert(save_scene(scene,"build/tests/project-shear.glb") == "");
+    var s = Scene {};
+    assert(load_scene(s,"build/tests/project-shear.glb") == "");
+    let node = s.nodes[find_node(s,"Low")];
+    assert(node.source_mesh >= 0);
+    let source = s.nodes[find_node(s,"High")].instance_id;
+    var out = normal_bake::Result {};
+    let _,err = normal_bake::bake(s,out,source,node.instance_id,normal_bake::Settings { width:1,height:1 });
+    assert(err == "" && out.stats.hits == 1);
+    // The exported tangent averages unit directions weighted by local area.
+    let tangent = normalize(rotate(turn,v(1,0,0)+normalize(v(1,0.7,0))*1.7)*scale);
+    let q = out.pixels[0]*2-float3_1;
+    // panel() stores texture V downward, giving the tangent a negative sign.
+    let actual = tangent*q.x - cross(z,tangent)*q.y + z*q.z;
+    print("Sheared chart normal error ",length(n-actual));
+    assert(length(n-actual) < 1e-5);
+    assert(save_scene(s,"build/tests/project-shear.glb") == "");
+}
+
 fn main() {
+    shear();
     variants();
     fixture();
     limits();

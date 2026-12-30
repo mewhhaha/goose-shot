@@ -33,7 +33,7 @@ fn main() {
 
 For separate local coordinate systems, pass the source and target transforms as the last two arguments to `normal_bake::project`. The target must have disjoint UV islands in the unit square. Choose `uv_set: 1` for `TEXCOORD_1`. Split vertices on mirrored seams so every corner of a triangle uses the same handedness.
 
-For existing scene instances use `let id,err = normal_bake::bake(scene,result,high_id,low_id,cfg);`. These IDs index `scene.instances`. Both placements are included. Success binds the map at unit strength to the target, copying a shared material when necessary. Use the default material outside variant previews, with identity UV scale, offset and rotation. An error leaves the scene unchanged. This convenience call keeps the source in the scene.
+For existing scene instances use `let id,err = normal_bake::bake(scene,result,high_id,low_id,cfg);`. These IDs index `scene.instances`. Both placements are included. Success binds the map at unit strength to the target, copying a shared material when necessary. Use a lit default material outside variant previews, with identity UV scale, offset and rotation. An error leaves the scene unchanged. This convenience call keeps the source in the scene.
 
 ## Tune projection
 
@@ -50,5 +50,7 @@ Use the source's geometric detail and vertex normals. Existing source bump textu
 The map is **linear**. Decode each channel with `2 * value - 1`. Red is the tangent component, green points along the positive bitangent (glTF +Y), and blue points along the shading normal. Do not apply an sRGB transfer curve. Flip green only for a consumer using the opposite convention.
 
 The baker uses the glTF writer's area-weighted tangent accumulation for the selected UV set. It transforms normals by inverse transpose and tangents by the linear transform, then orthogonalizes the interpolated tangent against the shading normal. The bitangent uses `cross(N,T) * TANGENT.w` with an extra sign reversal for a reflected instance. The CPU film renderer derives per-triangle UV gradients, so smoothly curved charts can differ slightly from the exported per-vertex frame.
+
+When a parent scale and child rotation introduce shear, scene baking uses the original local tangents and transforms them by the full node matrix. This matches the exported hierarchy. Recomputing tangents on a flattened mesh can change their direction at shared vertices.
 
 The [independent reader](../tests/normal_bake_export.py) decodes the GLB and PNG from [the bevel test](../tests/normal_bake.goose), reconstructs both mirrored islands under a reflected nonuniform scale and compares every covered sample with normals derived from the source positions.

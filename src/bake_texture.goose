@@ -226,6 +226,14 @@ fn bake_texture(s: Scene&, instance_id: i64, width: i64, height: i64,
     m.uv_scale = float2_1;
     m.uv_offset = float2_0;
     m.uv_rotation = 0.0;
+    atlas::bind_material(s,instance_id,m);
+    return id, "";
+}
+
+// Keep texture edits on this instance even when the previous material
+// is referenced only by an inactive variant on another placement.
+fn atlas::bind_material(s: Scene&, instance_id: i64, m: Material) {
+    let obj = s.instances[instance_id];
     var shared = false;
     for other, i in s.instances {
         if i != instance_id && (other.material == obj.material || other.original == obj.material) {
@@ -242,5 +250,4 @@ fn bake_texture(s: Scene&, instance_id: i64, width: i64, height: i64,
     } else {
         s.materials[obj.material] = m;
     }
-    return id, "";
 }

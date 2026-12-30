@@ -62,13 +62,17 @@ fn cast(w: const World&, tree: const Tree&, p: double3, normal: float3,
         inward: f64, outward: f64, min_cos: f32 = 0) -> Contact {
     var hit = Contact {};
     let dir = normalize(wide(normal));
-    var limit = max(inward,outward);
-    let epsilon = 1e-10*limit;
+    // Each directional bound needs its own tolerance. Otherwise a long
+    // outward ray also accepts hits behind a zero inward limit.
+    let rounding = 1e-14*min(1.0,max(inward,outward));
+    let back = inward*(1+1e-10)+rounding;
+    let front = outward*(1+1e-10)+rounding;
+    var limit = max(back,front);
     var i: i32 = 0;
     while i < tree.nodes.len {
         let node .= tree.nodes[i];
-        var lo = -min(limit,inward)-epsilon;
-        var hi = min(limit,outward)+epsilon;
+        var lo = -min(limit+rounding,back);
+        var hi = min(limit+rounding,front);
         if !slab(p.x,dir.x,node.lo.x,node.hi.x,lo,hi) ||
            !slab(p.y,dir.y,node.lo.y,node.hi.y,lo,hi) ||
            !slab(p.z,dir.z,node.lo.z,node.hi.z,lo,hi) {
@@ -97,7 +101,7 @@ fn cast(w: const World&, tree: const Tree&, p: double3, normal: float3,
             let v0 = dot(dir,q)/denom;
             if v0 < -1e-10 || u+v0 > 1+1e-10 { continue; }
             let t = dot(ac,q)/denom;
-            if t < -inward-epsilon || t > outward+epsilon || abs(t) > limit+epsilon { continue; }
+            if t < -back || t > front || abs(t) > limit { continue; }
             if hit.face >= 0 && abs(t) >= limit && (abs(t) > limit || face.object >= hit.face) { continue; }
             let w0 = 1-u-v0;
             let source = a.n*(w0 as f32)+b.n*(u as f32)+c.n*(v0 as f32);

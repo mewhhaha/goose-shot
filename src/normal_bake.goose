@@ -36,7 +36,8 @@ struct Corner {
     x: f64, y: f64, p: float3, normal: float3, tangent: float3, sign: f32,
 }
 
-fn corners(dst: Corner[>..]&, target: const Mesh&, cfg: Settings, xf: Transform) -> const u8[:] {
+fn corners(dst: Corner[>..]&, target: const Mesh&, cfg: Settings, xf: Transform,
+           world: float4x4) -> const u8[:] {
     let range = asset::whole_mesh(target);
     let issue = asset::check_mesh(target,range);
     if issue != "" { return issue; }
@@ -45,14 +46,21 @@ fn corners(dst: Corner[>..]&, target: const Mesh&, cfg: Settings, xf: Transform)
     if second && !range.has_uv1 { return "normal bake needs TEXCOORD_1"; }
     var sums: asset::TangentSum[>..] = [];
     asset::tangent_sums(target,range,sums,second);
-    let flip = ((xf.scale.x < 0) != (xf.scale.y < 0)) != (xf.scale.z < 0);
+    let shear = world != float4x4_identity;
+    let linear = to3x3(world);
+    let det = determinant(linear);
+    if !is_finite(det) || det == 0 { return "invalid normal bake target matrix"; }
+    let inverse_t = transpose(inverse(linear));
+    let flip = if shear { det < 0 } else { ((xf.scale.x < 0) != (xf.scale.y < 0)) != (xf.scale.z < 0) };
     let rotation = normalize(xf.rotation);
     for &sum,i in sums {
         let local = asset::unit_normal(target.normals[i]);
         let frame = asset::tangent_frame(local,sum);
-        let t = rotate(rotation,v(frame.x,frame.y,frame.z)*xf.scale);
-        let n = rotate(rotation,local/xf.scale);
-        let p = rotate(rotation,target.positions[i]*xf.scale)+xf.translation;
+        let axis = v(frame.x,frame.y,frame.z);
+        let t = if shear { mul(linear,axis) } else { rotate(rotation,axis*xf.scale) };
+        let n = if shear { mul(inverse_t,local) } else { rotate(rotation,local/xf.scale) };
+        let p = if shear { mul(linear,target.positions[i])+xyz(world[3]) }
+                else { rotate(rotation,target.positions[i]*xf.scale)+xf.translation };
         let uv = if second { target.uvs1[i] } else { target.uvs[i] };
         if !(uv.x >= 0 && uv.x <= 1 && uv.y >= 0 && uv.y <= 1) { return "normal bake needs UVs in [0,1]"; }
         if !mesh_finite(p) || !mesh_positive(length_sq(t)) || !mesh_positive(length_sq(n)) {
@@ -130,6 +138,11 @@ fn raster(out: Result&, w: const World&, tree: const Tree&,
 // coordinates into the same space. Projection limits use world units.
 fn project(out: Result&, source: const Mesh&, target: const Mesh&, cfg: Settings = Settings {},
            source_transform: Transform = Transform {}, target_transform: Transform = Transform {}) -> const u8[:] {
+    project_chart(out,source,target,cfg,source_transform,target_transform,float4x4_identity)
+}
+
+fn project_chart(out: Result&, source: const Mesh&, target: const Mesh&, cfg: Settings,
+                 source_transform: Transform, target_transform: Transform, world: float4x4) -> const u8[:] {
     out.settings = cfg;
     out.stats = Stats {};
     out.pixels.clear();
@@ -140,7 +153,7 @@ fn project(out: Result&, source: const Mesh&, target: const Mesh&, cfg: Settings
         return "invalid normal bake dimensions or limits";
     }
     var vertices: Corner[>..] = [];
-    let err = corners(vertices,target,cfg,target_transform);
+    let err = corners(vertices,target,cfg,target_transform,world);
     if err != "" { return err; }
     var w = World {};
     var tree = Tree {};
@@ -172,6 +185,7 @@ fn bake(s: Scene&, out: Result&, source_id: i64, target_id: i64,
     if low.original >= 0 { return -1,"restore the target default before normal baking"; }
     if low.material < 0 || low.material >= s.materials.len { return -1,"invalid target material"; }
     var mat = s.materials[low.material];
+    if mat.unlit_base { return -1,"normal baking needs a lit target material"; }
     if mat.uv_scale != float2_1 || mat.uv_offset != float2_0 || mat.uv_rotation != 0 {
         return -1,"normal bake requires an identity material UV transform";
     }
@@ -179,9 +193,28 @@ fn bake(s: Scene&, out: Result&, source_id: i64, target_id: i64,
     var target = Mesh {};
     let src = extract_mesh(source,s,high.mesh);
     if src != "" { return -1,src; }
-    let dst = extract_mesh(target,s,low.mesh);
+    // Imported hierarchies with shear have a flattened render mesh, but
+    // glTF writes the original local tangents under the full node matrix.
+    // Averaging tangent directions after a shear gives a different frame.
+    var mesh = low.mesh;
+    var world = float4x4_identity;
+    for &node,i in s.nodes {
+        if node.instance_id != target_id || node.source_mesh < 0 { continue; }
+        var chain: float4x4[>..] = [];
+        for &entry,j in s.nodes[..i+1] {
+            if entry.parent < -1 || entry.parent >= j || !asset::valid_transform(entry.local) {
+                return -1,"invalid normal bake node hierarchy";
+            }
+            let local = asset::matrix(entry.local);
+            chain.push(if entry.parent < 0 { local } else { mul(chain[entry.parent],local) });
+        }
+        mesh = node.source_mesh;
+        world = chain[i];
+        break;
+    }
+    let dst = extract_mesh(target,s,mesh);
     if dst != "" { return -1,dst; }
-    let err = project(out,source,target,cfg,high.transform,low.transform);
+    let err = project_chart(out,source,target,cfg,high.transform,low.transform,world);
     if err != "" { return -1,err; }
     if out.stats.hits == 0 { return -1,"no source points within normal bake limits"; }
     let id,issue = texture_linear(s,cfg.width,cfg.height,out.pixels);
@@ -189,20 +222,6 @@ fn bake(s: Scene&, out: Result&, source_id: i64, target_id: i64,
     mat.normal_texture = id;
     mat.uv_sets.normal = cfg.uv_set;
     mat.normal_scale = 1;
-    var shared = false;
-    for item,i in s.instances {
-        if i != target_id && (item.material == low.material || item.original == low.material) { shared = true; break; }
-    }
-    for variant in s.variant_maps {
-        if variant.material == low.material { shared = true; break; }
-    }
-    if shared {
-        let copy = add_material(s,mat);
-        s.instances[target_id].material = copy;
-        if low.material < s.material_names.len {
-            s.material_names.resize(s.materials.len,LookName {});
-            s.material_names[copy] = s.material_names[low.material];
-        }
-    } else { s.materials[low.material] = mat; }
+    atlas::bind_material(s,target_id,mat);
     return id,"";
 }

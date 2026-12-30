@@ -131,6 +131,29 @@ def check():
     assert signs == {-1, 1} and len(seen) == 112**2 and 3500 < bevel < 4500
     print(f"Reconstructed {bevel} bevel texels on mirrored islands, maximum normal error {worst:.6f}")
 
+    # The center lies on the shared diagonal. Read its tangent from the
+    # exported local mesh and apply the two node transforms in order.
+    doc, data = unpack(Path("build/tests/project-shear.glb"))
+    high_node, parent, low_node = doc["nodes"]
+    hi, = doc["meshes"][high_node["mesh"]]["primitives"]
+    lo, = doc["meshes"][low_node["mesh"]]["primitives"]
+    tangents = attribute(lo, "TANGENT")
+    assert tangents[1] == tangents[2]
+    t = rotate(low_node["rotation"], tangents[1][:3])
+    t = unit(tuple(x*k for x, k in zip(t, parent["scale"])))
+    n = (0, 0, 1)
+    bitangent = scale(cross(n, t), tangents[1][3])
+    slot = doc["materials"][lo["material"]]["normalTexture"]
+    image = doc["images"][doc["textures"][slot["index"]]["source"]]
+    view = doc["bufferViews"][image["bufferView"]]
+    start = view.get("byteOffset", 0)
+    row, = decode_png(data[start:start+view["byteLength"]], 3)
+    r, g, b = [v/127.5-1 for v in row]
+    actual = unit(add(add(scale(t, r), scale(bitangent, g)), scale(n, b)))
+    error = dist(actual, attribute(hi, "NORMAL")[0])
+    assert error < .008, error
+    print(f"Reconstructed sheared hierarchy with normal error {error:.6f}")
+
 
 if __name__ == "__main__":
     check()
