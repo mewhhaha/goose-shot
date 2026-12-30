@@ -55,6 +55,14 @@ def check(project):
     assert error("orbit", "--lint", "--bad", "42", "--json")["code"] == "unknown_option"
     missing = error("orbit", "--input", "missing.glb", "--lint", "--json")
     assert missing["option"] == "--input" and missing["value"] == "missing.glb"
+    missing_ply = error("game/ply", "--lint", "--json", "--input", "missing.ply")
+    assert (missing_ply["code"], missing_ply["option"], missing_ply["value"]) == (
+        "input_error", "--input", "missing.ply")
+    (project / "triangle.ply").write_bytes(Path("readers/triangle.ply").read_bytes())
+    for key, value in [("--variant", "unknown"), ("--input-camera", "7")]:
+        result = error("game/ply", "--input", "triangle.ply", key, value, "--at", "f2", "--lint", "--json")
+        assert (result["code"], result["frame"], result["option"], result["value"]) == (
+            "invalid_pose", 2, key, value)
     maps = error("orbit", "--lint", "--json", "--map", "0=missing.png", "--map", "1=unused.png")
     assert (maps["option"], maps["value"]) == ("--map", "0=missing.png")
     for extra in [("--still", "no.png"), ("--stills", "no"), ("--export", "no.glb"),
@@ -106,6 +114,7 @@ fn main() {
 
 
 if __name__ == "__main__":
+    Path("build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir="build") as directory:
         check(Path(directory).resolve())
     print("JSON controls, lint, option errors, authored poses and compiler diagnostics passed")
