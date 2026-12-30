@@ -133,7 +133,7 @@ fn test_glass() {
     let m .= s.materials[0];
     let f = finish(m);
     var lut = Energy {};
-    prepare_energy(lut,f.rough);
+    prepare_energy(lut);
     let n = v(0,0,1);
     let wo = unit(v(1,0,0.4));
     let weights = lobes(m,f,wo.z);

@@ -375,6 +375,20 @@ a pose measurement omit shutter sampling, exports and other output modes.
 
 ## Rendering and parallelism
 
+The compiler embeds [the GGX reflectance table](../src/ggx.f32) in each
+film. Its 28 roughness rows and 28 viewing angles depend only on the
+material model. The first lit pose unpacks all 6,272 bytes, so later
+materials and roughness maps can use the same values. The
+[regression test](../tests/energy.goose) recomputes all 784 entries
+with 512 samples each and checks every bit. To regenerate and verify the
+two little-endian floats per entry after editing the integral, run
+
+```sh
+./scripts/build tests/energy.goose
+build/energy --allow-files . -- --write
+cmp build/ggx.f32 src/ggx.f32
+```
+
 The CPU renderer transforms indexed vertices once per pose. It clips and bins projected triangles in strips of 16 rows and computes perspective-correct surface points. A fixed pinhole camera can reuse projected edges across all spatial samples. For a finite aperture it reprojects from each lens position. A binned bounding-volume hierarchy handles secondary rays. A single fixed point light can use an angular index with conservative coverage bounds and exact candidate tests.
 
 On large scenes entirely above or below one point light, workers build independent horizontal bands of the shadow grid. The parent sets up the camera, materials and output buffer while the other workers start on the grid. A triangle can skip a shadow test only when every band it covers rules out all blockers. If the grid exceeds its work or storage limit, the renderer uses the scene hierarchy instead.

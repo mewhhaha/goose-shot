@@ -3,6 +3,7 @@
 // The directional albedo integral follows the isotropic case of Bloodshot's
 // bsdf.c (see NOTICE) so the reflectance of rough surfaces stays comparable.
 import .world;
+import binary;
 
 let INV_PI: f32 = 0.31830988618;
 
@@ -44,58 +45,20 @@ fn finish(m: const Material&) -> Finish {
                     m.clearcoat, sq(sq(max(0.02, m.coat_roughness))), d > 0.0 || m.metallic > 0.0 };
 }
 
-// 28 elevation knots, denser near grazing. Only rows actually used by
-// this scene are integrated. The table is shared by all workers and rays.
-root struct Energy {
-    data: float2[>..] = [],
-    ready: bool[28] = [false; 28],
-    disk: float2[>..] = [],
-}
+// The directional albedo integral depends only on roughness and elevation.
+// Regenerate all 28x28 knots with tests/energy.goose. Keep the two f32s
+// per knot in a flat, tightly packed table inside the standalone film.
+let GGX_BYTES = embed_file("ggx.f32");
+root struct Energy { data: float2[>..] = [] }
 
-fn integrate_row(lut: Energy&, row: i64) {
-    if lut.ready[row] { return; }
-    if lut.disk.len == 0 {
-        lut.data.resize(28*28, float2_0);
-        for i in 512 {
-            var j = i;
-            var rev = 0;
-            for k in 9 { rev = (rev << 1) | (j & 1); j >>= 1; }
-            let angle = TAU * (i + 0.5) / 512.0;
-            let r = sqrt((rev + 0.5) / 512.0);
-            lut.disk.push(float2 { (trig::cos(angle)*r) as f32, (trig::sin(angle)*r) as f32 });
-        }
+fn prepare_energy(lut: Energy&) {
+    if lut.data.len > 0 { return; }
+    assert(GGX_BYTES.len == 28*28*8);
+    for i in 28*28 {
+        let a = binary::f32_of_bits(binary::u32le(GGX_BYTES,i*8));
+        let b = binary::f32_of_bits(binary::u32le(GGX_BYTES,i*8+4));
+        lut.data.push(float2 { a,b });
     }
-    let r: f32 = row;
-    let a = max(0.0004, sq(r / 27.0));
-    for i in 28 {
-        let k: f32 = i;
-        let vz = max(0.0001, sq(k / 27.0));
-        let vy = sqrt(1.0 - vz*vz);
-        let s = unit(v(0, vy*a, vz));
-        let weight = 0.5 * (1.0 + s.z);
-        var all: f32 = 0.0;
-        var edge: f32 = 0.0;
-        for p in lut.disk {
-            let y = lerp(sqrt(max(0.0, 1.0 - p.x*p.x)), p.y, weight);
-            let z = sqrt(max(0.0, 1.0 - p.x*p.x - y*y));
-            let h = unit(v(-a*p.x, a*(s.y*z - s.z*y), max(0.0, s.y*y + s.z*z)));
-            let vh = vy*h.y + vz*h.z;
-            let lz = 2.0 * vh * h.z - vz;
-            if lz > 0.0 {
-                let g = smith(lz, a*a);
-                all += g;
-                edge += g * fifth(1.0 - cosine(vh));
-            }
-        }
-        lut.data[row*28+i] = float2 { all * 0.001953125, edge * 0.001953125 };
-    }
-    lut.ready[row] = true;
-}
-
-fn prepare_energy(lut: Energy&, rough: f32) {
-    let j = min(26, (rough * 27.0) as! i64);
-    integrate_row(lut, j);
-    integrate_row(lut, j+1);
 }
 
 fn energy(lut: const Energy&, nv: f32, rough: f32) -> float2 {

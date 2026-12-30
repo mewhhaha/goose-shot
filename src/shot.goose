@@ -64,8 +64,7 @@ fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], 
     return save_rgb(path, target.width, target.height, bytes, display.curve != Curve.Linear);
 }
 
-// Directional albedo depends only on roughness and viewing angle. Reuse
-// the integral across a film, including shutter samples and random seeks.
+// Unpack the embedded directional albedo table once for the whole film.
 var film_energy = Energy {};
 
 // Render a validated scene without the CLI. Result is camera-linear RGB.

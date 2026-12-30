@@ -1,7 +1,8 @@
 Goose Shot
 
 The Celadon study in examples/celadon.goose, portions of the GGX
-directional albedo calculation in src/bsdf.goose and the single-ray
+directional albedo calculation in src/bsdf.goose, src/ggx.f32 and
+tests/energy.goose, and the single-ray
 diagnostic in bench/bloodshot/center.c are adapted from
 Bloodshot, https://github.com/anomalyco/bloodshot at revision
 c5612c0df46951f28f5bdbe543177db1345400e1.

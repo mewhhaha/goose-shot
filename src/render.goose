@@ -112,17 +112,11 @@ fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, sha
         shaders.suns.push(disk);
     }
     shaders.finishes.clear();
+    prepare_energy(lut);
     let point = s.suns.len == 0 && s.lights.len == 1 && s.lights[0].u == float3_0;
     for &m in s.materials {
         let f = finish(m);
         shaders.finishes.push(f);
-        prepare_energy(lut, f.rough);
-        if m.metallic_roughness_texture >= 0 {
-            // A packed map may attenuate the roughness to any value
-            // below its factor. Finish the lookup before shading starts.
-            let last = min(27, (f.rough*27.0) as! i64 + 1);
-            for row in last+1 { integrate_row(lut,row); }
-        }
         if point && cfg.bounces == 1 && s.textures.len == 0 && shading_rate(cfg) == 1 {
             make_terms(shaders.terms, f, lut);
         }
