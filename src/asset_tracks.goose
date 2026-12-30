@@ -18,7 +18,7 @@ fn key_rotation(q: floatq) -> floatq {
 }
 
 fn transform_targets(s: const Scene&, times: const f32[:], poses: const Transform[:],
-                     targets: TransformTarget[>..]&) -> const u8[:] {
+                     targets: TransformTarget[>..]&, match_start: bool = true) -> const u8[:] {
     if times.len < 2 { return "glTF animation needs at least two samples"; }
     var nodes: SceneNode[>..] = [];
     let problem = node_table(s,nodes);
@@ -57,7 +57,7 @@ fn transform_targets(s: const Scene&, times: const f32[:], poses: const Transfor
                 let r = key_rotation(q);
                 turned = r != initial && r != -initial;
             }
-            if frame == 0 && (moved || turned || scaled) {
+            if match_start && frame == 0 && (moved || turned || scaled) {
                 return "glTF animation must start at the base scene pose";
             }
             // An axis sign change would pass through a singular transform
