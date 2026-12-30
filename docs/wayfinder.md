@@ -54,6 +54,8 @@ func _ready() -> void:
 
 Use `shield.variants` for the menu. `shield.select("Tide")` applies a per-instance surface override and `shield.select("")` restores the imported default. Unknown names return false. A surface with no mapping for the chosen team reverts to its default. Invalid variant mappings fail before replacing the running model.
 
+On other props with [vertex paint](vertex_colors.md), Godot 4.7.2 can leave the color switch disabled after import. For mapped surfaces the adapter checks for vertex colors and reuses a local material copy when needed. This keeps painted and plain surfaces independent even if they share the same team material.
+
 | Cyan overlay | Pink overlay |
 | --- | --- |
 | ![Godot live cyan rim over teal enamel](wayfinder/godot-cyan.png) | ![Same Godot instance with a pink rim](wayfinder/godot-pink.png) |

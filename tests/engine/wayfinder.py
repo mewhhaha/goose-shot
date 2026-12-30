@@ -1,5 +1,6 @@
 """Load a baked team shield in Godot and optionally compare its moving light in Cycles."""
 import argparse
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -25,11 +26,30 @@ def film(*args):
 def variant_fixtures():
     raw = (BASE / "wayfinder.glb").read_bytes()
     size, = struct.unpack_from("<I", raw, 12)
-    suffix = raw[20+size:]
-    for problem in ("duplicate", "fractional", "unknown", "bad-material", "partial"):
+    for problem in ("duplicate", "fractional", "unknown", "bad-material", "partial", "painted"):
+        suffix = raw[20+size:]
         doc = json.loads(raw[20:20+size])
         mappings = doc["meshes"][0]["primitives"][0]["extensions"][EXT]["mappings"]
-        if problem == "partial":
+        if problem == "painted":
+            # Share the original materials between a plain and a painted
+            # surface. Only the new mesh has COLOR_0 and lacks a Tide mapping.
+            copy = deepcopy(doc["meshes"][0])
+            prim = copy["primitives"][0]
+            del prim["extensions"][EXT]["mappings"][0]
+            attrs = prim["attributes"]
+            n = doc["accessors"][attrs["POSITION"]]["count"]
+            rgb = bytes([124, 191, 212, 255]) * n
+            attrs["COLOR_0"] = len(doc["accessors"])
+            doc["accessors"].append(dict(bufferView=len(doc["bufferViews"]), componentType=5121,
+                                         count=n, type="VEC4", normalized=True))
+            doc["bufferViews"].append(dict(buffer=0, byteOffset=len(suffix)-8,
+                                            byteLength=len(rgb), target=34962))
+            doc["buffers"][0]["byteLength"] = len(suffix)-8 + len(rgb)
+            suffix = struct.pack("<I", doc["buffers"][0]["byteLength"]) + suffix[4:] + rgb
+            doc["nodes"][0]["children"].append(len(doc["nodes"]))
+            doc["nodes"].append(dict(name="Painted", mesh=len(doc["meshes"]), translation=[2, 0, 0]))
+            doc["meshes"].append(copy)
+        elif problem == "partial":
             # Selecting Tide must clear a previous Ember override if Tide
             # has no explicit mapping on this particular surface.
             del mappings[0]
@@ -45,6 +65,7 @@ def variant_fixtures():
 
 def godot(render):
     variant_fixtures()
+    sp.run(["node", HERE / "validate.cjs", VALIDATOR, BASE / "painted.glb"], check=True)
     for source in (Path("engine/godot/goose_variants.gd"), Path("examples/game/wayfinder.gdshader"),
                    HERE / "wayfinder.gd"):
         shutil.copyfile(source, BASE / source.name)
@@ -103,6 +124,7 @@ def check(render, blender):
     model = BASE / "wayfinder.glb"
     rig = BASE / "rig.glb"
     film("--at", "f0", "--export", model)
+    assert model.read_bytes() == Path("docs/wayfinder/wayfinder.glb").read_bytes()
     film("--range", "0:24", "--export-animation", rig, "--export-camera", "--export-lights")
     sp.run(["node", HERE / "validate.cjs", VALIDATOR, model, rig], check=True)
     original = [path.read_bytes() for path in (model, rig)]

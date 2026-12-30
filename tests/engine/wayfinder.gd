@@ -33,6 +33,20 @@ func runtime() -> void:
     check(partial.select("Ember") and other.get_active_material(0).resource_name == "Ember", "failed partial selection")
     check(partial.select("Tide") and other.get_surface_override_material(0) == null, "unmapped variant retained Ember")
     partial.free()
+    var mixed := Teams.new()
+    check(mixed.load_glb("res://painted.glb") == "", "missing painted surface")
+    var plain := mixed.model.get_node("Wayfinder/Enamel") as MeshInstance3D
+    var painted := mixed.model.get_node("Wayfinder/Painted") as MeshInstance3D
+    var first := painted.get_active_material(0)
+    for label in ["", "Ember", "Tide", "Ember", ""]:
+        check(mixed.select(label), "missing team on painted surface")
+        var a := plain.get_active_material(0) as BaseMaterial3D
+        var b := painted.get_active_material(0) as BaseMaterial3D
+        check(not a.vertex_color_use_as_albedo and b.vertex_color_use_as_albedo, "paint switch leaked or lost")
+        check(a.albedo_texture == b.albedo_texture and b.resource_name == ("Ember" if label == "Ember" else "Tide"),
+            "painted fallback changed team")
+        check(label == "Ember" or first == b, "paint switch made a new default material every time")
+    mixed.free()
     var original := face.get_active_material(0) as StandardMaterial3D
     check(original.resource_name == "Tide", "wrong default")
     check(prop.variants == PackedStringArray(["Tide", "Ember"]), "missing team")

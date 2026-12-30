@@ -13,6 +13,17 @@ var _slots: Array = []
 static func _index(value: Variant, count: int) -> bool:
     return typeof(value) in [TYPE_INT, TYPE_FLOAT] and value >= 0 and value < count and value == floor(value)
 
+static func _paint(material: Material, painted: bool, cache: Dictionary) -> Material:
+    # Godot 4.7.2 can preserve COLOR_0 with its material switch disabled.
+    # Painted and plain surfaces may share the same source material.
+    if not material is BaseMaterial3D or material.vertex_color_use_as_albedo == painted:
+        return material
+    if not cache.has(material):
+        var adapted := material.duplicate() as BaseMaterial3D
+        adapted.vertex_color_use_as_albedo = painted
+        cache[material] = adapted
+    return cache[material]
+
 static func _read(state: GLTFState, scene: Node3D, names: PackedStringArray, slots: Array) -> String:
     var data := state.json
     if not data.get("extensions") is Dictionary:
@@ -26,6 +37,7 @@ static func _read(state: GLTFState, scene: Node3D, names: PackedStringArray, slo
         names.append(entry.name)
     var nodes := state.get_nodes()
     var materials := state.get_materials()
+    var paint_cache := {}
     for i in data.nodes.size():
         var node = data.nodes[i]
         if not node.has("mesh"):
@@ -45,6 +57,10 @@ static func _read(state: GLTFState, scene: Node3D, names: PackedStringArray, slo
             var target := scene.get_node_or_null(path) as MeshInstance3D
             if not target or not target.mesh or target.mesh.get_surface_count() != primitives.size():
                 return "Variant primitives do not match the imported mesh."
+            var painted := bool(target.mesh.surface_get_format(j) & Mesh.ARRAY_FORMAT_COLOR)
+            var original := target.get_active_material(j)
+            var adapted := _paint(original, painted, paint_cache)
+            var fallback := target.get_surface_override_material(j) if adapted == original else adapted
             var overrides := {}
             for mapping in ext[EXT].mappings:
                 if not mapping is Dictionary or not _index(mapping.get("material"), materials.size()) or \
@@ -56,8 +72,8 @@ static func _read(state: GLTFState, scene: Node3D, names: PackedStringArray, slo
                 for v in mapping.variants:
                     if not _index(v, names.size()) or overrides.has(names[int(v)]):
                         return "Invalid or duplicate variant on primitive."
-                    overrides[names[int(v)]] = material
-            slots.append({"target":target, "surface":j, "materials":overrides})
+                    overrides[names[int(v)]] = _paint(material, painted, paint_cache)
+            slots.append({"target":target, "surface":j, "materials":overrides, "fallback":fallback})
     if slots.is_empty():
         return "No mapped mesh surfaces."
     return ""
@@ -80,8 +96,8 @@ func load_glb(path: String) -> String:
         model.free()
     model = scene
     _slots = slots
-    selected = ""
     variants = names
+    select("")
     add_child(model)
     return ""
 
@@ -92,6 +108,6 @@ func select(label: String) -> bool:
         if not is_instance_valid(slot.target) or not slot.target.mesh or slot.surface >= slot.target.mesh.get_surface_count():
             return false
     for slot in _slots:
-        slot.target.set_surface_override_material(slot.surface, slot.materials.get(label))
+        slot.target.set_surface_override_material(slot.surface, slot.materials.get(label, slot.fallback))
     selected = label
     return true
