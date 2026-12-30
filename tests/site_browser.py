@@ -1,5 +1,6 @@
 """Optional end-to-end checks for a locally served or deployed copy of the site."""
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -93,6 +94,48 @@ def game_assets(page, url):
     assert not page.is_visible(".shield-settings")
 
 
+def performance(page):
+    revision = page.get_attribute("#timing-data", "data-revision")
+
+    def cases(name):
+        return json.loads(Path(f"bench/results/{name}-{revision}.json").read_bytes())["runs"]
+
+    def compare(goose, blood, settings, seconds=False):
+        assert page.inner_text("#factor") == f"{blood/goose:.2f}×"
+        assert page.inner_text(".stats span") == settings
+        for selector, value in ((".ours", goose), (".theirs", blood)):
+            unit = f"{value:.3f} s" if seconds else f"{value:.2f} ms"
+            assert page.inner_text(selector+" strong") == unit
+        fraction = page.locator(".ours .track div").evaluate("el => parseFloat(el.style.width)")
+        assert abs(fraction - 100*goose/blood) < 0.001
+
+    for mode, field in (("warm", "median_ms"), ("first", "first_frame_ms")):
+        page.select_option("#workload", mode)
+        assert page.is_visible("#light-options") and not page.is_visible("#film-options")
+        for name in ("pottery", "skyline"):
+            page.select_option("#scene-choice", name)
+            for run in cases(name):
+                if run["mode"] == "rgb":
+                    cpus = run["cores"]
+                    page.select_option("#cpu-choice", str(cpus))
+                    page.select_option("#spp-choice", str(run["spp"]))
+                    compare(run["goose_shot"][field], run["bloodshot"][field],
+                            f"1080p · {cpus} CPU" + ("s" if cpus > 1 else ""))
+                    assert name.title() in page.inner_text("#method")
+    for mode, who in (("full", "goose_shot"), ("preview", "preview")):
+        page.select_option("#workload", mode)
+        assert page.is_visible("#film-options") and not page.is_visible("#light-options")
+        for name in ("celadon-move", "celadon"):
+            page.select_option("#frame-choice", name)
+            for run in cases(name):
+                page.select_option("#size-choice", run["size"])
+                compare(run[who]["median_s"], run["bloodshot"]["median_s"],
+                        run["size"].split("x")[1] + "p · 4 CPUs", seconds=True)
+                assert ("soften" in page.inner_text("#method")) == (mode == "preview")
+    page.select_option("#workload", "warm")
+    assert page.input_value("#scene-choice") == "skyline" and page.input_value("#spp-choice") == "4"
+
+
 def check(browser, url):
     errors = []
     context = browser.new_context(viewport={"width": 1280, "height": 720}, reduced_motion="reduce",
@@ -118,9 +161,7 @@ def check(browser, url):
     page.click("#copy")
     page.wait_for_function("document.querySelector('#copy span').textContent === 'Copied'")
     assert page.evaluate("navigator.clipboard.readText()") == page.text_content("#commands")
-    for mode, factor in (("first", "9.70×"), ("full", "1.91×"), ("preview", "11.73×"), ("warm", "12.40×")):
-        page.select_option("#workload", mode)
-        assert page.text_content("#factor") == factor
+    performance(page)
 
     page.click("[data-art=glide]")
     assert page.locator(".source").get_attribute("href").endswith("/docs/glide.goose")
@@ -189,6 +230,8 @@ def check(browser, url):
     assert page.is_visible("#shield-still") and page.is_visible("#shield-download")
     assert not page.is_visible(".shield-settings")
     assert page.locator(".asset-examples a[download]:visible").count() == 3
+    assert not page.is_visible("#workload") and not page.is_visible("#scene-choice")
+    assert page.is_visible("#method") and page.is_visible("#factor")
     page.close()
 
 
