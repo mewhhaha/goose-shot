@@ -305,6 +305,8 @@ dialog {
 }
 dialog::backdrop { background: #010308dc; backdrop-filter: blur(12px) }
 dialog video { display: block; width: 100%; aspect-ratio: 16/9; background: #000; object-fit: contain }
+.play-error { padding: 14px 20px; font-size: 15px }
+.play-error a { color: var(--accent); text-decoration: underline }
 .film-heading, .film-links { padding: 12px 20px; min-height: 66px; gap: 22px }
 .film-heading h2 { font-size: 25px }
 .film-heading span { color: var(--muted); font: 13px var(--mono) }

@@ -2,6 +2,9 @@
 
 [Play all twelve films in the showcase](https://mewhhaha.github.io/goose-shot/#showcase).
 Each film opens with links to its Goose source, a guide and the full-size still.
+Copy the address while a film is open to share it, as in
+[Tide](https://mewhhaha.github.io/goose-shot/#film/tide) or
+[the reel](https://mewhhaha.github.io/goose-shot/#reel).
 The [paper](../flight.goose) and [porcelain](../glide.goose) geese on the
 homepage are Goose scenes too.
 
