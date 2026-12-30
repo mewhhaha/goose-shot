@@ -40,6 +40,7 @@ inline fn balanced_samples(cfg: Render) -> bool {
 root struct Shading {
     emission_only: bool = false,
     has_emission: bool = false,
+    has_fibers: bool = false,
     plan: EdgeSetup[>..] = [],
     offsets: i32[>..] = [],
     order: i32[>..] = [],
@@ -121,7 +122,9 @@ fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, sha
     prepare_energy(lut);
     let point = s.suns.len == 0 && s.lights.len == 1 && s.lights[0].u == float3_0;
     shaders.has_emission = false;
+    shaders.has_fibers = false;
     for &m in s.materials {
+        if m.anisotropy > 0 || m.sheen_color != float3_0 { shaders.has_fibers = true; }
         if m.emission != float3_0 { shaders.has_emission = true; }
         let f = finish(m);
         shaders.finishes.push(f);
@@ -150,7 +153,7 @@ fn only_emission(s: const Scene&, cfg: Render) -> bool {
     if cfg.bounces == 1 && s.lights.len == 0 && s.suns.len == 0 { return true; }
     for &inst in s.instances {
         let m .= s.materials[inst.material];
-        if m.shader_id >= 0 || m.wear_layer >= 0 || m.albedo != float3_0 || m.ior != 1.0 || m.metallic != 0.0 ||
+        if m.sheen_color != float3_0 || m.shader_id >= 0 || m.wear_layer >= 0 || m.albedo != float3_0 || m.ior != 1.0 || m.metallic != 0.0 ||
            m.clearcoat != 0.0 || m.transmission != 0.0 { return false; }
     }
     true
@@ -296,10 +299,10 @@ fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGr
         // The BSDF path rejects reflected rays under the actual face,
         // so the panel estimator carries the full weight there.
         if paired && l.area > 0.0 && dot(pt.g,wi) > 0.0 {
-            let pdf = masked_density(weights,f,view.base_gv,view.coat_gv,nl,nh);
+            let pdf = masked_density(weights,f,view.base_gv,view.coat_gv,nl,nh,h);
             scale *= power_heuristic(1.0/(l.area*scale), pdf);
         }
-        let term = evaluate_view(f, view, nl, dot(wo,h), nh);
+        let term = evaluate_view(f, view, nl, dot(wo,h), nh,h);
         light.x += term.x*l.intensity.x*scale;
         light.y += term.y*l.intensity.y*scale;
         light.z += term.z*l.intensity.z*scale;
@@ -359,6 +362,9 @@ inline fn map_finish(look: Finish&, swatch: const Pigment&) {
     look.kd = swatch.albedo * ((1.0-swatch.metallic)*(1.0-swatch.transmission));
     look.rough = clamp(swatch.roughness,0.02,1.0);
     look.a2 = sq(sq(look.rough));
+    look.anisotropy = swatch.anisotropy;
+    look.sheen = swatch.sheen_color;
+    look.sheen_roughness = swatch.sheen_roughness;
     look.coat = swatch.clearcoat;
     look.coat_a2 = sq(sq(max(0.02,swatch.coat_roughness)));
 }
@@ -385,14 +391,19 @@ fn mapped_point(s: const Scene&, w: const World&, grid: const ShadowGrid&, lut: 
     let h = light_half(wi,wo);
     var look = shaders.finishes[mat];
     var glow = m.emission;
+    var grain = float2 { 1,0 };
     let mapped = s.colors.len > 0 || has_finish_maps(m);
     if mapped || m.emission_texture >= 0 {
         let swatch = sample_material(s,m,pt,wo);
         if mapped { map_finish(look,swatch); }
         glow = swatch.emission;
+        grain = swatch.direction;
+    }
+    if look.anisotropy > 0 {
+        brush_frame(look,m,w,id,n,grain);
     }
     let view = view_terms(look,lut,wo,clamp(dot(n,wo),0.00001,1.0));
-    let term = evaluate_view(look,view,nl,dot(wo,h),cosine(dot(n,h)));
+    let term = evaluate_view(look,view,nl,dot(wo,h),cosine(dot(n,h)),h);
     let scale = 1.0 / d2;
     v(glow.x + term.x*l.intensity.x*scale,
       glow.y + term.y*l.intensity.y*scale,
@@ -415,6 +426,7 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         let color = swatch.albedo;
         if mapped { map_finish(look,swatch); }
         if m.normal_texture >= 0 { pt.n = mapped_normal(s,m,w,id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,wo); }
+        if look.anisotropy > 0 { brush_frame(look,m,w,id,pt.n,swatch.direction); }
         let more = bounce+1 < cfg.bounces;
         let nv = dot(pt.n,wo);
         let view = view_terms(look,lut,wo,clamp(nv,0.00001,1.0));
@@ -525,7 +537,7 @@ fn primary_color(s: const Scene&, w: const World&, tree: const Tree&, grid: cons
 }
 
 inline fn smooth_receiver(m: const Material&) -> bool {
-    !has_finish_maps(m) && m.emission_texture < 0 && m.normal_texture < 0 && m.transmission <= 0.0 &&
+    m.anisotropy == 0 && m.sheen_color == float3_0 && !has_finish_maps(m) && m.emission_texture < 0 && m.normal_texture < 0 && m.transmission <= 0.0 &&
     m.roughness >= 0.12 && (m.clearcoat == 0.0 || m.coat_roughness >= 0.12)
 }
 
@@ -607,7 +619,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
         shade_blocks(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,out,weight,area);
         return;
     }
-    if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 && s.wear_layers.len == 0 && s.shader_bindings.len == 0 && s.colors.len == 0 && !cam.orthographic {
+    if cfg.pass == Pass.Beauty && !shaders.has_fibers && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 && s.wear_layers.len == 0 && s.shader_bindings.len == 0 && s.colors.len == 0 && !cam.orthographic {
         point_strip(s, grid, w.facets, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out,
                     weight, cfg.interpolate,area,shaders.has_emission,cfg.transparent);
         return;

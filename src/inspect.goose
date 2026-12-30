@@ -167,7 +167,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         // Hidden cards are absent only from the camera's acceleration structure.
         if tree.triangles.len < w.facets.len { build_tree(tree,w); prepare_masks(tree,w,s); }
         let key = ((y*cam.width+x) as u32) + seed;
-        let problem = probe_lights(reports,s,tree,m,color,pt,h.id,normal,toward_eye,reflected,key);
+        let problem = probe_lights(reports,s,w,tree,m,color,pt,h.id,normal,toward_eye,reflected,key);
         if problem.len > 0 { return problem; }
     }
     if as_json {
@@ -199,6 +199,14 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         format(line,",\"uv1\":[",pt.uv1.x,",",pt.uv1.y,"],\"occlusion\":",color.occlusion);
         format(line,",\"alpha\":",color.alpha);
         vector(line,"emission",color.emission);
+        if m.anisotropy > 0 || m.anisotropy_texture >= 0 {
+            format(line,",\"anisotropy\":",color.anisotropy,",\"anisotropy_rotation\":",m.anisotropy_rotation,
+                   ",\"anisotropy_direction\":[",color.direction.x,",",color.direction.y,"]");
+        }
+        if m.sheen_color != float3_0 {
+            let fuzz = color.sheen_color;
+            format(line,",\"sheen_color\":[",fuzz.x,",",fuzz.y,",",fuzz.z,"],\"sheen_roughness\":",color.sheen_roughness);
+        }
         format(line,",\"roughness\":",color.roughness,",\"metallic\":",color.metallic,
                ",\"clearcoat\":",color.clearcoat,",\"coat_roughness\":",color.coat_roughness,
                ",\"transmission\":",color.transmission,",\"ior\":",m.ior,",\"normal_scale\":",m.normal_scale);

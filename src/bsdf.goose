@@ -1,8 +1,9 @@
-// Isotropic GGX with Smith masking, Schlick Fresnel, a diffuse substrate,
+// GGX with Smith masking, Schlick Fresnel, a diffuse substrate,
 // and a dielectric top coat. All material colors and lights are linear RGB.
 // The directional albedo integral follows the isotropic case of Bloodshot's
 // bsdf.c (see NOTICE) so the reflectance of rough surfaces stays comparable.
 import .world;
+import .trig;
 import binary;
 
 let INV_PI: f32 = 0.31830988618;
@@ -34,6 +35,8 @@ inline fn masked_specular(gv: f32, nl: f32, nh: f32, a2: f32) -> f32 {
 struct Finish {
     f0: float3, kd: float3, a2: f32, dielectric: f32, tail: f32, rough: f32,
     coat: f32, coat_a2: f32, glossy: bool,
+    tangent: float3 = float3_0, bitangent: float3 = float3_0, anisotropy: f32 = 0,
+    sheen: float3 = float3_0, sheen_roughness: f32 = 0,
 }
 
 fn finish(m: const Material&) -> Finish {
@@ -42,7 +45,8 @@ fn finish(m: const Material&) -> Finish {
     let f0 = lerp(rgb(d), m.albedo, m.metallic);
     let kd = m.albedo * ((1.0 - m.metallic) * (1.0 - m.transmission));
     return Finish { f0, kd, sq(sq(rough)), d, min(1.0, d * 25.0), rough,
-                    m.clearcoat, sq(sq(max(0.02, m.coat_roughness))), d > 0.0 || m.metallic > 0.0 };
+                    m.clearcoat, sq(sq(max(0.02, m.coat_roughness))), d > 0.0 || m.metallic > 0.0,
+                    float3_0,float3_0,m.anisotropy,m.sheen_color,m.sheen_roughness };
 }
 
 // The directional albedo integral depends only on roughness and elevation.
@@ -88,7 +92,9 @@ fn view_terms(f: const Finish&, lut: const Energy&, wo: float3, nv: f32) -> View
     let compensation = (1.0 - e.x) / max(0.0001, e.x);
     let d = f.dielectric;
     let substrate = 1.0 - (1.0 + d * compensation) * (d*e.x + (1.0-d)*f.tail*e.y);
-    let base = if f.glossy { smith_denominator(nv,f.a2) } else { 0.0 };
+    let base = if !f.glossy { 0.0 }
+               else if f.anisotropy > 0 && f.tangent != float3_0 { brushed_mask(f,wo,nv) }
+               else { smith_denominator(nv,f.a2) };
     let coat = if f.coat > 0.0 { smith_denominator(nv,f.coat_a2) } else { 0.0 };
     ViewTerms { wo,nv,compensation,substrate,base,coat }
 }
@@ -99,8 +105,43 @@ fn evaluate(f: const Finish&, lut: const Energy&, nv: f32, nl: f32, vh: f32, nh:
     evaluate_view(f,view,nl,vh,nh)
 }
 
-fn evaluate_view(f: const Finish&, view: const ViewTerms&, nl: f32, vh: f32, nh: f32) -> float3 {
-    if !f.glossy && f.coat == 0.0 { return f.kd * (nl * INV_PI); }
+// glTF expands the base GGX width along the rotated tangent. The same
+// two widths govern scattering, direct lighting and MIS densities.
+inline fn brushed_width(f: const Finish&) -> f32 {
+    let a = sq(f.rough);
+    a+(1.0-a)*sq(f.anisotropy)
+}
+
+inline fn brushed_mask(f: const Finish&, dir: float3, mu: f32) -> f32 {
+    let x = brushed_width(f)*dot(dir,f.tangent);
+    let y = sq(f.rough)*dot(dir,f.bitangent);
+    mu+sqrt(mu*mu+x*x+y*y)
+}
+
+inline fn brushed_d(f: const Finish&, h: float3, nh: f32) -> f32 {
+    let ax = brushed_width(f);
+    let ay = sq(f.rough);
+    let d = sq(dot(h,f.tangent)/ax)+sq(dot(h,f.bitangent)/ay)+sq(nh);
+    INV_PI/max(1e-20,ax*ay*sq(d))
+}
+
+fn brushed_specular(f: const Finish&, view: const ViewTerms&, nl: f32, vh: f32, nh: f32, h: float3) -> f32 {
+    let gl = brushed_mask(f,h*(2*vh)-view.wo,nl);
+    return nl*brushed_d(f,h,nh)/max(1e-20,view.base_gv*gl);
+}
+
+// Charlie distribution (Estevez and Kulla) with Neubelt visibility.
+// Reduce the underlying layer at grazing angles before adding cloth fuzz.
+fn cloth_sheen(base: float3, f: const Finish&, nv: f32, nl: f32, nh: f32) -> float3 {
+    let power = 1.0/max(0.001,sq(f.sheen_roughness));
+    let d = (2.0+power)*0.5*INV_PI*trig::pow(max(0.0,1.0-nh*nh),0.5*power);
+    let response = d*nl/max(1e-10,4.0*(nl+nv-nl*nv));
+    let attenuate = 1.0-0.5*peak(f.sheen)*max(fifth(1.0-nl),fifth(1.0-nv));
+    base*attenuate+f.sheen*response
+}
+
+fn evaluate_view(f: const Finish&, view: const ViewTerms&, nl: f32, vh: f32, nh: f32, h: float3 = float3_0) -> float3 {
+    if !f.glossy && f.coat == 0.0 && f.sheen == float3_0 { return f.kd * (nl * INV_PI); }
     let p5 = fifth(1.0 - cosine(vh));
     let diffuse = max(0.0, min((1.0 - f.dielectric)*(1.0 - f.tail*p5), view.substrate));
     let kd = diffuse * nl * INV_PI;
@@ -110,7 +151,9 @@ fn evaluate_view(f: const Finish&, view: const ViewTerms&, nl: f32, vh: f32, nh:
     // Keep the per-channel operation order. A dielectric or neutral
     // metal needs only one evaluation of compensated Fresnel.
     if f.glossy {
-        let spec = masked_specular(view.base_gv, nl, nh, f.a2);
+        let spec = if f.anisotropy > 0 && f.tangent != float3_0 && h != float3_0 {
+            brushed_specular(f,view,nl,vh,nh,h)
+        } else { masked_specular(view.base_gv,nl,nh,f.a2) };
         let c = view.compensation;
         let r = f.f0.x;
         let g = f.f0.y;
@@ -125,9 +168,37 @@ fn evaluate_view(f: const Finish&, view: const ViewTerms&, nl: f32, vh: f32, nh:
             blue += (1.0 + b*c)*(b + (1.0-b)*p5)*spec;
         }
     }
+    if f.sheen != float3_0 {
+        let color = cloth_sheen(v(red,green,blue),f,view.nv,nl,nh);
+        red = color.x; green = color.y; blue = color.z;
+    }
     if f.coat <= 0.0 { return v(red,green,blue); }
     let coat = f.coat * (0.04 + 0.96 * p5);
     let highlight = coat * masked_specular(view.coat_gv,nl,nh,f.coat_a2);
     let k = 1.0 - coat;
     v(red*k + highlight, green*k + highlight, blue*k + highlight)
+}
+
+// Material direction is defined in the same tangent frame as a normal
+// map. The sign of UV area reverses the second axis on mirrored islands.
+fn brush_frame(f: Finish&, m: const Material&, w: const World&, id: i32, n: float3, grain: float2) {
+    let face = w.facets[id];
+    let a .= w.vertices[face.idx.x];
+    let b .= w.vertices[face.idx.y];
+    let c .= w.vertices[face.idx.z];
+    let second = if m.normal_texture >= 0 { m.uv_sets.normal == 1 }
+                 else { m.anisotropy_texture >= 0 && m.uv_sets.anisotropy == 1 };
+    let u = if second { w.uvs1[face.idx.y]-w.uvs1[face.idx.x] } else { b.uv-a.uv };
+    let v0 = if second { w.uvs1[face.idx.z]-w.uvs1[face.idx.x] } else { c.uv-a.uv };
+    let det = u.x*v0.y-u.y*v0.x;
+    if abs(det) < 1e-20 || !is_finite(det) { return; }
+    let t = (b.p-a.p)*v0.y-(c.p-a.p)*u.y;
+    let side: f32 = if det < 0 { -1 } else { 1 };
+    let tangent = unit(t-n*dot(t,n))*side;
+    if !finite3(tangent) || length_sq(tangent) < 0.5 { return; }
+    let bitangent = cross(n,tangent)*(if dot(n,face.normal) < 0 { -side } else { side });
+    let x = trig::cos(m.anisotropy_rotation);
+    let y = trig::sin(m.anisotropy_rotation);
+    f.tangent = tangent*(x*grain.x-y*grain.y)+bitangent*(y*grain.x+x*grain.y);
+    f.bitangent = cross(n,f.tangent);
 }
