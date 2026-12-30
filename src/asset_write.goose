@@ -1,4 +1,5 @@
 namespace asset;
+import .asset_variants;
 import .asset_image_write;
 import .asset_tangents;
 import .asset_rig_write;
@@ -85,6 +86,13 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
     for m, i in s.materials {
         if !valid_material(m) { return false; }
         if i != 0 { out.push(','); }
+        out.push('{');
+        let label = material_name(s,i);
+        if label.len > 0 {
+            out.append("\"name\":");
+            json::format_string(out,label);
+            out.push(',');
+        }
         if m.unlit_base {
             // COLOR_0 multiplies base color in glTF, never emissiveFactor.
             // Restore the original slot, including UV selection and coverage.
@@ -93,7 +101,7 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
             var base = m;
             base.texture = m.emission_texture;
             base.uv_sets.base_color = m.uv_sets.emission;
-            format(out,"{\"pbrMetallicRoughness\":{\"baseColorFactor\":[",e.x,",",e.y,",",e.z,",",m.alpha,"]");
+            format(out,"\"pbrMetallicRoughness\":{\"baseColorFactor\":[",e.x,",",e.y,",",e.z,",",m.alpha,"]");
             if !write_map(out,base,MapSlot.BaseColor,indices,transformed) { return false; }
             out.push('}');
             if m.alpha_mask { format(out,",\"alphaMode\":\"MASK\",\"alphaCutoff\":",m.alpha_cutoff); }
@@ -106,7 +114,7 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
         let e = m.emission;
         let strength = max(max(e.x, e.y), max(e.z, 1.0));
         let color = e / strength;
-        format(out, "{\"pbrMetallicRoughness\":{\"baseColorFactor\":[", c.x, ",", c.y, ",", c.z,
+        format(out, "\"pbrMetallicRoughness\":{\"baseColorFactor\":[", c.x, ",", c.y, ",", c.z,
                ",",m.alpha,"],\"roughnessFactor\":", m.roughness, ",\"metallicFactor\":", m.metallic);
         if !write_map(out, m, MapSlot.BaseColor, indices, transformed) ||
            !write_map(out, m, MapSlot.MetallicRoughness, indices, transformed) { return false; }
@@ -134,12 +142,13 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
         if lit { out.push(','); }
         out.append("\"KHR_materials_unlit\"");
     }
+    if s.variant_names.len > 0 { out.append(",\"KHR_materials_variants\""); }
     if transformed { out.append(",\"KHR_texture_transform\""); }
     out.push(']');
     return true;
 }
 
-fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes: const SceneNode[:],
+fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets: const i32[:], nodes: const SceneNode[:],
                    first_pair: i64, pairs: i64, shapes: Shapes, first_shape: i64, lightmap: const i64[:], colors: const i64[:], costs: ExportCosts&) {
     // Link siblings in reverse order for a linear-time walk in scene order.
     var first: i64[>..] = [];
@@ -159,7 +168,7 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes
         override.resize(nodes.len,-1);
         for &entry,i in shapes.overrides { override[entry.node] = i; }
     }
-    var variants = dictionary<i64, i64> {};
+    var variants = dictionary<LookKey,i64> {};
     var meshes: u8[>..] = [];
     out.append(",\"scene\":0,\"scenes\":[{\"nodes\":[");
     var comma = false;
@@ -204,7 +213,7 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes
                 }
                 out.append("],");
             }
-            let key = ((item.mesh as i64) << 32) | item.material;
+            let key = LookKey { item.mesh,item.material,item.mapping };
             let next = variants.count;
             let id = variants.get_or_insert(key, next);
             if costs.enabled {
@@ -222,10 +231,12 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], nodes
                     format(meshes,",\"JOINTS_",group,"\":",first_pair+2*group,
                            ",\"WEIGHTS_",group,"\":",first_pair+2*group+1);
                 }
-                if tangents[tangent_key(s,item)] >= 0 && needs_tangents(s, item.material) {
-                    format(meshes, ",\"TANGENT\":", tangents[tangent_key(s,item)]);
+                let tangent = tangent_key(s,item,sets);
+                if tangent >= 0 {
+                    format(meshes, ",\"TANGENT\":", tangents[tangent]);
                 }
                 format(meshes, "},\"indices\":", a + 3, ",\"material\":", item.material);
+                write_mappings(meshes,s,item.mapping);
                 if item.mesh == shapes.mesh && shapes.targets.len > 0 {
                     shape_keys(meshes,first_shape,shapes.targets);
                 } else { meshes.append("}]}"); }
@@ -277,7 +288,12 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
     text.append("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Goose Shot\"}");
     var tangents: i64[>..] = [];
     tangents.resize(s.meshes.len*2, -1);
-    var first_view = write_tangents(s, bin, views, acc, tangents, nodes);
+    var sets: i32[>..] = [];
+    for entry in s.variant_maps {
+        let mask = normal_set(s,entry.material);
+        sets.push(if entry.next >= 0 { mask | sets[entry.next] } else { mask });
+    }
+    var first_view = write_tangents(s, bin, views, acc, tangents, nodes,sets);
     if first_view < 0 { return "glTF tangent stream exceeds the buffer limit"; }
     var lightmap: i64[>..] = [];
     lightmap.resize(s.meshes.len,-1);
@@ -313,7 +329,8 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
             costs.meshes.push(MeshCost { bytes: bytes });
         }
     }
-    write_instances(text,s,tangents,nodes,first_pair,pairs,shapes,first_shape,lightmap,colors,costs);
+    write_variant_names(text,s);
+    write_instances(text,s,tangents,sets,nodes,first_pair,pairs,shapes,first_shape,lightmap,colors,costs);
     if curves.len != 0 {
         if !write_curves(text,bin,views,acc,curves,clip.name,s.meshes.len,first_view,shapes.targets.len) {
             return "glTF curves exceed the buffer limit";

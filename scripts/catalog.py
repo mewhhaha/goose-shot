@@ -21,6 +21,7 @@ MODULES = {
     "events": ("events", "Marker Range Kind Signal Clip bake seconds active poll encode save"),
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
                   "blend photograph orbit CameraMove move_camera pin_subject"),
+    "variants": ("variants", "material_name name_material variant_name add_variant bind_variant select_variant"),
     "types": ("films", "Mesh MeshRange Transform ActionRange PatternKind Pattern Texture UVSets Material Instance "
               "Camera Light Sun Scene SceneNode v at paint_vertex add_mesh add_material instance clear_scene"),
     "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_origin camera_ray project"),
