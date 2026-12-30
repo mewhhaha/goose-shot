@@ -11,14 +11,72 @@ import tempfile
 from check import HERE, VALIDATOR
 
 
+def closed_surface(doc, binary, primitive, name):
+    """A sealed, connected shell with outward winding, including at the cuffs."""
+    def values(index, fmt):
+        accessor = doc["accessors"][index]
+        view = doc["bufferViews"][accessor["bufferView"]]
+        start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        stride = view.get("byteStride", struct.calcsize(fmt))
+        return [struct.unpack_from(fmt, binary, start + i * stride) for i in range(accessor["count"])]
+
+    vertices = values(primitive["attributes"]["POSITION"], "<3f")
+    index = primitive["indices"]
+    fmt = {5123: "<H", 5125: "<I"}[doc["accessors"][index]["componentType"]]
+    ids = [i for i, in values(index, fmt)]
+    neighbors = [set() for _ in vertices]
+    volume = 0.0
+    for i, j, k in zip(ids[::3], ids[1::3], ids[2::3]):
+        # A duplicate directed edge is a fold, reversed face or non-manifold join.
+        for u, v in ((i, j), (j, k), (k, i)):
+            assert u != v and v not in neighbors[u], (name, u, v)
+            neighbors[u].add(v)
+        (a, b, c), (d, e, f), (g, h, z) = vertices[i], vertices[j], vertices[k]
+        volume += a * (e*z - f*h) + b * (f*g - d*z) + c * (d*h - e*g)
+    assert volume > 0 and len(ids) == 6 * (len(vertices) - 2), name
+    seen = set()
+    todo = [0]
+    while todo:
+        u = todo.pop()
+        if u not in seen:
+            seen.add(u)
+            for v in neighbors[u]:
+                assert u in neighbors[v], (name, u, v)
+                todo.append(v)
+    assert len(seen) == len(vertices), name
+
+
 def hierarchy(path, control=False):
     data = path.read_bytes()
-    doc = json.loads(data[20:20 + struct.unpack_from("<I", data, 12)[0]])
+    end = 20 + struct.unpack_from("<I", data, 12)[0]
+    doc = json.loads(data[20:end])
+    binary = memoryview(data)[end + 8:]
     nodes = doc["nodes"]
     names = [node["name"] for node in nodes]
     assert len(set(names)) == len(names)
-    assert doc["scenes"][0]["nodes"] == [names.index("Pelvis")]
-    assert "skins" not in doc
+    surfaces = {"BootL", "BootR", "TrouserL", "TrouserR", "Brush", "Tunic"}
+    roots = {names[i] for i in doc["scenes"][0]["nodes"]}
+    assert roots == {"Pelvis", "Armature_0"} | surfaces
+    skin, = doc["skins"]
+    assert names[skin["skeleton"]] == "Armature_0"
+    assert doc["accessors"][skin["inverseBindMatrices"]]["count"] == len(skin["joints"]) == 28
+    assert [names[i] for i in skin["joints"]] == ["Skin_0_" + v for v in names[:28]]
+    assert {node["name"] for node in nodes if "skin" in node} == surfaces
+    closed = surfaces | {"Face", "PalmR"}
+    assert closed <= set(names)
+    for node in nodes:
+        if node["name"] not in closed:
+            continue
+        primitive, = doc["meshes"][node["mesh"]]["primitives"]
+        closed_surface(doc, binary, primitive, node["name"])
+        if node["name"] not in surfaces:
+            continue
+        assert node["skin"] == 0
+        attrs = primitive["attributes"]
+        assert {"JOINTS_0", "WEIGHTS_0"} <= attrs.keys()
+        if node["name"] in ("Tunic", "Brush"):
+            assert "COLOR_0" in attrs
+        assert len({doc["accessors"][attrs[k]]["count"] for k in ("POSITION", "JOINTS_0", "WEIGHTS_0")}) == 1
     clip, = doc["animations"]
     targets = set()
     for channel in clip["channels"]:
@@ -31,6 +89,10 @@ def hierarchy(path, control=False):
         targets.add((names[target["node"]], target["path"]))
     assert {("Pelvis", "translation"), ("FootL", "rotation"), ("FootR", "rotation"),
             ("IrisR", "scale"), ("ElbowR", "rotation")} <= targets
+    assert {("Skin_0_FootR", "rotation"), ("Skin_0_ElbowFoldR", "rotation"),
+            ("Skin_0_TailTip", "rotation")} <= targets
+    assert all(("Skin_0_" + joint, path) in targets
+               for joint, path in targets if joint in names[:28])
     expressive = {("Jaw", "rotation"), ("Mouth", "scale"), ("Paw", "rotation")}
     if control:
         assert {("Mouth", "scale"), ("Tongue", "scale")}.isdisjoint(targets)

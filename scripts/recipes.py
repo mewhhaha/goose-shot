@@ -65,7 +65,7 @@ RECIPES = [
                "films/courier.goose --draft --at f30 --qa --qa-name Paper --qa-strict",
                "visibility films/courier.goose --draft --at f0,f60 --object PalmR --min-rise-px 100",
            ],
-           "Open build/wave.png. Paper is present at frame 30 and the visible palm rises about 139 px.",
+           "Open build/wave.png. Paper is present at frame 30 and the visible palm rises about 136 px.",
            "Check wave, mail and the selected endpoints. Appending --set wave=0 to the last command should fail with exit 3.",
            ["examples/rig/postmark.goose", "docs/postmark.md", "docs/visibility.md"]),
     recipe("pose-biped", "Pose and reload a biped with adjustable leg lengths",

@@ -1,5 +1,6 @@
 namespace postmark;
 import .postmark;
+import .postmark_outfit;
 import shot from "../src";
 
 // Keep one unit sphere and a small shared palette across the whole toy.
@@ -47,25 +48,50 @@ fn slab(s: Scene&, parent: i64, name: const u8[:], finish0: i32, p: float3,
     part(s,parent,name,add_mesh(s,shape),finish0,p,q);
 }
 
-fn trail(s: Scene&, c: Palette) {
-    // Smoothly tapered ringed tail, with bands in the sweep's arc UV.
-    let path = spline([float3_0,v(-0.05,-0.063,-0.113),v(-0.212,-0.089,-0.188),
-        v(-0.356,-0.038,-0.187),v(-0.43,0.075,-0.166),v(-0.431,0.188,-0.106)],14,false);
+fn trail(s: Scene&, actor: const rig::Skeleton&, c: Palette) {
+    // Smooth band edges, with distal bends following the pelvis in time.
+    let path = spline(brush_path(),18,false);
+    let pivot = rest(actor,TAIL);
     var spine: SweepPoint[>..] = [];
     for p,i in path {
         let t: f32 = (i as f32)/(path.len-1);
-        let width = 0.064+0.038*trig::sin(2.04*t);
-        let k = ramp(t,0.81,1);
-        spine.push(SweepPoint { p,width*sqrt(max(0.0004,1-k*k)) });
+        let width = 0.06+0.047*trig::sin(2.07*t);
+        let k = ramp(t,0.78,1);
+        spine.push(SweepPoint { pivot+p,width*sqrt(max(0.0004,1-k*k)) });
     }
+    let sides = 32;
+    var tube = Mesh {};
+    sweep(tube,spine,sides,false);
     var mesh = Mesh {};
-    sweep(mesh,spine,28,true);
-    for uv,i in mesh.uvs {
-        let band = ease(ramp(trig::sin(uv.y*26.7+1.6),-0.09,0.09),Ease.Smooth);
-        let color = lerp(v(0.255,0.048,0.026),v(0.89,0.205,0.061),band);
-        assert(paint_vertex(mesh,i,float4 { color.x,color.y,color.z,1 }));
+    var weights: rig::Weights[>..] = [];
+    let last = path.len-1;
+    for i in path.len {
+        let row = i*(sides+1);
+        let band = smooth(trig::sin(tube.uvs[row].y*26.7+1.6),-0.42,0.42);
+        let color = lerp(v(0.255,0.05,0.029),v(0.858,0.201,0.063),band);
+        let u: f32 = (i as f32)/18;
+        let w = if u < 2.5 {
+            rig::pair(TAIL,TAIL_BONES,smooth(u,1.42,2.50))
+        } else if u < 3.5 {
+            rig::pair(TAIL_BONES,TAIL_BONES+1,smooth(u,2.5,3.5))
+        } else {
+            rig::pair(TAIL_BONES+1,TAIL_BONES+2,smooth(u,3.5,4.52))
+        };
+        // Keep the transported sweep normals, sharing the first and last column.
+        for j in sides {
+            let id = sew(mesh,weights,tube.positions[row+j],w,color);
+            mesh.normals[id] = tube.normals[row+j];
+        }
+        if i > 0 { join_rings(mesh,(i-1)*sides,i*sides,sides); }
     }
-    part(s,TAIL,"Brush",add_mesh(s,mesh),c.stripe,float3_0);
+    let start = mesh.colors[0];
+    let tip = mesh.colors[last*sides];
+    close_ring(mesh,weights,0,sides,pivot,pin(TAIL),true,v(start.x,start.y,start.z));
+    close_ring(mesh,weights,last*sides,sides,pivot+path[last],pin(TAIL_BONES+2),false,v(tip.x,tip.y,tip.z));
+    mesh.normals[mesh.normals.len-2] = normalize(path[0]-path[1]);
+    mesh.normals[mesh.normals.len-1] = normalize(path[last]-path[last-1]);
+    let err = rig::attach(s,actor,mesh,weights,c.stripe,"Brush");
+    if err != "" { fail(err); }
 }
 
 // One continuous surface from the bridge of the nose to the chin. Sample
@@ -113,11 +139,13 @@ fn portrait(s: Scene&, c: Palette) {
     var m = Mesh {};
     let around = 160;
     let rows = 96;
-    uv_sphere(m,1,around,rows);
+    round_base(m,around,rows);
     // Concentrate meridians at the eyes. The back needs fewer paint samples.
     for &p,i in m.positions {
         let t = p.y;
-        let angle = trig::atan2(-p.z,-p.x);
+        // Rotate the meridians without reversing the winding.
+        // Game engines cull back faces even when the studio shows both.
+        let angle = trig::atan2(p.z,-p.x);
         let a = angle-0.47*trig::sin(angle);
         let r = sqrt(max(0.0,1-t*t));
         let px = head_width(t)*r*trig::sin(a);
@@ -127,19 +155,7 @@ fn portrait(s: Scene&, c: Palette) {
         let color = fur_color(p);
         assert(paint_vertex(m,i,float4 { color.x,color.y,color.z,1 }));
     }
-    // Match normals across the UV cut at the back and converge the poles.
     recompute_normals(m);
-    for j in rows+1 {
-        let left = j*(around+1);
-        let right = left+around;
-        let n = normalize(m.normals[left]+m.normals[right]);
-        m.normals[left] = n;
-        m.normals[right] = n;
-    }
-    for i in around+1 {
-        m.normals[i] = v(0,-1,0);
-        m.normals[rows*(around+1)+i] = v(0,1,0);
-    }
     part(s,HEAD,"Face",add_mesh(s,m),c.stripe,float3_0);
 }
 
@@ -394,65 +410,128 @@ fn letter(s: Scene&, c: Palette) {
     slab(s,envelope,"Stamp",c.gold,v(0,-0.014,0.03),v(0.021,0.021,0.005),0.002,z(0.7854));
 }
 
-fn jacket(s: Scene&, c: Palette) {
-    var jacket0 = Mesh {};
-    lathe_profile(jacket0,[float2 { 0,-0.042 },float2 { 0.119,-0.038 },float2 { 0.169,-0.016 },
-        float2 { 0.185,0.006 },float2 { 0.194,0.041 },float2 { 0.186,0.166 },
-        float2 { 0.16,0.253 },float2 { 0.116,0.294 },float2 { 0,0.298 }],48,60,true);
-    part(s,CHEST,"Tunic",add_mesh(s,jacket0),c.coat,float3_0,floatq_identity,v(1,1,0.87));
-    var hem = Mesh {};
-    ring(hem,0.17,0.195,0.027,0.007,48);
-    part(s,CHEST,"Hem",add_mesh(s,hem),c.trim,v(0,0.023,0),floatq_identity,v(1,1,0.87));
+fn jacket(s: Scene&, actor: const rig::Skeleton&, c: Palette) {
+    coat(s,actor,c.stripe);
     for i in 3 {
-        oval(s,c,CHEST,str("Fastener",i),c.gold,v(0,0.063+0.064*i,0.167-0.005*i),rgb(0.014));
+        oval(s,c,CHEST,str("Fastener",i),c.gold,v(0,0.063+0.064*i,0.174-0.009*i),rgb(0.014));
     }
-    oval(s,c,CHEST,"Scarf",c.wool,v(0,0.276,0.009),v(0.185,0.058,0.175),z(0.043));
-    oval(s,c,CHEST,"Knot",c.wool,v(0.092,0.246,0.142),v(0.044,0.04,0.042));
-    slab(s,CHEST,"ScarfEnd",c.wool,v(0.111,0.195,0.157),v(0.066,0.126,0.031),0.014,z(0.31));
+    oval(s,c,CHEST,"Scarf",c.wool,v(0,0.276,0.008),v(0.195,0.062,0.178),z(0.043));
+    oval(s,c,CHEST,"Knot",c.wool,v(0.091,0.245,0.145),v(0.043,0.039,0.042));
+    slab(s,CHEST,"ScarfEnd",c.wool,v(0.117,0.197,0.163),v(0.063,0.137,0.031),0.015,z(0.35));
 }
 
-fn limbs(s: Scene&, c: Palette, b: Build, mail: bool) {
+// An asymmetric last flows continuously from a broad toe box into a
+// narrow ankle. Roll the top cuff out and over the edge of the trousers.
+fn boot(s: Scene&, actor: const rig::Skeleton&, c: Palette, foot: i32, label: const u8[:]) {
+    slab(s,foot,str("Sole",label),c.trim,v(0,-0.051,0.04),v(0.158,0.038,0.239),0.017);
+    let path = spline([
+        v(-0.04,0.069,0.145),v(-0.027,0.077,0.157),v(-0.008,0.078,0.157),
+        v(0.013,0.076,0.149),v(0.027,0.074,0.128),v(0.044,0.068,0.093),
+        v(0.063,0.068,0.078),v(0.085,0.07,0.075),v(0.09,0.074,0.08),
+        v(0.103,0.074,0.08),v(0.108,0.069,0.074),v(0.103,0.059,0.064),
+        v(0.077,0.055,0.055)
+    ],3,false);
+    var m = Mesh {};
+    let ankle = rest(actor,foot);
+    var weights: rig::Weights[>..] = [];
+    let count = 36;
+    let ring0 = mesh_circle(count);
+    for pt,i in path {
+        let toe = 1-smooth(pt.x,0.012,0.069);
+        let back = min(pt.z,pt.y);
+        let half = (pt.z+back)*0.5;
+        let base = m.positions.len;
+        for q,j in ring0[..count] {
+            let x0 = q.x*(1+0.34*toe*q.y*q.y);
+            let z0 = -q.y*(1+0.34*toe*q.x*q.x);
+            let p = ankle+v(x0*pt.y,pt.x,half*z0+pt.z-half);
+            let weight = smooth(pt.x,-0.009,0.091);
+            weights.push(rig::pair(foot,foot-1,weight));
+            mesh_vertex(m,p,v(q.x,0,-q.y),float2 { j/36.0,(i as f32)/(path.len-1) });
+        }
+        if i > 0 { join_rings(m,base-count,base,count); }
+    }
+    let center = m.positions.len;
+    mesh_vertex(m,ankle+v(0,-0.041,0.038),v(0,-1,0),float2_0);
+    mesh_vertex(m,ankle+v(0,0.073,0),v(0,1,0),float2_0);
+    weights.push(pin(foot));
+    weights.push(rig::pair(foot,foot-1,smooth(0.073,-0.009,0.091)));
+    fan(m,center,0,count,true);
+    fan(m,center+1,center-count,count,false);
+    recompute_normals(m);
+    let err = rig::attach(s,actor,m,weights,c.wool,str("Boot",label));
+    if err != "" { fail(err); }
+}
+
+// Smooth union of the palm and three toe lobes. Shoot the rays
+// from inside the palm so all four volumes share one outer surface.
+fn paw_distance(p: float3) -> f32 {
+    var d = length((p-v(0,0.012,0))/v(0.071,0.082,0.054))-1;
+    for j in 3 {
+        let q = p-v((j-1)*0.041,if j == 1 { -0.058 } else { -0.044 },0.001);
+        let toe = (length(q/v(0.027,0.035,0.035))-1)*0.48;
+        let join = max(0.0,0.23-abs(d-toe));
+        d = min(d,toe)-join*join/0.92;
+    }
+    d
+}
+
+fn paw(s: Scene&, c: Palette, wrist: i64, label: const u8[:], hold: bool) {
+    let center = if hold { float3_0 } else { v(0,-0.046,0) };
+    let hand = add_node(s,wrist,at(center),str("Hand",label));
+    if hold {
+        oval(s,c,hand,"PalmL",c.umber,v(0,0.009,-0.012),v(0.071,0.073,0.046));
+        oval(s,c,hand,"Thumb",c.umber,v(0.003,0.006,0.052),v(0.04,0.028,0.019),z(0.24));
+        letter(s,c);
+        return;
+    }
+    // A single lobed paw pad keeps the three toes joined to the palm.
+    var shape = Mesh {};
+    round_base(shape,64,40);
+    for &p,i in shape.positions {
+        var lo: f32 = 0;
+        var hi: f32 = 0.13;
+        for step in 16 {
+            let r = 0.5*(lo+hi);
+            if paw_distance(p*r) > 0 { hi = r; } else { lo = r; }
+        }
+        p *= (lo+hi)*0.5;
+        let h: f32 = 0.0001;
+        let dx = v(h,0,0);
+        let dy = v(0,h,0);
+        let dz = v(0,0,h);
+        shape.normals[i] = normalize(v(paw_distance(p+dx)-paw_distance(p-dx),
+            paw_distance(p+dy)-paw_distance(p-dy),paw_distance(p+dz)-paw_distance(p-dz)));
+    }
+    part(s,hand,str("Palm",label),add_mesh(s,shape),c.umber,float3_0);
+    oval(s,c,hand,str("Pad",label),c.rose,v(0,0.005,0.05),v(0.036,0.029,0.008));
+    for j in 3 {
+        let p = v((j-1)*0.04,if j == 1 { -0.062 } else { -0.05 },0.034);
+        let rot = mul(y(0.21*(j-1)),x(0.31));
+        oval(s,c,hand,str("Finger",label,j),c.rose,p,v(0.0125,0.015,0.0075),rot);
+    }
+}
+
+fn limbs(s: Scene&, actor: const rig::Skeleton&, c: Palette, b: Build, mail: bool) {
     for i in 2 {
         let label = if i == 0 { "L" } else { "R" };
-        let hip = 5+3*i;
-        let arm = 11+3*i;
-        oval(s,c,hip,str("Thigh",label),c.trim,v(0,-0.5*b.thigh,0),v(0.067,0.5*b.thigh+0.039,0.07));
-        oval(s,c,hip+1,str("Shin",label),c.umber,v(0,-0.5*b.shin,0),v(0.061,0.5*b.shin+0.047,0.064));
-        oval(s,c,hip+1,str("KneePad",label),c.trim,float3_0,rgb(0.061));
-        let foot = hip+2;
-        slab(s,foot,str("Sole",label),c.trim,v(0,-0.051,0.04),v(0.158,0.038,0.239),0.017);
-        slab(s,foot,str("Boot",label),c.wool,v(0,-0.006,0.04),v(0.154,0.103,0.235),0.049);
-        oval(s,c,foot,str("Cuff",label),c.wool,v(0,0.036,0),v(0.078,0.049,0.08));
-        oval(s,c,arm,str("Sleeve",label),c.coat,v(0,-0.091,0),v(0.077,0.161,0.081));
-        oval(s,c,arm+1,str("Forearm",label),c.umber,v(0,-0.094,0),v(0.054,0.152,0.056));
-        oval(s,c,arm,str("Braid",label),c.wool,v(0,-0.162,0),v(0.073,0.031,0.076));
-        let wrist = arm+2;
-        let hold = i == 0 && mail;
-        let hand = add_node(s,wrist,at(if hold { float3_0 } else { v(0,-0.039,0) }),str("Hand",label));
-        oval(s,c,hand,str("Palm",label),c.umber,float3_0,v(0.068,0.073,0.044));
-        if hold {
-            oval(s,c,hand,"Thumb",c.umber,v(0.003,0.006,0.052),v(0.04,0.028,0.019),z(0.24));
-            letter(s,c);
-        } else {
-            oval(s,c,hand,str("Pad",label),c.rose,v(0,0.003,0.04),v(0.036,0.029,0.008));
-            for j in 3 {
-                let p = v((j-1)*0.041,if j == 1 { -0.066 } else { -0.053 },0);
-                oval(s,c,hand,str("Finger",label,j),c.umber,p,v(0.026,0.037,0.029));
-                oval(s,c,hand,str("Print",label,j),c.rose,p+v(0,-0.009,0.026),v(0.013,0.015,0.007));
-            }
-        }
+        trousers(s,actor,b,c.trim,i);
+        boot(s,actor,c,(7+3*i) as i32,label);
+        paw(s,c,13+3*i,label,i == 0 && mail);
     }
 }
 
 fn character(s: Scene&, actor: const rig::Skeleton&, b: Build, take: Take, mail: bool) {
-    let labels = names();
+    let labels = body::names();
+    let helpers = helper_names();
     for &joint,i in actor.joints {
         let local = rig::combine(joint.bind,joint.delta);
-        assert(add_node(s,joint.parent,Transform { local.translation,local.rotation },labels[i]) == i);
+        assert(add_node(s,joint.parent,Transform { local.translation,local.rotation },
+                        if i < labels.len { labels[i] } else { helpers[i-labels.len] }) == i);
     }
     let c = colors(s);
-    trail(s,c);
-    jacket(s,c);
+    trail(s,actor,c);
+    jacket(s,actor,c);
     face(s,c,take);
-    limbs(s,c,b,mail);
+    limbs(s,actor,c,b,mail);
 }

@@ -10,28 +10,69 @@ var playing := true
 var mode := 0
 
 
+func paint_material() -> ShaderMaterial:
+    # GLTF stores vertex colours in linear light. Compatibility computes
+    # lighting in sRGB, so convert the markings once in the vertex pass.
+    var paint := ShaderMaterial.new()
+    paint.shader = Shader.new()
+    paint.shader.code = """
+        shader_type spatial;
+        void vertex() {
+            if (OUTPUT_IS_SRGB) {
+                vec3 c = COLOR.rgb;
+                COLOR.rgb = mix(12.92*c, 1.055*pow(c, vec3(1.0/2.4))-0.055, step(0.0031308, c));
+            }
+        }
+        void fragment() {
+            ALBEDO = COLOR.rgb;
+            ROUGHNESS = 0.46;
+        }
+    """
+    return paint
+
+
 func studio() -> void:
     camera.projection = Camera3D.PROJECTION_ORTHOGONAL
     add_child(camera)
     camera.current = true
     var env := Environment.new()
     env.background_mode = Environment.BG_COLOR
-    env.background_color = Color("195263")
+    env.background_color = Color("24505b")
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color = Color("d3e1f4")
-    env.ambient_light_energy = 0.375
+    env.ambient_light_energy = 0.275
     camera.environment = env
+    var backdrop := MeshInstance3D.new()
+    var canvas := QuadMesh.new()
+    canvas.size = Vector2(6, 4)
+    backdrop.mesh = canvas
+    backdrop.position = Vector3(0, 0.1, -5)
+    backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var sky := ShaderMaterial.new()
+    sky.shader = Shader.new()
+    sky.shader.code = """
+        shader_type spatial;
+        render_mode unshaded;
+        void fragment() {
+            vec2 d = SCREEN_UV - vec2(0.47, 0.57);
+            float t = smoothstep(0.0, 0.74, length(d));
+            ALBEDO = mix(vec3(0.29, 0.50, 0.52), vec3(0.055, 0.18, 0.23), t);
+        }
+    """
+    backdrop.material_override = sky
+    add_child(backdrop)
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-42, -31, 0)
     sun.light_color = Color("fff0d6")
-    sun.light_energy = 0.665
+    sun.light_energy = 0.389
     sun.shadow_enabled = true
+    sun.shadow_blur = 2.0
     sun.directional_shadow_max_distance = 15
     add_child(sun)
     var rim := DirectionalLight3D.new()
     rim.rotation_degrees = Vector3(-16, 136, 0)
     rim.light_color = Color("aecfe6")
-    rim.light_energy = 0.438
+    rim.light_energy = 0.235
     add_child(rim)
 
 
@@ -71,12 +112,10 @@ func courier(path: String) -> bool:
     var names := player.get_animation_list()
     if names.size() != 1 or not is_equal_approx(player.get_animation(names[0]).length, 3.0):
         return false
-    # Godot 4.7.2 retains the GLB color arrays but does not always enable
-    # them on the two meshes sharing the white Markings material.
-    for part in ["Face", "Brush"]:
+    var paint := paint_material()
+    for part in ["Face", "Brush", "Tunic"]:
         var node: MeshInstance3D = model.find_child(part, true, false)
-        var paint: BaseMaterial3D = node.get_active_material(0)
-        paint.vertex_color_use_as_albedo = true
+        node.material_override = paint
     var lane := Node3D.new()
     add_child(lane)
     lane.rotation.y = 0.325
@@ -100,7 +139,7 @@ func sample_at(seconds: float) -> void:
         # The boards and actor share a transform. Track forward travel
         # while retaining the side-to-side sway and planted world contacts.
         lane.position = Vector3(center, 0, 0) - lane.basis.z * roots[i].position.z
-    var focus := Vector3(0, 0.611 if mode == 1 else 0.68, 0)
+    var focus := Vector3(0, 0.62 if mode == 1 else 0.695, 0)
     camera.size = 1.85 if mode == 1 else 2.035
     camera.look_at_from_position(focus + Vector3(0, 0.51, 4), focus)
     controls.update_state(roundi(time * 60), playing, mode)
