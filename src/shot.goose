@@ -2,6 +2,7 @@
 import .mesh;
 import .cage_loops;
 import .sdf;
+import .cage_shape;
 import .sim;
 import .events;
 import .body_binding;
