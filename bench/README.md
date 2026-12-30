@@ -8,6 +8,9 @@ standard library on Linux x86-64. Run the commands from the Goose Shot root.
 [Recorded results](results/README.md) include all frame times, image errors,
 the independent plate check and measurements at a smaller resolution.
 
+For the separate [OpenGL preview comparison](results/gpu-preview/README.md), use `python3 bench/preview.py`.
+The commands below work independently of the optional host.
+
 ## Build and run
 
 1. Run `./scripts/setup` and `./scripts/build bench/render.goose`.

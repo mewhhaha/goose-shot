@@ -562,6 +562,7 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
         var sum: float3[>..] = [];
         var alpha: f32[>..] = [];
         var plate = layers::Frame {};
+        var accelerated = false;
         var first_exposure: f32 = 1.0;
         var varying = false;
         // Preserve the model's first shutter pose until every sample has
@@ -609,6 +610,10 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
                                                        opt.pick_lights,cfg.seed,cfg.filter_gloss);
                     if problem.len > 0 { fail(problem); }
                 }
+            }
+            if write && step == 0 && opt.preview_link == gpu_preview::Link.Device {
+                accelerated = gpu_preview::exchange(s,cfg,number,passes,area,pixels);
+                if accelerated { continue; }
             }
             if write && opt.layered {
                 if plan.stages.len > 0 { fail("multilayer EXR requires a scene without screen effects"); }
@@ -665,6 +670,7 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
             continue;
         }
         if write {
+            let rendered = if opt.preview_link == gpu_preview::Link.Off { tick } else { clock_ns() };
             if passes > 1 {
                 for p,i in sum { pixels[i] = p / passes; }
             }
@@ -683,6 +689,7 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
                 let err = save_window(path,spec.render,grade,pixels,opt.pipe,area,target,stamp,signature,alpha);
                 if err.len > 0 { fail(err); }
             }
+            if opt.preview_link != gpu_preview::Link.Off { gpu_preview::complete(number,tick,rendered,accelerated); }
             if opt.pipe && opt.progress && !opt.quiet {
                 var line: u8[>..] = [];
                 format(line, index+1,"/",frames,"  f",number,

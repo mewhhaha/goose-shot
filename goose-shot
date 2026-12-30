@@ -12,6 +12,7 @@ Goose Shot    Code-first 3D films in Goose
   ./goose-shot catalog [QUERY] [--json]  Search the film API (Python 3)
   ./goose-shot new FILE.goose [EXAMPLE]  Start a film from Orbit or another example
   ./goose-shot build FILM                Emit build/FILM and build/FILM.wasm
+  ./goose-shot gpu FILM [options]        Preview via optional OpenGL or CPU fallback
   ./goose-shot FILM [options]            Build if necessary and run a film
   ./goose-shot render FILM [options]     Encode the film as build/FILM.mp4
   ./goose-shot movie FILM FILE [options] Encode .mp4 (H.264) or .mov (ProRes)
@@ -44,6 +45,14 @@ case "${1:-}" in
         ;;
     new) shift; exec "$root/scripts/new" "$@" ;;
     test) shift; exec "$root/scripts/test" "$@" ;;
+    gpu)
+        command -v python3 >/dev/null || fail "GPU preview uses Python 3. Run a film directly for CPU rendering."
+        action=gpu
+        shift
+        case "${1:-}" in
+            -h|--help|--devices) exec python3 "$root/engine/opengl/host.py" "$@" ;;
+        esac
+        ;;
     build|movie|run|render) action=$1; shift ;;
 esac
 (( $# )) || fail "Choose an example from ./goose-shot list or pass a .goose file."
@@ -71,6 +80,7 @@ if [[ $action == build ]]; then
     printf 'Built %s and %s.wasm\n' "$exe" "$exe"
     exit 0
 fi
+if [[ $action == gpu ]]; then exec python3 "$root/engine/opengl/host.py" "$exe" "$@"; fi
 film=("$exe" --allow-files . --allow-fork --)
 if [[ $action == render ]]; then
     action=movie

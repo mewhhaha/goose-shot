@@ -6,6 +6,7 @@ import .importers;
 import .qa;
 import .render;
 import .grade;
+import .gpu_preview;
 import .layers_types;
 import .format_path;
 import .file_info;
@@ -37,6 +38,7 @@ struct Options {
     atlas: const u8[:] = "",
     sheet: sprite::Settings = sprite::Settings {},
     resuming: bool = false,
+    preview_link: gpu_preview::Link = gpu_preview::Link.Off,
     extension: const u8[:] = "png",
     layered: bool = false, layers: layers::Passes = layers::Passes {},
     model: const u8[:] = "", godot_bundle: bool = false,
@@ -426,7 +428,12 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         let value = arguments[i];
         if value.len == 0 { fail("empty option value"); }
         i += 1;
-        if key == "--still" { opt.still = value; }
+        if key == "--preview-link" {
+            if value == "device" { opt.preview_link = gpu_preview::Link.Device; }
+            else if value == "cpu" { opt.preview_link = gpu_preview::Link.CPU; }
+            else { fail("use the goose-shot gpu launcher"); }
+        }
+        else if key == "--still" { opt.still = value; }
         else if key == "--crop" { opt.crop = crop_rect(value); }
         else if key == "--stills" { opt.directory = value; }
         else if key == "--atlas" {
@@ -606,6 +613,15 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--qa-jump" { opt.qa_settings.jump_px = decimal(value,0.0,1.0e8); qa_option = true; }
         else if key == "--measure" { opt.trials = integer(value,1,1000); }
         else { fail("unknown option, see --help"); }
+    }
+    if opt.preview_link != gpu_preview::Link.Off {
+        // The persistent preview host owns stdin/stdout for the entire film.
+        if opt.pipe || opt.atlas.len > 0 || opt.resuming || opt.layered || opt.scout || opt.picked ||
+           opt.audit || opt.lint || opt.trials > 0 || opt.input_deps || opt.model.len > 0 ||
+           opt.animation.len > 0 || opt.vat_path.len > 0 || opt.list_readers {
+            fail("GPU preview needs --still or --stills without exports, inspection, layers or resume");
+        }
+        opt.quiet = true;
     }
     if opt.input_deps && (!opt.quiet || opt.pipe || opt.audit || opt.lint || opt.picked || opt.scout || opt.trials > 0) {
         fail("--input-deps needs a quiet file export");
