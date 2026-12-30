@@ -445,6 +445,47 @@ rotates the launch order. Speedups compare median wall times at each
 resolution. The image check compares the two Goose modes with the same
 higher-sample Goose image. It does not evaluate Bloodshot's display grade.
 
+### Audit the preview on five films
+
+Run the [gallery comparison](check_preview.py) from the repository root
+with Python 3, FFmpeg and the installed compilers. It builds each film,
+reads the existing gallery PNG at its original resolution and compares
+the displayed RGB channels on a 0–255 scale.
+
+```sh
+mkdir -p build
+python3 bench/check_preview.py --full --jobs 1 >build/preview-quality.json
+```
+
+All modes use four camera samples, the gallery bounce limit and a closed
+shutter. **Preset** is `--preview`. **Manual** uses `--spp 4 --shade-block 4`
+and ordinary lens and panel samples. **Full** uses `--shade-block 1`.
+All three use denoising strength 0.95, range 0.65 and four passes. Omit
+`--full` to skip the costliest mode. For a quick check, add
+`--films cascade --seeds 191`.
+
+Each cell gives the mean absolute error / RMS error, averaged over
+seeds 191, 7, 931 and 633. Lower is closer to the gallery image.
+The [per-seed results](results/preview-quality-7b26ab3.json) from
+[7b26ab3](https://github.com/mewhhaha/goose-shot/tree/7b26ab3a4ba1232452008abda77a4d74a799cb20)
+also include peak error, PSNR and image hashes.
+
+| Film | Frame | Pixels | Reference spp | Bounces | Preset | Manual | Full |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Celadon | 57 | 1920 × 1080 | 48 | 5 | 1.016 / 2.748 | 1.251 / 3.195 | 0.704 / 2.461 |
+| Endgame | 29 | 640 × 360 | 64 | 2 | 3.785 / 7.813 | 4.036 / 8.168 | 2.760 / 6.123 |
+| Cascade | 40 | 640 × 360 | 48 | 2 | 1.916 / 6.080 | 1.954 / 6.110 | 1.009 / 3.679 |
+| Silk | 31 | 640 × 360 | 64 | 2 | 2.338 / 7.567 | 2.396 / 7.583 | 1.054 / 3.766 |
+| Tide | 0 | 960 × 540 | 96 | 2 | 2.170 / 5.797 | 2.211 / 5.994 | 1.649 / 4.964 |
+
+The preset reduced mean absolute error relative to manual block sampling
+in all 20 scene and seed pairs. The reduction in the four-seed mean ranged
+from 1.8% on Tide to 18.8% on Celadon. RMS error improved in 16 pairs.
+Full shading gave the lowest errors by both measures in all 20 pairs.
+The gallery stills have finite sampling noise and different filter
+settings. This check covers one frame per film and cannot measure
+flicker or retention of fine detail in motion.
+
 ## Check the filter on a noisy preview
 
 Compile Celadon and run the [preview comparison](check_denoise.py).

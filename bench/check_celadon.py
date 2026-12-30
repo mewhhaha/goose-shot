@@ -14,17 +14,17 @@ SIZE = "1920x1080"
 GALLERY = Path("docs/gallery/celadon.png")
 
 
-def decode(path):
+def decode(path, width=1920, height=1080):
     # Check dimensions before decoding. Compare the original display RGB
     # channels without resampling or applying a second display transform.
     with path.open("rb") as stream:
         header = stream.read(26)
     if (header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR" or
-            header[16:26] != struct.pack(">IIBB", 1920, 1080, 8, 2)):
-        raise ValueError(f"{path} must be a {SIZE} RGB8 PNG")
+            header[16:26] != struct.pack(">IIBB", width, height, 8, 2)):
+        raise ValueError(f"{path} must be a {width}x{height} RGB8 PNG")
     rgb = subprocess.check_output(["ffmpeg", "-v", "error", "-xerror", "-i", str(path),
                                    "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
-    if len(rgb) != 1920 * 1080 * 3:
+    if len(rgb) != width * height * 3:
         raise ValueError(f"incomplete RGB frame from {path}")
     return rgb
 
