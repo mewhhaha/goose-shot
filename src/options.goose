@@ -38,7 +38,7 @@ struct Options {
     aperture: f32 = -1.0,
     shutter: f32 = 0.0, temporal: i64 = 1,
     lint: bool = false, scout: bool = false, quiet: bool = false, pipe: bool = false,
-    progress: bool = false,
+    progress: bool = false, json_output: bool = false,
     selection: i64[>..] = [],
 }
 
@@ -98,6 +98,7 @@ fn help(spec: const Film&) {
     print("  --measure N         Report setup, first frame and N warm timings as JSON");
     print("  --scout             Report projected object bounds without rendering");
     print("  --pick X,Y          Inspect the centre ray of one pixel");
+    print("  --json              Write --pick and --scout results as JSON Lines");
     print("  --info              Print title and defaults as JSON");
     print("  --quiet             Omit frame timings");
 }
@@ -118,6 +119,16 @@ fn pair(s: u8[:], sep: u8) -> i64, i64 {
     let k = position(s, sep);
     if k <= 0 || k + 1 >= s.len { fail("expected two separated integers"); }
     return integer(s[..k], 0, 100000000), integer(s[k+1..], 0, 100000000);
+}
+
+fn pick_pixel(s: u8[:]) -> i64, i64 {
+    let k = position(s, ',');
+    let message = "--pick requires two nonnegative pixel coordinates, for example --pick 320,180";
+    if k <= 0 || k + 1 >= s.len { fail(message); }
+    let x, valid_x = parse_int(s[..k]);
+    let y, valid_y = parse_int(s[k+1..]);
+    if !valid_x || !valid_y || x < 0 || y < 0 { fail(message); }
+    return x,y;
 }
 
 fn frame_at(s: u8[:], spec: const Film&) -> i64 {
@@ -194,10 +205,17 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     var bounces_chosen = false;
     var angle_chosen = false;
     var temporal_chosen = false;
+    // Informational commands exit during parsing. Detect JSON mode first
+    // so neither argument order can mix their output into an inspection.
+    for arg in arguments[1..] { if arg == "--json" { opt.json_output = true; break; } }
     var i = 1;
     while i < arguments.len {
         let key = arguments[i];
         i += 1;
+        if key == "--json" { continue; }
+        if opt.json_output && (key == "--info" || key == "--params" || key == "--help" || key == "-h") {
+            fail("--json is only for --pick X,Y and --scout");
+        }
         if key == "--help" || key == "-h" { help(spec); exit(0); }
         if key == "--info" {
             var line: u8[>..] = [];
@@ -233,6 +251,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if key == "--quiet" { opt.quiet = true; continue; }
         if key == "--pipe" { opt.pipe = true; continue; }
         if key == "--progress" { opt.progress = true; continue; }
+        if key == "--pick" && (i >= arguments.len || arguments[i].len == 0) { fail("--pick requires X,Y"); }
         if i >= arguments.len { fail("missing argument, see --help"); }
         let value = arguments[i];
         if value.len == 0 { fail("empty option value"); }
@@ -270,7 +289,8 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             r.width = w;
             r.height = h;
         } else if key == "--pick" {
-            let x, y = pair(value, ',');
+            if opt.picked && opt.json_output { fail("choose one --pick X,Y for JSON output"); }
+            let x, y = pick_pixel(value);
             opt.picked = true;
             opt.x = x;
             opt.y = y;
@@ -312,6 +332,13 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--measure" { opt.trials = integer(value,1,1000); }
         else { fail("unknown option, see --help"); }
     }
+    if opt.json_output {
+        if !opt.picked && !opt.scout { fail("--json requires --pick X,Y or --scout"); }
+        if opt.still.len > 0 || opt.directory.len > 0 || opt.model.len > 0 || opt.pipe ||
+           opt.audit || opt.lint || opt.trials > 0 {
+            fail("--json inspections cannot be combined with rendering, export, lint, QA or timings");
+        }
+    }
     if !selected {
         opt.last = if opt.directory.len > 0 || opt.lint || opt.pipe || opt.audit { spec.frames - 1 } else { opt.first };
     }
@@ -346,10 +373,13 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     if !is_finite(r.depth_range) || r.depth_range <= 0.0 {
         fail("depth range must be finite and positive");
     }
-    if opt.x >= r.width || opt.y >= r.height { fail("pixel lies outside the image"); }
+    if opt.x >= r.width || opt.y >= r.height {
+        fail(str("--pick ",opt.x,",",opt.y," lies outside the ",r.width,"x",r.height," image"));
+    }
     if opt.shutter > 0.0 && !temporal_chosen { opt.temporal = 4; }
     if opt.temporal > 1 && !angle_chosen { opt.shutter = 180.0; }
     if opt.shutter == 0.0 { opt.temporal = 1; }
+    if opt.json_output && opt.shutter > 0.0 { fail("--json inspections use the frame time without shutter sampling"); }
     if qa_option && !opt.audit { fail("inspection settings require --qa"); }
     if opt.audit {
         if opt.still.len > 0 || opt.directory.len > 0 || opt.model.len > 0 || opt.pipe ||

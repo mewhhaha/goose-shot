@@ -1,6 +1,7 @@
 """Public film commands, container formats, error exits and deterministic seeking."""
 
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -34,7 +35,7 @@ def check_catalog(tmp):
     overview = catalog()
     assert "area_light" in overview and "sim::cloth" in overview and "prepare" not in overview
     panel = catalog("AREA", "light")
-    assert panel.startswith("area_light ") and "two_sided: bool = false)" in panel
+    assert panel.startswith("area_light ") and "two_sided: bool = false, cast_shadow: bool = false)" in panel
     assert "src/world.goose:" in panel and "docs/films.md" in panel
     material = lookup("Material.roughness", "--limit", "1")[0]
     assert material["name"] == "Material" and "roughness: f32 =" in material["signature"]
@@ -125,6 +126,9 @@ def check_fit(tmp):
     run("--fit", "--scout", ok=False)
     assert "behind camera" in run(*flags, "--scout")
     assert run(*flags, "--pick", "48,32").strip() == "background"
+    scout, pick = map(json.loads, run(*flags, "--scout", "--pick", "48,32", "--json").splitlines())
+    assert scout["behind"] and scout["clipped"] and scout["bounds"] is scout["depth_range"] is None
+    assert pick == {"type": "pick", "frame": 0, "width": 97, "height": 65, "x": 48, "y": 32, "hit": False}
     assert "clipped=false" in run("--fit", *flags, "--scout")
     assert "object=0 material=0" in run(*flags, "--fit", "--pick", "48,32")
     qa = run(*flags, "--fit", "--qa", "--qa-all", "--qa-margin", "3", "--qa-strict")
@@ -155,6 +159,60 @@ def check_fit(tmp):
                 "--qa-strict")
     summary = json.loads(poses.splitlines()[-1])
     assert summary["checked"] == 6 and summary["issues"] == 0
+
+
+def check_inspection():
+    size = ("--size", "97x65")
+    assert "--json" in run("--help")
+    misses = run(*size, "--range", "1:2", "--quiet", "--pick", "0,0", "--json")
+    assert [(r["frame"], r["hit"]) for r in map(json.loads, misses.splitlines())] == [(1, False), (2, False)]
+    lines = run(*size, "--json", "--at", "f0,0.5s,f32", "--scout", "--pick", "48,32").splitlines()
+    assert len(lines) == 12
+    for i, frame in enumerate((0, 12, 32)):
+        rows = [json.loads(line) for line in lines[4 * i:4 * i + 4]]
+        assert all((r["frame"], r["width"], r["height"]) == (frame, 97, 65) for r in rows)
+        assert [(r["type"], r["object"]) for r in rows] == [
+            ("scout", 0), ("scout", 1), ("scout", 2), ("pick", 1)]
+        sphere, floor, hit = rows[1:]
+        assert floor["clipped"] and not sphere["clipped"] and not sphere["behind"]
+        (x0, y0), (x1, y1) = sphere["bounds"]
+        assert x0 < 48 < x1 and y0 < 32 < y1
+        assert hit["hit"] and hit["front"] and (hit["x"], hit["y"]) == (48, 32)
+        assert hit["mesh"] == hit["material"] == 1 and hit["triangle"] >= 0
+        assert sphere["depth_range"][0] <= hit["depth"] <= sphere["depth_range"][1]
+        assert math.isclose(hit["distance"], hit["depth"], rel_tol=1e-6)
+        assert hit["albedo"] == [0.95, 0.38, 0.095] and hit["uv"] == hit["texture_uv"]
+        assert hit["emission"] == [0, 0, 0] and hit["roughness"] == 0.4
+        assert hit["clearcoat"] == hit["metallic"] == hit["transmission"] == 0 and hit["ior"] == 1.5
+
+    # A mapped glTF triangle, away from the optical axis. Its source UV
+    # uses scale, rotation, then offset. Keep negative UVs before wrapping.
+    flags = (*size, "--input", "build/slots.glb", "--fit", "--pick", "43,53", "--json")
+    hit = json.loads(run(*flags))
+    assert hit["distance"] > hit["depth"] and abs(hit["position"][2] - 2) < 1e-5
+    scale = hit["depth"] * 2 * math.tan(math.radians(33 / 2)) / 65
+    assert math.isclose(hit["units_per_pixel"], scale, rel_tol=1e-5)
+    u, v = hit["uv"]
+    c, s = math.cos(0.36), math.sin(0.36)
+    assert math.dist(hit["texture_uv"], [2*u*c - 0.5*v*s - 0.4, 2*u*s + 0.5*v*c + 0.2]) < 1e-6
+    assert hit["geometric_normal"] == [0, 0, 1] and hit["normal_scale"] == -0.75
+    normal, view = hit["normal"], hit["view_dir"]
+    assert normal != hit["geometric_normal"] and hit["emission"][0] > 1
+    for direction in (normal, view, hit["reflect_dir"]):
+        assert math.isclose(math.hypot(*direction), 1, rel_tol=1e-6)
+    cosine = sum(n*v for n, v in zip(normal, view))
+    assert math.dist(hit["reflect_dir"], [2*cosine*n - v for n, v in zip(normal, view)]) < 1e-6
+    override = json.loads(run(*flags, "--map", "0.metallic-roughness=build/slots.png"))
+    assert math.isclose(override["roughness"], 0.4 * 64/255, rel_tol=1e-6)
+    assert override["metallic"] == 0.9 and hit["metallic"] != override["metallic"]
+
+    assert not run("--json", ok=False)
+    for args in [("--info",), ("--params",), ("--lint",), ("--pipe",), ("--qa",),
+                 ("--export", "no.obj"), ("--still", "no.png"), ("--stills", "build"),
+                 ("--measure", "1"), ("--shutter", "180"), ("--temporal", "2")]:
+        assert not run(*args, "--scout", "--json", ok=False)
+    for xy in ("-1,0", "0,-1", "97,0", "0,65", "1,", "1,2,3", "0.5,1", "left"):
+        assert not run("--json", *size, "--pick", xy, ok=False)
 
 
 def check_draft(tmp):
@@ -419,6 +477,7 @@ if __name__ == "__main__":
         check_catalog(tmp)
         check(tmp)
         check_fit(tmp)
+        check_inspection()
         check_draft(tmp)
         check_shared_shading(tmp)
         check_endgame(tmp)

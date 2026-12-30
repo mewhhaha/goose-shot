@@ -187,8 +187,14 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                     qa::print_frame(audit);
                     continue;
                 }
-                if opt.scout { scout(s, cam, number); }
-                if opt.picked { pick(s, cam, opt.x, opt.y); }
+                if opt.scout {
+                    let problem = inspect::report_scout(s,cam,number,opt.json_output);
+                    if problem.len > 0 { fail(problem); }
+                }
+                if opt.picked {
+                    let problem = inspect::report_pick(s,cam,opt.x,opt.y,number,opt.json_output);
+                    if problem.len > 0 { fail(problem); }
+                }
                 if opt.model.len > 0 {
                     let failure = save_scene(s, opt.model);
                     if failure.len > 0 { fail(failure); }

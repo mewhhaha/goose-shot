@@ -4,7 +4,7 @@ The [Bloodshot study](https://github.com/anomalyco/bloodshot/blob/c5612c0df46951
 and its [Goose port](../examples/celadon.goose) follow the rim of the same
 ceramic vessel for two seconds. Use them side by side to translate a film.
 The source languages and runtime APIs differ. Goose Shot accepts Goose files
-and [mesh assets with optional transform animation](interchange.md).
+and [mesh assets with optional transform, morph and skin animation](interchange.md).
 
 ## Start with Celadon
 
@@ -37,7 +37,7 @@ softening the shadow. The `glaze` control changes the top coat's roughness.
 | `Transform3D.at` | `at(v(0,0.055,0))` translates the brass foot. For rotation and scale construct a `Transform`. |
 | `Material3D.base_ior` | `Material.ior` sets the base index. The clearcoat uses fixed normal-incidence reflectance 0.04. |
 | `Camera3D.photograph` | `photograph(eye,aim,focus,sensor_height,focal,stop)` uses the same scene units for all lengths. |
-| `Scene3D.area_light` | `area_light(s,position,target,up,width,height,flux,true)` creates a rectangular emitter with the specified flux on each side. Omit the final argument for `area_light_onesided`. |
+| `Scene3D.area_light` | `area_light(s,position,target,up,width,height,flux,true)` creates a rectangular emitter with the specified flux on each side. Omit both optional flags for a one-sided emitter. |
 | `Scene3D.directional` | [`directional(s,direction,radius_deg,irradiance)`](films.md#light-a-scene-with-the-sun) uses the same incoming direction, angular radius and beam-normal irradiance. No panel mesh is needed. |
 | `Trace3D` | `Film.render` holds the resolution, sample count, seed, bounces and workers. Set `s.environment` and `s.exposure` inside the draw function. |
 | `begin_shutter` | `--shutter 180 --temporal 4` calls the draw function at four times over half a frame. Each time receives the full spatial sample count. |
@@ -65,12 +65,21 @@ cloth simulation.
 ./goose-shot films/cup.goose --lint
 ./goose-shot films/cup.goose --qa --qa-object 0 --range 0:119
 ./goose-shot films/cup.goose --at f57 --pick 320,180
+./goose-shot films/cup.goose --at f46,f57,f92 --pick 320,180 --json
 ./goose-shot films/cup.goose --at f57 --export build/cup.glb
 ```
 
 The bowl is instance zero. [QA](qa.md) checks its projected bounds and
 motion. The GLB captures the mesh and materials of one pose. A mesh export
 does not include the camera animation or a simulation cache.
+
+For a Bloodshot-style highlight check, use `--pick X,Y --json` at the
+intended `--size`. Goose Shot writes one record per frame. On a hit,
+`position + reflect_dir * d` gives a candidate light position at distance
+`d` from the surface in scene units. Check for blockers in a preview.
+The [inspection fields](films.md#read-picks-and-bounds-as-json-lines)
+describe geometry and sampled materials. Per-light attribution is unavailable.
+Add `--scout` to include the projected bounds of every instance.
 
 ## Render for review
 

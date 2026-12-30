@@ -51,8 +51,21 @@ fn validate_pose(s: const Scene&) -> const u8[:] {
     return "";
 }
 
+fn inspect::header(line: u8[>..]&, kind: const u8[:], number: i64, cam: const View&) {
+    format(line,"{\"type\":\"",kind,"\",\"frame\":",number,",\"width\":",cam.width,",\"height\":",cam.height);
+}
+
+fn inspect::vector(line: u8[>..]&, field: const u8[:], value: float3) {
+    format(line,",\"",field,"\":[",value.x,",",value.y,",",value.z,"]");
+}
+
 fn scout(s: const Scene&, cam: const View&, number: i64) {
+    inspect::report_scout(s,cam,number,false);
+}
+
+fn inspect::report_scout(s: const Scene&, cam: const View&, number: i64, as_json: bool) -> const u8[:] {
     var refs = FaceReferences {};
+    var line: u8[>..] = [];
     for inst, i in s.instances {
         mark_references(refs,s,inst.mesh);
         let t = inst.transform;
@@ -63,37 +76,98 @@ fn scout(s: const Scene&, cam: const View&, number: i64) {
         for local,j in s.positions[r.first_vertex..r.first_vertex+r.vertex_count] {
             if !referenced(refs,j) { continue; }
             let p = project(cam, rotate(t.rotation, local*t.scale) + t.translation);
+            if as_json && !finite3(p) { return "non-finite projection in --scout"; }
             if p.z < cam.near { behind = true; continue; }
-            visible = true;
-            box.lo = min3(box.lo,p);
-            box.hi = max3(box.hi,p);
+            if !visible { box.lo = p; box.hi = p; visible = true; }
+            else { box.lo = min3(box.lo,p); box.hi = max3(box.hi,p); }
         }
-        if !visible {
+        let clipped = behind || box.lo.x < -0.5 || box.lo.y < -0.5 ||
+                      box.hi.x >= cam.width-0.5 || box.hi.y >= cam.height-0.5;
+        if as_json {
+            line.clear();
+            header(line,"scout",number,cam);
+            format(line,",\"object\":",i,",\"mesh\":",inst.mesh,",\"material\":",inst.material,
+                   ",\"behind\":",!visible,",\"clipped\":",clipped);
+            if visible {
+                format(line,",\"bounds\":[[",box.lo.x,",",box.lo.y,"],[",box.hi.x,",",box.hi.y,"]]",
+                       ",\"depth_range\":[",box.lo.z,",",box.hi.z,"]}");
+            } else { line.append(",\"bounds\":null,\"depth_range\":null}"); }
+            print(line);
+        } else if !visible {
             print("f",number," object ",i," behind camera");
         } else {
-            let clipped = behind || box.lo.x < -0.5 || box.lo.y < -0.5 ||
-                          box.hi.x >= cam.width-0.5 || box.hi.y >= cam.height-0.5;
             print("f",number," object ",i," bounds [",box.lo.x,",",box.lo.y,"] [",
                   box.hi.x,",",box.hi.y,"] clipped=",clipped);
         }
     }
+    return "";
 }
 
 fn pick(s: const Scene&, cam: const View&, x: i64, y: i64) {
+    inspect::report_pick(s,cam,x,y,0,false);
+}
+
+fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
+                        number: i64, as_json: bool) -> const u8[:] {
+    let ray = camera_ray(cam,x,y);
+    if as_json && (!is_finite(cam.focal) || cam.focal <= 0.0 ||
+                   !is_finite(length_sq(ray)) || length_sq(ray) < 0.5) {
+        return "invalid camera ray in --pick";
+    }
     var w = World {};
     bake(w, s);
     var tree = Tree {};
     build_tree(tree, w);
-    let ray = camera_ray(cam,x,y);
     let h = trace(tree, cam.eye + ray*cam.near, ray, 1.0e30, -1, false);
-    if h.id < 0 { print("background"); return; }
+    var line: u8[>..] = [];
+    if as_json {
+        header(line,"pick",number,cam);
+        format(line,",\"x\":",x,",\"y\":",y,",\"hit\":",h.id >= 0);
+    }
+    if h.id < 0 {
+        if as_json { line.push('}'); print(line); }
+        else { print("background"); }
+        return "";
+    }
     let f = w.facets[h.id];
     let pt = surface(w, h.id, cam.eye + ray*(h.t+cam.near), ray, h.u, h.v);
     let m .= s.materials[f.material];
     let color = sample_material(s,m,pt.uv,pt.p);
     let normal = mapped_normal(s,m,w,h.id,pt.uv,pt.p,pt.n,-ray);
+    if as_json {
+        // camera_ray has unit axial depth. Off-axis distances are longer
+        // than depth, while a pixel at that depth spans depth/focal.
+        let depth = h.t+cam.near;
+        let toward_eye = -unit(ray);
+        let reflected = unit(normal*(2.0*dot(normal,toward_eye))-toward_eye);
+        let uv = texture::transform_uv(m,pt.uv) + m.uv_offset;
+        if !finite3(pt.p) || !finite3(pt.g) || !finite3(normal) || !finite3(reflected) ||
+           !texture::finite2(pt.uv) || !texture::finite2(uv) || !finite3(color.albedo) ||
+           !finite3(color.emission) || !is_finite(color.roughness) || !is_finite(color.metallic) ||
+           !is_finite(depth) {
+            return "non-finite intersection or material in --pick";
+        }
+        format(line,",\"object\":",f.object,",\"mesh\":",s.instances[f.object].mesh,
+               ",\"material\":",f.material,",\"triangle\":",h.id,",\"front\":",pt.front,
+               ",\"depth\":",depth,",\"distance\":",(depth as f64)*length(ray),
+               ",\"units_per_pixel\":",(depth as f64)/cam.focal);
+        vector(line,"position",pt.p);
+        vector(line,"geometric_normal",pt.g);
+        vector(line,"normal",normal);
+        vector(line,"view_dir",toward_eye);
+        vector(line,"reflect_dir",reflected);
+        format(line,",\"uv\":[",pt.uv.x,",",pt.uv.y,"],\"texture_uv\":[",uv.x,",",uv.y,"]");
+        vector(line,"albedo",color.albedo);
+        vector(line,"emission",color.emission);
+        format(line,",\"roughness\":",color.roughness,",\"metallic\":",color.metallic,
+               ",\"clearcoat\":",m.clearcoat,",\"coat_roughness\":",m.coat_roughness,
+               ",\"transmission\":",m.transmission,",\"ior\":",m.ior,",\"normal_scale\":",m.normal_scale,"}");
+        print(line);
+        return "";
+    }
     print("object=", f.object, " material=", f.material, " triangle=", h.id,
           " depth=", h.t+cam.near, " position=", pt.p, " normal=", normal, " uv=", pt.uv,
           " albedo=", color.albedo, " roughness=", color.roughness,
           " metallic=", color.metallic, " emission=", color.emission);
+    return "";
 }

@@ -73,6 +73,38 @@ passes always use 1. In Goose, set `Render.shade_block`. Use `--exact` or
 
 For [framing and continuity checks](qa.md), `--qa` examines the selected poses without rendering. The example above follows object 1, the orange sphere, through every frame and checks a 12-pixel inset. It emits one JSON line per pose and a summary. With `--qa-strict`, any finding sets the exit status to 3.
 
+### Read picks and bounds as JSON Lines
+
+```sh
+./goose-shot orbit --size 97x65 --at f0,0.5s,f32 --pick 48,32 --json
+./goose-shot orbit --size 97x65 --at f12 --scout --pick 0,0 --json
+```
+
+The first command follows the center pixel at frames 0, 12 and 32. The
+second writes three `scout` records in instance order, then one `pick`
+record for the upper-left pixel. A miss looks like this.
+
+```json
+{"type":"pick","frame":12,"width":97,"height":65,"x":0,"y":0,"hit":false}
+```
+
+Each stdout line is a separate JSON object. Use `--pick`, `--scout` or
+both with `--json`. Supply `--at` or `--range` to select poses. The default
+is frame zero. Queries use the nominal frame time, a pinhole camera and
+zero-based pixel centers. Run rendering, shutter sampling, exports, lint,
+QA and timing commands separately.
+
+| Record | Fields |
+| --- | --- |
+| Scout | `object`, `mesh` and `material` are zero-based scene indices. `bounds` is `[[min_x,min_y],[max_x,max_y]]` in pixels. `depth_range` gives the nearest and farthest axial depths. Both use referenced vertices at or beyond the near plane. |
+| Scout clipping | `clipped` means at least one referenced vertex is closer than the near plane or outside the image. When all are closer, `behind` is true and both ranges are null. These bounds do not test occlusion. |
+| Pick hit | `hit` is true. The same three indices identify the surface, and `triangle` indexes the posed world triangles. `position` is the world point. `front` reports a front-facing hit. |
+| Scale | `depth` measures along the camera axis. `distance` measures from the eye along the ray. `units_per_pixel` gives the width of one pixel in scene units on a plane parallel to the image at this depth. |
+| Directions | `geometric_normal` is the face normal oriented toward the eye. `normal` includes smooth shading and normal mapping. `view_dir` points from the hit to the eye. `reflect_dir` points from the hit toward a mirror reflection. All are world-space unit vectors. |
+| Texture and material | `uv` is the interpolated mesh UV. `texture_uv` includes the material transform before wrapping. `albedo` and `emission` are linear RGB. `roughness` and `metallic` include map samples. Other factors are `clearcoat`, `coat_roughness`, `transmission`, `ior` and `normal_scale`. |
+
+### Animate a pose
+
 A film defines `frames` and `fps`. The draw function receives a fresh `Scene` and a `Frame` with the zero-based frame number, time in seconds, frame rate, duration in frames and parameter table. Animate continuous motion with `f.time`. For stepped animation, use `f.number`. `progress(f)` runs from 0 to 1 inclusive.
 
 ```goose
