@@ -57,6 +57,7 @@ fn subject(dst: Scene&, src: const Scene&, group: const i32[:]) -> const u8[:] {
     ids.resize(src.meshes.len,-1);
     var mesh = Mesh {};
     dst.wear_layers.append(src.wear_layers);
+    shader::copy(dst,src,0);
     for item,i in src.instances {
         if !selected[i] || !src.materials[item.material].camera_visible { continue; }
         if ids[item.mesh] == -1 {

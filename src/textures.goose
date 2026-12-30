@@ -4,6 +4,7 @@ import .types;
 import .trig;
 import .texture_io;
 import .sampling;
+import .shader_eval;
 
 fn texture::valid_rgb(c: float3) -> bool {
     finite3(c) && c.x >= 0.0 && c.y >= 0.0 && c.z >= 0.0
@@ -322,8 +323,10 @@ inline fn texture::factors(m: const Material&) -> Pigment {
     Pigment { m.albedo, m.emission, m.roughness, m.metallic, m.clearcoat, m.coat_roughness, m.transmission, m.alpha }
 }
 
-fn sample_material(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> Pigment {
+fn sample_material(s: const Scene&, m: const Material&, pt: const SamplePoint&,
+                   wo: float3 = float3_0) -> Pigment {
     var sample = wear::shade(s,m,pt);
+    if m.shader_id >= 0 { sample = shader::shade(s,m.shader_id,pt,wo,sample); }
     sample.albedo *= xyz(pt.tint);
     if m.unlit_base { sample.emission *= xyz(pt.tint); }
     sample.alpha *= pt.tint.w;
@@ -335,16 +338,16 @@ fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3) -
 }
 
 fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3, uv1: float2) -> Pigment {
-    if m.wear_layer >= 0 {
+    if m.wear_layer >= 0 || m.shader_id >= 0 {
         let pt = SamplePoint { p,float3_0,uv,float3_0,true,uv1 };
-        return wear::shade(s,m,pt);
+        return sample_material(s,m,pt);
     }
     return texture::from_maps(s,m,uv,p,uv1);
 }
 
 fn texture::from_maps(s: const Scene&, m: const Material&, uv: float2, p: float3, uv1: float2) -> Pigment {
     var sample = texture::factors(m);
-    if m.emission_texture < 0 && !has_finish_maps(m) { return sample; }
+    if m.emission_texture < 0 && !has_fixed_maps(m) { return sample; }
     let first = texture::transform_uv(m,uv) + m.uv_offset;
     let second = if m.uv_sets == (UVSets {}) { first } else { texture::transform_uv(m,uv1)+m.uv_offset };
     if !texture::finite2(first) || !texture::finite2(second) { return sample; }
@@ -474,7 +477,7 @@ fn wear::shade(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> P
     mixed
 }
 
-fn surface_albedo(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> float3 {
-    if m.wear_layer >= 0 { return sample_material(s,m,pt).albedo; }
+fn surface_albedo(s: const Scene&, m: const Material&, pt: const SamplePoint&, wo: float3 = float3_0) -> float3 {
+    if m.wear_layer >= 0 || m.shader_id >= 0 { return sample_material(s,m,pt,wo).albedo; }
     xyz(pt.tint)*material_color(s,m,if m.uv_sets.base_color == 1 { pt.uv1 } else { pt.uv },pt.p)
 }

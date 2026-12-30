@@ -3,6 +3,7 @@
 import std;
 import vec;
 import quat;
+import .shader_types;
 
 root struct Mesh {
     positions: float3[>..] = [],
@@ -93,6 +94,7 @@ struct Material {
     occlusion_strength: f32 = 1.0,
     uv_sets: UVSets = UVSets {},
     wear_layer: i32 = -1,
+    shader_id: i32 = -1,
     unlit_base: bool = false, // Imported KHR_materials_unlit stores base RGB in emission.
 }
 
@@ -101,7 +103,11 @@ inline fn has_layer_maps(m: const Material&) -> bool {
 }
 
 inline fn has_finish_maps(m: const Material&) -> bool {
-    m.wear_layer >= 0 || m.texture >= 0 || m.metallic_roughness_texture >= 0 || m.occlusion_texture >= 0 || has_layer_maps(m)
+    m.shader_id >= 0 || m.wear_layer >= 0 || has_fixed_maps(m)
+}
+
+inline fn has_fixed_maps(m: const Material&) -> bool {
+    m.texture >= 0 || m.metallic_roughness_texture >= 0 || m.occlusion_texture >= 0 || has_layer_maps(m)
 }
 
 struct LookName { offset: i64 = 0, size: i64 = 0 }
@@ -188,6 +194,11 @@ root struct Scene {
     meshes: MeshRange[>..] = [],
     materials: Material[>..] = [],
     wear_layers: wear::Layer[>..] = [],
+    shader_programs: shader::Program[>..] = [],
+    shader_operations: shader::Node[>..] = [],
+    shader_parameters: shader::Parameter[>..] = [],
+    shader_bindings: shader::Binding[>..] = [],
+    shader_values: float3[>..] = [],
     look_text: u8[>..] = [],
     material_names: LookName[>..] = [],
     variant_names: LookName[>..] = [],
@@ -271,6 +282,17 @@ fn add_material(s: Scene&, material: Material) -> i32 {
     return id;
 }
 
+// Material names refer to immutable slices of look_text.
+fn atlas::copy_material(s: Scene&, source: i32, material: Material) -> i32 {
+    let id = add_material(s,material);
+    if source >= 0 && source < s.material_names.len && s.material_names[source].size > 0 {
+        let label = s.material_names[source];
+        if id >= s.material_names.len { s.material_names.resize(id+1,LookName {}); }
+        s.material_names[id] = label;
+    }
+    return id;
+}
+
 // Place a mesh with an existing material ID. Edits to that slot affect
 // every instance that references it.
 fn instance(s: Scene&, mesh: i32, transform: Transform, material: i32) {
@@ -292,6 +314,11 @@ fn clear_scene(s: Scene&) {
     s.meshes.clear();
     s.materials.clear();
     s.wear_layers.clear();
+    s.shader_programs.clear();
+    s.shader_operations.clear();
+    s.shader_parameters.clear();
+    s.shader_bindings.clear();
+    s.shader_values.clear();
     s.look_text.clear();
     s.material_names.clear();
     s.variant_names.clear();
