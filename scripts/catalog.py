@@ -54,7 +54,7 @@ HINTS = {
     "save_scene": "Export a scene to GLB, glTF or OBJ.",
     "save_mesh": "Export a mesh to GLB, glTF or OBJ.",
     "load_scene": "Import a scene from GLB, glTF or OBJ.",
-    "load_scene_at": "Sample glTF or GLB transforms and morph weights by clip and time in seconds.",
+    "load_scene_at": "Sample glTF or GLB transforms, morph weights and skinned meshes by clip and time in seconds.",
     "load_mesh": "Import GLB, glTF or OBJ geometry as a single mesh in world coordinates.",
     "load_rgb": "Read PNG, JPG, JPEG or PPM into RGB bytes.",
     "load_hdr": "Read an HDR, RGBE or PFM file into linear RGB.",

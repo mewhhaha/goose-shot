@@ -2,6 +2,7 @@ namespace asset;
 import .asset_primitives;
 import .asset_json;
 import .asset_animation;
+import .asset_skin;
 
 fn column(a: f32[:], i: i64) -> float4 { float4 { a[i], a[i + 1], a[i + 2], a[i + 3] } }
 
@@ -42,6 +43,8 @@ fn node_matrix(node: json::Node?, trs: Transform&, poses: const NodePose[:], id:
             if trs.scale == float3_0 { return matrix(trs), true; }
         }
     }
+    // No inverse mesh transform is needed to bake a skinned primitive.
+    if json::member(node,"skin") { return matrix(trs), true; }
     return matrix(trs), valid_transform(trs);
 }
 
@@ -105,16 +108,23 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
         let problem = sample_clip(root, sample, nodes, views, accessors, poses, plan.meshes, plan.weights);
         if problem.len > 0 { return problem; }
     }
-    var child: bool[>..] = [];
-    child.resize(nodes.len, false);
-    for n in nodes {
+    var skins = SkinPlan {};
+    var skin = array_first(json::member(root,"skins"));
+    while skin {
+        skins.palettes.push(SkinPalette { node: skin });
+        skin .= skin.next;
+    }
+    if skins.palettes.len > 0 { skins.world.resize(nodes.len,float4x4_identity); }
+    var parent: i64[>..] = [];
+    parent.resize(nodes.len, -1);
+    for n, i in nodes {
         let list = json::member(n, "children");
         if list && array_len(list) < 0 { return "invalid glTF node children"; }
         var c = array_first(list);
         while c {
             let id = integer(c);
-            if id < 0 || id >= nodes.len || child[id] { return "invalid glTF child index or parent"; }
-            child[id] = true;
+            if id < 0 || id >= nodes.len || parent[id] >= 0 { return "invalid glTF child index or parent"; }
+            parent[id] = i;
             c .= c.next;
         }
     }
@@ -127,12 +137,12 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
         var entry = array_first(json::member(scene, "nodes"));
         while entry {
             let index = integer(entry);
-            if index < 0 || index >= nodes.len || child[index] { return "invalid glTF root node"; }
+            if index < 0 || index >= nodes.len || parent[index] >= 0 { return "invalid glTF root node"; }
             queue.push(Visit { index, float4x4_identity, false });
             entry .= entry.next;
         }
     } else {
-        for i in nodes.len { if !child[i] { queue.push(Visit { i, float4x4_identity, false }); } }
+        for i in nodes.len { if parent[i] < 0 { queue.push(Visit { i, float4x4_identity, false }); } }
     }
 
     var seen: bool[>..] = [];
@@ -152,17 +162,30 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
         let world = mul(entry.parent, local);
         let id = integer(json::member(n, "mesh"));
         if id < -1 || id >= plan.meshes.len { return "glTF mesh index out of bounds"; }
-        if json::member(n, "skin") && (poses.len > 0 || (id >= 0 && plan.meshes[id].targets > 0)) {
-            return "animated or morphed glTF skins are unsupported";
+        if skins.world.len > 0 { skins.world[entry.id] = world; }
+        let skin_id = integer(json::member(n,"skin"));
+        if skin_id < -1 || skin_id >= skins.palettes.len || (skin_id >= 0 && id < 0) {
+            return "invalid glTF skin index or missing mesh";
         }
         let field = json::member(n,"weights");
         if field && id == -1 { return "glTF node weights require a mesh"; }
-        if id != -1 && !collapsed {
+        // Only joint transforms affect a skin, even if its own node has
+        // a collapsed scale. Unskinned descendants remain hidden.
+        if id != -1 && (!collapsed || skin_id >= 0) {
             let sampled = if poses.len == 0 { -1 } else { poses[entry.id].weights };
             var current: Primitive[>..] = [];
             let primitives, problem = mesh_parts(s,plan,current,id,field,sampled,views,accessors);
             if problem.len != 0 { return problem; }
-            if entry.parent == float4x4_identity && !json::member(n, "matrix") {
+            if skin_id >= 0 {
+                // A joint may appear later in this traversal, even under
+                // another root. Reserve the instance and pose it afterwards.
+                if skins.jobs.len+primitives.len > 1048576 { return "too many glTF skin instances"; }
+                for part, i in primitives {
+                    let key = SkinKey { skin_id, plan.meshes[id].start+i, part.mesh };
+                    skins.jobs.push(SkinJob { key, part.attributes, s.instances.len });
+                    s.instances.push(Instance { -1, part.material, Transform {} });
+                }
+            } else if entry.parent == float4x4_identity && !json::member(n, "matrix") {
                 // Preserve signed scales and avoid roundoff from composing
                 // and decomposing the same local TRS on every round trip.
                 for part in primitives { s.instances.push(Instance { part.mesh, part.material, trs }); }
@@ -179,7 +202,7 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
     }
     if !scenes && queue.len != nodes.len { return "cyclic glTF node hierarchy"; }
     if s.instances.len == 0 { return "glTF scene contains no mesh instances"; }
-    return "";
+    return apply_skins(s,skins,seen,parent,views,accessors);
 }
 
 fn read_gltf(s: Scene&, path: const u8[:], text: const u8[:], bin: const u8[:],

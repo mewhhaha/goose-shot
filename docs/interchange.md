@@ -22,7 +22,7 @@ fn main() {
 | Function | What it does |
 | --- | --- |
 | `load_scene(scene, path)` | Replace geometry, materials, model textures and object placements. Keep the existing camera, lighting, environment map and exposure. |
-| `load_scene_at(scene, path, clip, time)` | Sample glTF or GLB transforms and morph weights at a given time in seconds. |
+| `load_scene_at(scene, path, clip, time)` | Sample glTF or GLB transforms, morph weights and skinned meshes at a given time in seconds. |
 | `save_scene(scene, path)` | Write the current modeled objects and their placements. |
 | `load_mesh(mesh, path)` | Flatten the selected scene into one indexed mesh in world coordinates. |
 | `save_mesh(mesh, path)` | Write a mesh at the origin with a default material. |
@@ -54,7 +54,7 @@ are rejected.
 - Supported extensions are `KHR_materials_ior`, `KHR_materials_transmission`,
   `KHR_materials_clearcoat`, `KHR_materials_emissive_strength` and
   `KHR_texture_transform`. Other required extensions produce an error.
-- The adapter omits vertex colors, alpha, skinning, cameras,
+- The adapter omits vertex colors, alpha, cameras,
   lighting and render-specific settings. Export uncompressed triangle geometry
   first for assets with compressed mesh data.
 
@@ -89,9 +89,10 @@ and `CUBICSPLINE` (Hermite interpolation with tangents per second). Use tightly
 packed animation data with float32 timestamps and values. Rotation and morph
 weight keys can also use normalized signed or unsigned bytes and shorts.
 
-A sampled scale of `[0, 0, 0]` hides the node and its descendants. At least one
-mesh instance must remain. Sampling rejects other singular transforms,
-transform channels targeting matrix nodes and scenes containing skinned nodes.
+A sampled scale of `[0, 0, 0]` hides ordinary instances in that subtree.
+Skinned meshes follow the transforms of their joints. At least one mesh
+instance must remain. Sampling rejects other singular transforms and
+transform channels targeting matrix nodes.
 
 Each call rereads the file and produces a static pose, so you can seek in any
 order. `save_scene` writes that pose without the animation tracks. `load_scene`
@@ -117,7 +118,31 @@ Primitives with targets in the same mesh need matching target counts.
 Primitives without targets keep their original shape. Each mesh can have
 up to 128 targets. One import allows up to 65,536 distinct morphed primitive
 shapes, 512 MiB of morphed vertex and triangle data and 134,217,728 pairs
-of vertices and targets. Morphing a skinned mesh returns an error.
+of vertices and targets.
+
+### Skinned meshes
+
+Use the same `--input` and `--clip` flags for a rigged GLB. The importer
+computes the joint hierarchy at each requested time. It applies local
+morph deltas first, then blends joint matrices in world space with the
+glTF inverse bind matrices. Missing inverse bind matrices default to
+identity. A mesh node's transform is already accounted for by the joint
+hierarchy and is never applied a second time.
+
+`load_scene` and `load_mesh` use the default joint pose. `load_scene_at`
+samples animated joint transforms. Supplied normals use the inverse
+transpose of the blended transform where invertible. Missing normals are
+generated on the posed surface. Repeated instances of a single primitive
+with the same skin and shape share their posed mesh. `save_scene` and
+`--export` write the posed geometry without a live rig or animation tracks.
+
+Use up to four consecutive pairs of `JOINTS_n` and `WEIGHTS_n` attributes
+starting at zero, for up to 16 influences per vertex. Joint indices can
+be unsigned bytes or shorts. Weights can be float32 or normalized unsigned
+bytes or shorts. The importer normalizes each vertex's weights together.
+Out-of-range indices, repeated nonzero influences, zero total weight and
+joints outside the selected scene produce errors. One skin supports
+65,536 joints. The budget for unique skinned geometry is 512 MiB per pose.
 
 ### Material textures
 
@@ -181,6 +206,8 @@ build/interchange --allow-files . --
 build/asset_animation --allow-files . --
 ./scripts/build tests/asset_morph.goose
 build/asset_morph --allow-files . --
+./scripts/build tests/asset_skin.goose
+build/asset_skin --allow-files . --
 ./scripts/build tests/asset_tangents.goose
 build/asset_tangents --allow-files . --
 ./scripts/build tests/texture_jpeg.goose
