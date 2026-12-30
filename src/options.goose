@@ -77,7 +77,7 @@ fn help(spec: const Film&) {
     print(spec.title, "   ", spec.frames, " frames at ", spec.fps, " fps");
     print("  --still FILE        PNG or PPM display image, EXR or PFM linear image");
     print("  --stills DIR        Render f000000.png, f000001.png, ...");
-    print("  --resume            Reuse verified frames from --stills DIR and render missing ones");
+    print("  --resume            Reuse verified frames from --stills DIR (PPM with --pipe or movie)");
     print("  --pipe              Stream binary PPM frames to stdout");
     print("  --progress          Report streamed frame numbers on stderr");
     print("  --format EXT        png, ppm, exr or pfm for --stills");
@@ -431,15 +431,19 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     }
     if opt.still.len > 0 && opt.directory.len > 0 { fail("choose --still or --stills"); }
     if opt.resuming && (opt.directory.len == 0 || opt.lint || opt.scout || opt.picked || opt.model.len > 0 ||
-                        opt.audit || opt.trials > 0 || opt.pipe) {
-        fail("--resume requires --stills DIR without other output options");
+                        opt.audit || opt.trials > 0) {
+        fail("--resume requires --stills DIR without inspection, timing or export options");
+    }
+    if opt.resuming && opt.pipe {
+        if format_chosen && opt.extension != "ppm" { fail("streaming with --resume requires PPM"); }
+        opt.extension = "ppm";
     }
     if opt.fit && opt.input.len == 0 { fail("--fit requires --input FILE"); }
     if opt.clip >= 0 && opt.input.len == 0 { fail("--clip requires --input FILE"); }
     if opt.progress && !opt.pipe { fail("--progress requires --pipe"); }
-    if opt.pipe && (opt.still.len > 0 || opt.directory.len > 0 || opt.model.len > 0 ||
-                    format_chosen || opt.scout || opt.picked || opt.lint) {
-        fail("--pipe writes only PPM frames. Remove other output options");
+    if opt.pipe && (opt.still.len > 0 || opt.model.len > 0 || opt.scout || opt.picked || opt.lint ||
+                    (!opt.resuming && (opt.directory.len > 0 || format_chosen))) {
+        fail("--pipe writes only PPM frames. Use --stills DIR with --resume to keep them");
     }
     if opt.extension != "png" && opt.extension != "ppm" && opt.extension != "pfm" && opt.extension != "exr" {
         fail("unknown sequence format");

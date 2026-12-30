@@ -330,6 +330,22 @@ it again. Use another directory for a changed film, asset or grade.
 The check covers only the requested frames. A normal `--stills` command
 without `--resume` replaces its outputs and skips these checks.
 
+To keep frames for an interrupted movie, give `movie` or `render` the
+same pair of options. The frames are uncompressed display PPM files.
+A minute of 1080p footage at 24 fps takes about 9 GB in this directory.
+
+```sh
+./goose-shot movie orbit build/loop.mp4 --size 640x360 --stills build/loop --resume
+```
+
+Restart with the same command after an interruption. FFmpeg starts
+encoding at the beginning, and Goose Shot streams verified frames from
+disk alongside newly rendered frames. A successful movie is published
+only once. To encode a second copy, choose a different movie filename.
+Use `--pipe --stills DIR --resume` for the same behavior with your own
+encoder. You can also prepare frames ahead of time with `--stills DIR
+--format ppm --resume`.
+
 ## Choose an output
 
 Export a pose to a different file from its animated source. The compiled

@@ -402,9 +402,24 @@ def check_resume(tmp):
         texture.write_bytes(b"P6\n2 1\n255\nABCDEG")
         run(*args, ok=False)
     run("--resume", ok=False)
+    run("--pipe", "--resume", "--stills", tmp / "pipe", "--format", "png", ok=False)
     for extra in (("--lint",), ("--pick", "0,0"), ("--scout",), ("--qa",), ("--measure", "1"),
                   ("--export", tmp / "model.glb"), ("--still", tmp / "frame.png")):
         run("--at", "f0", "--stills", tmp / "extra", "--resume", *extra, ok=False)
+
+    # Mix old and fresh PPM frames in a single pipe. Progress and reuse
+    # messages belong on stderr, including after a complete restart.
+    frames = tmp / "streamed frames"
+    keep = ("--stills", frames, "--resume")
+    run(*base, *keep, "--at", "f1,f5", "--format", "ppm")
+    stream = ["build/tests/orbit", "--allow-files", ".", "--allow-fork", "--",
+              *base, "--at", "f1,f3,f5", "--pipe"]
+    fresh = sp.check_output(stream)
+    result = sp.run([*stream, *keep, "--progress"], check=True, capture_output=True)
+    assert result.stderr.count(b"reused") == 2 and result.stdout == fresh
+    assert fresh == b"".join(p.read_bytes() for p in sorted(frames.glob("*.ppm")))
+    result = sp.run([*stream, *keep, "--progress", "--quiet"], check=True, capture_output=True)
+    assert not result.stderr and result.stdout == fresh
 
 
 def check_draft(tmp):
@@ -811,6 +826,20 @@ def check(tmp):
         assert video["nb_frames"] == "4" and video["avg_frame_rate"] == "24/1"
         assert video["codec_name"] == "h264" and video["width"] == 92 and video["height"] == 62
         assert video["color_transfer"] == "iec61966-2-1"  # Default ACES display
+        # A movie can restart the encoder with its verified PPM sequence.
+        cache = tmp / "movie frames"
+        flags = ["--size", "91x61", "--range", "18:21", "--spp", "1", "--stills", cache, "--resume"]
+        replay = tmp / "replay.mp4"
+        command = ["./goose-shot", "movie", "orbit"]
+        sp.run([*command, tmp / "first.mp4", *flags, "--quiet"], check=True)
+        (cache / "f000019.ppm").unlink()
+        resumed = sp.run([*command, replay, *flags], check=True, capture_output=True)
+        assert resumed.stderr.count(b"reused") == 3
+        assert replay.read_bytes() == path.read_bytes()
+        (cache / "f000020.ppm").write_bytes(b"bad")
+        failed = tmp / "bad-frame.mp4"
+        result = sp.run([*command, failed, *flags], capture_output=True)
+        assert result.returncode != 0 and not failed.exists() and b"unreadable frame" in result.stderr
         # Isolate the render shortcut's default name from any user movie.
         launcher = Path("goose-shot").resolve()
         render = [launcher, "render", "orbit", "--quiet", "--size", "64x48",

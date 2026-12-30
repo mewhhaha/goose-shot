@@ -57,7 +57,7 @@ fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], 
         }
         bytes.resize(length*target.height);
     }
-    if pipe {
+    if pipe && stamp.len == 0 {
         var header: u8[>..] = [];
         format(header, "P6\n", target.width, " ", target.height, "\n255\n");
         write_stdout(header);
@@ -67,7 +67,12 @@ fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], 
     }
     let err = image::encode_rgb(encoded,path,target.width,target.height,bytes,display.curve != Curve.Linear);
     if err.len > 0 { return err; }
-    return resume::publish(path,encoded,stamp,signature);
+    let problem = resume::publish(path,encoded,stamp,signature);
+    if problem.len == 0 && pipe {
+        write_stdout(encoded);
+        flush_stdout();
+    }
+    problem
 }
 
 // Unpack the embedded directional albedo table once for the whole film.
@@ -293,8 +298,11 @@ fn shoot<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
             }
         }
         if receipt.present {
-            resume::verify(path,receipt,signature,target);
-            if !opt.quiet { print("f",number,"  ",path,"  reused"); }
+            resume::verify(path,receipt,signature,target,opt.pipe);
+            if !opt.quiet {
+                if opt.pipe && opt.progress { write_stderr(str(index+1,"/",frames,"  f",number,"  reused\n")); }
+                if !opt.pipe { print("f",number,"  ",path,"  reused"); }
+            }
             continue;
         }
         if write {

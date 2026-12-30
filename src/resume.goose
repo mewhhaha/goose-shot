@@ -78,7 +78,7 @@ fn lookup(path: const u8[:], stamp: const u8[:]) -> Receipt {
     Receipt { exists,binary::u64le(data,n),binary::u64le(data,n+8),binary::u64le(data,n+16) }
 }
 
-fn verify(path: const u8[:], receipt: Receipt, signature: u64, target: Window) {
+fn verify(path: const u8[:], receipt: Receipt, signature: u64, target: Window, pipe: bool) {
     if receipt.signature != signature {
         fail(str("film, settings or pose changed for ",path,". Choose a separate sequence directory"));
     }
@@ -91,6 +91,10 @@ fn verify(path: const u8[:], receipt: Receipt, signature: u64, target: Window) {
        info[1] < 1 || info[1] > limit || (info[1] as u64) != receipt.length ||
        !read_file(path,data) || data.len != info[1] || hash(data[..]) != receipt.checksum {
         fail(str("changed or unreadable frame ",path,". Move it aside to render it again"));
+    }
+    if pipe {
+        write_stdout(data);
+        flush_stdout();
     }
 }
 
