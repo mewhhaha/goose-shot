@@ -63,6 +63,7 @@ struct Material {
     normal_scale: f32 = 1.0,
     metallic_roughness_texture: i32 = -1,
     emission_texture: i32 = -1,
+    camera_visible: bool = true, // keep shadows and secondary rays when hidden
 }
 
 struct Instance {

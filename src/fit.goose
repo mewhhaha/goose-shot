@@ -1,6 +1,6 @@
 import .inspect;
 
-// Move the camera to frame every instance in its current pose. Preserve
+// Move the camera to frame every camera-visible instance. Preserve
 // the view direction, roll, field of view, aperture and near plane. Focus
 // halfway through the subject. Return an empty string on success.
 fn fit_camera(s: Scene&, width: i64, height: i64) -> const u8[:] {
@@ -33,6 +33,7 @@ fn fit_validated(s: Scene&, width: i64, height: i64) -> const u8[:] {
     var first = true;
     var refs = FaceReferences {};
     for item in s.instances {
+        if !s.materials[item.material].camera_visible { continue; }
         mark_references(refs,s,item.mesh);
         let r = s.meshes[item.mesh];
         let xf = item.transform;
@@ -57,6 +58,7 @@ fn fit_validated(s: Scene&, width: i64, height: i64) -> const u8[:] {
         }
     }
 
+    if first { return "camera fit needs a camera-visible subject"; }
     let x = (right-left)*0.5/sx;
     let y = (top-bottom)*0.5/sy;
     let mid = (front+back)*0.5;

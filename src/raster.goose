@@ -88,7 +88,8 @@ inline fn camera_point(cam: const View&, p: const float3&) -> double3 {
     double3 { u,v,d }
 }
 
-fn plan_tiles(w: const World&, cam: const View&, plan: EdgeSetup[>..]&, offsets: i32[>..]&, order: i32[>..]&) {
+fn plan_tiles(w: const World&, cam: const View&, plan: EdgeSetup[>..]&, offsets: i32[>..]&, order: i32[>..]&,
+              materials: const Material[:] = []) {
     plan.clear();
     offsets.clear();
     order.clear();
@@ -102,6 +103,7 @@ fn plan_tiles(w: const World&, cam: const View&, plan: EdgeSetup[>..]&, offsets:
         else { projected.push(double3_0); }
     }
     for &face, k in w.facets {
+        if materials.len > 0 && !materials[face.material].camera_visible { continue; }
         let i = face.idx;
         let a .= projected[i.x];
         let b .= projected[i.y];

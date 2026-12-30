@@ -167,7 +167,9 @@ recursive fn build_branch(tree: Tree&, w: const World&, parts: Primitive[:], lev
     tree.nodes[at].skip = tree.nodes.len as i32;
 }
 
-fn build_tree(tree: Tree&, w: const World&) {
+// A pick supplies materials to match primary visibility. Ordinary
+// transport sees every face, including flags and reflection cards.
+fn build_tree(tree: Tree&, w: const World&, camera_materials: const Material[:] = []) {
     let vertices = w.vertices[..];
     let faces = w.facets[..];
     // The 29-bit offset exceeds the capacity of a 1 GiB triangle stack.
@@ -178,6 +180,10 @@ fn build_tree(tree: Tree&, w: const World&) {
     if faces.len == 0 { return; }
     var parts: Primitive[>..] = [];
     for &f, i in faces {
+        if camera_materials.len > 0 && !camera_materials[f.material].camera_visible {
+            tree.parents[i] = -1;
+            continue;
+        }
         let a .= vertices[f.idx.x].p;
         let b .= vertices[f.idx.y].p;
         let c .= vertices[f.idx.z].p;
@@ -186,7 +192,7 @@ fn build_tree(tree: Tree&, w: const World&) {
         let center = float3 { (lo.x+hi.x)*0.5, (lo.y+hi.y)*0.5, (lo.z+hi.z)*0.5 };
         parts.push(Primitive { Bounds { lo, hi }, center, i as i32 });
     }
-    build_branch(tree, w, parts, 0);
+    if parts.len > 0 { build_branch(tree, w, parts, 0); }
 }
 
 struct Hit {

@@ -328,6 +328,22 @@ At one bounce, the renderer counts visible emission and direct light from points
 ./goose-shot orbit --input build/orbit.glb --at f12 --still build/imported.png
 ```
 
+### Shape light with a hidden card
+
+Set `Material { albedo: float3_0, camera_visible: false }` on a panel to
+block light without putting the panel in the shot. For a bright strip
+in a polished surface, give the panel `emission: rgb(5)` and render at
+least two bounces. The panel remains geometry for shadow, reflection
+and refraction rays. Emissive geometry contributes when a path hits it.
+Use an area light for a source sampled directly at each surface.
+
+All primary passes, including object IDs and depth, see through the
+card. So do `--pick`, `--scout` and camera fitting. Other objects keep
+their original instance and triangle numbers. Exported geometry includes
+the panel. OBJ and glTF do not carry the camera visibility setting.
+
+### Override material maps and the sky
+
 For external images, `--map 0=wood.png` modulates the first material. `--environment studio.hdr --env-rotation 45 --env-strength 1.3` sets a latitude-longitude background with a Y rotation in degrees. See the [texture guide](textures.md) for image conventions.
 
 For a sequence, pass `--input`, `--map` and `--environment` on a single

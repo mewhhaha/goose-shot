@@ -33,7 +33,7 @@ Each `qa_frame` record contains the frame number, `previous_frame` (initially `n
 | Kind | Measurements and interpretation |
 | --- | --- |
 | `near` | The minimum axial vertex depth `min_depth` is below `near_plane`. Both values use scene units. Negative depth is behind the camera. |
-| `offscreen` | The reason is `outside` for geometry missing the frame, `behind` for geometry entirely behind the near plane, `missing` for an absent requested slot or `nonfinite` for projection overflow. |
+| `offscreen` | The reason is `outside` for geometry missing the frame, `behind` for geometry entirely behind the near plane, `missing` for an absent requested slot, `hidden` for a selected camera-invisible object or `nonfinite` for projection overflow. |
 | `edge` | The nearest signed distance `clearance_px` to an image edge falls below the requested inset. A negative value means part of the subject lies outside the image. |
 | `jump` | The center of the projected vertex bounds moved `distance_px` pixels since the previous pose. Its average speed `px_per_frame` exceeded the limit. Camera motion and deformation can also move this center. |
 | `visibility` | The projected subject entered or left the frame. The Boolean `visible` gives the new state. This includes adding or removing a visible slot. |
@@ -42,7 +42,7 @@ Bounds and visibility use only vertices referenced by the object's faces. Other 
 
 A fully clipped object can produce both `near` and `offscreen`. Edge checks require a visible subject clear of the near plane. Jump checks require both poses to satisfy that condition. QA uses pinhole projection at the nominal frame time. If bounds overlap the viewport but every vertex is outside, it checks triangle intersections after near clipping. Other objects can still occlude the subject. Subpixel coverage, lens blur and shutter motion require a rendered preview.
 
-The final `qa_summary` adds the per-frame counts. `checked` counts object checks, including visible slots that disappear. `ignored` counts skipped backgrounds. `issues` counts individual findings, so one object can contribute several. The category counts are `near`, `offscreen`, `edge`, `jumps` and `visibility`.
+The final `qa_summary` adds the per-frame counts. `checked` counts object checks, including visible slots that disappear. `ignored` counts skipped backgrounds and [camera-invisible objects](films.md#shape-light-with-a-hidden-card). Only `--qa-object` inspects a hidden card. `issues` counts individual findings, so one object can contribute several. The category counts are `near`, `offscreen`, `edge`, `jumps` and `visibility`.
 
 ```json
 {"type":"qa_summary","frames":24,"checked":24,"ignored":0,"issues":0,"near":0,"offscreen":0,"edge":0,"jumps":0,"visibility":0}

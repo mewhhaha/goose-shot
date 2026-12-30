@@ -56,7 +56,7 @@ fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, sha
     shaders.offsets.clear();
     if s.camera.aperture == 0.0 || cfg.spp == 1 || cfg.pass == Pass.Depth {
         let cam = view(s.camera, cfg.width, cfg.height);
-        plan_tiles(w,cam,shaders.plan,shaders.offsets,shaders.order);
+        plan_tiles(w,cam,shaders.plan,shaders.offsets,shaders.order,s.materials);
     }
     if cfg.pass == Pass.Depth { return; }
     shaders.patches.clear();
@@ -746,7 +746,7 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                 let cam = view(s.camera,cfg.width,cfg.height,pixel,lens);
                 // Changing the lens moves the origin. Reproject for this sample
                 // so the perspective and the physical focus plane agree.
-                plan_tiles(w,cam,edges,offsets,order);
+                plan_tiles(w,cam,edges,offsets,order,s.materials);
                 var tile = first+lane;
                 while tile < tiles {
                     let top = tile*TILE_H;

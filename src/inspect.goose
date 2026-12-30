@@ -71,6 +71,7 @@ fn inspect::report_scout(s: const Scene&, cam: const View&, number: i64, as_json
     var refs = FaceReferences {};
     var line: u8[>..] = [];
     for inst, i in s.instances {
+        if !s.materials[inst.material].camera_visible { continue; }
         mark_references(refs,s,inst.mesh);
         let t = inst.transform;
         let r = s.meshes[inst.mesh];
@@ -122,7 +123,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     var faces: i32[>..] = [];
     bake_faces(w,s) { face => faces.push(face as i32); };
     var tree = Tree {};
-    build_tree(tree, w);
+    build_tree(tree,w,s.materials);
     let h = trace(tree, cam.eye + ray*cam.near, ray, 1.0e30, -1, false);
     var line: u8[>..] = [];
     if as_json {

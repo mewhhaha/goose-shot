@@ -15,7 +15,7 @@ struct Counts {
     near: i64 = 0, offscreen: i64 = 0, edge: i64 = 0, jumps: i64 = 0, visibility: i64 = 0,
 }
 
-enum Reason { Outside, Behind, Missing, Nonfinite }
+enum Reason { Outside, Behind, Missing, Nonfinite, Hidden }
 enum Issue {
     Near { min_depth: f32 },
     Offscreen { reason: Reason },
@@ -30,6 +30,7 @@ struct Observation {
     visible: bool = false,
     near: bool = false,
     ignored: bool = false,
+    hidden: bool = false, // revealing a flag starts a new visibility history
 }
 
 root struct State {
@@ -181,11 +182,18 @@ fn check(state: State&, s: const Scene&, cam: const View&, number: i64, settings
         if id >= s.instances.len {
             if selected { report(state, id, Issue.Offscreen { Reason.Missing }); }
             else if !old.visible { continue; }
+        } else if !s.materials[s.instances[id].material].camera_visible {
+            if selected { report(state,id,Issue.Offscreen { Reason.Hidden }); }
+            else {
+                state.history[i] = Observation { hidden: true };
+                state.current.ignored += 1;
+                continue;
+            }
         } else if old.ignored {
             state.current.ignored += 1;
             continue;
         } else {
-            now = inspect(state, s, cam, id, i >= before, refs);
+            now = inspect(state, s, cam, id, i >= before || old.hidden, refs);
         }
         state.history[i] = now;
         if now.ignored {
@@ -193,7 +201,7 @@ fn check(state: State&, s: const Scene&, cam: const View&, number: i64, settings
             continue;
         }
         state.current.checked += 1;
-        if !compare { continue; }
+        if !compare || old.hidden { continue; }
         if now.visible != old.visible {
             report(state, id, Issue.Visibility { now.visible });
         } else if now.visible && !now.near && !old.near && state.jump_px > 0.0 {
@@ -226,6 +234,7 @@ fn format_counts(dst: u8[>..]&, c: Counts) {
 fn reason_name(reason: Reason) -> const u8[:] {
     match reason {
         Outside => "outside", Behind => "behind", Missing => "missing", Nonfinite => "nonfinite",
+        Hidden => "hidden",
     }
 }
 

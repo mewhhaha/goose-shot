@@ -232,6 +232,13 @@ def check_unlit(tmp):
 
 
 def check_inspection(tmp):
+    flags = ("--at", "f0,f1", "--size", "97x65", "--json")
+    front, empty = map(json.loads, run(*flags, "--pick", "48,32", film="flags").splitlines())
+    assert front["object"] == 1 and front["material"] == 1 and front["depth"] == 3 and not empty["hit"]
+    assert json.loads(run(*flags, "--scout", film="flags"))["object"] == 1
+    qa = run("--at", "f0", "--qa", "--qa-object", "0", film="flags")
+    assert json.loads(qa.splitlines()[0])["findings"][0]["reason"] == "hidden"
+
     size = ("--size", "97x65")
     assert "--json" in run("--help")
     misses = run(*size, "--range", "1:2", "--quiet", "--pick", "0,0", "--json")
