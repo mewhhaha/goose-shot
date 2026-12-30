@@ -51,6 +51,8 @@ def measure(programs, launches, name, inputs, render):
                 digest = check_stream(data)
                 if digest != case.setdefault("stream_sha256", digest):
                     raise ValueError(f"different output for {name} on {key} launch {i+1}")
+                if "distinct_frames" not in case:
+                    case["distinct_frames"] = len({data[i:i+FRAME_BYTES] for i in range(0, len(data), FRAME_BYTES)})
             elif f"checked {FRAMES} frames".encode() not in data:
                 raise ValueError(f"incomplete pose check for {name} on {key} launch {i+1}")
             rows[key].append(elapsed)

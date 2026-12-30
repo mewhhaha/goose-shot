@@ -1,5 +1,58 @@
 # Reusing models and textures across a sequence
 
+## Reusing a scene as the camera moves
+
+In Celadon the camera rises past a stationary cup. Reusing the previous
+geometry, acceleration data and shadow grids reduced a 48-frame render
+from **1,183 ms to 708 ms**. When the camera moves, Goose Shot updates
+the projection. Every frame still runs visibility, shading and output.
+
+These are two versions of Goose Shot. [7b26ab3](https://github.com/mewhhaha/goose-shot/tree/7b26ab3a4ba1232452008abda77a4d74a799cb20)
+rebuilt the scene on every pose. [6719c5f](https://github.com/mewhhaha/goose-shot/tree/6719c5fdc4966471a24297aad9123b6d1cd10486)
+reuses unchanged data across adjacent poses, with a 32 MiB limit on
+geometry snapshots. The imported version replaces the film geometry
+with a static GLB exported from Endgame. Orbit has a fixed camera, so
+this replacement produces the same image 48 times.
+
+| Film | Geometry | Distinct images | Rebuild | Reuse | Speedup |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Orbit | Moving | 48 | 623.25 ms | 623.68 ms | 1.00× |
+| Orbit | Imported board | 1 | 919.07 ms | 245.95 ms | 3.74× |
+| Celadon | Cup | 35 | 1,182.80 ms | 708.31 ms | 1.67× |
+| Celadon | Imported board | 35 | 1,539.89 ms | 544.70 ms | 2.83× |
+
+The [first version](sequence-817728a.json) spent time comparing vertex
+buffers even after detecting moving instances. Orbit took 611 ms versus
+575 ms in its paired control. The revision skips those comparisons
+while instances move and refreshes the snapshot when they stop.
+
+Each cell reports the median wall time over six launches on CPU 0.
+The [harness](../time_sequence.py) alternates launch order and checks
+complete PPM streams at 160 × 90 with one worker, one sample and one
+bounce. All four streams matched byte for byte across all three versions.
+[Raw timings and hashes](sequence-6719c5f.json) include process startup,
+asset loading and output to a pipe. These small previews emphasize the
+cost of setting up frames. At higher sample counts shading takes a larger
+share of the time.
+
+To reproduce the comparisons from the project root on Linux after
+`./goose-shot setup`, use the same exported board for every launch.
+
+```sh
+export PATH="$PWD/.tools/goose-to-wasm-v2026.6-35/bin:$PWD/.tools/wtime-v0.18.59:$PATH"
+for rev in 7b26ab3 817728a 6719c5f; do
+    dst="build/sequence-$rev"
+    mkdir -p "$dst"
+    git archive "$rev" src scripts examples | tar -x -C "$dst"
+    (cd "$dst" && scripts/build examples/orbit.goose && scripts/build examples/celadon.goose)
+done
+./goose-shot endgame --at f29 --export build/board.glb
+for rev in 817728a 6719c5f; do
+    taskset -c 0 python3 bench/time_sequence.py build/sequence-7b26ab3/build \
+        "build/sequence-$rev/build" build/board.glb >"build/sequence-$rev.json"
+done
+```
+
 ## Sharing decoded pixels
 
 In a 48-frame Orbit preview with a texture and panorama, sharing the

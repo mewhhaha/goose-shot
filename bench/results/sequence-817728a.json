@@ -1,0 +1,333 @@
+{
+  "timestamp_utc": "2026-12-30T03:59:36.563107+00:00",
+  "host": {
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "system": "Linux",
+    "kernel": "6.18.64",
+    "architecture": "x86_64",
+    "python": "3.12.14",
+    "available_cpus": [
+      0
+    ],
+    "cpu_max": "400000 100000"
+  },
+  "model": {
+    "path": "build/board.glb",
+    "sha256": "b949c4cd5f581decf1aca03cc45a1fb4c502f17512460b917c9cea445be15d17"
+  },
+  "launches": 6,
+  "executables": {
+    "orbit": {
+      "before": {
+        "path": "build/bench-7b26ab3/build/orbit",
+        "sha256": "716851e8d0ea948d7bb2fcb7396237d697171ff155f869e1563e57e7ef4d8c7f"
+      },
+      "after": {
+        "path": "build/cache-dev/orbit",
+        "sha256": "f0d842be77353fec379b25080ba043793d84855294fc2b5d1c4a54ccbeaf8f5e"
+      }
+    },
+    "celadon": {
+      "before": {
+        "path": "build/bench-7b26ab3/build/celadon",
+        "sha256": "e4f82c906dbdbf5a24636ca1cb7d782989419d98b633813a9c8584ae314fcdae"
+      },
+      "after": {
+        "path": "build/cache-dev/celadon",
+        "sha256": "23386aa163865364c4967719f6cff45b8a70994f4d8580be5d4b1c89dd53b103"
+      }
+    }
+  },
+  "runs": [
+    {
+      "name": "orbit-authored",
+      "mode": "pipe",
+      "args": [
+        "--bounces",
+        "1",
+        "--seed",
+        "191",
+        "--range",
+        "0:47",
+        "--size",
+        "160x90",
+        "--spp",
+        "1",
+        "--jobs",
+        "1",
+        "--pipe",
+        "--quiet"
+      ],
+      "times_ms": {
+        "before": [
+          598.009624,
+          559.477412,
+          589.545194,
+          552.082305,
+          533.461332,
+          611.164056
+        ],
+        "after": [
+          609.935437,
+          628.075056,
+          619.983603,
+          591.57715,
+          611.121934,
+          593.682741
+        ]
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "stream_sha256": "04e7674bbd44d396bed81c0a8c1b427953a279d5005d0ffe08f8a901dc555764",
+      "distinct_frames": 48,
+      "medians_ms": {
+        "before": 574.511303,
+        "after": 610.5286854999999
+      },
+      "speedup": 0.9410062404021147
+    },
+    {
+      "name": "orbit-imported",
+      "mode": "pipe",
+      "args": [
+        "--bounces",
+        "1",
+        "--seed",
+        "191",
+        "--input",
+        "build/board.glb",
+        "--fit",
+        "--range",
+        "0:47",
+        "--size",
+        "160x90",
+        "--spp",
+        "1",
+        "--jobs",
+        "1",
+        "--pipe",
+        "--quiet"
+      ],
+      "times_ms": {
+        "before": [
+          832.097109,
+          796.193874,
+          826.385523,
+          796.495758,
+          832.16755,
+          862.222538
+        ],
+        "after": [
+          227.743908,
+          227.880445,
+          215.538393,
+          219.780083,
+          230.36352,
+          219.123231
+        ]
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "stream_sha256": "30ee2524b36e647522f61d33b88527259cdb81836719409554816b12ddb6b609",
+      "distinct_frames": 1,
+      "medians_ms": {
+        "before": 829.2413160000001,
+        "after": 223.7619955
+      },
+      "speedup": 3.7059077621606216
+    },
+    {
+      "name": "celadon-authored",
+      "mode": "pipe",
+      "args": [
+        "--bounces",
+        "1",
+        "--seed",
+        "191",
+        "--range",
+        "0:47",
+        "--size",
+        "160x90",
+        "--spp",
+        "1",
+        "--jobs",
+        "1",
+        "--pipe",
+        "--quiet"
+      ],
+      "times_ms": {
+        "before": [
+          1198.757422,
+          1125.622026,
+          1154.13764,
+          1363.61556,
+          1382.256797,
+          1214.900922
+        ],
+        "after": [
+          651.646201,
+          647.505102,
+          736.462466,
+          799.326632,
+          660.160894,
+          723.609675
+        ]
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "stream_sha256": "4f9c269fbdfff4690a710eb921ea8e9e43b6510c06f8c505bb6e33eee18a8805",
+      "distinct_frames": 35,
+      "medians_ms": {
+        "before": 1206.829172,
+        "after": 691.8852845
+      },
+      "speedup": 1.7442619449149448
+    },
+    {
+      "name": "celadon-imported",
+      "mode": "pipe",
+      "args": [
+        "--bounces",
+        "1",
+        "--seed",
+        "191",
+        "--input",
+        "build/board.glb",
+        "--fit",
+        "--range",
+        "0:47",
+        "--size",
+        "160x90",
+        "--spp",
+        "1",
+        "--jobs",
+        "1",
+        "--pipe",
+        "--quiet"
+      ],
+      "times_ms": {
+        "before": [
+          1686.103644,
+          1708.95538,
+          1691.956805,
+          1705.686609,
+          1778.494566,
+          1835.395617
+        ],
+        "after": [
+          533.800913,
+          542.235778,
+          523.482922,
+          496.882469,
+          564.993778,
+          636.02961
+        ]
+      },
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "stream_sha256": "c42414f33e965d1cfe63734811be708e7e4289575523d9ea39e16e85677e1db0",
+      "distinct_frames": 35,
+      "medians_ms": {
+        "before": 1707.3209945,
+        "after": 538.0183455
+      },
+      "speedup": 3.173350888087886
+    }
+  ]
+}
