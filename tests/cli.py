@@ -122,6 +122,31 @@ def check_draft(tmp):
     assert (tmp / "draft.png").read_bytes() == (tmp / "manual.png").read_bytes()
 
 
+def check_shared_shading(tmp):
+    args = ["--size", "101x53", "--spp", "4", "--bounces", "3", "--at", "f57"]
+    assert json.loads(run("--info"))["shade_block"] == 1
+    assert json.loads(run("--shade-block", "2", "--info"))["shade_block"] == 2
+    for flags in ([], ["--pass", "normal"], ["--exact"]):
+        timed = json.loads(run(*args, *flags, "--shade-block", "4", "--measure", "1", film="celadon"))
+        assert timed["shade_block"] == (1 if flags else 4)
+
+    def image(*flags, fork=True):
+        target = tmp / "cup.png"
+        run(*args, *flags, "--denoise", "0.95", "--denoise-range", "0.65", "--denoise-passes", "4",
+            "--still", target, film="celadon", allow_fork=fork)
+        return target.read_bytes()
+
+    normal = image()
+    assert normal == image("--shade-block", "1")
+    assert normal == image("--shade-block", "4", "--exact") == image("--exact", "--shade-block", "2")
+    preview = image("--shade-block", "4", "--jobs", "1")
+    assert preview != normal
+    assert preview == image("--shade-block", "4", "--jobs", "4")
+    assert preview == image("--shade-block", "4", "--jobs", "4", fork=False)
+    for n in ("0", "3", "5", "2.5"):
+        run("--shade-block", n, "--info", ok=False)
+
+
 def check(tmp):
     info = json.loads(run("--info"))
     assert (info["frames"], info["fps"], info["title"]) == (48, 24, "Orbit")
@@ -284,6 +309,7 @@ if __name__ == "__main__":
         check_catalog(tmp)
         check(tmp)
         check_draft(tmp)
+        check_shared_shading(tmp)
         check_template(tmp)
         check_build(tmp)
     print("film CLI tests passed")

@@ -29,6 +29,35 @@ the scene and the grade stay the same. Explicit `--size`, `--spp` and
 ./goose-shot jade --draft --spp 4 --at f46 --still build/cuts.png
 ```
 
+## Preview indirect lighting
+
+For a lighting review at delivery resolution, try sharing a light path
+among nearby camera samples. This is most useful on large surfaces lit by
+panels, especially with several bounces. Compare the preview against the
+same shot with `--shade-block 1` before choosing a setting for a film.
+
+```sh
+./goose-shot celadon --at f57 --size 1920x1080 --spp 4 --bounces 5 \
+    --shade-block 4 --denoise 0.95 --denoise-range 0.65 --denoise-passes 4 \
+    --still build/lighting.png
+```
+
+`--shade-block 2` and `--shade-block 4` group pixels into blocks up to 2×2
+and 4×4 respectively. Each camera sample keeps its own coverage, depth and
+lens projection. The renderer shifts the blocks across samples. Within
+each block, a pixel can reuse a representative's lighting if the object
+and material match, reciprocal depth differs by at most 2% and the face
+normals agree within about 5.7°. Textured surfaces, transmission and
+reflections with roughness below 0.12 keep individual light paths.
+
+The preview traces fewer independent light paths. Shadows, highlights
+and reflections can soften or show correlated noise. This also applies
+to a raw beauty plate. The [display filter](grade.md) can reduce block
+patterns on PNG, PPM and movies. The default `--shade-block 1` keeps
+independent shading and the fast single-point-light path. Diagnostic
+passes always use 1. In Goose, set `Render.shade_block`. Use `--exact` or
+`Render { interpolate: false }` to disable both sharing and interpolation.
+
 ## Select and inspect a pose
 
 ```sh
@@ -128,7 +157,8 @@ this before and after a geometry change.
 ```
 
 `--measure N` prints one JSON record per selected frame. Each record
-contains the transformed vertex and triangle counts, `setup_ms`, the first
+contains the effective `shade_block`, the transformed vertex and triangle
+counts, `setup_ms`, the first
 exposure's `warmup_ms`, their sum in `first_frame_ms`, all N warm timings
 and their median. Preparation includes projecting geometry and building the
 lighting and visibility structures. Each timed exposure computes all pixels

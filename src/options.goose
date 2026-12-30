@@ -58,7 +58,8 @@ fn help(spec: const Film&) {
     print("  --range A:B         Inclusive frame range for a sequence or inspection");
     print("  --size WxH          Output resolution");
     print("  --draft             Preview at up to 320 pixels on the long side, 1 spp, 1 bounce");
-    print("  --exact             Disable smooth-span interpolation");
+    print("  --shade-block N     Share lighting within 2x2 or 4x4 blocks for previews (default 1)");
+    print("  --exact             Disable interpolation and shared lighting");
     print("  --spp N             Samples per pixel");
     print("  --bounces N         1 for direct light, higher for indirect paths");
     print("  --jobs N            Worker processes, 1 to 64");
@@ -71,7 +72,7 @@ fn help(spec: const Film&) {
     print("  --temporal N        Time samples across the shutter");
     print("  --exposure N        Linear display gain");
     print("  --denoise N         Edge-aware filter strength, 0 to 1");
-    print("  --denoise-passes N  Filter passes at increasing spacing, 1 to 5");
+    print("  --denoise-passes N  Edge-aware filter passes, 1 to 5");
     print("  --denoise-range R   Relative color tolerance, 0 to 1");
     print("  --curve NAME        aces, srgb or linear");
     print("  --params            Show adjustable parameters");
@@ -199,7 +200,8 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             format(line, "{\"title\":");
             json::format_string(line, spec.title);
             format(line, ",\"frames\":", spec.frames, ",\"fps\":", spec.fps, ",\"width\":", r.width,
-                   ",\"height\":", r.height, ",\"spp\":", r.spp, ",\"bounces\":", r.bounces, "}");
+                   ",\"height\":", r.height, ",\"spp\":", r.spp, ",\"bounces\":", r.bounces,
+                   ",\"shade_block\":", shading_rate(r), "}");
             print(line);
             exit(0);
         }
@@ -282,6 +284,10 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             else if value == "srgb" { spec.grade.curve = Curve.SRGB; }
             else { fail("unknown display curve"); }
         }
+        else if key == "--shade-block" {
+            r.shade_block = integer(value,1,4);
+            if r.shade_block == 3 { fail("--shade-block expects 1, 2 or 4"); }
+        }
         else if key == "--spp" { r.spp = integer(value, 1, 65536); spp_chosen = true; }
         else if key == "--bounces" { r.bounces = integer(value, 1, 64); bounces_chosen = true; }
         else if key == "--jobs" { r.jobs = integer(value, 1, 64); }
@@ -322,6 +328,9 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     }
     if r.spp < 1 || r.spp > 65536 || r.bounces < 1 || r.bounces > 64 || r.jobs < 1 || r.jobs > 64 {
         fail("invalid film defaults for samples, bounces or workers");
+    }
+    if r.shade_block != 1 && r.shade_block != 2 && r.shade_block != 4 {
+        fail("shade_block must be 1, 2 or 4");
     }
     if spec.grade.denoise_passes < 1 || spec.grade.denoise_passes > 5 {
         fail("denoise passes must be between 1 and 5");

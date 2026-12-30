@@ -20,6 +20,15 @@ struct Render {
     pass: Pass = Pass.Beauty,
     depth_range: f32 = 20.0,
     interpolate: bool = true,
+    shade_block: i64 = 1,
+}
+
+// Exact rendering and data passes always use the full shading rate.
+inline fn shading_rate(cfg: Render) -> i64 {
+    if cfg.pass == Pass.Beauty && cfg.interpolate && (cfg.shade_block == 2 || cfg.shade_block == 4) {
+        return cfg.shade_block;
+    }
+    1
 }
 
 root struct Shading {
@@ -75,7 +84,7 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
             let last = min(27, (f.rough*27.0) as! i64 + 1);
             for row in last+1 { integrate_row(lut,row); }
         }
-        if point && cfg.bounces == 1 && s.textures.len == 0 {
+        if point && cfg.bounces == 1 && s.textures.len == 0 && shading_rate(cfg) == 1 {
             make_terms(shaders.terms, f, lut);
         }
     }
@@ -318,11 +327,102 @@ fn object_color(key: i32) -> float3 {
     v(uniform(3*x), uniform(3*x+1), uniform(3*x+2))
 }
 
+inline fn primary_surface(w: const World&, shaders: const Shading&, cam: const View&,
+                          dir: float3, hit: Visible) -> SamplePoint {
+    let patch .= shaders.patches[hit.id];
+    let p = cam.eye + dir / hit.q;
+    let delta = p - patch.anchor;
+    surface(w,hit.id,p,dir,dot(delta,patch.du),dot(delta,patch.dv))
+}
+
+// Variable-rate preview. Keep coverage and the lens at the target
+// resolution. Adjacent receivers can share the expensive light path
+// when they belong to the same untextured, similarly oriented surface.
+fn primary_color(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
+                 lut: const Energy&, shaders: const Shading&, cfg: Render, cam: const View&,
+                 x: i64, y: i64, sample: i64, hit: Visible) -> float3 {
+    if hit.q == 0.0 {
+        if s.environment_texture < 0 { return s.environment; }
+        return environment_color(s, unit(camera_ray(cam,x,y)));
+    }
+    let dir = camera_ray(cam,x,y);
+    let pt = primary_surface(w,shaders,cam,dir,hit);
+    let key = (y*cam.width + x) as u32 + cfg.seed;
+    radiance(s,w,tree,grid,lut,shaders,cfg,pt,hit.id,-unit(dir),key,sample)
+}
+
+inline fn smooth_receiver(m: const Material&) -> bool {
+    m.texture < 0 && m.emission_texture < 0 && m.normal_texture < 0 &&
+    m.metallic_roughness_texture < 0 && m.transmission <= 0.0 &&
+    m.roughness >= 0.12 && (m.clearcoat == 0.0 || m.coat_roughness >= 0.12)
+}
+
+inline fn same_receiver(w: const World&, anchor: Visible, candidate: Visible) -> bool {
+    if abs(candidate.q - anchor.q) > 0.02*anchor.q { return false; }
+    if anchor.id == candidate.id { return true; }
+    let a .= w.facets[anchor.id];
+    let b .= w.facets[candidate.id];
+    a.object == b.object && a.material == b.material &&
+        a.normal.x*b.normal.x + a.normal.y*b.normal.y + a.normal.z*b.normal.z > 0.995
+}
+
+fn shade_blocks(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
+                lut: const Energy&, shaders: const Shading&, cfg: Render, cam: const View&,
+                band: Band, sample: i64, hits: const Visible[:], out: float3[:], weight: f32) {
+    let n = cfg.shade_block;
+    let width = cam.width;
+    let height = band.end - band.top;
+    // Clip to the worker's strip, including partial strips at the bottom.
+    let y_shift = (sample*3) % n;
+    let x_shift = sample % n;
+    for by in (height+n-1+y_shift)/n {
+        let y0 = max(0,by*n-y_shift);
+        let y1 = min(height,(by+1)*n-y_shift);
+        for bx in (width+n-1+x_shift)/n {
+            let x0 = max(0,bx*n-x_shift);
+            let x1 = min(width,(bx+1)*n-x_shift);
+            let first = (y0+band.top)*width+x0;
+            // Shift the grid and vary the representative across samples.
+            // Five is coprime to every possible clipped block area.
+            let cells = (x1-x0)*(y1-y0);
+            let rotation: i64 = mix_bits((first as u32)+cfg.seed);
+            let offset = (rotation + sample*5) % cells;
+            let ax = x0+offset%(x1-x0);
+            let ay = y0+offset/(x1-x0);
+            let source = hits[ay*width+ax];
+            let share = source.q > 0.0 && smooth_receiver(s.materials[w.facets[source.id].material]);
+            let color = primary_color(s,w,tree,grid,lut,shaders,cfg,cam,ax,ay+band.top,sample,source);
+            for row in y0..y1 {
+                let y = band.top+row;
+                let dst = out[y*width..(y+1)*width];
+                for x in x0..x1 {
+                    let hit = hits[row*width+x];
+                    var c = color;
+                    if hit.q == 0.0 {
+                        c = if s.environment_texture < 0 { s.environment } else {
+                            environment_color(s, unit(camera_ray(cam,x,y)))
+                        };
+                    } else if !(share && same_receiver(w,source,hit)) && (x != ax || row != ay) {
+                        c = primary_color(s,w,tree,grid,lut,shaders,cfg,cam,x,y,sample,hit);
+                    }
+                    dst[x].x += c.x*weight;
+                    dst[x].y += c.y*weight;
+                    dst[x].z += c.z*weight;
+                }
+            }
+        }
+    }
+}
+
 fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
                lut: const Energy&, shaders: const Shading&, cfg: Render, cam: const View&,
                band: Band, sample: i64, hits: const Visible[:], out: float3[:]) {
     let spp: f32 = cfg.spp;
     let weight = 1.0 / spp;
+    if shading_rate(cfg) > 1 {
+        shade_blocks(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,out,weight);
+        return;
+    }
     if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 {
         point_strip(s, grid, w.facets, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out, weight, cfg.interpolate);
         return;
@@ -343,11 +443,8 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
             }
             let id = hits[i].id;
             let f .= w.facets[id];
-            let d .= shaders.patches[id];
             let dir = camera_ray(cam, x, y);
-            let p = cam.eye + dir / hits[i].q;
-            let delta = p - w.vertices[f.idx.x].p;
-            let pt = surface(w, id, p, dir, dot(delta, d.du), dot(delta, d.dv));
+            let pt = primary_surface(w,shaders,cam,dir,hits[i]);
             let m .= s.materials[f.material];
             var rgb_out = float3_0;
             match cfg.pass {

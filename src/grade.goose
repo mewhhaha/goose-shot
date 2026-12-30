@@ -67,12 +67,13 @@ inline fn grade_byte(x: f32, table: const GradeStep[:]) -> u8 {
 // equally bright surfaces of different colors remain separate.
 fn grade_filter(src: const float3[:], width: i64, height: i64, strength: f32,
                 tolerance: f32, despeckle: bool, dst: float3[:],
-                first_row: i64 = 0, end_row: i64 = -1) {
+                first_row: i64 = 0, end_row: i64 = -1, stride: i64 = 1) {
     let scale = 0.25 / max(1.0e-12, tolerance*tolerance);
     let stop = if end_row < 0 { height } else { end_row };
     for y in first_row..stop {
-        let lo = max(0, y-1);
-        let hi = min(height, y+2);
+        // Clip the 3x3 lattice before stepping across the source.
+        let lo = if y >= stride { 0 } else { 1 };
+        let hi = if y+stride < height { 3 } else { 2 };
         for x in width {
             let i = y*width+x;
             let c .= src[i];
@@ -81,12 +82,14 @@ fn grade_filter(src: const float3[:], width: i64, height: i64, strength: f32,
             var r: f32 = 0.0;
             var g: f32 = 0.0;
             var b: f32 = 0.0;
-            let first = max(0, x-1);
-            let end = min(width, x+2);
-            for j in lo..hi {
+            let first = if x >= stride { 0 } else { 1 };
+            let end = if x+stride < width { 3 } else { 2 };
+            for dy in lo..hi {
+                let j = y+(dy-1)*stride;
                 let row = j*width;
                 let wy: f32 = if y == j { 2.0 } else { 1.0 };
-                for u in first..end {
+                for dx in first..end {
+                    let u = x+(dx-1)*stride;
                     let p .= src[row+u];
                     let dr = p.x-c.x;
                     let dg = p.y-c.y;
@@ -109,8 +112,10 @@ fn grade_filter(src: const float3[:], width: i64, height: i64, strength: f32,
                 var high = float3_0;
                 var darkest: f32 = 1.0e30;
                 var mean = float3_0;
-                for j in lo..hi {
-                    for u in first..end {
+                for dy in lo..hi {
+                    let j = y+(dy-1)*stride;
+                    for dx in first..end {
+                        let u = x+(dx-1)*stride;
                         if j == y && u == x { continue; }
                         let v .= src[j*width+u];
                         brightest = max(brightest,v.x+v.y+v.z);
@@ -160,7 +165,7 @@ fn refine_rows(src: const float3[:], dst: float3[:], width: i64, height: i64,
             var sum = float3_0;
             var squares: f32 = 0;
             var nearest: f32 = 1.0e30;
-            let check = despeckle && step == 1 && x > 0 && x+1 < width && y > 0 && y+1 < height;
+            let check = despeckle && x >= step && x+step < width && y >= step && y+step < height;
             for j in 3 {
                 let ty = y + (j-1)*step;
                 if ty < 0 || ty >= height { continue; }
@@ -215,7 +220,7 @@ fn refine_rows(src: const float3[:], dst: float3[:], width: i64, height: i64,
 var filter_pages: float3[>..] = [];
 var filter_shared = false;
 
-fn filter_display(src: const float3[:], width: i64, height: i64, grade: Grade, out: u8[:], jobs: i64) {
+fn filter_display(src: const float3[:], width: i64, height: i64, grade: Grade, out: u8[:], jobs: i64, stride: i64 = 1) {
     let passes = clamp(grade.denoise_passes,1,5);
     let size = src.len;
     let needed = (if passes == 1 { size } else { 2*size }) + 2*GUARD;
@@ -233,16 +238,20 @@ fn filter_display(src: const float3[:], width: i64, height: i64, grade: Grade, o
     let first = filter_pages[GUARD..GUARD+size];
     workers(n) { lane, total =>
         grade_filter(src,width,height,strength,tolerance,grade.despeckle,first,
-                     height*lane/total,height*(lane+1)/total);
+                     height*lane/total,height*(lane+1)/total,stride);
     };
     var result = first;
     if passes > 1 {
         var target = filter_pages[GUARD+size..GUARD+2*size];
         for i in passes-1 {
             tolerance *= 0.66666667;
+            // Nearby pixels can carry the same path. Sample other blocks
+            // first, then return to pixel spacing to soften grid boundaries.
+            let step = if stride == 1 { 1<<i } else if i < 2 { stride<<i } else { 1<<(i-2) };
+            let check = grade.despeckle && (i == 0 || stride > 1);
             workers(n) { lane, total =>
                 refine_rows(result,target,width,height,height*lane/total,height*(lane+1)/total,
-                            1<<i,strength,tolerance,grade.despeckle);
+                            step,strength,tolerance,check);
             };
             swap(result,target);
         }
@@ -397,11 +406,13 @@ fn grade_display(src: const float3[:], width: i64, height: i64, grade: Grade, ds
     }
 }
 
-fn develop(src: const float3[:], width: i64, height: i64, grade: Grade, out: u8[>..]&, jobs: i64 = 1) {
+fn develop(src: const float3[:], width: i64, height: i64, grade: Grade,
+           out: u8[>..]&, jobs: i64 = 1, shade_block: i64 = 1) {
     assert(width > 0 && height > 0 && src.len/width == height && src.len%width == 0);
     out.resize(3*src.len, 0);
     if grade.denoise > 0.0 && grade.denoise_range > 0.0 {
-        filter_display(src,width,height,grade,out,jobs);
+        assert(shade_block == 1 || shade_block == 2 || shade_block == 4);
+        filter_display(src,width,height,grade,out,jobs,shade_block);
     } else {
         grade_display(src, width, height, grade, out);
     }

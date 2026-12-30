@@ -55,7 +55,7 @@ For a low-sample preview with indirect lighting, try the following settings.
 
 [Compare one and three passes on the same frame](../bench/results/README.md#preview-quality).
 
-The first 3×3 bilateral pass averages similar colors more strongly near
+At full shading rate the first 3×3 bilateral pass averages similar colors more strongly near
 the center and rejects neighbors beyond twice the local tolerance. A small
 floor lets it work in shadows. The optional second pass uses variation
 around each pixel to identify unsupported bright and dark outliers. It
@@ -65,6 +65,13 @@ These passes use only RGB from the current frame. Fine texture and isolated
 points of light can soften. For a detailed final image, increase the sample
 count and try a single pass.
 
+When [sharing lighting](films.md#preview-indirect-lighting), the filter
+first looks one block away for independent samples. With a group size
+of 4 the five available passes use spacings of 4, 4, 8, 1 and 2 pixels.
+With a group size of 2 the sequence is 2, 2, 4, 1 and 2. Each pass checks
+for outliers if `despeckle` is enabled. A fourth pass can help smooth
+boundaries after the wider filters.
+
 The film uses `--jobs` to divide large frames across workers. Filtering
 reads the previous pass across strip boundaries, so changing worker count
 does not introduce seams. Extra passes use one additional RGB float buffer.
@@ -72,8 +79,9 @@ does not introduce seams. Extra passes use one additional RGB float buffer.
 ## Using a saved or rendered plate
 
 `develop` accepts a tightly packed row-major slice of `width * height` linear
-`float3` values, starting at the top left. An optional final argument sets
-the worker limit and defaults to one. The function resizes the output to exactly
+`float3` values, starting at the top left. Two optional arguments set
+the worker limit and the shading block size used to render the plate.
+Both default to one. The function resizes the output to exactly
 three bytes per pixel in RGB order. The input stays intact, so you can
 develop it repeatedly without rendering the scene again.
 
