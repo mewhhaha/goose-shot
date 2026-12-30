@@ -204,6 +204,7 @@ gives the exact frame ranges for each shot.
 ## Guides
 
 - [Port a 3D shot from Bloodshot with Celadon](docs/from-bloodshot.md)
+- [Breakwater cutscene from Blender to Godot](docs/breakwater.md), [vertex animation textures](docs/vat.md), [impact spray and foam](docs/splash.md)
 - [Film controls, cameras and rendering](docs/films.md), [glTF cameras and lighting](docs/cutscene.md), [framing and continuity checks](docs/qa.md)
 - [Modeling and sculpting](docs/modeling.md), [edge bevels](docs/bevel.md), [digital clay](docs/clay.md), [guided retopology](docs/retopo.md), [editable polygons and edge loops](docs/cage.md), [organic cage edits](docs/cage_shape.md), [Catmull–Clark](docs/subdivision.md), [rigging](docs/rigging.md), [hair and fur](docs/groom.md), [foliage](docs/foliage.md), [tree species](docs/species.md), [grass and reeds](docs/grass.md), [wind](docs/wind.md)
 - [Terrain fields and seamless tiles](docs/terrain.md), [streaming in Godot](docs/chunks.md), [playable Alder Ford](docs/valley.md), [erosion](docs/erosion.md), [roads and streams](docs/corridor.md), [biome masks](docs/biome.md), [rocks](docs/rock.md), [surface scatter](docs/scatter.md), [vegetation rules](docs/ecology.md)

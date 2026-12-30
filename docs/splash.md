@@ -4,6 +4,8 @@
 skimming across a pool. A single timed hit launches droplets. When
 they reach the moving surface they leave short-lived foam spots.
 
+[Breakwater](breakwater.md) uses transform tracks to play the droplets alongside a deforming lifebuoy in Godot.
+
 | Contact | Airborne | Foam |
 | --- | --- | --- |
 | ![Disk touching the water](gallery/skipper-hit.png) | ![A crown of flying droplets](gallery/skipper-rise.png) | ![Droplets fall back into the expanding ring](gallery/skipper-foam.png) |

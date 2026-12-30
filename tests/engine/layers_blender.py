@@ -5,14 +5,15 @@ import sys
 
 import bpy
 
-source, directory = (Path(arg).resolve() for arg in sys.argv[-2:])
+args = sys.argv[sys.argv.index("--")+1:]
+breakwater = args[:-2] == ["breakwater"]
+source, directory = (Path(arg).resolve() for arg in args[-2:])
 s = bpy.context.scene
 s.render.engine = "CYCLES"
 s.cycles.samples = 1
 s.cycles.use_denoising = False
 s.render.resolution_percentage = 100
-s.render.resolution_x = 161
-s.render.resolution_y = 113
+s.render.resolution_x, s.render.resolution_y = (512, 288) if breakwater else (161, 113)
 s.render.film_transparent = True
 s.use_nodes = True
 tree = s.node_tree
@@ -65,7 +66,7 @@ def output(socket, name):
     node.format.color_depth = "32"
     node.format.exr_codec = "NONE"
     link(socket, node.inputs[0])
-    if name in ("original", "tint", "fog"):
+    if breakwater or name in ("original", "tint", "fog"):
         preview = nodes.new("CompositorNodeOutputFile")
         preview.base_path = str(directory)
         preview.file_slots[0].path = name
@@ -75,13 +76,27 @@ def output(socket, name):
         link(socket, preview.inputs[0])
 
 
-pear = select("Object", "Pear")
-ceramic = select("Material", "Ceramic")
-tint = mix(color, pear, (0.25, 1.0, 0.4), "MULTIPLY")
-distance = math_node(image.outputs["Depth"], "SUBTRACT", 4.1)
-density = math_node(distance, "MULTIPLY", 0.65, clamp=True)
-fog = mix(tint, density, (0.38, 0.48, 0.63), "MIX")
-for value, label in [(color, "original"), (pear, "rear"), (ceramic, "front"), (tint, "tint"), (fog, "fog")]:
+if breakwater:
+    spray = select("Object", "Spray")
+    buoy = select("Object", "Lifebuoy")
+    canvas = select("Material", "Canvas")
+    tint = mix(color, spray, (0.95, 0.30, 0.07), "ADD")
+    distance = math_node(image.outputs["Depth"], "SUBTRACT", 3.2)
+    density = math_node(distance, "MULTIPLY", 0.48, clamp=True)
+    fog = mix(tint, density, (0.23, 0.44, 0.61), "MIX")
+    for value, label in [(spray, "spray"), (buoy, "buoy"), (canvas, "canvas"), (density, "haze")]:
+        output(value, label)
+else:
+    pear = select("Object", "Pear")
+    ceramic = select("Material", "Ceramic")
+    tint = mix(color, pear, (0.25, 1.0, 0.4), "MULTIPLY")
+    distance = math_node(image.outputs["Depth"], "SUBTRACT", 4.1)
+    density = math_node(distance, "MULTIPLY", 0.65, clamp=True)
+    fog = mix(tint, density, (0.38, 0.48, 0.63), "MIX")
+    output(pear, "rear")
+    output(ceramic, "front")
+
+for value, label in [(color, "original"), (tint, "tint"), (fog, "fog")]:
     output(value, label)
 link(fog, nodes.new("CompositorNodeComposite").inputs[0])
 bpy.ops.render.render()
