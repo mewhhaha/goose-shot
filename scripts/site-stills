@@ -31,4 +31,7 @@ if [[ ${1:-} == --covers ]]; then
         encode "$stage/$model.png" "docs/site/$model.webp" 94
         encode "$stage/$model.png" "docs/site/$model-900.webp" 92 -vf scale=900:600:flags=lanczos
     done
+    # Let the camera expose a wider field of view for link previews.
+    ./goose-shot docs/flight.goose --at f0 --size 1200x630 --spp 64 --jobs 4 --still "$stage/goose-shot.png"
+    mv -- "$stage/goose-shot.png" docs/site/goose-shot.png
 fi
