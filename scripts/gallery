@@ -6,9 +6,9 @@ dest=${1:-build/gallery}
 mkdir -p "$dest"
 
 still() {
-    local name=$1 frame=$2 size=$3 spp=$4 bounces=$5
+    local name=$1 frame=$2 size=$3 spp=$4 bounces=$5 denoise=${6:-0.95}
     ./goose-shot "$name" --at "f$frame" --size "$size" --spp "$spp" --bounces "$bounces" \
-        --denoise 0.95 --jobs 4 --still "$dest/$name.png"
+        --denoise "$denoise" --jobs 4 --still "$dest/$name.png"
 }
 
 still tide     0 960x540 96 2
@@ -20,3 +20,8 @@ still endgame 29 640x360 64 2
 still puff    21 640x360 48 2
 still cascade 40 640x360 48 2
 still orbit   12 640x360 32 2
+
+still jade    46 960x540 24 2 0.88
+still ember   36 640x360 12 1 0.91
+still bonbon  19 768x432 24 1 0.94
+./goose-shot bonbon --at f33 --size 768x432 --spp 24 --jobs 4 --still "$dest/rebound.png"

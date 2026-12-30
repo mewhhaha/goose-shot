@@ -4,7 +4,7 @@ Write a 3D film as a Goose function of time. Build it into one Linux executable,
 
 [![Tide, three glowing paper lanterns reflected in a simulated pool](docs/gallery/tide.png)](examples/tide.goose)
 
-[Nine example renders](docs/gallery/README.md) · [Kinetic, a three-second film](docs/gallery/kinetic.mp4) · [Measured performance](bench/results/README.md)
+[Twelve example films](docs/gallery/README.md) · [Kinetic, a three-second film](docs/gallery/kinetic.mp4) · [Measured performance](bench/results/README.md)
 
 Goose Shot takes its code-first workflow from [Bloodshot](https://github.com/anomalyco/bloodshot). The scene, modeling tools, CPU renderer, image codecs and film CLI are written in Goose. [goose-to-wasm](https://github.com/mewhhaha/goose-to-wasm) emits Wasm64 and [wtime](https://github.com/mewhhaha/wtime) compiles it ahead of time to x86-64. The resulting film runs without either compiler, a C toolchain or a GPU.
 
@@ -111,13 +111,16 @@ build/orbit --allow-files . --allow-fork -- --at f12 --size 1920x1080 --still bu
 | [Tide](examples/tide.goose) | 0 | Paper lanterns reflected in a simulated water surface |
 | [Cascade](examples/cascade.goose) | 40 | One impulse felling a row of porcelain dominoes |
 | [Puff](examples/puff.goose) | 21 | A chick with thousands of animated strands and a combed crest |
+| [Bonbon](examples/bonbon.goose) | 19 | A striped soft body squashing against a plinth |
+| [Jade](examples/jade.goose) | 46 | A fractured stone exposing its gold interior |
+| [Ember](examples/ember.goose) | 36 | A windblown tree in a ceramic pot |
 
 ## Guides
 
 - [Port a 3D shot from Bloodshot with Celadon](docs/from-bloodshot.md)
 - [Film controls, cameras and rendering](docs/films.md), [framing and continuity checks](docs/qa.md)
-- [Modeling and sculpting](docs/modeling.md), [rigging](docs/rigging.md), [hair and fur](docs/groom.md)
-- [Cloth and particles](docs/simulation.md), [rigid bodies](docs/rigid.md), [water](docs/water.md)
+- [Modeling and sculpting](docs/modeling.md), [rigging](docs/rigging.md), [hair and fur](docs/groom.md), [foliage](docs/foliage.md)
+- [Cloth and particles](docs/simulation.md), [rigid bodies](docs/rigid.md), [soft bodies](docs/soft.md), [fracture](docs/fracture.md), [water](docs/water.md)
 - [Textures and environments](docs/textures.md), [texture baking](docs/bake_texture.md), [grading](docs/grade.md), [image formats](docs/images.md)
 - [GLB, glTF and OBJ interchange](docs/interchange.md)
 - [Reproducing the CPU and build benchmarks](bench/README.md)

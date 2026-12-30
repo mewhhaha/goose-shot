@@ -32,6 +32,9 @@ MODULES = {
     "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),
     "rigid": ("rigid", "Shape Body Plane Impact Config Pose State reset solve pose transform"),
     "groom": ("groom", "Brush Stroke Style Dynamics Guide Knot State clear reset guide scatter solve point fibres"),
+    "foliage": ("foliage", "Tree grow"),
+    "fracture": ("fracture", "Piece Surface Block voronoi mesh"),
+    "soft": ("soft", "Config State bind solve center volume surface"),
     "water": ("water", "Drop Barrier Pool State frequency solve height surface"),
     "render": ("films", "Pass Render"),
     "grade": ("grade", "Curve Grade develop"),
@@ -56,6 +59,9 @@ HINTS = {
     "load_hdr": "Read an HDR, RGBE or PFM file into linear RGB.",
     "save_rgb": "Write RGB bytes to PNG or PPM.",
     "save_linear": "Write linear RGB to OpenEXR or PFM.",
+    "foliage::grow": "Generate wind-blown branches and leaves as two reusable meshes.",
+    "fracture::voronoi": "Split a block of material into convex shards with matching cut faces.",
+    "soft::bind": "Prepare a closed mesh for soft body simulation.",
     "groom::fibres": "Build a triangle mesh for hair or fur from styled guides.",
 }
 

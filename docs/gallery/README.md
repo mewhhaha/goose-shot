@@ -1,9 +1,9 @@
 # Films made in Goose
 
 Every still here comes from the Goose renderer. Run `./scripts/gallery` in
-the repository root to reproduce all nine in `build/gallery/`. It uses
-four workers, 0.95 denoising strength and the film's own lighting, camera,
-exposure and grade. It takes several minutes on a four-CPU machine.
+the repository root to reproduce the stills in `build/gallery/`. It uses four workers and
+the films' lighting, cameras, exposure and grades. The script sets the
+denoising strength for each shot. It takes several minutes on a four-CPU machine.
 
 [![Tide, three glowing lanterns on a rippled pool](tide.png)](../../examples/tide.goose)
 
@@ -23,6 +23,25 @@ on three crossing waves. Frame 0, 960 × 540, 96 samples and two bounces.
 [Port Celadon from Bloodshot](../from-bloodshot.md) walks through the cup
 study. [Open the full frame](celadon.png) to inspect the green glaze and
 soft shadows at 1920 × 1080, 48 samples per pixel and five bounces.
+
+## Motion studies
+
+| [Bonbon](../../examples/bonbon.goose) · frame 19 | [Bonbon](../../examples/bonbon.goose) · frame 33 |
+| --- | --- |
+| ![A candy compressing against a plinth](bonbon.png) | ![The candy rebounds into the air](rebound.png) |
+
+[Bonbon](../soft.md) follows the compression and rebound of a flexible
+shell. Both views use 768 × 432, 24 samples per pixel and one bounce.
+
+[![A jade block split into 26 gold-faced shards](jade.png)](../../examples/jade.goose)
+
+[Jade](../fracture.md) assigns a separate material to each cut and uses
+rigid bodies to move the pieces. Frame 46, 960 × 540, 24 samples and two bounces.
+
+[![A warm disk of light behind a small windblown copper tree](ember.png)](../../examples/ember.goose)
+
+[Ember](../foliage.md) sways the trunk, branches and folded leaves with
+one wind vector. Frame 36, 640 × 360, 12 samples and one bounce.
 
 ## Motion
 
