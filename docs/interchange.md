@@ -100,7 +100,7 @@ are rejected.
   `KHR_materials_unlit`, `KHR_texture_transform` and the factors and [scalar maps](#material-textures) of
   `KHR_materials_transmission` and `KHR_materials_clearcoat`. Other required
   extensions produce an error.
-- The adapter omits vertex colors, alpha, cameras,
+- The adapter omits vertex colors, cameras,
   lighting and render-specific settings. Export uncompressed triangle geometry
   first for assets with compressed mesh data.
 
@@ -509,7 +509,7 @@ For opaque `KHR_materials_unlit` assets, the base color factor and its sRGB
 texture become `emission` and `emission_texture`. The importer keeps the
 base map's UV set and transform and ignores the other shading maps. Black
 albedo and an IOR of 1 remove the surface's response to lights. Inspect
-the result with `--pass emission`. As with other materials, alpha is ignored.
+the result with `--pass emission`. Use [alpha masks](textures.md#cutout-materials) for binary coverage.
 
 GLB and glTF exports use an equivalent emissive material. This preserves the
 appearance on reimport into Goose Shot. The original unlit extension tag is
@@ -545,7 +545,7 @@ that material. `load_mesh` selects the first requested UV set and skips image
 decoding. The renderer uses bilinear repeat filtering and ignores custom
 glTF sampler settings.
 
-`save_scene` embeds referenced images as 8-bit RGB PNGs. This preserves the
+`save_scene` embeds referenced images as 8-bit RGB or RGBA PNGs. This preserves the
 decoded samples from JPEG sources without another lossy compression step.
 Values above 1 clip per channel. The writer emits one UV set, `TEXCOORD_0`,
 and preserves the material transform. Meshes with normal maps get object-space tangents

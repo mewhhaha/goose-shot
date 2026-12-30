@@ -74,8 +74,8 @@ filtering blends the four nearest texel centers in linear light. The first
 center is at `(0.5 / width, 0.5 / height)`.
 
 - `load_texture(s, path)` decodes PNG, JPEG or P6 PPM color as sRGB. Use
-  `load_texture(s, path, false)` for bytes already in linear space. Alpha
-  does not control opacity. Radiance HDR, RGBE and PFM maps always use
+  `load_texture(s, path, false)` for bytes already in linear space. PNG
+  alpha stays linear. Radiance HDR, RGBE and PFM maps always use
   linear RGB and can contain values above one.
 - `texture_rgb(s, width, height, bytes)` takes interleaved RGB bytes, top
   row first. The optional final argument also defaults to sRGB decoding.
@@ -147,3 +147,23 @@ To reuse an image index, set `s.environment_texture` directly and adjust
 `-1` for the constant `s.environment` color. The direct pass shows the sky
 on camera misses. Use `--bounces 2` or higher for indirect rays to collect
 light from the environment, and increase `--spp` for small bright sources.
+
+## Cutout materials
+
+For a leaf card or fence, supply a PNG to `load_texture` or interleaved
+RGBA bytes to `texture_rgba(s,width,height,bytes)`. Bind its index to
+`Material.texture` and set `alpha_mask: true`. The camera, depth pass,
+picking and shadow rays discard the surface when the base color's
+linear alpha multiplied by `Material.alpha` falls below `alpha_cutoff`.
+Equality is visible. The defaults are factor 1 and cutoff 0.5. RGB maps
+and procedural pigments contribute alpha 1. Alpha uses the color map's
+UVs and bilinear repeat filtering. `sample_material` returns the product
+and `--pick --json` reports it for the first visible surface.
+
+Default glTF `OPAQUE` keeps every surface visible regardless of alpha.
+`MASK` round-trips the threshold and alpha factor. `BLEND` returns an
+unsupported-mode error. This binary test does not simulate translucency.
+The point-light path uses ray visibility for scenes with cutouts.
+[The checkerboard test](../tests/cutouts.goose) places a green object
+behind a red fence. After [engine setup](interchange.md#test-cascade-in-a-game-engine)
+run `python3 tests/engine/cutouts.py` to verify the imported Godot material.

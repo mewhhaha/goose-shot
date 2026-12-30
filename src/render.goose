@@ -160,7 +160,7 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
     bake(w, s);
     var done = false;
     shaders.emission_only = only_emission(s,cfg);
-    let point = cfg.pass == Pass.Beauty && !shaders.emission_only &&
+    let point = cfg.pass == Pass.Beauty && !shaders.emission_only && !masked_scene(s) &&
                 s.suns.len == 0 && s.lights.len == 1 && s.lights[0].u == float3_0;
     grid.size = 0;
     if point {
@@ -178,10 +178,11 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
         };
     }
     if !done { camera_setup(s,cfg,w,lut,shaders); }
-    if cfg.pass != Pass.Beauty || shaders.emission_only { return; }
+    if cfg.pass != Pass.Beauty || shaders.emission_only { prepare_masks(tree,w,s); return; }
     if (grid.size == 0 && (s.lights.len > 0 || s.suns.len > 0)) || cfg.bounces > 1 {
         build_tree(tree, w);
     }
+    prepare_masks(tree,w,s);
 }
 
 fn surface(w: const World&, id: i32, p: float3, dir: float3, u: f32, t: f32) -> SamplePoint {
@@ -752,7 +753,7 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                     let pixel = pixel_sample(sample,cfg.spp,cfg.seed);
                     let cam = view(s.camera,cfg.width,cfg.height,pixel);
                     let jitter = float2 { cam.cx-0.5*(cfg.width-1), cam.cy-0.5*(cfg.height-1) };
-                    rasterize_tile(cam,band,jitter,hits,none,shaders.plan,span);
+                    rasterize_tile(cam,band,jitter,hits,none,shaders.plan,span,false,mask_probe(tree));
                     shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels,area);
                 }
                 tile = if dynamic { first+take_tile() } else { tile+total };
@@ -780,7 +781,7 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
                     if (split || sample == 0) && start-GUARD+end*cfg.width > blank {
                         clear_blank(plate[top*cfg.width..end*cfg.width],blank_rgb);
                     }
-                    rasterize_tile(cam,band,float2_0,hits,none,edges,order[offsets[tile]..offsets[tile+1]]);
+                    rasterize_tile(cam,band,float2_0,hits,none,edges,order[offsets[tile]..offsets[tile+1]],false,mask_probe(tree));
                     shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,plate,area);
                     tile += step;
                 }

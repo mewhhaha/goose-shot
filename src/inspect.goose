@@ -126,6 +126,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     bake_faces(w,s) { face => faces.push(face as i32); };
     var tree = Tree {};
     build_tree(tree,w,s.materials);
+    prepare_masks(tree,w,s);
     let h = trace(tree, cam.eye + ray*cam.near, ray, 1.0e30, -1, false);
     var line: u8[>..] = [];
     if as_json {
@@ -155,7 +156,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     var reports: LightReport[>..] = [];
     if lights {
         // Hidden cards are absent only from the camera's acceleration structure.
-        if tree.triangles.len < w.facets.len { build_tree(tree,w); }
+        if tree.triangles.len < w.facets.len { build_tree(tree,w); prepare_masks(tree,w,s); }
         let key = ((y*cam.width+x) as u32) + seed;
         let problem = probe_lights(reports,s,tree,m,color,pt,h.id,normal,toward_eye,reflected,key);
         if problem.len > 0 { return problem; }
@@ -184,6 +185,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         vector(line,"reflect_dir",reflected);
         format(line,",\"uv\":[",pt.uv.x,",",pt.uv.y,"],\"texture_uv\":[",uv.x,",",uv.y,"]");
         vector(line,"albedo",color.albedo);
+        format(line,",\"alpha\":",color.alpha);
         vector(line,"emission",color.emission);
         format(line,",\"roughness\":",color.roughness,",\"metallic\":",color.metallic,
                ",\"clearcoat\":",color.clearcoat,",\"coat_roughness\":",color.coat_roughness,

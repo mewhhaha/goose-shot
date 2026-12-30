@@ -18,17 +18,24 @@ fn write_image(bin: u8[>..]&, s: const Scene&, use: ImageUse,
             }
             let count = img.width * img.height;
             var bytes: u8[>..] = [];
-            bytes.resize(count * 3, 0);
+            let channels = if img.alpha { 4 } else { 3 };
+            if img.alpha && !check_range(img.first+count,count,pixels.len) { return "invalid glTF alpha plane"; }
+            bytes.resize(count*channels, 0);
             let dst = bytes[..];
             for &c, i in pixels[img.first..img.first + count] {
                 if !finite(c) || c.x < 0.0 || c.y < 0.0 || c.z < 0.0 {
                     return "invalid glTF image texel";
                 }
-                dst[3*i] = grade_byte(c.x, table);
-                dst[3*i+1] = grade_byte(c.y, table);
-                dst[3*i+2] = grade_byte(c.z, table);
+                if img.alpha {
+                    let a = pixels[img.first+count+i].x;
+                    if !finite(a) || a < 0 || a > 1 { return "invalid glTF alpha texel"; }
+                    dst[channels*i+3] = (a*255+0.5) as u8;
+                }
+                dst[channels*i] = grade_byte(c.x, table);
+                dst[channels*i+1] = grade_byte(c.y, table);
+                dst[channels*i+2] = grade_byte(c.z, table);
             }
-            png::encode(bin, img.width, img.height, bytes, use.srgb);
+            png::encode(bin, img.width, img.height, bytes, use.srgb,img.alpha);
             return "";
         },
         Procedural _ => { return "expected an image texture"; },

@@ -26,7 +26,7 @@ fn measure(s: const Scene&, cfg: Render, trials: i64, report: Timings&, crop: Wi
     for i in trials+1 {
         let t = clock_ns();
         if cfg.pass == Pass.Depth {
-            render_depth(shaders.plan, shaders.offsets, shaders.order, cam, cfg.jobs,crop);
+            render_depth(shaders.plan, shaders.offsets, shaders.order, cam, cfg.jobs,crop,tree);
         } else {
             expose(s, w, tree, grid, lut, shaders, cfg,crop);
         }
