@@ -1,0 +1,79 @@
+# Test exported assets in their consumers
+
+Use the [engine suite](../tests/engine/suite.py) to regenerate assets and
+load them outside Goose Shot. For example, the Cascade check pushes the
+first domino in Godot, resets the row and switches to clip playback.
+The Wayfinder check changes the shield's team material in Godot and
+compares its response to a moving light in Blender.
+
+## Set up the tools
+
+Run `./goose-shot setup` from the repository root. The full suite uses
+Python 3.12, Node.js 18 or newer, Godot 4.7.2 stable and Blender 4.3.2.
+Put `godot` and `blender` on PATH or set `GODOT` and `BLENDER` to their
+absolute paths. Install the two independent glTF readers locally.
+
+```sh
+npm install --prefix build/engine --ignore-scripts --no-save --no-audit --no-fund gltf-validator@2.0.0-dev.3.10
+npm install --prefix build/variants-reader --ignore-scripts --no-save --no-audit --no-fund --no-package-lock @gltf-transform/core@4.2.1 @gltf-transform/extensions@4.2.1
+```
+
+## From a first check to the whole suite
+
+Start with two Godot tests. These only need the first npm command and
+Godot. The GLB validator checks file structure. The game engine checks
+the motion after import.
+
+```sh
+python3 tests/engine/suite.py --only cascade postmark
+```
+
+Run the following command for all headless checks, including Blender
+and the separate glTF Transform reader.
+
+```sh
+python3 tests/engine/suite.py
+```
+
+Add `--render` to repeat applicable checks with a display and exercise
+Godot's Compatibility renderer. For example, check a wind shader and
+the transition between actual geometry and a relit tree impostor.
+
+```sh
+python3 tests/engine/suite.py --render --only wind impostors
+```
+
+On Linux without a display, Xvfb and Mesa can run the graphical checks
+in software. Frame times under software rendering do not measure a
+physical GPU.
+
+```sh
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 tests/engine/suite.py --render
+```
+
+## Choose checks by workflow
+
+| Checks for `--only` | What they exercise |
+| --- | --- |
+| `check cascade downloads` | Transform and scale comparisons, [live dominoes](cascade.md), editor import and standalone projects |
+| `rig actions events viseme postmark` | Skinning, action selection, event loops, mouth shapes and [planted feet](postmark.md) |
+| `joints gesture pinna` | [Ragdolls](joints.md), [arm layers](gesture.md) and [flexed sleeves](pinna.md) |
+| `material_keys cutouts variants` | Animated material properties, alpha masking and glTF Transform variant selection |
+| `shaders wayfinder decals` | Spatial shader outputs, [team paint](wayfinder.md) and editable or baked [decals](decal_delivery.md) |
+| `chunks daylight impostors wind valley` | Tile streaming, sun positions, relit billboards, moving plants and [terrain traversal](valley.md) |
+| `sprites vat volume` | Atlas pivots and timing, vertex textures and smoke compositing |
+| `cutscene fibers layers breakwater` | Blender camera and light exchange, material extensions, Cryptomatte and [impact effects](breakwater.md) |
+
+Use `--list` for the case names. Each case prints its own results and
+elapsed time. The runner continues after a failed case, reports a retry
+command and exits with a nonzero status. Cases run sequentially because
+some consumers share the same files under `build/`. Run this suite and
+`./goose-shot test --full` separately in a given checkout.
+
+`wayfinder`, `cutscene`, `fibers`, `layers` and `breakwater` use Blender.
+Only `variants` needs the second npm command. The `downloads` case
+imports the published projects in the headless editor, including when
+testing gameplay with `--render`. To inspect editor startup on a display
+too, use `python3 tests/engine/downloads.py --render --graphical-editor`.
+The [OpenGL preview comparison](gpu_preview.md) has separate platform
+requirements.
