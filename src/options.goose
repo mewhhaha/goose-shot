@@ -36,6 +36,7 @@ struct Options {
     sky_gain: f32 = 1.0,
     maps: MapOption[..32] = [],
     still: const u8[:] = "",
+    default_still: const u8[:] = "still.png",
     directory: const u8[:] = "",
     atlas: const u8[:] = "",
     sheet: sprite::Settings = sprite::Settings {},
@@ -455,6 +456,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             else { fail("use the goose-shot gpu launcher"); }
         }
         else if key == "--still" { opt.still = value; }
+        else if key == "--default-still" { opt.default_still = value; }
         else if key == "--crop" { opt.crop = crop_rect(value); }
         else if key == "--stills" { opt.directory = value; }
         else if key == "--atlas" {
@@ -829,7 +831,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     if opt.query == FilmQuery.None && opt.atlas.len == 0 && !opt.pipe && opt.still.len == 0 &&
        opt.directory.len == 0 && opt.model.len == 0 && !opt.scout && !opt.picked && !opt.lint {
         if opt.first != opt.last { fail("a range of images requires --stills DIR or --pipe"); }
-        opt.still = "still.png";
+        opt.still = opt.default_still;
     }
     check_output(opt,opt.model);
     check_output(opt,opt.still);

@@ -30,6 +30,26 @@ If the Wasm bytes, wtime compiler, flags and last executable
 still match, `scripts/build` reuses that executable. Delete its `.aot`
 sidecar and run `./goose-shot build FILM` to force a fresh native compilation.
 
+## Isolate concurrent builds
+
+Give each running job its own `SHOT_WORKER` name. For example, two films
+named `scene.goose` can render concurrently from the same directory.
+
+```sh
+SHOT_WORKER=props ./goose-shot props/scene.goose --at f0 &
+SHOT_WORKER=rig ./goose-shot rig/scene.goose --at f0 &
+wait
+```
+
+Each job keeps its executable, Wasm, compiler cache and implicit still or
+movie under `build/workers/NAME/`. The first still above is
+`build/workers/props/scene.png`. A worker name can contain up to 96 letters,
+digits, dots, dashes or underscores and must start with a letter, digit or
+underscore. Use different names for simultaneous jobs. Choose separate
+destinations for explicit paths such as `--still` and `--export`. These,
+asset manifests and a manually set `SHOT_WASM_CACHE` keep their usual paths.
+Working directories and runtime inputs stay the same.
+
 ## Build for another CPU
 
 `SHOT_CPU=native` lets wtime select instructions for the local machine.
@@ -75,13 +95,26 @@ camera in `draw`.
 
 This copies the Wayfinder film and rewrites its imports relative to
 `films/`. It still uses this checkout's `src/` and `studies/` packages,
-so edits to shared modules reach the copy too. Only the film source is
-copied. Runtime asset paths stay relative to your working directory.
-Run `rig/dialogue`, `rig/mocap`, `rig/postmark` and their copies from
-the checkout root to read the cue and motion files under `examples/rig/`.
-For `game/breakwater`, the camera and lights come from
-`examples/game/breakwater.glb`. When running from another directory,
-keep the required inputs at these same relative paths.
+so edits to shared modules reach the copy too. By default only the film
+source is copied. Runtime paths stay relative to your working directory,
+including `examples/game/breakwater.glb` for Breakwater and the cues or
+motion files for `rig/dialogue`, `rig/mocap` and `rig/postmark`.
+
+To work from a separate project, run the launcher from that directory
+and add `--with-assets` (Python 3). For example, set `SHOT` to the absolute
+path of the launcher, then run
+
+```sh
+"$SHOT" new films/harbor.goose game/breakwater --with-assets
+"$SHOT" films/harbor.goose --at f0 --still build/harbor.png
+```
+
+This creates `films/harbor.goose` and `examples/game/breakwater.glb` under
+the current directory. Identical data is reused. A different file, a
+symbolic link in the runtime path or an existing film stops creation.
+Use plain `new` to keep custom inputs. With Python available, it reports
+which files to copy if any are missing. `list --json` lists the required
+inputs for each template.
 
 ## Review motion quickly
 

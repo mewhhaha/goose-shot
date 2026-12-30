@@ -13,7 +13,7 @@ Goose Shot    Code-first 3D films in Goose
   ./goose-shot list [--json]             List examples and their runtime files
   ./goose-shot assets MANIFEST [--clean] Build changed game assets (Python 3.9+)
   ./goose-shot catalog [QUERY] [--json]  Search the film API (Python 3)
-  ./goose-shot new FILE.goose [EXAMPLE]  Start a film from Orbit or another example
+  ./goose-shot new FILE.goose [EXAMPLE] [--with-assets]  Start a film and optionally copy data
   ./goose-shot build FILM                Emit build/FILM and build/FILM.wasm
   ./goose-shot gpu FILM [options]        Preview via optional OpenGL or CPU fallback
   ./goose-shot FILM [options]            Build if necessary and run a film
@@ -25,7 +25,8 @@ Goose Shot    Code-first 3D films in Goose
   ./goose-shot test [--full]             Run tests and check example films
 
 FILM is a name from list (orbit, game/wayfinder, etc.) or a .goose path.
-Run from your project directory.
+Run from your project directory. To isolate concurrent jobs, use a unique
+SHOT_WORKER name per job, e.g. SHOT_WORKER=props ./goose-shot build orbit.
 Build for this CPU by default. Use SHOT_CPU=generic for x86-64-v2 machines.
   ./goose-shot orbit --at f12 --still build/orbit.png
   ./goose-shot orbit --at f12 --measure 5 --spp 1
@@ -99,7 +100,13 @@ esac
 if [[ $src == -* ]]; then src="./$src"; fi
 [[ -f $src ]] || fail "No such film: $src"
 stem=$(basename -- "$src" .goose)
-exe="build/$stem"
+outdir=build
+if [[ -n ${SHOT_WORKER:-} ]]; then
+    [[ $SHOT_WORKER =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,95}$ ]] ||
+        fail "Use a short SHOT_WORKER name of letters, digits, underscores, dots or dashes."
+    outdir="build/workers/$SHOT_WORKER"
+fi
+exe="$outdir/$stem"
 # Directory timestamps also change when an imported source disappears.
 if [[ $action == build || $check_imports == 1 || ! -d "$root/src" || ! -x "$exe" || $src -nt $exe.src ||
       ! -f "$exe.src" || $(< "$exe.src") != "${SHOT_DEBUG:-0} ${SHOT_CPU:-native} $(realpath -- "$src")" ||
@@ -107,12 +114,16 @@ if [[ $action == build || $check_imports == 1 || ! -d "$root/src" || ! -x "$exe"
       [[ -n $(find "$root/src" -newer "$exe.src" -print -quit) ]]; then
     # Keep compiler entries with this project's outputs. An explicitly
     # empty SHOT_WASM_CACHE disables them without changing wtime reuse.
-    SHOT_WASM_CACHE="${SHOT_WASM_CACHE-build/.goosew}" "$root/scripts/build" "$src" "$exe"
+    SHOT_WASM_CACHE="${SHOT_WASM_CACHE-$outdir/.goosew}" "$root/scripts/build" "$src" "$exe"
 fi
 if [[ $action == build ]]; then
     (( $# == 0 )) || fail "Usage: ./goose-shot build FILM"
     printf 'Built %s and %s.wasm\n' "$exe" "$exe"
     exit 0
+fi
+# Let the film choose its output mode. Only redirect its implicit still.
+if [[ -n ${SHOT_WORKER:-} && ( $action == run || $action == gpu ) ]]; then
+    set -- --default-still "$exe.png" "$@"
 fi
 if [[ $action == gpu ]]; then exec python3 "$root/engine/opengl/host.py" "$exe" "$@"; fi
 film=("$exe" --allow-files . --allow-fork --)
