@@ -9,6 +9,7 @@ Goose Shot    Code-first 3D films in Goose
 
   ./goose-shot setup                     Install pinned Goose and wtime compilers
   ./goose-shot --version                 Print the source version
+  ./goose-shot mcp [--project DIR]       Serve a trusted project to a local MCP client
   ./goose-shot probe [--json]            Check this host and the available tools
   ./goose-shot list [--json]             List examples and their runtime files
   ./goose-shot assets MANIFEST [--clean] Build changed game assets (Python 3.9+)
@@ -46,6 +47,11 @@ case "${1:-}" in
         (( $# == 1 )) || fail "Usage: ./goose-shot --version"
         printf 'Goose Shot %s\n' "$(< "$root/VERSION")"
         exit 0
+        ;;
+    mcp)
+        command -v python3 >/dev/null || fail "Install Python 3.9 or newer for MCP."
+        shift
+        exec python3 "$root/scripts/mcp_server.py" "$@"
         ;;
     probe)
         command -v python3 >/dev/null || fail "Install Python 3 to probe this host."

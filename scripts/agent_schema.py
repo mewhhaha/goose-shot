@@ -1,0 +1,120 @@
+"""MCP tool declarations and validation for the JSON Schema subset used here."""
+
+
+def string(description, size=384, minimum=1):
+    return {"type": "string", "minLength": minimum, "maxLength": size, "description": description}
+
+
+def number(lo, hi, integer=False):
+    return {"type": "integer" if integer else "number", "minimum": lo, "maximum": hi}
+
+
+def array(item, size, minimum=1):
+    return {"type": "array", "items": item, "minItems": minimum, "maxItems": size}
+
+
+def validate(schema, value, path="arguments"):
+    kind = schema["type"]
+    types = {"number": (int, float), "integer": (int,), "string": (str,), "array": (list,),
+             "object": (dict,), "boolean": (bool,)}
+    if type(value) not in types[kind]:
+        raise ValueError(f"{path}: expected {kind}")
+    if kind == "object":
+        props = schema.get("properties", {})
+        missing = [key for key in schema.get("required", []) if key not in value]
+        if missing:
+            raise ValueError(f"{path}: missing {', '.join(missing)}")
+        if len(value) > schema.get("maxProperties", 64):
+            raise ValueError(f"{path}: too many properties")
+        for key, item in value.items():
+            rule = props.get(key, schema.get("additionalProperties", False))
+            if not rule:
+                raise ValueError(f"{path}: unknown field {key!r}")
+            validate(rule, item, path + "." + key)
+    elif kind == "string":
+        if "\0" in value or not schema["minLength"] <= len(value) <= schema["maxLength"]:
+            raise ValueError(f"{path}: expected {schema['minLength']} to {schema['maxLength']} characters without NUL")
+        value.encode("utf-8")
+    elif kind in ("integer", "number"):
+        if "exclusiveMinimum" in schema:
+            if not schema["exclusiveMinimum"] < value <= schema["maximum"]:
+                raise ValueError(f"{path}: expected a value in ({schema['exclusiveMinimum']}, {schema['maximum']}]")
+        elif not schema["minimum"] <= value <= schema["maximum"]:
+            raise ValueError(f"{path}: expected a value in [{schema['minimum']}, {schema['maximum']}]")
+    elif kind == "array":
+        if not schema["minItems"] <= len(value) <= schema["maxItems"]:
+            raise ValueError(f"{path}: expected {schema['minItems']} to {schema['maxItems']} entries")
+        for i, item in enumerate(value):
+            validate(schema["items"], item, f"{path}[{i}]")
+
+
+def tools(allow_edits, searches):
+    result = {}
+
+    def add(name, description, properties=None, required=()):
+        name = "shot_" + name
+        result[name] = {"name": name, "description": description,
+                        "inputSchema": {"type": "object", "properties": properties or {},
+                                        "required": list(required), "additionalProperties": False}}
+
+    film = string("Example ID or project-relative .goose path")
+    path = string("Project-relative path to a .goose file")
+    output = string("New output path inside this project")
+    subject = string("Unique object name or absolute named node path")
+    settings = {"type": "object", "additionalProperties": number(-3.4e38, 3.4e38),
+                "maxProperties": 64, "description": "Numeric film parameters from shot_describe"}
+    scene = {"film": film, "settings": settings, "variant": string("Named material variant")}
+    index = number(0, 2147483647, True)
+    frame = {**scene, "frame": index}
+    selection = {**scene, "frames": array(index, 64)}
+    pagination = {"offset": index, "limit": number(1, 100, True)}
+    unit = number(0, 1)
+    pixels = number(0, 1e8)
+    add("probe", "Inspect host, Goose and wtime compilers, optional programs and missing inputs.")
+    add("examples", "List templates and any missing runtime files.", {"query": string("Name contains")})
+    add("catalog", "Search Goose API signatures and examples.",
+        {"query": string("Search words"), "limit": number(1, 20, True)}, ["query"])
+    for key, description in searches.items():
+        add(key, description, {"query": string("Search words")})
+    add("new", "Create a film from a bundled example with its runtime inputs. Existing files are protected.",
+        {"path": path, "example": string("Example ID, defaults to orbit")}, ["path"])
+    add("source", "Read a numbered source slice and the SHA-256 of the entire film. Lines start at 1.",
+        {"path": path, "first": number(1, 1000000, True), "count": number(1, 300, True)}, ["path"])
+    if allow_edits:
+        add("edit", "Replace one exact substring in a trusted film. Compile and lint all poses before committing.",
+            {"path": path, "sha256": string("Current hash from shot_source", 64, 64),
+             "before": string("Unique original text", 32768), "after": string("Revised text", 32768, 0)},
+            ["path", "sha256", "before", "after"])
+    add("describe", "Get effective settings and parameter ranges, defaults and values.", scene, ["film"])
+    add("lint", "Validate the whole film or selected frame numbers.", selection, ["film"])
+    add("inspect", "Inspect frame geometry and named subjects. Optionally pick a pixel at native resolution.",
+        {**frame, "subject": subject, "pixel": array(number(0, 32767, True), 2, 2), **pagination}, ["film"])
+    add("qa", "Check framing and movement across selected frames. Findings give status fail.",
+        {**selection, "subject": subject, "margin": number(0, 16384), "jump": pixels}, ["film", "frames"])
+    add("visibility", "Measure rendered coverage or movement of one object or material. Save review images.",
+        {**selection, "object": subject, "material": string("Material label"), "output": output,
+         "min_pixels": {"type": "number", "exclusiveMinimum": 0, "maximum": 100000000}, "min_visible": unit,
+         "min_rise_px": pixels, "min_move_px": pixels}, ["film", "frames", "output"])
+    add("contacts", "Measure gaps, penetration and sliding using a world-space contact plan.",
+        {**scene, "plan": string("Project-relative plan JSON")}, ["film", "plan"])
+    add("preview", "Render one draft to a new PNG and return the image. A custom size is [width, height].",
+        {**frame, "output": output, "size": array(number(1, 1024, True), 2, 2)}, ["film", "output"])
+    add("compare", "Compare two project PNGs or P6 PPMs. Report changed regions and tolerance failures.",
+        {"reference": string("Reference file"), "candidate": string("Candidate file"),
+         "tolerance": number(0, 255, True), "max_fraction": unit, "output": output}, ["reference", "candidate"])
+    add("direction", "Check composition and color. Bounds are inclusive [low, high] pairs from 0 to 1.",
+        {"image": string("PNG or P6 PPM"), "mask": string("Grayscale mask file"),
+         "color": string("RRGGBB:TOLERANCE, e.g. 884400:10"), "output": output,
+         **{k: array(unit, 2, 2) for k in ("area", "center_x", "center_y", "luminance", "shadows", "highlights")}},
+        ["image"])
+    add("match", "Try up to 32 draft parameter settings against a reference image without changing the source.",
+        {"film": film, "settings": settings, "reference": string("PNG or P6 PPM"), "frame": index,
+         "vary": array(string("NAME=LOW:HIGH:COUNT"), 5), "max_mae": number(0, 255), "output": output},
+        ["film", "reference", "vary"])
+    add("export", "Export one pose to a new GLB, or a transform animation from frame to end inclusive.",
+        {**frame, "end": index, "output": output}, ["film", "output"])
+    add("plan", "Inspect a manifest, dependencies and rebuild reasons without writing assets.",
+        {"manifest": string("Project-relative manifest JSON"), "only": array(string("Asset ID"), 128)}, ["manifest"])
+    add("verify", "Verify a relocated bundle's inventory and file hashes without rebuilding.",
+        {"bundle": string("Project-relative bundle directory")}, ["bundle"])
+    return result

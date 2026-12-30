@@ -1,0 +1,188 @@
+"""Exercise the actual MCP process, film compiler and renderer over stdio."""
+
+import base64
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+SHOT = ROOT / "goose-shot"
+
+
+class Client:
+    def __init__(self, project, edits=False):
+        cmd = [SHOT, "mcp", "--project", project]
+        if edits:
+            cmd.append("--allow-source-edits")
+        self.proc = sp.Popen(cmd, stdin=sp.PIPE, stdout=sp.PIPE, text=True)
+        self.count = 0
+
+    def send(self, line):
+        self.proc.stdin.write(line + "\n")
+        self.proc.stdin.flush()
+
+    def request(self, method, params=None, code=None):
+        self.count += 1
+        self.send(json.dumps({"jsonrpc": "2.0", "id": self.count, "method": method, "params": params or {}}))
+        reply = json.loads(self.proc.stdout.readline())
+        assert reply["id"] == self.count and reply["jsonrpc"] == "2.0"
+        if code:
+            assert reply["error"]["code"] == code, reply
+            return
+        assert "result" in reply, reply
+        return reply["result"]
+
+    def initialize(self, protocol="2025-06-18"):
+        answer = self.request("initialize", {"protocolVersion": protocol, "capabilities": {},
+                                             "clientInfo": {"name": "shot-test", "version": "1"}})
+        assert answer["protocolVersion"] == protocol and "tools" in answer["capabilities"]
+        self.send('{"jsonrpc":"2.0","method":"notifications/initialized"}')
+        return {t["name"]: t["inputSchema"] for t in self.request("tools/list")["tools"]}
+
+    def call(self, operation, *, error=False, **args):
+        reply = self.request("tools/call", {"name": "shot_" + operation, "arguments": args})
+        data = json.loads(reply["content"][0]["text"])
+        assert isinstance(data, dict) and data == reply["structuredContent"]
+        assert reply["isError"] == error, (operation, args, str(data)[:1600])
+        if operation == "preview" and not error:
+            png = reply["content"][1]
+            assert png["type"] == "image" and png["mimeType"] == "image/png"
+            self.image = base64.b64decode(png["data"])
+        return data
+
+    def close(self):
+        self.proc.stdin.close()
+        assert self.proc.wait(timeout=30) == 0
+        assert self.proc.stdout.read() == ""
+        self.proc.stdout.close()
+
+
+def search_results():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from agent_tools import Project
+    project = Project(allow_edits=False, timeout=1)
+    with patch.object(project, "run", return_value='[{"id":"shield"}]'):
+        assert project.report("recipes", {}) == {"recipes": [{"id": "shield"}]}
+    with patch.object(project, "run", return_value='{"assets":[]}'):
+        assert project.report("library", {}) == {"assets": []}
+
+
+def protocol(tmp):
+    c = Client(tmp)
+    try:
+        c.send("{")
+        assert json.loads(c.proc.stdout.readline())["error"]["code"] == -32700
+        c.send("x" * 270000)
+        assert json.loads(c.proc.stdout.readline())["error"]["code"] == -32600
+        c.request("tools/list", code=-32002)
+        tools = c.initialize("2024-11-05")
+        assert "shot_edit" not in tools
+        c.request("tools/call", {"name": "shot_edit"}, code=-32602)
+        c.request("tools/call", {"name": "shell"}, code=-32602)
+        c.request("unknown", code=-32601)
+        assert c.request("ping") == {}
+    finally:
+        c.close()
+
+
+def workflow(tmp):
+    c = Client(tmp, edits=True)
+    try:
+        tools = c.initialize()
+        assert "shot_edit" in tools and all(s["additionalProperties"] is False for s in tools.values())
+        assert c.call("probe")["ready"]
+        assert c.call("examples", query="wayfinder")["examples"][0]["name"] == "game/wayfinder"
+        assert c.call("catalog", query="area_light")["declarations"][0]["name"] == "area_light"
+        c.call("new", path="../no.goose", error=True)
+        c.call("new", path=str(tmp / "absolute.goose"), error=True)
+        (tmp / "linked").symlink_to(tmp)
+        c.call("new", path="linked/no.goose", error=True)
+        c.call("new", path="no.goose", overwrite=True, error=True)
+        assert not (tmp / "no.goose").exists()
+
+        film = "films/shield.goose"
+        created = c.call("new", path=film, example="game/wayfinder")
+        c.call("new", path=film, error=True)
+        source = c.call("source", path=film)
+        original = (tmp / film).read_bytes()
+        assert source["text"].encode() == original and created["sha256"] == hashlib.sha256(original).hexdigest()
+        assert c.call("describe", film=film)["info"]["title"] == "Wayfinder"
+        invalid = c.call("describe", film=film, settings={"glow": 4}, error=True)
+        assert invalid["details"]["code"] == "out_of_range" and invalid["details"]["max"] == 2
+        c.call("lint", film=film, frames=[False], error=True)
+        c.call("lint", film=film, frames=[], error=True)
+        c.call("inspect", film=film, pixel=[1], error=True)
+        edit = {"path": film, "sha256": created["sha256"]}
+        c.call("edit", **edit, before="not present", after="", error=True)
+        broken = c.call("edit", **edit, before="fn draw", after="fn )", error=True)
+        assert broken["details"]["code"] == "compile"
+        assert (tmp / film).read_bytes() == original
+        changed = c.call("edit", **edit, before='"glow",0,0,2', after='"glow",1,0,2')
+        assert changed["lint"]["frames"] == 25
+        assert changed["sha256"] == hashlib.sha256((tmp / film).read_bytes()).hexdigest()
+        stale = c.call("edit", **edit, before="Wayfinder", after="Old", error=True)
+        assert "Stale" in stale["message"] and not list((tmp / "films").glob("shot_edit_*"))
+        assert c.call("describe", film=film)["parameters"]["params"][0]["default"] == 1
+        assert c.call("lint", film=film, frames=[0, 12])["selection"] == [0, 12]
+        inspected = c.call("inspect", film=film, pixel=[216, 216], subject="Enamel")
+        assert inspected["total"] == 1 and inspected["subjects"][0]["object_path"].endswith("/Enamel")
+        assert inspected["pick"]["hit"]
+        qa = c.call("qa", film=film, frames=[0, 8], subject="missing")
+        assert qa["status"] == "fail" and qa["summary"]["issues"] == 2
+
+        image = "review/first.png"
+        rendered = c.call("preview", film=film, output=image, size=[96, 96])
+        assert (tmp / image).read_bytes() == c.image and c.image.startswith(b"\x89PNG")
+        assert hashlib.sha256(c.image).hexdigest() == rendered["sha256"]
+        c.call("preview", film=film, output=image, error=True)
+        assert c.call("compare", reference=image, candidate=image)["status"] == "pass"
+        assert c.call("direction", image=image, luminance=[0, 1])["status"] == "pass"
+        assert c.call("match", film=film, reference=image, vary=["glow=0:1:2"])["status"] == "pass"
+        minimum = tools["shot_visibility"]["properties"]["min_pixels"]
+        assert minimum["type"] == "number" and minimum["exclusiveMinimum"] == 0
+        assert tools["shot_inspect"]["properties"]["pixel"]["items"]["maximum"] == 32767
+        invalid = c.call("visibility", film=film, frames=[0], object="Enamel", min_pixels=0,
+                         output="review/visibility", error=True)
+        assert "arguments.min_pixels" in invalid["message"]
+        visibility = c.call("visibility", film=film, frames=[0], object="Enamel", min_pixels=100.5,
+                            output="review/visibility")
+        assert visibility["status"] == "pass" and visibility["min_pixels"] == 100.5
+        live = c.call("export", film=film, output="out/shield.glb", error=True)
+        assert "bake the shader" in live["message"] and not (tmp / "out/shield.glb").exists()
+        glb = c.call("export", film=film, settings={"glow": 0}, output="out/shield.glb")
+        model = (tmp / glb["path"]).read_bytes()
+        assert model.startswith(b"glTF") and digest_matches(glb, model)
+        c.call("export", film=film, output="out/shield.glb", error=True)
+        assert (tmp / glb["path"]).read_bytes() == model
+
+        plan = "plant.contacts.json"
+        shutil.copyfile(ROOT / "examples/rig" / plan, tmp / plan)
+        assert c.call("contacts", film="rig/plant", plan=plan)["status"] == "pass"
+        manifest = {"version": 1, "assets": [{"id": "shield", "film": film, "params": {"glow": 0},
+                    "outputs": [{"kind": "model", "path": "deliver/shield.glb"}]}]}
+        (tmp / "kit.json").write_text(json.dumps(manifest))
+        assert c.call("plan", manifest="kit.json")["plan"][0]["id"] == "shield"
+        assert not (tmp / "deliver").exists()
+        sp.run([SHOT, "assets", "kit.json", "--package", "kit"], cwd=tmp, check=True, stdout=sp.DEVNULL)
+        (tmp / "kit").rename(tmp / "relocated")
+        assert c.call("verify", bundle="relocated")["verified"]["bytes"] > 0
+    finally:
+        c.close()
+    assert not list((tmp / "build/workers").glob("mcp-*"))
+
+
+def digest_matches(report, data):
+    return report["bytes"] == len(data) and report["sha256"] == hashlib.sha256(data).hexdigest()
+
+
+if __name__ == "__main__":
+    search_results()
+    with tempfile.TemporaryDirectory(prefix="shot mcp ") as folder:
+        protocol(Path(folder))
+        workflow(Path(folder))
+    print("MCP protocol and film workflow passed")
