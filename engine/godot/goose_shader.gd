@@ -92,7 +92,7 @@ func load_bundle(prefix: String) -> String:
             scene.free()
             return "Missing shader mesh."
         var mesh: int = state.json.nodes[id].mesh
-        if int(state.json.meshes[mesh].primitives[0].material) != int(entry.material):
+        if mesh != int(entry.mesh) or int(state.json.meshes[mesh].primitives[0].material) != int(entry.material):
             scene.free()
             return "Shader material does not match the model."
         var typed := {}
