@@ -323,7 +323,7 @@ fn capture_morph(base: const Mesh&, sample: const Mesh&, base_ids: const i64[:],
 // A file-level problem uses -1. The writer never edits the bind mesh.
 fn save_morphs(scene: const Scene&, path: const u8[:], mesh: i32, targets: const MorphTarget[:],
                overrides: const MorphOverride[:] = [], curves: const CurveTrack[:] = [],
-               name: const u8[:] = "Morph") -> const u8[:], i64 {
+               name: const u8[:] = "Morph", tangents: bool = false) -> const u8[:], i64 {
     let glb = file_format::has_suffix(path,".glb");
     if !glb && !file_format::has_suffix(path,".gltf") { return "morphs need a .glb or .gltf file",-1; }
     if curves.len > 0 && (name.len == 0 || !events::valid_text(name)) { return "invalid morph clip name",-1; }
@@ -332,7 +332,7 @@ fn save_morphs(scene: const Scene&, path: const u8[:], mesh: i32, targets: const
     var nodes: SceneNode[>..] = [];
     let graph = asset::node_table(scene,nodes);
     if graph.len > 0 { return graph,-1; }
-    let shapes = asset::Shapes { mesh,targets,overrides };
+    let shapes = asset::Shapes { mesh,targets,overrides,tangents };
     let problem, index = asset::check_shapes(scene,nodes,shapes);
     if problem.len != 0 { return problem,index; }
     let bad, channel = asset::check_curves(scene,curves,mesh,targets.len);

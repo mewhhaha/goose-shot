@@ -8,13 +8,17 @@ let ring = 5;
 let center = ring*sides;
 let height: f32 = 0.036;
 
+fn profile() -> cage::Section[11] {
+    [cage::Section { v(0,-1.62,0),0.29 },cage::Section { v(0,-1.49,0),0.32 },
+     cage::Section { v(0,-1.25,0),0.329 },cage::Section { v(0,-0.69,0),0.413 },
+     cage::Section { v(0,-0.22,0),0.407 },cage::Section { v(0,0,0),0.446 },
+     cage::Section { v(0,0.22,0),0.405 },cage::Section { v(0,0.69,0),0.396 },
+     cage::Section { v(0,1.18,0),0.415 },cage::Section { v(0,1.48,0),0.41 },
+     cage::Section { v(0,1.62,0),0.394 }]
+}
+
 fn build(m: cage::Model&, stack: multires::Stack&) {
-    let sections = [cage::Section { v(0,-1.62,0),0.29 },cage::Section { v(0,-1.49,0),0.32 },
-                    cage::Section { v(0,-1.25,0),0.329 },cage::Section { v(0,-0.69,0),0.413 },
-                    cage::Section { v(0,-0.22,0),0.407 },cage::Section { v(0,0,0),0.446 },
-                    cage::Section { v(0,0.22,0),0.405 },cage::Section { v(0,0.69,0),0.396 },
-                    cage::Section { v(0,1.18,0),0.415 },cage::Section { v(0,1.48,0),0.41 },
-                    cage::Section { v(0,1.62,0),0.394 }];
+    let sections = profile();
     assert(cage::tube(m,sections,sides) == "");
     for &p in m.points { p = v(-p.z,p.y,p.x); }
     m.has_uv1 = true;
@@ -24,6 +28,10 @@ fn build(m: cage::Model&, stack: multires::Stack&) {
         c.color = float4 { 0.72+0.28*c.uv.y,0.86,1,1 };
     }
     assert(cage::seal(m) == "");
+    crease(m,stack);
+}
+
+fn crease(m: const cage::Model&, stack: multires::Stack&) {
     var creases: subdivision::Crease[>..] = [];
     for i in sides {
         let pair = cage::Pair { center+i,center+(i+1)%sides };

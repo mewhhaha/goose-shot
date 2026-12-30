@@ -75,7 +75,61 @@ fn inspect_glb(path: const u8[:]) {
     }
 }
 
+fn morph_frames() {
+    var s = Scene {};
+    var m = Mesh {};
+    chart(m,float3_0,v(1,0,0),v(0,1,0),true,false);
+    instance(s,add_mesh(s,m),at(v(0,0,-1)),Material {});
+    // UV1 runs opposite to UV0. Only point 1 moves. All three tangents
+    // must rotate, including those on vertices omitted by both shapes.
+    m.uvs1.append([float2_0,float2 { 1,0 },float2 { 0,1 }]);
+    let id = add_mesh(s,m);
+    let image, issue = texture_linear(s,1,1,[v(0.5,0.5,1.0)]);
+    assert(issue == "");
+    let mat = Material { normal_texture:image,uv_sets:UVSets { normal:1 } };
+    instance(s,id,Transform {},mat);
+    let up = [rig::Delta { 1,v(0,1,0) }];
+    let down = [rig::Delta { 1,v(0,-1,0) }];
+    let shapes = [MorphTarget { "Up",up[..] },MorphTarget { "Down",down[..] }];
+    let path = "build/tangent-morph.glb";
+    let ok,_ = save_morphs(s,path,id,shapes,[],[],"Tilt",true);
+    assert(ok == "");
+    let flip = [rig::Delta { 1,v(-2,0,0) }];
+    let bad,_ = save_morphs(s,path,id,[MorphTarget { "Flip",flip[..] }],[],[],"Flip",true);
+    assert(bad == "morph cannot reverse tangent handedness");
+    instance(s,id,at(v(1,0,0)),Material { normal_texture:image });
+    let mixed,_ = save_morphs(s,path,id,shapes,[],[],"Mixed",true);
+    assert(mixed == "morph tangents need one shared tangent UV set on all mesh placements");
+
+    var data: u8[>..] = [];
+    assert(read_file(path,data));
+    let text,bin,valid = asset::glb_chunks(data);
+    assert(valid);
+    var doc: json::Node[>..] = [];
+    var decoded: u8[>..] = [];
+    let root .= asset::gltf_json(text,doc,decoded);
+    guard root else { assert(false); return; }
+    let mesh = element(json::member(root,"meshes"),1);
+    let prim = element(json::member(mesh,"primitives"),0);
+    let targets = json::member(prim,"targets");
+    assert(asset::array_len(targets) == 2);
+    for i in 2 {
+        let id0 = asset::integer(json::member(element(targets,i),"TANGENT"));
+        let accessor = element(json::member(root,"accessors"),id0);
+        let buffer = asset::integer(json::member(accessor,"bufferView"));
+        let view = element(json::member(root,"bufferViews"),buffer);
+        let start = asset::integer(json::member(view,"byteOffset"));
+        assert(start >= 0 && asset::integer(json::member(view,"byteLength")) == 36);
+        for j in 3 {
+            let at = start+12*j;
+            let t = v(1+read_component(bin,at),read_component(bin,at+4),read_component(bin,at+8));
+            assert(distance(t,normalize(v(1,1-2*i,0))) < 0.000001);
+        }
+    }
+}
+
 fn main() {
+    morph_frames();
     var s = Scene {};
     var plain = Mesh {};
     let x = v(1,0,0);
