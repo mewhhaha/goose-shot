@@ -28,6 +28,11 @@ MODULES = {
                   "blend photograph orbit CameraMove move_camera pin_subject"),
     "screen_types": ("screen", "Kind Input Effect Stage"),
     "screen": ("screen", "Pixel Plan scalar tint toggle color normal depth apply bind"),
+    "volume_grid": ("volume", "Grid Medium Lighting Limits Settings Status Report Voxel Source Variation "
+                    "ParticleStyle Field reason estimate density"),
+    "volume_field": ("volume", "uniform load splat particles"),
+    "volume": ("volume", "Sample Layer phase trace pixel screen_budget render over composite"),
+    "volume_export": ("volume", "Clip begin record save"),
     "shader_types": ("shader", "Kind Op Parameter Node Outputs Graph Program Binding"),
     "shader": ("shader", "add op scalar color vector input image ramp compile bind set time vertex validate"),
     "shader_bake": ("shader", "bake fallback"),
