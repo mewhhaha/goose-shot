@@ -165,6 +165,7 @@ inline fn referenced(refs: const FaceReferences&, i: i64) -> bool {
 struct View {
     eye: float3, right: float3, up: float3, forward: float3,
     width: i64, height: i64, focal: f32, cx: f32, cy: f32, near: f32,
+    orthographic: bool = false,
 }
 
 // Transport each equal-angle sector of the unit disk to one equal-area
@@ -203,6 +204,12 @@ fn view(c: Camera, width: i64, height: i64,
     }
     let u = cross(r, f);
     let scale: f32 = height;
+    if c.ortho_height > 0.0 {
+        // Parallel projection has no lens defocus. Keep the subpixel
+        // offset in the projection center for both rays and edge tables.
+        return View { c.eye,r,u,f,width,height,scale/c.ortho_height,
+                      width*0.5-pixel.x,scale*0.5-pixel.y,c.near,true };
+    }
     let focal = scale * 0.5 / trig::tan(c.fov * 0.00872664626);
     let delta = pupil_sample(c,lens) * c.aperture;
     let shift = delta * (focal / max(c.focus, c.near));
@@ -211,7 +218,15 @@ fn view(c: Camera, width: i64, height: i64,
                   cx * 0.5 - pixel.x + shift.x, scale * 0.5 - pixel.y - shift.y, c.near };
 }
 
-fn camera_ray(cam: const View&, x: f32, y: f32) -> float3 {
+// A primary ray starts on the sensor plane in parallel projection.
+// Its parameter is axial depth for either projection.
+inline fn camera_origin(cam: const View&, x: f32, y: f32) -> float3 {
+    if !cam.orthographic { return cam.eye; }
+    cam.eye + cam.right * ((x-cam.cx)/cam.focal) + cam.up * ((cam.cy-y)/cam.focal)
+}
+
+inline fn camera_ray(cam: const View&, x: f32, y: f32) -> float3 {
+    if cam.orthographic { return cam.forward; }
     cam.forward + cam.right * ((x - cam.cx) / cam.focal) + cam.up * ((cam.cy - y) / cam.focal)
 }
 
@@ -219,6 +234,6 @@ fn camera_ray(cam: const View&, x: f32, y: f32) -> float3 {
 fn project(cam: const View&, p: float3) -> float3 {
     let q = p - cam.eye;
     let z = dot(cam.forward, q);
-    let k = cam.focal / max(z, cam.near);
+    let k = if cam.orthographic { cam.focal } else { cam.focal / max(z, cam.near) };
     v(cam.cx + dot(cam.right, q) * k, cam.cy - dot(cam.up, q) * k, z)
 }

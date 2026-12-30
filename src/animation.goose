@@ -121,12 +121,12 @@ fn move_camera(var c: Camera, move: CameraMove) -> Camera {
 // from the upper left. Leave the lens and subject depth unchanged.
 fn pin_subject(c: Camera&, point: float3, width: i64, height: i64, u: f32, v: f32) -> bool {
     if width <= 0 || height <= 0 || !finite3(point) || !is_finite(u) || !is_finite(v) ||
-       !(c.near > 0.0) || !(c.fov > 0.0 && c.fov < 179.99) || !finite3(c.up) { return false; }
+       !(c.near > 0.0) || !(c.ortho_height >= 0.0) || !(c.fov > 0.0 && c.fov < 179.99) || !finite3(c.up) { return false; }
     let cam = view(c,width,height);
     let delta = point-c.eye;
     let depth = dot(delta,cam.forward);
     if !(depth >= c.near) || !is_finite(depth) || !is_finite(cam.focal) || cam.focal <= 0.0 { return false; }
-    let scale = depth/cam.focal;
+    let scale = if cam.orthographic { 1.0/cam.focal } else { depth/cam.focal };
     let x = dot(delta,cam.right) - (u-0.5)*width*scale;
     let y = dot(delta,cam.up) - (0.5-v)*height*scale;
     let shift = cam.right*x + cam.up*y;

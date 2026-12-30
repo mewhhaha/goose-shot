@@ -53,7 +53,9 @@ its original coordinates, so lighting and model exports stay unchanged.
 ./goose-shot orbit --input model.glb --fit --size 641x361 --at f0 --qa --qa-strict
 ```
 
-The fit reserves about 6% along each edge. A shallow subject near the
+The fit reserves about 6% along each edge. With a positive
+[`--ortho` span](films.md#fixed-scale-isometric-tiles), fitting replaces that
+span with the one needed for the current model and output aspect ratio. A shallow subject near the
 camera's clipping limit or a wide lens aperture can leave more space.
 Use `--aperture 0` for a pinhole preview. If a correctly framed model is
 dark, inspect it with `--pass normal` or add an environment map and use
@@ -426,6 +428,9 @@ run `python3 tests/engine/actions.py` to check five cycles on a prop and
 a skinned hip.
 
 ### Skinned meshes
+
+For named joints, reusable bind geometry and per-instance posing, see
+[Edit a skinned glTF character](characters.md).
 
 Use the same `--input` and `--clip` flags for a rigged GLB. The importer
 computes the joint hierarchy at each requested time. It applies local

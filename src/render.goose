@@ -54,7 +54,7 @@ root struct Shading {
 
 fn plan_camera(s: const Scene&, cfg: Render, w: const World&, shaders: Shading&) {
     shaders.offsets.clear();
-    if s.camera.aperture == 0.0 || cfg.spp == 1 || cfg.pass == Pass.Depth {
+    if s.camera.ortho_height > 0.0 || s.camera.aperture == 0.0 || cfg.spp == 1 || cfg.pass == Pass.Depth {
         let cam = view(s.camera, cfg.width, cfg.height);
         plan_tiles(w,cam,shaders.plan,shaders.offsets,shaders.order,s.materials);
     }
@@ -485,10 +485,10 @@ fn object_color(key: i32) -> float3 {
     v(uniform(3*x), uniform(3*x+1), uniform(3*x+2))
 }
 
-inline fn primary_surface(w: const World&, shaders: const Shading&, cam: const View&,
+inline fn primary_surface(w: const World&, shaders: const Shading&, origin: float3,
                           dir: float3, hit: Visible) -> SamplePoint {
     let patch .= shaders.patches[hit.id];
-    let p = v(cam.eye.x + dir.x/hit.q, cam.eye.y + dir.y/hit.q, cam.eye.z + dir.z/hit.q);
+    let p = v(origin.x + dir.x/hit.q, origin.y + dir.y/hit.q, origin.z + dir.z/hit.q);
     let dx = p.x - patch.anchor.x;
     let dy = p.y - patch.anchor.y;
     let dz = p.z - patch.anchor.z;
@@ -508,7 +508,7 @@ fn primary_color(s: const Scene&, w: const World&, tree: const Tree&, grid: cons
         return environment_color(s, unit(camera_ray(cam,x,y)));
     }
     let dir = camera_ray(cam,x,y);
-    let pt = primary_surface(w,shaders,cam,dir,hit);
+    let pt = primary_surface(w,shaders,camera_origin(cam,x,y),dir,hit);
     let key = (slot as u32) + cfg.seed;
     radiance(s,w,tree,grid,lut,shaders,cfg,pt,hit.id,-unit(dir),key,sample)
 }
@@ -596,7 +596,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
         shade_blocks(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,out,weight,area);
         return;
     }
-    if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 {
+    if cfg.pass == Pass.Beauty && grid.size > 0 && cfg.bounces == 1 && s.textures.len == 0 && !cam.orthographic {
         point_strip(s, grid, w.facets, shaders.patches, shaders.finishes, shaders.terms, cam, band, hits, out,
                     weight, cfg.interpolate,area,shaders.has_emission);
         return;
@@ -630,10 +630,10 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
                 continue;
             }
             let sx = (x - cam.cx) / cam.focal;
-            let dir = v(cam.forward.x + cam.right.x*sx + ux,
+            let dir = if cam.orthographic { cam.forward } else { v(cam.forward.x + cam.right.x*sx + ux,
                         cam.forward.y + cam.right.y*sx + uy,
-                        cam.forward.z + cam.right.z*sx + uz);
-            let pt = primary_surface(w,shaders,cam,dir,hits[i]);
+                        cam.forward.z + cam.right.z*sx + uz) };
+            let pt = primary_surface(w,shaders,camera_origin(cam,x,y),dir,hits[i]);
             var rgb_out = float3_0;
             match pass {
                 Beauty => {
