@@ -148,6 +148,19 @@ fn test_lighting() {
     cfg.bounces = 2;
     render(s,cfg,out);
     assert(abs(out[0].x-expected) < 0.005);
+    // Reverse the panel. Both direct panel samples and reflected paths
+    // must use the same emission convention and solid-angle PDF.
+    s.lights.clear();
+    area_light(s,v(0,0,2),v(0,0,4),v(0,1,0),2,2,rgb(12.5663706));
+    render(s,cfg,out);
+    assert(out[0] == float3_0);
+    s.lights.clear();
+    area_light(s,v(0,0,2),v(0,0,4),v(0,1,0),2,2,rgb(12.5663706),true);
+    render(s,cfg,out);
+    assert(abs(out[0].x-expected) < 0.005);
+    cfg.bounces = 1;
+    render(s,cfg,out);
+    assert(abs(out[0].x-expected) < 0.0003);
     // A nearly specular white metal should return the radiance of the
     // panel it reflects. A uniform panel sample alone is unlikely to
     // hit its tiny lobe in a 16-sample exposure.

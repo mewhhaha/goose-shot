@@ -113,6 +113,7 @@ fn surface(w: const World&, id: i32, p: float3, dir: float3, u: f32, t: f32) -> 
 struct Emitter {
     center: float3, intensity: float3, u: float3, v: float3,
     normal: float3, area: f32, du: float3, dv: float3,
+    two_sided: bool,
 }
 
 fn emitter(l: const Light&) -> Emitter {
@@ -121,7 +122,7 @@ fn emitter(l: const Light&) -> Emitter {
     let n = unit(cross_uv);
     let k = if extent > 0.0 { 1.0/extent } else { 0.0 };
     Emitter { l.center, l.intensity, l.u, l.v, n, 4.0*extent,
-              cross(l.v, n)*k, cross(n, l.u)*k }
+              cross(l.v, n)*k, cross(n, l.u)*k, l.two_sided }
 }
 
 // Explicit light samples. A panel's stored intensity is its radiance
@@ -144,7 +145,8 @@ fn direct(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&, 
         if nl <= 0.0 { continue; }
         var scale = 1.0 / d2;
         if l.area > 0.0 {
-            let side = -dot(l.normal, wi);
+            let cosine_in = -dot(l.normal, wi);
+            let side = if l.two_sided { abs(cosine_in) } else { cosine_in };
             if side <= 0.0 { continue; }
             scale *= side;
         }
@@ -174,10 +176,13 @@ fn reflect_panels(lights: const Emitter[:], p: float3, path: const Scatter&, lim
     var sum = float3_0;
     for &l in lights {
         if l.area <= 0.0 { continue; }
-        let side = -dot(l.normal, path.wi);
+        // Keep the signed plane denominator for intersection distance.
+        // Only the projected area changes sign on the reverse side.
+        let cosine_in = -dot(l.normal, path.wi);
+        let side = if l.two_sided { abs(cosine_in) } else { cosine_in };
         if side <= 0.0 { continue; }
         let d = p - l.center;
-        let t = dot(l.normal,d) / side;
+        let t = dot(l.normal,d) / cosine_in;
         if t <= 0.0 || t >= limit { continue; }
         let q = d + path.wi*t;
         if abs(dot(q,l.du)) > 1.0 || abs(dot(q,l.dv)) > 1.0 { continue; }

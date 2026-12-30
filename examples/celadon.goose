@@ -37,10 +37,11 @@ fn draw(s: Scene&, f: Frame) {
     });
 
     let target = v(0, 0.78, 0);
+    // Bloodshot's photographic cards emit the same flux on each side.
     area_light(s, v(f.param("key_x"), 4.12, 2.45), target, v(0,1,0),
-               f.param("key_width"), 3.85, v(159, 146, 116));
+               f.param("key_width"), 3.85, v(159, 146, 116), true);
     area_light(s, v(2.89, 3.38, -1.09), target, v(0,1,0),
-               0.83, 3.43, v(91, 105, 128));
+               0.83, 3.43, v(91, 105, 128), true);
     s.environment = v(0.032, 0.038, 0.043);
     s.exposure = 1.15;
 

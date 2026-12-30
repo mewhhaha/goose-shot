@@ -37,7 +37,7 @@ softening the shadow. The `glaze` control changes the top coat's roughness.
 | `Transform3D.at` | `at(v(0,0.055,0))` translates the brass foot. For rotation and scale construct a `Transform`. |
 | `Material3D.base_ior` | `Material.ior` sets the base index. The clearcoat uses fixed normal-incidence reflectance 0.04. |
 | `Camera3D.photograph` | `photograph(eye,aim,focus,sensor_height,focal,stop)` uses the same scene units for all lengths. |
-| `Scene3D.area_light` | `area_light(s,position,target,up,width,height,flux)` creates its own rectangular emitter. |
+| `Scene3D.area_light` | `area_light(s,position,target,up,width,height,flux,true)` creates a rectangular emitter with the specified flux on each side. Omit the final argument for `area_light_onesided`. |
 | `Trace3D` | `Film.render` holds the resolution, sample count, seed, bounces and workers. Set `s.environment` and `s.exposure` inside the draw function. |
 | `begin_shutter` | `--shutter 180 --temporal 4` calls the draw function at four times over half a frame. Each time receives the full spatial sample count. |
 | `CinemaGrade` | `Film.grade` selects the display curve, bloom, vignette and denoising. EXR preserves the ungraded linear plate. |

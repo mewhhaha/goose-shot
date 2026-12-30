@@ -87,6 +87,7 @@ struct Light {
     // Half-edges for a rectangle, zero for a point source.
     u: float3 = float3_0,
     v: float3 = float3_0,
+    two_sided: bool = false,
 }
 
 root struct Scene {

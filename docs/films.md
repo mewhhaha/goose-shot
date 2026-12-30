@@ -52,7 +52,7 @@ A positive shutter angle enables motion blur. Each temporal sample rebuilds the 
 
 ## Illuminate the scene
 
-Colors are linear RGB. `point_light(s, position, intensity)` follows inverse-square falloff. `area_light(s, center, aim, up, width, height, flux)` is a one-sided rectangular emitter with total flux in each channel. Changing its dimensions changes the penumbra while preserving flux. The panels contribute to reflections and lighting but stay invisible to the camera. Add emissive geometry for visible light fixtures.
+Colors are linear RGB. `point_light(s, position, intensity)` follows inverse-square falloff. `area_light(s, center, aim, up, width, height, flux)` is a one-sided rectangular emitter with total flux in each channel. Changing its dimensions changes the penumbra while preserving flux. Pass `true` after `flux` to emit the same power on the reverse side, as in [Celadon](../examples/celadon.goose). The panels contribute to reflections and lighting but stay invisible to the camera. Add emissive geometry for visible light fixtures.
 
 `Material` exposes albedo, metallic, roughness, emission, IOR, clearcoat, coat roughness and transmission. Use `ior: 1.0` on a matte dielectric for pure diffuse reflection. Transmission is ideal refraction with an air boundary and entry tint. Use consistent outward winding on closed volumes and allow enough bounces to leave them. Shadow rays treat geometry as opaque. Nested media, rough transmission and refractive caustics are unsupported.
 
