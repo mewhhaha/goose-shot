@@ -365,12 +365,12 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
     var acc: u8[>..] = [];
     var bind = Scene {};
     var skins = SceneSkins {};
-    let attached = clip.times.len > 0 && s.attachments.len > 0;
+    let attached = s.attachments.len > 0 && (clip.times.len > 0 || curves.len > 0);
     if attached {
         if skin.inverse.len > 0 || shapes.targets.len > 0 {
             return "scene skins cannot be combined with a standalone rig or morph clip";
         }
-        let err = bind_geometry(s,bind,skins,clip);
+        let err = bind_geometry(s,bind,skins,clip,curves);
         if err != "" { return err; }
     }
     let written = if attached { geometry(bind,bin,views,acc) } else { geometry(s,bin,views,acc) };
@@ -438,7 +438,7 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
     write_cameras(text,s);
     write_instances(text,s,tangents,sets,nodes,first_pair,pairs,shapes,first_shape,lightmap,colors,costs,skins);
     if curves.len != 0 {
-        if !write_curves(text,bin,views,acc,curves,clip.name,s.meshes.len,first_view,shapes.targets.len) {
+        if !write_curves(text,bin,views,acc,curves,clip.name,s.meshes.len,first_view,shapes.targets.len,skins.mirror) {
             return "glTF curves exceed the buffer limit";
         }
     } else if actions.len != 0 {

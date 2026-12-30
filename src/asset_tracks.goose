@@ -81,6 +81,15 @@ fn transform_targets(s: const Scene&, times: const f32[:], poses: const Transfor
     return "";
 }
 
+// A logical joint and its glTF bone reference one sampler. Duplication
+// is confined to the channel targets, never the animation payload.
+fn write_transform_channel(text: u8[>..]&, sampler: i64, node: i64, path: const u8[:], mirror: const i64[:]) {
+    format(text,"{\"sampler\":",sampler,",\"target\":{\"node\":",node,",\"path\":\"",path,"\"}}");
+    if node < mirror.len && mirror[node] >= 0 {
+        format(text,",{\"sampler\":",sampler,",\"target\":{\"node\":",mirror[node],",\"path\":\"",path,"\"}}");
+    }
+}
+
 // Insert one shared time accessor and one tightly packed output per channel
 // after the tangent streams. Image views follow, with no accessor or target.
 fn write_tracks(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
@@ -154,12 +163,7 @@ fn write_tracks(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
     text.append("],\"channels\":[");
     for &target,i in clip.targets {
         if i != 0 { text.push(','); }
-        format(text, "{\"sampler\":", i, ",\"target\":{\"node\":", target.node,
-               ",\"path\":\"", target.path, "\"}}");
-        if target.node < mirror.len && mirror[target.node] >= 0 {
-            format(text,",{\"sampler\":",i,",\"target\":{\"node\":",mirror[target.node],
-                   ",\"path\":\"",target.path,"\"}}");
-        }
+        write_transform_channel(text,i,target.node,target.path,mirror);
     }
     for target,i in keys.targets {
         let index = clip.targets.len+i;

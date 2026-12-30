@@ -49,33 +49,49 @@ fn write_skin(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
         format(text,j+1);
     }
     text.append("]}]");
-    format(views,",{\"buffer\":0,\"byteOffset\":",bin.len,",\"byteLength\":",64*joints,"}");
-    format(acc,",{\"bufferView\":",view,",\"componentType\":5126,\"count\":",joints,",\"type\":\"MAT4\"}");
-    bin.append(bytes_of(data.inverse));
-    view++;
+    write_bind_matrices(bin,views,acc,data.inverse,view);
     for stream in streams {
         let group = data.sets[stream*count..(stream+1)*count];
-        for column in 2 {
-            let ids = column == 0;
-            let size = count * (if ids { 8 } else { 16 });
-            format(views,",{\"buffer\":0,\"byteOffset\":",bin.len,",\"byteLength\":",size,",\"target\":34962}");
-            format(acc,",{\"bufferView\":",view,",\"componentType\":",if ids { 5123 } else { 5126 },
-                   ",\"count\":",count,",\"type\":\"VEC4\"}");
-            view++;
-            for &w,i in group {
-                for k in 4 {
-                    let link = if k < w.links.len { w.links[k] } else { rig::Influence { 0,0 } };
-                    if ids {
-                        let j = if link.weight > 0 { link.joint as u16 } else { 0 as u16 };
-                        binary::write_u16le(bin,j);
-                    } else {
-                        let weight = ((link.weight)/sums[i]) as f32;
-                        if link.weight > 0 && weight == 0 { return "skin weight underflows after normalization"; }
-                        binary::write_f32le(bin,weight);
-                    }
+        let error = write_weight_pair(bin,views,acc,count,view,sums) { i => group[i] };
+        if error != "" { return error; }
+    }
+    ""
+}
+
+// Both standalone rigs and mixed scenes use the same binary layout.
+fn write_bind_matrices(bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
+                       inverse: const float4x4[:], view: i64&) {
+    format(views,",{\"buffer\":0,\"byteOffset\":",bin.len,",\"byteLength\":",64*inverse.len,"}");
+    format(acc,",{\"bufferView\":",view,",\"componentType\":5126,\"count\":",inverse.len,",\"type\":\"MAT4\"}");
+    bin.append(bytes_of(inverse));
+    view++;
+}
+
+// Scene attachments already hold normalized float weights. A standalone
+// rig can supply several streams that share a per-vertex sum.
+fn write_weight_pair<Get>(bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
+                          count: i64, view: i64&, sums: const f64[:]) -> const u8[:] {
+    for column in 2 {
+        let ids = column == 0;
+        let size = count * (if ids { 8 } else { 16 });
+        format(views,",{\"buffer\":0,\"byteOffset\":",bin.len,",\"byteLength\":",size,",\"target\":34962}");
+        format(acc,",{\"bufferView\":",view,",\"componentType\":",if ids { 5123 } else { 5126 },
+               ",\"count\":",count,",\"type\":\"VEC4\"}");
+        view++;
+        for i in count {
+            let w = Get(i);
+            for k in 4 {
+                let link = if k < w.links.len { w.links[k] } else { rig::Influence { 0,0 } };
+                if ids {
+                    let j = if link.weight > 0 { link.joint as u16 } else { 0 as u16 };
+                    binary::write_u16le(bin,j);
+                } else {
+                    let weight = if sums.len > 0 { (link.weight/sums[i]) as f32 } else { link.weight };
+                    if link.weight > 0 && weight == 0 { return "skin weight underflows after normalization"; }
+                    binary::write_f32le(bin,weight);
                 }
             }
         }
     }
-    return "";
+    ""
 }

@@ -173,6 +173,35 @@ fn round_trip(path: const u8[:]) {
     assert(save_animation(source,path,[0.0,1.0],poses) == "animate the skin joints instead of the mesh node");
 }
 
+fn other_tracks() {
+    var first = Scene {};
+    var last = Scene {};
+    var sampled = Scene {};
+    outfit(first,0.2);
+    outfit(last,1.2);
+    assert(evaluate_nodes(first) == "" && evaluate_nodes(last) == "");
+    var poses: Transform[>..] = [];
+    append_pose(poses,first);
+    append_pose(poses,last);
+    let actions = [ActionRange { "Raise",0,1,0 }];
+    let path = "build/skin-actions.glb";
+    assert(save_actions(first,path,[0.0,1.0],poses,actions) == "");
+    assert(load_scene_at(sampled,path,0,1) == "");
+    compare_surface(last,sampled,"Sleeve");
+    let times: f32[2] = [0,1];
+    let positions: f32[6] = [0,1.04,-0.81,0,1.24,-0.81];
+    let a = first.nodes[1].local.rotation;
+    let b = last.nodes[1].local.rotation;
+    let turns: f32[8] = [a.x,a.y,a.z,a.w,b.x,b.y,b.z,b.w];
+    let move = CurveTrack { 0,"translation",times[..],positions[..] };
+    let bend = CurveTrack { 1,"rotation",times[..],turns[..] };
+    let curves = "build/skin-curves.glb";
+    let err, _ = save_tracks(first,curves,"Raise",[move,bend]);
+    assert(err == "");
+    assert(load_scene_at(sampled,curves,0,1) == "");
+    compare_surface(last,sampled,"Trim");
+}
+
 fn main() {
     if args().len > 1 {
         film(Film { title: "Mixed surfaces",frames: 3,fps: 2,params: [Param { "change",0,0,7 }],
@@ -180,6 +209,7 @@ fn main() {
         return;
     }
     check_weights();
+    other_tracks();
     round_trip("build/scene-skin.glb");
     round_trip("build/scene-skin.gltf");
     print("scene skin tests passed");

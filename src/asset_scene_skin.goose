@@ -3,7 +3,8 @@
 // that turn joints into bones leave socket and prop paths alone.
 namespace asset;
 import .scene_skin;
-import .asset_tracks;
+import .asset_rig_write;
+import .asset_curves;
 
 root struct SceneSkins {
     names: u8[>..] = [],
@@ -89,7 +90,8 @@ fn check_animation_geometry(base: const Scene&, s: const Scene&) -> const u8[:] 
 
 // Build only geometry streams for the writer. Static saves and renderers
 // continue to see the posed scene, even after an animated export.
-fn bind_geometry(s: const Scene&, bind: Scene&, skins: SceneSkins&, clip: TransformClip) -> const u8[:] {
+fn bind_geometry(s: const Scene&, bind: Scene&, skins: SceneSkins&,
+                 clip: TransformClip, curves: const CurveTrack[:]) -> const u8[:] {
     bind.meshes.append(s.meshes);
     bind.positions.append(s.positions);
     bind.normals.append(s.normals);
@@ -122,6 +124,9 @@ fn bind_geometry(s: const Scene&, bind: Scene&, skins: SceneSkins&, clip: Transf
             let f = s.bind_faces[a.first_face+i];
             bind.faces[r.first_face+i] = int3 { f.x+base,f.y+base,f.z+base };
         }
+    }
+    for &track in curves {
+        if track.node < roots.len && roots[track.node] { return "animate the skin joints instead of the mesh node"; }
     }
     for target in clip.targets {
         if target.node < roots.len && roots[target.node] { return "animate the skin joints instead of the mesh node"; }
@@ -160,30 +165,14 @@ fn write_scene_skins(text: u8[>..]&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..
             skin_node(nodes,skins.names,parent,source.local,str("Skin_",id,"_",node_name(s,index)));
         }
         text.append("]}");
-        format(views,",{\"buffer\":0,\"byteOffset\":",bin.len,",\"byteLength\":",64*p.count,"}");
-        format(acc,",{\"bufferView\":",view,",\"componentType\":5126,\"count\":",p.count,",\"type\":\"MAT4\"}");
-        bin.append(bytes_of(s.inverse_binds[p.first_inverse..p.first_inverse+p.count]));
-        view++;
+        write_bind_matrices(bin,views,acc,s.inverse_binds[p.first_inverse..p.first_inverse+p.count],view);
     }
     text.push(']');
     for a in s.attachments {
         let count = s.meshes[a.mesh].vertex_count;
         skins.attributes[a.mesh] = view+offset;
-        for column in 2 {
-            let ids = column == 0;
-            let size = count*(if ids { 8 } else { 16 });
-            format(views,",{\"buffer\":0,\"byteOffset\":",bin.len,",\"byteLength\":",size,",\"target\":34962}");
-            format(acc,",{\"bufferView\":",view,",\"componentType\":",if ids { 5123 } else { 5126 },
-                   ",\"count\":",count,",\"type\":\"VEC4\"}");
-            view++;
-            for &v in s.bind_vertices[a.first_vertex..a.first_vertex+count] {
-                for k in 4 {
-                    let link = if k < v.weights.links.len { v.weights.links[k] } else { rig::Influence { 0,0 } };
-                    if ids { binary::write_u16le(bin,link.joint as u16); }
-                    else { binary::write_f32le(bin,link.weight); }
-                }
-            }
-        }
+        let error = write_weight_pair(bin,views,acc,count,view,[]) { i => s.bind_vertices[a.first_vertex+i].weights };
+        if error != "" { return error; }
     }
     ""
 }

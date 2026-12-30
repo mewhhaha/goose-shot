@@ -199,8 +199,8 @@ narrow the surface. The renderer, picks, scout bounds and static
 
 The [animation writer](interchange.md#export-an-editable-rig) stores one
 rest mesh per part and a shared set of inverse bind matrices per actor.
-`save_animation` and `--export-animation` keep the ordinary
-`Shoulder/Elbow/Watch` path. Each actor also gets a separate bone
+`--export-animation`, `save_animation`, `save_actions` and `save_tracks`
+keep the ordinary `Shoulder/Elbow/Watch` path. Each actor also gets a separate bone
 hierarchy, such as `Armature_0` with `Skin_0_Shoulder` and
 `Skin_0_Elbow`, driven by the same animation samplers. Godot places
 the skinned meshes under the imported skeleton. Runtime changes to a
