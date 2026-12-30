@@ -125,6 +125,31 @@ fn check_mesh<Source>(s: const Source&, r: MeshRange) -> const u8[:] {
     return "";
 }
 
+fn wear::check_layer(s: const Scene&, instance_id: i64, layer: const wear::Layer&) -> const u8[:] {
+    if layer.owner != instance_id || layer.owner < 0 || layer.owner >= s.instances.len {
+        return "wear layer belongs to a different instance";
+    }
+    let shape = s.instances[instance_id].mesh;
+    if shape < 0 || shape >= s.meshes.len { return "invalid wear mesh"; }
+    let mask .= layer.mask;
+    if !(mask.amount >= 0 && mask.amount <= 1) || !asset::finite(mask.offset) { return "invalid wear amount or offset"; }
+    if mask.texture < -1 || mask.texture >= s.textures.len || (mask.texture >= 0 && mask.vertex) {
+        return "choose one wear mask source";
+    }
+    let second = s.meshes[shape].has_uv1;
+    if mask.uv_set > 1 || (mask.uv_set == 1 && !second) { return "missing wear mask UV set"; }
+    for material in [layer.base,layer.exposed] {
+        if material < 0 || material >= s.materials.len { return "unknown wear source material"; }
+        let m .= s.materials[material];
+        if m.wear_layer >= 0 || m.unlit_base { return "wear needs two ordinary lit materials"; }
+        if !second && ((m.texture >= 0 && m.uv_sets.base_color == 1) ||
+           (m.metallic_roughness_texture >= 0 && m.uv_sets.metallic_roughness == 1)) {
+            return "missing wear source UV set";
+        }
+    }
+    ""
+}
+
 fn check_scene(s: const Scene&) -> const u8[:] {
     if s.instances.len == 0 { return "scene has no mesh instances"; }
     let names = looks::validate(s);
@@ -149,6 +174,12 @@ fn check_scene(s: const Scene&) -> const u8[:] {
             return "invalid mesh or material index";
         }
         if !valid_transform(item.transform) { return "invalid instance transform"; }
+        let layer = s.materials[item.material].wear_layer;
+        if layer < -1 || layer >= s.wear_layers.len { return "invalid wear layer index"; }
+        if layer >= 0 {
+            let err = wear::check_layer(s,primitive,s.wear_layers[layer]);
+            if err.len > 0 { return err; }
+        }
         if item.mapping >= 0 && uv1[item.mapping] >= 0 && !s.meshes[item.mesh].has_uv1 {
             return missing_uv(uv1[item.mapping],primitive,1);
         }

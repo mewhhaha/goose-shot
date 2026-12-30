@@ -431,7 +431,7 @@ fn wear::weight(s: const Scene&, layer: const wear::Layer&, pt: const SamplePoin
         match s.textures[id] {
             Image img => {
                 let pixels = image_pixels(s,id);
-                if mask.channel == wear::Channel.Alpha {
+                if mask.channel == ScalarChannel.Alpha {
                     if img.alpha {
                         c.w = texture::bilinear(pixels,img.first+img.width*img.height,img.width,img.height,q,false).x;
                     }

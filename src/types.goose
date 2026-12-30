@@ -54,9 +54,9 @@ struct UVSets {
     clearcoat: u8 = 0, coat_roughness: u8 = 0, transmission: u8 = 0, occlusion: u8 = 0,
 }
 
-enum wear::Channel { Red, Green, Blue, Alpha }
+enum ScalarChannel { Red, Green, Blue, Alpha }
 struct wear::Mask {
-    texture: i32 = -1, vertex: bool = false, channel: wear::Channel = wear::Channel.Red,
+    texture: i32 = -1, vertex: bool = false, channel: ScalarChannel = ScalarChannel.Red,
     amount: f32 = 1, invert: bool = false, uv_set: u8 = 0, offset: float3 = float3_0,
 }
 struct wear::Layer {
