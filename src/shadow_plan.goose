@@ -51,26 +51,30 @@ struct PlanarFace {
 
 // Project in the vertical light direction and sort by screen row. For
 // each triangle, first addresses the results for all bands it overlaps.
-fn light_face(grid: const ShadowGrid&, x: float3, y: float3, z: float3, first: i32) -> PlanarFace {
+inline fn light_face(grid: const ShadowGrid&, x: const float3&, y: const float3&,
+                     z: const float3&, first: i32) -> PlanarFace {
     let n: f32 = grid.size;
     let near = min(abs(x.y),min(abs(y.y),abs(z.y)));
     let far = max(abs(x.y),max(abs(y.y),abs(z.y)));
-    var p = float2 { grid.sx*(x.x/x.y)+grid.tx, grid.sz*(x.z/x.y)+grid.tz };
-    var q = float2 { grid.sx*(y.x/y.y)+grid.tx, grid.sz*(y.z/y.y)+grid.tz };
-    var r = float2 { grid.sx*(z.x/z.y)+grid.tx, grid.sz*(z.z/z.y)+grid.tz };
-    if p.y > q.y { swap(p,q); }
-    if q.y > r.y { swap(q,r); }
-    if p.y > q.y { swap(p,q); }
-    let top = small_index(floor(clamp(p.y-0.001,0.0,n-1.0)));
-    let bot = small_index(floor(clamp(r.y+0.001,0.0,n-1.0)));
-    PlanarFace { p,q,r,top as i32,bot as i32,near,far,first }
+    var a = grid.sx*(x.x/x.y)+grid.tx;
+    var b = grid.sx*(y.x/y.y)+grid.tx;
+    var c = grid.sx*(z.x/z.y)+grid.tx;
+    var u = grid.sz*(x.z/x.y)+grid.tz;
+    var v = grid.sz*(y.z/y.y)+grid.tz;
+    var w = grid.sz*(z.z/z.y)+grid.tz;
+    if u > v { swap(a,b); swap(u,v); }
+    if v > w { swap(b,c); swap(v,w); }
+    if u > v { swap(a,b); swap(u,v); }
+    let top = small_index(floor(clamp(u-0.001,0.0,n-1.0)));
+    let bot = small_index(floor(clamp(w+0.001,0.0,n-1.0)));
+    PlanarFace { float2 {a,u},float2 {b,v},float2 {c,w},top as i32,bot as i32,near,far,first }
 }
 
 // A cell touched by a light-space triangle must be considered, even if
 // only its corner is covered. A cell completely inside supplies a safe
 // upper bound on the distance to the first blocker for every ray in it.
-fn add_rows(cells: Coverage[>..]&, bins: GridCell[:], n: i64, index: i32,
-            face: const PlanarFace&, top: i64, bot: i64) {
+inline fn add_rows(cells: Coverage[>..]&, bins: GridCell[:], n: i64, index: i32,
+                   face: const PlanarFace&, top: i64, bot: i64) {
     let a = face.a;
     let b = face.b;
     let c = face.c;
@@ -115,14 +119,14 @@ fn add_rows(cells: Coverage[>..]&, bins: GridCell[:], n: i64, index: i32,
 // Prefix sums followed by a backwards scatter leave [first,end) as
 // the range of candidate indices in each cell. Bound dense overlaps
 // before allocating a large list. A failed build falls back to the BVH.
-fn count_cells(cells: const Coverage[:], bins: GridCell[:],
-               region: GridCell[:], total: i32[:]) -> i32 {
+inline fn count_cells(cells: const Coverage[:], bins: GridCell[:],
+                      region: GridCell[:], total: i32[:]) -> i32 {
     var raw = 0;
     for &span in cells {
         raw += span.end-span.begin;
         if raw > MAX_CANDIDATES { return -1; }
         for &q in bins[span.begin..span.end] {
-            if q.far*1.00001 >= span.near { q.end += 1; }
+            q.end += (q.far*1.00001 >= span.near) as i32;
         }
     }
     // Check the whole grid, including candidates behind other faces.
@@ -137,7 +141,7 @@ fn count_cells(cells: const Coverage[:], bins: GridCell[:],
     size
 }
 
-fn fill_cells(cells: const Coverage[:], bins: GridCell[:], list: i32[:]) {
+inline fn fill_cells(cells: const Coverage[:], bins: GridCell[:], list: i32[:]) {
     for &span in cells {
         for &q in bins[span.begin..span.end] {
             if q.far >= span.near {
@@ -156,13 +160,19 @@ fn fill_cells(cells: const Coverage[:], bins: GridCell[:], list: i32[:]) {
 fn certify(cells: const Coverage[:], bins: const GridCell[:], list: const i32[:],
            task: i64, stride: i64, var budget: i64, blockers: const Blocker[:],
            faces: const PlanarFace[:], vertices: const Support[:], stamp: i32[:], certs: i32[:]) {
+    let from = task*stride;
+    let to = from+stride;
     var cursor = 0;
     while cursor < cells.len {
         let index = cells[cursor].index;
         let f .= blockers[index];
         // A face can touch several bands handled by the same worker.
         // Its stamp must distinguish those visits.
-        let ticket = (faces[index].first+task-faces[index].top/stride) as i32;
+        let face .= faces[index];
+        let ticket = (face.first+task-face.top/stride) as i32;
+        // Mark the current face up front so the hot loop has one
+        // comparison for both self hits and repeated candidates.
+        stamp[index] = ticket;
         let t .= vertices[index];
         let ix = t.idx;
         let x = f.plane.x;
@@ -170,16 +180,17 @@ fn certify(cells: const Coverage[:], bins: const GridCell[:], list: const i32[:]
         let z = f.plane.z;
         var candidates: i32[..4] = [];
         var valid = true;
-        while cursor < cells.len && cells[cursor].index == index {
-            let span .= cells[cursor];
-            cursor += 1;
-            if !valid { continue; }
+        // add_rows emits exactly one span for each touched row.
+        // On an incomplete proof, jump straight to the next face.
+        let begin = cursor;
+        cursor += min(to,face.bottom+1) - max(from,face.top as i64);
+        for &span in cells[begin..cursor] {
             let start = bins[span.begin].first;
             let stop = bins[span.end-1].end;
-            if stop-start > 512 || stop-start > budget { valid = false; continue; }
+            if stop-start > 512 || stop-start > budget { valid = false; break; }
             budget -= stop-start;
             for k in list[start..stop] {
-                if k == index || stamp[k] == ticket { continue; }
+                if stamp[k] == ticket { continue; }
                 stamp[k] = ticket;
                 let b .= vertices[k];
                 let bx = b.idx;
@@ -195,6 +206,7 @@ fn certify(cells: const Coverage[:], bins: const GridCell[:], list: const i32[:]
                     candidates.push(k);
                 }
             }
+            if !valid { break; }
         }
         let base = 5*ticket;
         certs[base] = if valid { (1+candidates.len) as i32 } else { 0 };
@@ -219,6 +231,7 @@ fn merge_certificates(grid: ShadowGrid&, count: i64, faces: const PlanarFace[:],
         for g in f.bottom/stride - f.top/stride+1 {
             let base = 5*(f.first+g);
             if certs[base] == 0 { valid = false; break; }
+            if certs[base] == 1 { continue; }
             for j in 1..certs[base] {
                 let id = certs[base+j];
                 var have = false;
@@ -240,21 +253,24 @@ extern fn share_bins(a: GridCell[:], stride: i64) -> i32 = "wt_memory_share";
 var bin_pages: GridCell[>..] = [];
 var index_pages: i32[>..] = [];
 var cert_pages: i32[>..] = [];
+let default_bins = [GridCell {0,0,1.0e30}; 1024];
+let unstamped: i32[2048] = [-1; 2048];
+let blank_ids: i32[2048] = [0; 2048];
 var bins_shared = false;
 var index_shared = false;
 var cert_shared = false;
 
 fn grid_workers(count: i64, max_ids: i64, needed: i64, jobs: i64) -> i64 {
     if bin_pages.len < count+2*GUARD {
-        bin_pages.resize(count+2*GUARD,GridCell {0,0,0});
+        grow_blank(bin_pages,count+2*GUARD,default_bins);
         bins_shared = false;
     }
     if index_pages.len < 2*GUARD+max_ids+2 {
-        index_pages.resize(2*GUARD+max_ids+2,0);
+        grow_blank(index_pages,2*GUARD+max_ids+2,blank_ids);
         index_shared = false;
     }
     if cert_pages.len < 2*GUARD+needed {
-        cert_pages.resize(2*GUARD+needed,0);
+        grow_blank(cert_pages,2*GUARD+needed,blank_ids);
         cert_shared = false;
     }
     var lanes = jobs;
@@ -291,10 +307,10 @@ fn planar_cells<More>(grid: ShadowGrid&, w: const World&, coords: const float3[:
     var spans = 0;
     var capacity: f64 = 0;
     for &b in blockers {
-        let f = w.facets[b.face].idx;
-        let x = coords[f.x];
-        let y = coords[f.y];
-        let z = coords[f.z];
+        let f .= w.facets[b.face].idx;
+        let x .= coords[f.x];
+        let y .= coords[f.y];
+        let z .= coords[f.z];
         let face = light_face(grid,x,y,z,records);
         let p = face.a;
         let q = face.b;
@@ -333,16 +349,19 @@ fn planar_cells<More>(grid: ShadowGrid&, w: const World&, coords: const float3[:
     workers(lanes) { lane,total =>
         var last: i32[>..] = [];
         var cells: Coverage[>..] = [];
-        last.resize(blockers.len,-1);
+        grow_blank(last,blockers.len,unstamped);
         let stamp = last[..];
         // The parent can project the camera and prepare shading while
         // the other workers start building the index.
         if lane == 0 { More(); }
-        var task = if dynamic { take_tile() } else { lane };
-        while task < groups {
+        // Start near the center, where projected faces tend to be
+        // densest. Band budgets and candidate order stay unchanged.
+        var turn = if dynamic { take_tile() } else { lane };
+        while turn < groups {
+            let task = (turn+(groups-1)/2)%groups;
             let from = stride*task;
             let to = min(n,from+stride);
-            for &q in bins[from*n..to*n] { q = GridCell {0,0,1.0e30}; }
+            clear_blank(bins[from*n..to*n],default_bins);
             cells.clear();
             for &face,index in faces {
                 if face.bottom < from || face.top >= to { continue; }
@@ -363,7 +382,7 @@ fn planar_cells<More>(grid: ShadowGrid&, w: const World&, coords: const float3[:
                 q.first += start_id;
                 q.end += start_id;
             }
-            task = if dynamic { take_tile() } else { task+total };
+            turn = if dynamic { take_tile() } else { turn+total };
         }
     };
     if head[0] > max_ids { grid.size = 0; return; }

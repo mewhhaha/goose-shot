@@ -67,6 +67,11 @@ fn check_patches() {
 }
 
 fn main() {
+    assert(shadow_resolution(0,1,true) == 128);
+    assert(shadow_resolution(60000,320*180,true) == 256);
+    assert(shadow_resolution(60000,1920*1080,true) == 384);
+    assert(shadow_resolution(60000,1920*1080*4,true) == 512);
+    assert(shadow_resolution(60000,320*180,false) == 512);
     check_bands(1,-0.5,0.5,0,1);
     let tile: f32 = TILE_H;
     let height = 2*TILE_H + 1;

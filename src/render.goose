@@ -109,6 +109,17 @@ fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, sha
     }
 }
 
+// Budget one angular cell per 16 primary samples. On large meshes
+// a denser grid costs more to prepare than it saves in candidate tests.
+// Keep between one and six cells per face before rounding to bands.
+// Secondary visibility can generate extra queries at any resolution.
+fn shadow_resolution(faces: i64, samples: i64, direct: bool) -> i64 {
+    let count: f32 = faces;
+    let budget: f32 = samples;
+    let cells = if direct { clamp(budget*0.0625,count,6.0*count) } else { 6.0*count };
+    clamp((ceil(sqrt(cells)/64.0) as i64)*64,128,512)
+}
+
 fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGrid&,
            lut: Energy&, shaders: Shading&) {
     bake(w, s);
@@ -119,11 +130,9 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
         // A sparse preview may shade fewer samples than it has
         // triangles. In that case the angular grid alone is cheaper
         // than proving which faces can skip per-sample shadow tests.
-        let count: f32 = w.facets.len;
         let samples = cfg.width * cfg.height * cfg.spp;
         let preview = cfg.bounces == 1 && samples < w.facets.len*12;
-        let scale: f32 = if preview { 1.0 } else { 6.0 };
-        let size = clamp((ceil(sqrt(scale*count)/64.0) as i64)*64,128,512);
+        let size = shadow_resolution(w.facets.len,samples,cfg.bounces == 1);
         prepare_grid(grid, w, s.lights[0].center, size, !preview, cfg.jobs) {
             camera_setup(s,cfg,w,lut,shaders);
             // Allocate the shared output while the child processes work.

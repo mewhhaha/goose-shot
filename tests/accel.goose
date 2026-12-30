@@ -192,6 +192,36 @@ fn check_sliver() {
     assert(grid.list.len >= 380);
 }
 
+// Two layers project to the same set of disjoint triangles. Every lower
+// triangle is visible from the origin and its partner is hidden behind it.
+// The final support triangle keeps the upper layer in the blocker set.
+fn check_bands() {
+    var w = World {};
+    for z in 52 {
+        for x in 41 {
+            let a = v(x,1,z);
+            let b = a + v(0.9,0,0);
+            let c = a + v(0,0,0.9);
+            triangle(w,a,b,c);
+            triangle(w,a*1.5,b*1.5,c*1.5);
+        }
+    }
+    triangle(w,v(0,3,0),v(0,3,3),v(3,3,0));
+    var grid = ShadowGrid {};
+    for size in [197,256,133] {
+        for jobs in [1,4,2] {
+            shadow_grid(grid,w,float3_0,size,true,jobs);
+            assert(grid.planar && grid.size == size && grid.blockers.len == 4264);
+            for &face,i in w.facets[..4264] {
+                let center = (w.vertices[face.idx.x].p + w.vertices[face.idx.y].p +
+                              w.vertices[face.idx.z].p)/3.0;
+                let hidden = !grid.unoccluded[i] && blocked(grid,center,i as i32);
+                assert(hidden == (i%2 == 1));
+            }
+        }
+    }
+}
+
 // Each band fits by itself. Together the projected triangles exceed
 // the raw work limit, even after nearer faces prune most candidates.
 fn check_dense() {
@@ -209,6 +239,7 @@ fn check_dense() {
 fn main() {
     check_limits();
     check_sliver();
+    check_bands();
     check_rays();
     var arguments = args();
     if arguments.len == 2 && arguments[1] == "--stress" {

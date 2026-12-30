@@ -46,12 +46,12 @@ fn prepare_grid<Extra>(grid: ShadowGrid&, w: const World&, origin: float3, n: i6
     var xmax: f32 = -1.0e30;
     var zmax: f32 = -1.0e30;
     for &f, id in w.facets {
-        let a = coords[f.idx.x];
-        let b = coords[f.idx.y];
-        let c = coords[f.idx.z];
-        let dist = dot(f.normal, a);
+        let a .= coords[f.idx.x];
+        let b .= coords[f.idx.y];
+        let c .= coords[f.idx.z];
+        let dist = f.normal.x*a.x + f.normal.y*a.y + f.normal.z*a.z;
         if abs(dist) < 1.0e-8 { continue; }
-        let plane = f.normal / dist;
+        let plane = v(f.normal.x / dist,f.normal.y / dist,f.normal.z / dist);
         // A supporting plane at the far side of the scene cannot shadow
         // anything. This also keeps large floor polygons out of the index.
         let ex = max(plane.x*box.lo.x,plane.x*box.hi.x);
@@ -79,14 +79,16 @@ fn prepare_grid<Extra>(grid: ShadowGrid&, w: const World&, origin: float3, n: i6
                          ((va.x*uy-va.y*ux)/det) as! f32 };
         grid.blockers.push(Blocker { id as i32, plane, u, v });
         if grid.planar {
-            for p in [a, b, c] {
-                let x = p.x / p.y;
-                let z = p.z / p.y;
-                xmin = min(xmin, x);
-                xmax = max(xmax, x);
-                zmin = min(zmin, z);
-                zmax = max(zmax, z);
-            }
+            let ax = a.x/a.y;
+            let az = a.z/a.y;
+            let bx = b.x/b.y;
+            let bz = b.z/b.y;
+            let cx = c.x/c.y;
+            let cz = c.z/c.y;
+            xmin = min(xmin,min(ax,min(bx,cx)));
+            xmax = max(xmax,max(ax,max(bx,cx)));
+            zmin = min(zmin,min(az,min(bz,cz)));
+            zmax = max(zmax,max(az,max(bz,cz)));
         }
     }
     if grid.blockers.len == 0 {
