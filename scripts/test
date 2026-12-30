@@ -23,4 +23,12 @@ done
 python3 tests/cli.py
 python3 tests/export_animation.py
 python3 tests/benchmarks.py
-if (( ${#selection[@]} == 0 )); then python3 tests/guides.py; fi
+if (( ${#selection[@]} == 0 )); then
+    python3 tests/guides.py
+    for src in docs/*.goose; do
+        exe="build/tests/$(basename "$src" .goose)"
+        scripts/build "$src" "$exe"
+        "$exe" --allow-files . --allow-fork -- --lint
+    done
+    python3 tests/site.py build/tests
+fi

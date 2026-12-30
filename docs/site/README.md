@@ -15,6 +15,12 @@ disabled. The locally hosted typeface comes from the Latin variable weight
 file in `@fontsource-variable/dm-sans` 6.0.1 under the
 [SIL Open Font License](dm-sans-LICENSE.txt).
 
+Run `python3 tests/site.py` from the repository root to check the page
+links and assets. With ffprobe installed it also checks the clips' frame
+counts, aspect ratios and playback rates. `./goose-shot test --full`
+validates every pose of both homepage models and compares the film cards
+with the metadata from the compiled Goose examples.
+
 ## Rebuild the media
 
 The site includes the rendered assets. To change one, set up the
