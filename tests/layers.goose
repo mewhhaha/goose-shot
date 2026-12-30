@@ -95,9 +95,12 @@ fn anonymous() {
     add_material(s,wax);
     wax.subsurface_radius = rgb(0.05);
     add_material(s,wax);
+    add_material(s,Material { transmission:1 });
+    add_material(s,Material { transmission:1,rough_transmission:true });
     var names = layers::Names {};
     var manifest: u8[>..] = [];
     assert(layers::material_names(names,manifest,s) == "");
+    assert(names.ids[3] != names.ids[4]);
     assert(names.ids[0] != names.ids[1] && names.ids[1] != names.ids[2]);
 }
 
