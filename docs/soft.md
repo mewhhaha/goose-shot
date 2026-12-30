@@ -1,6 +1,7 @@
 # Elastic shells
 
 Use [volumetric solids](solid.md) when you need local compression and a separate render mesh.
+See [vertex animation textures](vat.md) for a game-ready bake of this simulation.
 
 [Bonbon](../examples/bonbon.goose) drops a fluted candy onto a ceramic plinth.
 Watch the stripes spread sideways on impact at frame 19 and draw back

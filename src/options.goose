@@ -36,6 +36,8 @@ struct Options {
     model: const u8[:] = "",
     report: const u8[:] = "", costs: cost::Check = cost::Check {},
     animation: const u8[:] = "",
+    vat_path: const u8[:] = "",
+    vat_instance: i64 = 0, vat_limit: i64 = 4096, vat_mib: i64 = 256, vat_substeps: i64 = 1,
     input: const u8[:] = "",
     custom: importer::Settings = importer::Settings {},
     list_readers: bool = false, input_deps: bool = false,
@@ -129,6 +131,11 @@ fn help(spec: const Film&) {
     print("  --budget-strict      Block over-budget exports before publishing");
     print("  --lod NAME           Identify this level in the report and log");
     print("  --export-animation FILE  Save moving instance transforms to GLB or glTF");
+    print("  --export-vat FILE   Bake a fixed-topology instance to .gsvat");
+    print("  --vat-instance N    Zero-based instance to bake (default 0)");
+    print("  --vat-limit N       Maximum texture side in pixels (default 4096)");
+    print("  --vat-substeps N    Split each selected frame interval into N samples");
+    print("  --vat-mib N         Maximum total file size in MiB (default 256)");
     print("  --input FILE        Replace geometry from GLB, glTF or OBJ");
     print("  --fit               Frame the current --input pose in the film camera");
     print("  --readers           List project importers, options and features as JSON");
@@ -297,6 +304,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     var preview = false;
     var angle_chosen = false;
     var temporal_chosen = false;
+    var vat_option = false;
     // Informational commands exit during parsing. Detect JSON mode first
     // so neither argument order can mix their output into an inspection.
     for arg in arguments[1..] { if arg == "--json" { opt.json_output = true; break; } }
@@ -408,6 +416,14 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             if opt.custom.require.len == 16 { fail("too many required reader features"); }
             opt.custom.require.push(value);
         }
+        else if key == "--export-vat" {
+            if opt.vat_path.len > 0 { fail("choose one vertex animation file"); }
+            opt.vat_path = value;
+        }
+        else if key == "--vat-instance" { opt.vat_instance = integer(value,0,2147483647); vat_option = true; }
+        else if key == "--vat-limit" { opt.vat_limit = integer(value,1,16384); vat_option = true; }
+        else if key == "--vat-substeps" { opt.vat_substeps = integer(value,1,64); vat_option = true; }
+        else if key == "--vat-mib" { opt.vat_mib = integer(value,1,512); vat_option = true; }
         else if key == "--input" { opt.input = value; }
         else if key == "--clip" || key == "--clip-name" {
             if opt.clip >= 0 { fail("choose one input clip"); }
@@ -504,6 +520,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     } else if opt.costs.profile.len > 0 || opt.costs.budgets.len > 0 || opt.costs.strict || lod_option {
         fail("asset budget options require --asset-report FILE");
     }
+    if vat_option && opt.vat_path.len == 0 { fail("vertex animation controls require --export-vat FILE"); }
     if opt.pick_lights && !opt.picked { fail("--lights requires --pick X,Y"); }
     if opt.json_output {
         if !opt.picked && !opt.scout { fail("--json requires --pick X,Y or --scout"); }
@@ -525,7 +542,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         check_output(opt,sidecar);
     }
     if !selected {
-        opt.last = if opt.atlas.len > 0 || opt.directory.len > 0 || opt.lint || opt.pipe || opt.audit || opt.animation.len > 0 { spec.frames - 1 } else { opt.first };
+        opt.last = if opt.atlas.len > 0 || opt.directory.len > 0 || opt.lint || opt.pipe || opt.audit || opt.animation.len > 0 || opt.vat_path.len > 0 { spec.frames - 1 } else { opt.first };
     }
     if opt.first < 0 || opt.first > opt.last || opt.last >= spec.frames { fail("invalid frame range"); }
     if opt.atlas.len > 0 && (spec.fps > 2147483647 || opt.last > 2147483647) {
@@ -585,6 +602,17 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     if opt.shutter > 0.0 && !temporal_chosen { opt.temporal = 4; }
     if opt.temporal > 1 && !angle_chosen { opt.shutter = 180.0; }
     if opt.shutter == 0.0 { opt.temporal = 1; }
+    if opt.vat_path.len > 0 {
+        if opt.model.len > 0 || opt.animation.len > 0 || opt.report.len > 0 || opt.atlas.len > 0 ||
+           opt.still.len > 0 || opt.directory.len > 0 || opt.pipe || opt.crop.width > 0 ||
+           opt.scout || opt.picked || opt.audit || qa_option || opt.lint || opt.trials > 0 || opt.shutter > 0.0 {
+            fail("--export-vat uses the frame time without shutter, inspection or other output options");
+        }
+        if opt.first == opt.last { fail("--export-vat requires at least two frames"); }
+        if !file_format::has_suffix(opt.vat_path,".gsvat") { fail("--export-vat expects a .gsvat file"); }
+        check_output(opt,opt.vat_path);
+        return;
+    }
     if opt.animation.len > 0 {
         if opt.model.len > 0 || opt.still.len > 0 || opt.directory.len > 0 || opt.pipe || opt.crop.width > 0 ||
            opt.scout || opt.picked || opt.audit || qa_option || opt.lint || opt.trials > 0 || opt.shutter > 0.0 {
