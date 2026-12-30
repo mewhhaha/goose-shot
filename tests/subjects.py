@@ -10,17 +10,21 @@ def lines(*args, expected=0):
 
 
 post = ("rig/postmark", "--draft", "--at", "f30")
+slot = None
 for mail, name in (("1", "Paper"), ("0", "FingerL0")):
     args = (*post, "--set", "mail=" + mail)
     entries = lines(*args, "--scout", "--json")
-    obj = next(e for e in entries if e["object"] == 51)
+    if mail == "1":
+        paper, = (e for e in entries if e["object_name"] == "Paper")
+        slot = paper["object"]
+    obj = next(e for e in entries if e["object"] == slot)
     assert obj["object_name"] == name, obj
     assert obj["object_path"].endswith("/" + name)
     assert len(obj["world_origin"]) == 3
     frame, total = lines(*args, "--qa", "--qa-name", "Paper", "--qa-strict",
                          expected=0 if mail == "1" else 3)
     if mail == "1":
-        assert frame["selection"]["object"] == 51 and total["issues"] == 0
+        assert frame["selection"]["object"] == slot and total["issues"] == 0
         hit, = lines(*args, "--pick", "141,187", "--json")
         for key in ("object", "object_name", "object_path", "material_name"):
             assert hit[key] == obj[key], (key, hit, obj)
