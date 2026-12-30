@@ -21,6 +21,7 @@ MODULES = {
     "mesh": ("modeling", "rectangle panel plane cyclorama lathe_profile lathe ring uv_sphere sphere "
              "torus cylinder box rounded_box LoftOptions loft SweepPoint sweep spline subdivide "
              "recompute_normals twist"),
+    "mesh_parts": ("modeling", "append_transformed extract_mesh"),
     "sdf": ("modeling", "sphere box cylinder torus capsule union intersect subtract shell "
             "smooth_union smooth_intersect smooth_subtract Grid Stats surface"),
     "textures": ("textures", "pattern_texture texture_linear texture_rgb load_texture load_environment "

@@ -75,11 +75,32 @@ fn check_range(start: i64, size: i64, total: i64) -> bool {
     start >= 0 && start <= total && size > 0 && size <= total - start
 }
 
-fn check_scene(s: const Scene&) -> const u8[:] {
-    if s.instances.len == 0 { return "scene has no mesh instances"; }
+// Mesh and Scene share a vertex layout. Only inspect the requested
+// range so extracting one part never scans the rest of a large model.
+fn check_mesh<Source>(s: const Source&, r: MeshRange) -> const u8[:] {
     if s.positions.len != s.normals.len || s.positions.len != s.uvs.len {
         return "each vertex needs a normal and a UV";
     }
+    if !check_range(r.first_vertex, r.vertex_count, s.positions.len) ||
+       !check_range(r.first_face, r.face_count, s.faces.len) {
+        return "invalid mesh range";
+    }
+    let end = r.first_vertex + r.vertex_count;
+    for i in r.first_vertex..end {
+        if !finite(s.positions[i]) || !finite(s.normals[i]) ||
+           !finite(s.uvs[i].x) || !finite(s.uvs[i].y) {
+            return "non-finite vertex attribute";
+        }
+    }
+    for f in s.faces[r.first_face..r.first_face + r.face_count] {
+        if f.x < r.first_vertex || f.x >= end || f.y < r.first_vertex || f.y >= end ||
+           f.z < r.first_vertex || f.z >= end { return "face index outside its mesh"; }
+    }
+    return "";
+}
+
+fn check_scene(s: const Scene&) -> const u8[:] {
+    if s.instances.len == 0 { return "scene has no mesh instances"; }
     for item in s.instances {
         if item.mesh < 0 || item.mesh >= s.meshes.len ||
            item.material < 0 || item.material >= s.materials.len {
@@ -88,43 +109,37 @@ fn check_scene(s: const Scene&) -> const u8[:] {
         if !valid_transform(item.transform) { return "invalid instance transform"; }
     }
     for r in s.meshes {
-        if !check_range(r.first_vertex, r.vertex_count, s.positions.len) ||
-           !check_range(r.first_face, r.face_count, s.faces.len) {
-            return "invalid mesh range";
-        }
-        let end = r.first_vertex + r.vertex_count;
-        for i in r.first_vertex..end {
-            if !finite(s.positions[i]) || !finite(s.normals[i]) ||
-               !finite(s.uvs[i].x) || !finite(s.uvs[i].y) {
-                return "non-finite vertex attribute";
-            }
-        }
-        for f in s.faces[r.first_face..r.first_face + r.face_count] {
-            if f.x < r.first_vertex || f.x >= end || f.y < r.first_vertex || f.y >= end ||
-               f.z < r.first_vertex || f.z >= end { return "face index outside its mesh"; }
-        }
+        let err = check_mesh(s,r);
+        if err.len != 0 { return err; }
     }
     return "";
 }
 
 // Append transformed geometry. A mirror reverses front faces. The inverse
 // transpose keeps normals perpendicular even under non-uniform scaling.
-fn bake(dst: Mesh&, s: const Scene&, r: MeshRange, m: float4x4, pending_flat: bool = false) -> const u8[:] {
+fn bake<Source>(dst: Mesh&, s: const Source&, r: MeshRange, m: float4x4, pending_flat: bool = false) -> const u8[:] {
     let linear = to3x3(m);
     let det = determinant(linear);
     if !finite(det) || det == 0.0 { return "singular mesh transform"; }
     let normal_matrix = transpose(inverse(linear));
-    let offset = dst.positions.len - r.first_vertex;
-    if dst.positions.len + r.vertex_count > 2147483647 { return "mesh exceeds the index limit"; }
+    let base = dst.positions.len;
+    let offset = base - r.first_vertex;
+    if base + r.vertex_count > 2147483647 { return "mesh exceeds the index limit"; }
     for i in r.first_vertex..r.first_vertex + r.vertex_count {
         let p = mul(linear, s.positions[i]) + xyz(m[3]);
         let n = mul(normal_matrix, s.normals[i]);
-        if !finite(p) || !finite(n) { return "non-finite transformed vertex"; }
+        if !finite(p) || !finite(n) {
+            dst.positions.resize(base);
+            dst.normals.resize(base);
+            dst.uvs.resize(base);
+            return "non-finite transformed vertex";
+        }
         dst.positions.push(p);
         dst.normals.push(if pending_flat { float3_0 } else { unit_normal(n) });
         dst.uvs.push(s.uvs[i]);
     }
-    for f in s.faces[r.first_face..r.first_face + r.face_count] {
+    for i in r.first_face..r.first_face + r.face_count {
+        let f = s.faces[i];
         let a = (f.x + offset) as i32;
         let b = (f.y + offset) as i32;
         let c = (f.z + offset) as i32;

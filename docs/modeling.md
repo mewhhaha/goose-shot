@@ -168,3 +168,44 @@ print(report.vertices, " vertices, ", report.triangles, " triangles");
   mesher reject empty tiles. For faster-changing custom fields set
   `lipschitz` on the grid to a valid upper bound. Use `lipschitz: 0.0`
   to sample every tile when the bound is unknown.
+
+## Extract and combine parts
+
+Take one prop from an imported scene and build a mirrored pair. For a
+sample input, run `./goose-shot orbit --at f12 --export model.glb`. The
+first object is the hoop. Save this program in `films/pair.goose` and run
+`./goose-shot films/pair.goose` to write the two hoops as one mesh.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var source = Scene {};
+    let loaded = load_scene(source,"model.glb");
+    if loaded.len > 0 { fail(loaded); }
+    var part = Mesh {};
+    let picked = extract_mesh(part,source,source.instances[0].mesh);
+    if picked.len > 0 { fail(picked); }
+    var pair = Mesh {};
+    for side in [-1,1] {
+        let pose = Transform { translation: v(side*1.1,0,0), scale: v(side,1,1) };
+        let added = append_transformed(pair,part,pose);
+        if added.len > 0 { fail(added); }
+    }
+    let saved = save_mesh(pair,"build/pair.glb");
+    if saved.len > 0 { fail(saved); }
+}
+```
+
+Pass `item.mesh` to get an independent local copy with zero-based face
+indices. Pass `item` itself to bake its placement in world space. With
+[`load_scene_at`](interchange.md#sample-a-transform-animation), both forms
+include the sampled morph and skin deformation. Use `twist` or
+[`rig::skin`](rigging.md) on the copy before adding it to the assembly.
+
+Both functions return an empty string on success. A malformed source or
+invalid transform leaves the destination unchanged. Copies keep UVs and
+triangle order. Mirroring swaps the last two corners of each face. Normals
+use the inverse transpose and normal maps derive their tangents from the
+result. The combined mesh has one material per instance. Keep separate
+instances to retain distinct finishes.

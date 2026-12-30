@@ -1,7 +1,7 @@
 // Indexed modeling primitives. Builders append to an existing Mesh. Y points up.
 // A shared point has a single normal and UV. Hard edges and UV seams use separate
 // vertices, with coincident positions computed from the same inputs.
-import .types;
+import .mesh_parts;
 import .trig;
 import std;
 import vec;

@@ -25,6 +25,7 @@ fn main() {
 | `load_scene_at(scene, path, clip, time)` | Sample glTF or GLB transforms, morph weights and skinned meshes at a given time in seconds. |
 | `save_scene(scene, path)` | Write the current modeled objects and their placements. |
 | `load_mesh(mesh, path)` | Flatten the selected scene into one indexed mesh in world coordinates. |
+| `extract_mesh(mesh, scene, item)` | [Copy one part](modeling.md#extract-and-combine-parts) in world space, or pass `item.mesh` for local coordinates. |
 | `save_mesh(mesh, path)` | Write a mesh at the origin with a default material. |
 
 Geometry uses right-handed coordinates, Y up. Vertex indices are zero-based in

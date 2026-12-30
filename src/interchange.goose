@@ -3,6 +3,7 @@
 import .asset_obj;
 import .asset_gltf;
 import .format_path;
+import .mesh_parts;
 
 fn save_scene(scene: const Scene&, path: const u8[:]) -> const u8[:] {
     let checked = asset::check_scene(scene);
@@ -92,14 +93,7 @@ fn load_mesh(mesh: Mesh&, path: const u8[:]) -> const u8[:] {
         let failed = asset::bake(world, s, s.meshes[item.mesh], asset::matrix(item.transform));
         if failed.len != 0 { return failed; }
     }
-    mesh.positions.clear();
-    mesh.normals.clear();
-    mesh.uvs.clear();
-    mesh.faces.clear();
-    mesh.positions.append(world.positions);
-    mesh.normals.append(world.normals);
-    mesh.uvs.append(world.uvs);
-    mesh.faces.append(world.faces);
+    asset::copy_part(mesh,world,asset::whole_mesh(world));
     return "";
 }
 
