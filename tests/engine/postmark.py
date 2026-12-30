@@ -73,10 +73,16 @@ def check(render=False):
         args = [os.environ.get("GODOT", "godot"), *mode, "--path", tmp, "--script", "res://postmark.gd"]
         if render:
             args.extend(["--", "--render"])
-        sp.run(args, check=True, timeout=90)
+        run = sp.run(args, text=True, stdout=sp.PIPE, stderr=sp.STDOUT, timeout=90)
+        print(run.stdout)
+        run.check_returncode()
+        if "ERROR:" in run.stdout or "Replayed Postmark and verified both builds" not in run.stdout:
+            raise SystemExit("Godot did not finish Postmark cleanly")
         if render:
-            for image in tmp.glob("postmark-*.png"):
-                shutil.copyfile(image, base / image.name)
+            for build in ("short", "tall"):
+                for frame in (0, 76, 158):
+                    image = tmp / f"postmark-{build}-{frame}.png"
+                    shutil.copyfile(image, base / image.name)
 
 
 if __name__ == "__main__":

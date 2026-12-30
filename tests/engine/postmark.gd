@@ -93,17 +93,23 @@ func verify(scene: Node, tall: bool, plain: Node) -> String:
                     return "Wave or dialogue switch had no effect"
         for side in 2:
             var n := 2 * floori(time - side * 0.5) + side
-            var toe := soles[side].to_global(Vector3(0, -0.019, 0.1195))
-            lowest = minf(lowest, toe.y)
-            if time * 2 - n > 1:
-                continue
+            var stance := time * 2 - n <= 1
             var target := Vector3((2 * side - 1) * width, 0.07, (n - 2.5) * 0.27)
             var ankle := feet[side].global_position
             var key := tick % 2
-            ankle_error[key] = maxf(ankle_error[key], ankle.distance_to(target))
-            boot_error[key] = maxf(boot_error[key], toe.distance_to(target + Vector3(0, -0.07, 0.1595)))
+            if stance:
+                ankle_error[key] = maxf(ankle_error[key], ankle.distance_to(target))
+            # A single point at the toe can miss heel lift or roll about
+            # the boot's long axis. Bound the full sole, including swing.
+            for x in [-0.079, 0.079]:
+                for z in [-0.1195, 0.1195]:
+                    var point := soles[side].to_global(Vector3(x, -0.019, z))
+                    lowest = minf(lowest, point.y)
+                    if stance:
+                        var goal := target + Vector3(x, -0.07, 0.04 + z)
+                        boot_error[key] = maxf(boot_error[key], point.distance_to(goal))
     print("Tall=", tall, " max ankle error (key, halfway) ", ankle_error,
-          " m, toe ", boot_error, " m, lowest toe ", lowest, " m")
+          " m, sole corners ", boot_error, " m, lowest corner ", lowest, " m")
     if maxf(ankle_error[0], boot_error[0]) > 0.00001 or maxf(ankle_error[1], boot_error[1]) > 0.0001 or lowest < -0.0001:
         return "Plant slipped or boot passed through the floor"
     return ""

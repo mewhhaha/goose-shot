@@ -75,6 +75,11 @@ remain editable in Goose. There is no skin, audio or runtime solver in
 the GLB. The root already moves forward, so applying the same travel in
 game code would double the speed.
 
+For [incremental builds](assets.md), include
+`"inputs": ["examples/rig/postmark.cues"]` in the asset entry. The film
+reads the cue sheet at runtime, so the build needs this path to detect
+dialogue edits.
+
 In Godot 4, play the single animation on the imported `AnimationPlayer`.
 When loading at runtime with `GLTFDocument` in Godot 4.7.2, the importer
 kept the [vertex colors](vertex_colors.md) but left their material switch
@@ -94,7 +99,7 @@ for part_name in ["Face", "Brush"]:
 Raw drift is the greatest distance from the ankle's first uncorrected
 position in the same stance. Planted error compares the solved ankle to
 its fixed target. The last column also checks halfway between consecutive
-baked keys in Godot, including a point at the toe of the sole.
+baked keys in Godot, including all four corners of each sole's bounds.
 
 | Build | Thigh / shin | Raw drift | Planted error | Godot between keys |
 | --- | ---: | ---: | ---: | ---: |
