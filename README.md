@@ -108,25 +108,26 @@ A [check with matched sample positions](bench/bloodshot/center.md)
 raised one-sample agreement from 32.58 to 56.46 dB. The speed tests
 use the usual sample positions of each engine.
 
-In the [build benchmark](bench/results/3cd92af.md#build-and-delivery), the
-Goose film built in 0.574 seconds with an empty compiler cache,
-0.047 seconds with no change and 0.530 seconds after changing roughness.
+In the [build benchmark](bench/results/dc6e50d.md#build-and-delivery), the
+Goose film built in 0.531 seconds with an empty compiler cache,
+0.046 seconds with no change and 0.502 seconds after changing roughness.
 The [paired first-frame test](bench/results/3cd92af.md#first-frames-across-goose-builds)
 compares two Goose Shot builds at 320 × 180 and 1920 × 1080.
 
-The [Celadon film test](bench/results/3cd92af.md#five-bounces-and-two-area-lights) measures process launch
-through a finished PNG with two area lights, four camera samples per pixel
-and five bounces. At 1080p, Bloodshot took 11.36 seconds and full-rate
-Goose Shot took 4.90 seconds (**2.32×**). The optional
-[`--preview` preset](docs/films.md#preview-indirect-lighting) took
-0.95 seconds (**11.99×**). It traces fewer independent light paths.
-[Compare the images](bench/results/preview.md#image-agreement) for the
-effect on noise and fine detail.
+The [Celadon film test](bench/results/dc6e50d.md) includes process launch,
+two area lights, four samples per pixel, five bounces, denoising and
+writing finished PNGs. Full shading traces independent light paths.
+The optional [`--preview` preset](docs/films.md#preview-indirect-lighting)
+shares paths between similar pixels, which can soften shadows and reflections.
 
-For [eight consecutive 1080p frames](bench/results/3cd92af.md#moving-camera-over-eight-frames)
-in one process, full shading reached **1.89×** and preview reached
-**9.77×**. At 640 × 360 the sequence reached
-1.92× and 7.98× respectively.
+| 1080p delivery | Bloodshot | Full shading | Preview | Full vs Bloodshot | Preview vs Bloodshot |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Frame 57 | 12.686 s | 5.346 s | 0.955 s | 2.37× | 13.28× |
+| Eight frames | 71.352 s | 38.850 s | 6.221 s | 1.84× | 11.47× |
+
+At 640 × 360 the sequence reached 1.87× in full shading and 8.88×
+in preview. [Compare the images](bench/results/dc6e50d.md#image-checks)
+and see how closely each mode followed the 48-sample reference during the move.
 
 ## Write a film
 

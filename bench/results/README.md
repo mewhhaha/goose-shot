@@ -1,6 +1,19 @@
 # Goose Shot and Bloodshot on one Linux host
 
-**[Measurements for 3cd92af](3cd92af.md)**
+**[Film timings at dc6e50d](dc6e50d.md)**
+
+For [five-bounce Celadon](dc6e50d.md#camera-move), eight 1080p frames took
+4.856 seconds each with full shading and 0.778 seconds each with
+shared lighting. The speedups were **1.84×** and **11.47×**.
+For a [single launch and one frame](dc6e50d.md#single-frame), the same
+settings reached 2.37× and 13.28×. All PNGs matched their earlier
+renders. See [the image checks](dc6e50d.md#image-checks) for the effect
+of sharing paths on reflections and motion.
+
+The [build test](dc6e50d.md#build-and-delivery) measured 0.531 seconds
+with an empty compiler cache and 0.502 seconds after a material change.
+
+**[Direct lighting at 3cd92af](3cd92af.md)**
 
 All eight direct-light cases at 1920 × 1080 reached 10× after warm-up.
 Shaded frames were **11.81× to 20.76× faster** than Bloodshot on one
@@ -11,13 +24,9 @@ One-sample Skyline on four CPUs reached 9.90× on the first frame.
 with setup. With [interpolation disabled at 1080p](3cd92af.md#per-sample-shading-at-1080p)
 seven of eight warm cases reached 10×. Five reached it with setup.
 
-For [five-bounce Celadon](3cd92af.md#five-bounces-and-two-area-lights),
-full shading took 4.901 seconds at 1080p and reached 2.32×. The
-optional preview delivered a PNG in 0.947 seconds, reaching 11.99×.
-See the [earlier preview study](preview.md) for stills and error measurements.
-
-The [eight-frame camera move](3cd92af.md#moving-camera-over-eight-frames)
-measured 1.89× with full shading and 9.77× in preview mode at 1080p.
+[Earlier Celadon results](3cd92af.md#moving-camera-over-eight-frames)
+measure the same move before improvements to grading, denoising and
+PNG output. See the [preview study](preview.md) for stills and error measurements.
 
 [The earlier measurements](2b1e303.md) include a double-precision
 check of the single pixel where 4K Pottery coverage differed.
