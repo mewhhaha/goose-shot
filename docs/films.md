@@ -174,10 +174,27 @@ returns a compact row-major array of linear RGB values. Check user-supplied
 rectangles with `valid_window(area, settings.width, settings.height)`
 before rendering. Omit the window to render the full frame.
 
+## Check settings before rendering
+
+```sh
+./goose-shot orbit --info --draft
+./goose-shot celadon --params --set glaze=0.16
+```
+
+`--info` reports the film title, length, frame rate and effective render
+settings as JSON. `--params` lists the controls with their current values
+and bounds. Put either flag anywhere in the command. The first example
+reports 320 × 180, and the second shows a glaze value of 0.16.
+
+The film validates the full command before printing settings, help or
+the reader list. Invalid options return status 2 with no standard output.
+A query can include output paths without writing files or creating
+directories. It skips loading inputs and drawing the scene. Run other
+inspections, timing and streaming separately.
+
 ## Select and inspect a pose
 
 ```sh
-./goose-shot celadon --info
 ./goose-shot celadon --lint
 ./goose-shot orbit --qa --qa-object 1 --qa-margin 12 --qa-strict
 ./goose-shot celadon --range 12:20 --scout
@@ -185,7 +202,7 @@ before rendering. Omit the window to render the full frame.
 ./goose-shot celadon --at f57 --set lift=200 --set key_x=-3.1 --still build/lift.png
 ```
 
-`--info` is JSON. `--lint` builds and checks geometry, material and camera data for every selected frame. `--scout` reports projected instance bounds and whether vertices fall outside the view. Clipping is normal for studio floors and backdrops. `--pick` traces the center ray for one pixel and prints the object, material, triangle, axial depth, shading normal and UV. Use these commands before committing to a long render.
+`--lint` builds and checks geometry, material and camera data for every selected frame. `--scout` reports projected instance bounds and whether vertices fall outside the view. Clipping is normal for studio floors and backdrops. `--pick` traces the center ray for one pixel and prints the object, material, triangle, axial depth, shading normal and UV. Use these commands before committing to a long render.
 
 For [framing and continuity checks](qa.md), `--qa` examines the selected poses without rendering. The example above follows object 1, the orange sphere, through every frame and checks a 12-pixel inset. It emits one JSON line per pose and a summary. With `--qa-strict`, any finding sets the exit status to 3.
 

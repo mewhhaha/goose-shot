@@ -28,6 +28,8 @@ struct MapOption {
     channel: ScalarChannel = ScalarChannel.Red, smoothness: bool = false,
 }
 
+enum FilmQuery { None, Info, Params, Help, Readers }
+
 struct Options {
     sky: const u8[:] = "",
     sky_rotation: f32 = 0.0,
@@ -50,7 +52,7 @@ struct Options {
     input: const u8[:] = "",
     variant: const u8[:] = "",
     custom: importer::Settings = importer::Settings {},
-    list_readers: bool = false, input_deps: bool = false,
+    query: FilmQuery = FilmQuery.None, input_deps: bool = false,
     clip: i64 = -1,
     clip_name: const u8[:] = "",
     fit: bool = false,
@@ -188,7 +190,7 @@ fn help(spec: const Film&) {
     print("  --pick X,Y          Inspect the centre ray of one pixel");
     print("  --lights            Add direct lighting and shadow details to --pick");
     print("  --json              Write --pick and --scout results as JSON Lines");
-    print("  --info              Print title and defaults as JSON");
+    print("  --info              Print title and effective render settings as JSON");
     print("  --quiet             Omit frame timings");
 }
 
@@ -327,6 +329,35 @@ fn parse_layers(value: u8[:], pairs: i64) -> layers::Passes {
     p
 }
 
+fn request_query(opt: Options&, query: FilmQuery) {
+    if opt.query != FilmQuery.None && opt.query != query {
+        fail("choose one of --info, --params, --help or --readers");
+    }
+    opt.query = query;
+}
+
+// Run only after all options have been validated, before opening inputs
+// or creating any output. This also covers the export-only parse paths.
+fn print_query(spec: const Film&, opt: const Options&, readers: const importer::Reader[:]) {
+    if opt.query == FilmQuery.Help { help(spec); return; }
+    if opt.query == FilmQuery.Readers { importer::describe(readers); return; }
+    if opt.query == FilmQuery.Params {
+        for p in spec.params { print(p.name,"=",p.value,"  [",p.low,", ",p.high,"]"); }
+        return;
+    }
+    let r = spec.render;
+    let samples = if r.pass == Pass.Depth { 1 } else { r.spp };
+    var line: u8[>..] = [];
+    format(line, "{\"title\":");
+    json::format_string(line, spec.title);
+    format(line, ",\"frames\":", spec.frames, ",\"fps\":", spec.fps, ",\"width\":", r.width,
+           ",\"height\":", r.height, ",\"spp\":", samples, ",\"bounces\":", r.bounces,
+           ",\"shade_block\":", shading_rate(r), ",\"balanced_preview\":", balanced_samples(r));
+    format_window(line,opt.crop);
+    line.push('}');
+    print(line);
+}
+
 fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     let r .= spec.render;
     var selected = false;
@@ -349,37 +380,18 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     var angle_chosen = false;
     var temporal_chosen = false;
     var vat_option = false;
-    // Informational commands exit during parsing. Detect JSON mode first
-    // so neither argument order can mix their output into an inspection.
+    // A JSON pick may specify only one pixel, even if --json comes last.
     for arg in arguments[1..] { if arg == "--json" { opt.json_output = true; break; } }
     var i = 1;
     while i < arguments.len {
         let key = arguments[i];
         i += 1;
         if key == "--json" { continue; }
-        if opt.json_output && (key == "--info" || key == "--params" || key == "--help" || key == "-h") {
-            fail("--json is only for --pick X,Y and --scout");
-        }
-        if key == "--help" || key == "-h" { help(spec); exit(0); }
-        if key == "--info" {
-            check_crop(opt.crop,r.width,r.height);
-            var line: u8[>..] = [];
-            format(line, "{\"title\":");
-            json::format_string(line, spec.title);
-            format(line, ",\"frames\":", spec.frames, ",\"fps\":", spec.fps, ",\"width\":", r.width,
-                   ",\"height\":", r.height, ",\"spp\":", r.spp, ",\"bounces\":", r.bounces,
-                   ",\"shade_block\":", shading_rate(r), ",\"balanced_preview\":", balanced_samples(r));
-            format_window(line,opt.crop);
-            line.push('}');
-            print(line);
-            exit(0);
-        }
-        if key == "--params" {
-            for p in spec.params { print(p.name,"=",p.value,"  [",p.low,", ",p.high,"]"); }
-            exit(0);
-        }
+        if key == "--help" || key == "-h" { request_query(opt,FilmQuery.Help); continue; }
+        if key == "--info" { request_query(opt,FilmQuery.Info); continue; }
+        if key == "--params" { request_query(opt,FilmQuery.Params); continue; }
+        if key == "--readers" { request_query(opt,FilmQuery.Readers); continue; }
         if key == "--transparent" { r.transparent = true; continue; }
-        if key == "--readers" { opt.list_readers = true; continue; }
         if key == "--input-deps" { opt.input_deps = true; continue; }
         if key == "--fit" { opt.fit = true; continue; }
         if key == "--input-lights" { opt.input_lights = true; continue; }
@@ -428,6 +440,12 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if i >= arguments.len { fail("missing argument, see --help"); }
         let value = arguments[i];
         if value.len == 0 { fail("empty option value"); }
+        // Never mistake a trailing query for an output path. Literal
+        // identifiers such as --clip-name may themselves begin with "--".
+        if key != "--clip-name" && key != "--variant" && key != "--lod" && key != "--profile" &&
+           (value == "-h" || (value.len >= 2 && value[..2] == "--")) {
+            fail(str("missing argument for ",key));
+        }
         i += 1;
         if key == "--preview-link" {
             if value == "device" { opt.preview_link = gpu_preview::Link.Device; }
@@ -613,17 +631,25 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--denoise-range" { spec.grade.denoise_range = decimal(value, 0.0, 1.0); range_chosen = true; }
         else if key == "--shutter" { opt.shutter = decimal(value, 0.0, 360.0); angle_chosen = true; }
         else if key == "--temporal" { opt.temporal = integer(value, 1, 256); temporal_chosen = true; }
-        else if key == "--qa-object" { opt.qa_settings.object = integer(value,0,2147483647); qa_option = true; }
+        else if key == "--qa-object" {
+            if opt.qa_settings.object >= 0 { fail("choose one --qa-object"); }
+            opt.qa_settings.object = integer(value,0,2147483647);
+            qa_option = true;
+        }
         else if key == "--qa-margin" { opt.qa_settings.margin_px = decimal(value,0.0,16384.0); qa_option = true; }
         else if key == "--qa-jump" { opt.qa_settings.jump_px = decimal(value,0.0,1.0e8); qa_option = true; }
         else if key == "--measure" { opt.trials = integer(value,1,1000); }
         else { fail("unknown option, see --help"); }
     }
+    if opt.query != FilmQuery.None && (opt.json_output || opt.pipe || opt.input_deps ||
+       opt.scout || opt.picked || opt.audit || opt.lint || opt.trials > 0) {
+        fail("use a separate command for film settings and inspection or streaming");
+    }
     if opt.preview_link != gpu_preview::Link.Off {
         // The persistent preview host owns stdin/stdout for the entire film.
         if opt.pipe || opt.atlas.len > 0 || opt.resuming || opt.layered || opt.scout || opt.picked ||
            opt.audit || opt.lint || opt.trials > 0 || opt.input_deps || opt.model.len > 0 ||
-           opt.animation.len > 0 || opt.vat_path.len > 0 || opt.list_readers {
+           opt.animation.len > 0 || opt.vat_path.len > 0 || opt.query != FilmQuery.None {
             fail("GPU preview needs --still or --stills without exports, inspection, layers or resume");
         }
         opt.quiet = true;
@@ -790,7 +816,8 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         }
         return;
     }
-    if opt.atlas.len == 0 && !opt.pipe && opt.still.len == 0 && opt.directory.len == 0 && opt.model.len == 0 && !opt.scout && !opt.picked && !opt.lint {
+    if opt.query == FilmQuery.None && opt.atlas.len == 0 && !opt.pipe && opt.still.len == 0 &&
+       opt.directory.len == 0 && opt.model.len == 0 && !opt.scout && !opt.picked && !opt.lint {
         if opt.first != opt.last { fail("a range of images requires --stills DIR or --pipe"); }
         opt.still = "still.png";
     }
