@@ -90,5 +90,20 @@ func run() -> void:
     world.animate(12.125)
     if before == material.get_shader_parameter("wind_time"):
         return fail("Wind time did not advance")
+    # Exercise the recovery path used when walking off the playable edge,
+    # followed by a jump on the newly reloaded trailhead collider.
+    var start := Chunks.vector(trail[0])
+    world.player.position = Vector3(30, -4, 30)
+    await physics_frame
+    if world.step(1.0 / 60.0, Vector3.ZERO) != OK or world.player.position.distance_to(start) > 0.02:
+        return fail("Player did not respawn at the trailhead")
+    var height := 0.0
+    for frame in 90:
+        await physics_frame
+        if world.step(1.0 / 60.0, Vector3.ZERO, frame == 10) != OK:
+            return fail("Tile streaming failed after respawn")
+        height = maxf(height, world.player.position.y - start.y)
+    if height < 0.8 or not world.player.is_on_floor() or world.player.position.distance_to(start) > 0.03:
+        return fail("Jump or landing failed after respawn")
     print("Walked ", target, " stations, grounded ", grounded, " frames, max ground error ", max_height_error)
     quit()

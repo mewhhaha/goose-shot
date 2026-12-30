@@ -24,7 +24,17 @@ FRAMES = BASE / "frames"
 
 
 def run(*args, timeout=120):
-    subprocess.run(args, cwd=ROOT, timeout=timeout, check=True)
+    if args[0] != GODOT:
+        subprocess.run(args, cwd=ROOT, timeout=timeout, check=True)
+        return
+    # Godot may exit successfully after an error in the project's _ready
+    # callback, especially with --quit-after during the startup smoke test.
+    result = subprocess.run(args, cwd=ROOT, timeout=timeout, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True)
+    print(result.stdout, end="")
+    result.check_returncode()
+    if "ERROR:" in result.stdout:
+        raise RuntimeError("Godot reported a valley runtime error")
 
 
 def document(path):

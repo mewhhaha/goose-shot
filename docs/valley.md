@@ -45,8 +45,10 @@ returns the player to the trailhead.
 - **Route.** `data/route.json` includes the 121 trail stations, river
   centerline, bridge dimensions and two comparison cameras. The test
   moves the same capsule as the player along the centerline, raycasts
-  each station and three extra seam positions and checks bridge height, mesh-to-card switches, placement
-  stability and wind time. Independent point-to-segment tests check that
+  each station and three extra seam positions and checks bridge height,
+  mesh-to-card switches, placement stability and wind time. It then
+  verifies respawn, jumping and landing at the trailhead.
+  Independent point-to-segment tests check that
   no planted pivot falls on the trail or inside the stream banks.
   The maximum observed difference between ground probes and exported
   heights was under 0.05 mm, including the tile crossing.
