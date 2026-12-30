@@ -62,6 +62,13 @@ fn render_sample(state: frame_cache::State&, s: const Scene&, cfg: Render, dst: 
                  crop: Window, reuse: bool, fixed_input: bool) -> frame_cache::Change {
     let area = frame_window(crop,cfg.width,cfg.height);
     let change = frame_cache::update(state,s,cfg,film_energy,reuse,fixed_input);
+    render_prepared(state,s,cfg,dst,area);
+    change
+}
+
+// Draw with a matching scene, camera plan and material setup already in
+// memory. Screen passes can reuse the beauty sample's visibility setup.
+fn render_prepared(state: frame_cache::State&, s: const Scene&, cfg: Render, dst: float3[>..]&, area: Window) {
     let shaders .= state.shaders;
     let rows = if area.width == cfg.width { 1 } else { area.height };
     let length = area.width*(area.height/rows);
@@ -81,5 +88,4 @@ fn render_sample(state: frame_cache::State&, s: const Scene&, cfg: Render, dst: 
             dst.append(color_pages.storage[offset..offset+length]);
         }
     }
-    change
 }
