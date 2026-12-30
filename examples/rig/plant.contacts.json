@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "units": "m",
+  "max_gap": 0.01,
+  "max_penetration": 0.01,
+  "max_slide": 0.01,
+  "contacts": [
+    {"subject": "/Amber/foot.L", "start": 0, "end": 14, "plane": {"axis": "y", "value": 0}},
+    {"subject": "/Amber/foot.R", "start": 15, "end": 29, "plane": {"axis": "y", "value": 0}},
+    {"subject": "/Teal/foot.L", "start": 0, "end": 14, "plane": {"axis": "y", "value": 0}},
+    {"subject": "/Teal/foot.R", "start": 15, "end": 29, "plane": {"axis": "y", "value": 0}}
+  ]
+}

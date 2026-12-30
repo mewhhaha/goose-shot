@@ -63,6 +63,62 @@ The final `qa_summary` adds the per-frame counts. `checked` counts object checks
 {"type":"qa_summary","frames":24,"checked":24,"ignored":0,"issues":0,"near":0,"offscreen":0,"edge":0,"jumps":0,"visibility":0}
 ```
 
+## Check a planted pose in world space
+
+```sh
+./goose-shot contacts rig/plant examples/rig/plant.contacts.json
+```
+
+The [walk](../examples/rig/plant.goose) retargets the same motion to
+two different leg lengths. The [plan](../examples/rig/plant.contacts.json)
+checks the soles of both walkers against the floor. Here is a single
+stance window with one centimetre of tolerance.
+
+```json
+{
+  "version": 1, "units": "m",
+  "max_gap": 0.01, "max_penetration": 0.01, "max_slide": 0.01,
+  "contacts": [
+    {"subject": "/Amber/foot.L", "start": 0, "end": 14,
+     "plane": {"axis": "y", "value": 0}}
+  ]
+}
+```
+
+The frame endpoints are inclusive. Extending this check through frame
+29 catches the foot lifting and moving into the next step. Pass
+`--set NAME=VALUE` or `--variant NAME` to replay under changed settings.
+The command checks each integer frame in the specified windows and
+returns one JSON object. A pass exits 0, a contact violation exits 3,
+and a bad plan or failed film exits 2. Inspect `failed_frames` and each
+contact's `worst` measurements, `anchor_frame` and per-frame `failures`.
+World units label the measured numbers. They do not rescale the film.
+
+* Use a unique instance name or a full named path from `--scout --json`.
+  Missing or ambiguous instances fail the check. Scout skips materials
+  with `camera_visible: false`. Geometry outside the camera view still
+  participates.
+* For an axis-aligned plane, `axis` is the direction out of the solid
+  (`x`, `y`, `z` or the negative of one). `value` is the plane's world
+  coordinate on that axis. For a floor at y = 0, the lowest transformed
+  vertex referenced by a face measures the gap or penetration. For a
+  ceiling use `-y` and the highest vertex. Slide measures distance from
+  the first valid instance origin projected onto the plane.
+* For two moving landmarks, replace `"plane": {...}` with
+  `"against": "/Crane/Hook", "distance": 0.12`. The origins should stay
+  that far apart. A longer distance is a gap and a shorter distance
+  is penetration. The default distance is zero. Slide bounds the change
+  in their relative position vector from the first valid frame. This
+  catches rotation around one another even at constant separation.
+* Each contact can override any of the three limits. Set all three
+  either in the plan or per contact. Split long takes at 4,096 frames,
+  128 contacts or 16,384 total contact samples.
+
+The command uses the instance `world_origin` and `world_bounds` (minimum
+and maximum world coordinates) in scout records. It measures the poses
+and pivots you author. It cannot infer where skin should touch another
+arbitrary mesh or detect collisions between samples.
+
 ## From Goose
 
 Keep one `qa::State` per shot. Inside a loop over validated scenes, call the following with the current scene `s` and frame number `number`.
