@@ -6,7 +6,7 @@ import .bsdf;
 import .sampling;
 import .point;
 import .textures;
-import .transport;
+import .lights;
 
 enum Pass { Beauty, Albedo, Normal, Depth, Object, UV, Roughness, Metallic, Emission, Geometric, Position }
 
@@ -37,6 +37,8 @@ root struct Shading {
     order: i32[>..] = [],
     lights: Emitter[>..] = [],
     has_panels: bool = false,
+    suns: SolarDisk[>..] = [],
+    has_disk: bool = false,
     patches: Patch[>..] = [],
     terms: Term[>..] = [],
     finishes: Finish[>..] = [],
@@ -91,8 +93,15 @@ fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, sha
         if panel.area > 0.0 { shaders.has_panels = true; }
         shaders.lights.push(panel);
     }
+    shaders.suns.clear();
+    shaders.has_disk = false;
+    for &sun in s.suns {
+        let disk = solar_disk(sun);
+        if disk.pdf > 0.0 { shaders.has_disk = true; }
+        shaders.suns.push(disk);
+    }
     shaders.finishes.clear();
-    let point = s.lights.len == 1 && s.lights[0].u == float3_0;
+    let point = s.suns.len == 0 && s.lights.len == 1 && s.lights[0].u == float3_0;
     for &m in s.materials {
         let f = finish(m);
         shaders.finishes.push(f);
@@ -124,7 +133,7 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
            lut: Energy&, shaders: Shading&) {
     bake(w, s);
     var done = false;
-    let point = cfg.pass == Pass.Beauty && s.lights.len == 1 && s.lights[0].u == float3_0;
+    let point = cfg.pass == Pass.Beauty && s.suns.len == 0 && s.lights.len == 1 && s.lights[0].u == float3_0;
     grid.size = 0;
     if point {
         // A sparse preview may shade fewer samples than it has
@@ -142,13 +151,9 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
     }
     if !done { camera_setup(s,cfg,w,lut,shaders); }
     if cfg.pass != Pass.Beauty { return; }
-    if (grid.size == 0 && s.lights.len > 0) || cfg.bounces > 1 {
+    if (grid.size == 0 && (s.lights.len > 0 || s.suns.len > 0)) || cfg.bounces > 1 {
         build_tree(tree, w);
     }
-}
-
-struct SamplePoint {
-    p: float3, n: float3, uv: float2, g: float3, front: bool,
 }
 
 fn surface(w: const World&, id: i32, p: float3, dir: float3, u: f32, t: f32) -> SamplePoint {
@@ -281,14 +286,16 @@ fn reflect_panels(lights: const Emitter[:], p: float3, path: const Scatter&, lim
     sum
 }
 
-// On the last bounce there is no continuation ray to balance a panel
-// sample. A sharp highlight can be far smaller than the panel. Add one
+// On the last bounce there is no continuation ray to balance a light
+// sample. A sharp highlight can be far smaller than the emitter. Add one
 // visible-normal sample for those lobes, testing visibility only if the
 // reflected ray would actually reach an emitter.
-fn terminal_panel(tree: const Tree&, lights: const Emitter[:], pt: const SamplePoint&,
+fn terminal_light(tree: const Tree&, shaders: const Shading&, pt: const SamplePoint&,
                   id: i32, path: const Scatter&) -> float3 {
     if path.pdf <= 0.0 || dot(pt.g,path.wi) <= 0.0 { return float3_0; }
-    let sum = reflect_panels(lights,pt.p,path,1.0e30);
+    let lights = shaders.lights[..];
+    var sum = reflect_panels(lights,pt.p,path,1.0e30);
+    if shaders.has_disk { sum += reflected_suns(shaders.suns,path); }
     if sum == float3_0 { return float3_0; }
     let hit = trace(tree,pt.p + pt.g*0.00001,path.wi,1.0e30,id,false);
     if hit.id < 0 { return sum; }
@@ -319,7 +326,7 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         let nv = dot(pt.n,wo);
         let view = view_terms(look,lut,wo,clamp(nv,0.00001,1.0));
         var weights = lobes(m,look,nv,swatch.metallic);
-        let sharp = !more && shaders.has_panels &&
+        let sharp = !more && (shaders.has_panels || shaders.has_disk) &&
                     ((weights.base > 0.0 && look.rough < 0.35) ||
                      (weights.coat > 0.0 && m.coat_roughness < 0.35));
         if sharp {
@@ -331,6 +338,11 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         result.x += throughput.x * (swatch.emission.x + light.x);
         result.y += throughput.y * (swatch.emission.y + light.y);
         result.z += throughput.z * (swatch.emission.z + light.z);
+        if shaders.suns.len > 0 {
+            let sun = direct_suns(shaders.suns,tree,look,view,pt,id,weights,more || sharp,
+                                  key + (bounce as u32)*0x36ab29d7 + 0x9b48e621,sample,cfg.spp);
+            result += throughput*sun;
+        }
         if !more && !sharp { break; }
         let path = scatter_view(m,look,view,weights,pt.n,pt.front,color,state);
         throughput.x *= path.weight.x;
@@ -338,7 +350,7 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         throughput.z *= path.weight.z;
         if peak(throughput) <= 0.0 || !finite3(throughput) { break; }
         if sharp {
-            let last = terminal_panel(tree,shaders.lights,pt,id,path);
+            let last = terminal_light(tree,shaders,pt,id,path);
             result.x += throughput.x * last.x;
             result.y += throughput.y * last.y;
             result.z += throughput.z * last.z;
@@ -365,7 +377,8 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
             result.z += throughput.z * glow.z;
         }
         if h.id < 0 {
-            let env = if s.environment_texture < 0 { s.environment } else { environment_color(s,path.wi) };
+            var env = if s.environment_texture < 0 { s.environment } else { environment_color(s,path.wi) };
+            if shaders.has_disk { env += reflected_suns(shaders.suns,path); }
             result.x += throughput.x * env.x;
             result.y += throughput.y * env.y;
             result.z += throughput.z * env.z;

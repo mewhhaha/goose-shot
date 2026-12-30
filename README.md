@@ -154,7 +154,7 @@ gives the exact frame ranges for each shot.
 | [Kinetic](examples/kinetic.goose) | 27 | Inverse kinematics, a skinned cable and a luminous lens |
 | [Silk](examples/silk.goose) | 31 | Cloth draping over a sphere, with a controllable breeze |
 | [Estuary](examples/estuary.goose) | 38 | A carved sculpture made with signed distance fields |
-| [Endgame](examples/endgame.goose) | 29 | Marble and wood on a chessboard |
+| [Endgame](examples/endgame.goose) | 29 | Marble and wood on a chessboard, [studio or sunlight](docs/films.md#light-a-scene-with-the-sun) |
 | [Tide](examples/tide.goose) | 0 | Paper lanterns reflected in a simulated water surface |
 | [Cascade](examples/cascade.goose) | 40 | One impulse felling a row of porcelain dominoes |
 | [Puff](examples/puff.goose) | 21 | A chick with thousands of animated strands and a combed crest |

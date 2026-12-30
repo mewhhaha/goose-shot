@@ -16,8 +16,8 @@ MODULES = {
     "animation": ("films", "Param Frame param progress ramp cubic bezier Ease ease Key track "
                   "blend photograph orbit"),
     "types": ("films", "Mesh MeshRange Transform PatternKind Pattern Texture Material Instance "
-              "Camera Light Scene v at add_mesh add_material instance clear_scene"),
-    "world": ("films", "unit rgb peak luminance spin point_light area_light View view camera_ray project"),
+              "Camera Light Sun Scene v at add_mesh add_material instance clear_scene"),
+    "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_ray project"),
     "mesh": ("modeling", "rectangle panel plane cyclorama lathe_profile lathe ring uv_sphere sphere "
              "torus cylinder box rounded_box LoftOptions loft SweepPoint sweep spline subdivide "
              "recompute_normals twist"),
@@ -52,6 +52,7 @@ MODULES = {
 HINTS = {
     "film": "Call film(spec, draw) with a draw(s: Scene&, f: Frame) callback.",
     "sdf::surface": "Pass a distance function, e.g. sdf::surface(m, lo, hi, 96) { p => sdf::sphere(p, 0.5) }.",
+    "directional": "Sunlight. Pass a direction toward the scene, angular radius in degrees and beam-normal irradiance.",
     "save_scene": "Export a scene to GLB, glTF or OBJ.",
     "save_mesh": "Export a mesh to GLB, glTF or OBJ.",
     "load_scene": "Import a scene from GLB, glTF or OBJ.",

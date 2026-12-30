@@ -25,3 +25,10 @@ still jade    46 960x540 24 2 0.88
 still ember   36 640x360 12 1 0.91
 still bonbon  19 768x432 24 1 0.94
 ./goose-shot bonbon --at f33 --size 768x432 --spp 24 --jobs 4 --still "$dest/rebound.png"
+
+# Hold the camera, power and direction fixed to isolate angular size.
+for radius in 0.266 12; do
+    ./goose-shot endgame --at f29 --size 576x324 --aperture 0 --spp 48 --bounces 2 \
+        --set sunlight=4.5 --set "sun_radius=$radius" --jobs 4 --denoise 0.95 \
+        --still "$dest/sun-$radius.png"
+done

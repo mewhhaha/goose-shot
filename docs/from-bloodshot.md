@@ -38,9 +38,18 @@ softening the shadow. The `glaze` control changes the top coat's roughness.
 | `Material3D.base_ior` | `Material.ior` sets the base index. The clearcoat uses fixed normal-incidence reflectance 0.04. |
 | `Camera3D.photograph` | `photograph(eye,aim,focus,sensor_height,focal,stop)` uses the same scene units for all lengths. |
 | `Scene3D.area_light` | `area_light(s,position,target,up,width,height,flux,true)` creates a rectangular emitter with the specified flux on each side. Omit the final argument for `area_light_onesided`. |
+| `Scene3D.directional` | [`directional(s,direction,radius_deg,irradiance)`](films.md#light-a-scene-with-the-sun) uses the same incoming direction, angular radius and beam-normal irradiance. No panel mesh is needed. |
 | `Trace3D` | `Film.render` holds the resolution, sample count, seed, bounces and workers. Set `s.environment` and `s.exposure` inside the draw function. |
 | `begin_shutter` | `--shutter 180 --temporal 4` calls the draw function at four times over half a frame. Each time receives the full spatial sample count. |
 | `CinemaGrade` | `Film.grade` selects the display curve, bloom, vignette and denoising. EXR preserves the ungraded linear plate. |
+
+For a panorama with zero rotation in Bloodshot, use `--env-rotation 180`
+in Goose Shot. This places the center of the image at +Z and the first
+quarter at +X. Goose Shot's default center is −Z.
+
+Goose Shot area lights let shadow and reflection rays pass through to
+other lights and the environment. Bloodshot panels cast shadows by
+default. Check layered lights and fixtures placed in front of windows.
 
 Keep [animation](films.md) independent of which pose rendered last. For
 expensive static meshes, [Estuary](../examples/estuary.goose) shows how

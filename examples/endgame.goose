@@ -154,7 +154,12 @@ fn draw(s: Scene&, f: Frame) {
     let focus = dot(subject - eye, unit(aim - eye));
     s.camera = Camera { eye: eye, aim: aim, fov: 28.5, focus: focus, aperture: 0.19 };
     let up = v(0, 1, 0);
-    area_light(s, v(-2.2, 4.1, 2.7), aim, up, 1.75, 2.1, v(117, 101, 85));
+    let beam = f.param("sunlight");
+    if beam > 0.0 {
+        directional(s, v(1.0,-0.71,-0.45), f.param("sun_radius"), v(1,0.74,0.46)*beam);
+    } else {
+        area_light(s, v(-2.2, 4.1, 2.7), aim, up, 1.75, 2.1, v(117, 101, 85));
+    }
     area_light(s, v(2.4, 3.4, -1.7), aim, up, 0.88, 1.6, v(74, 91, 128));
     point_light(s, v(2.8, 1.8, 3.3), v(11.4, 10.4, 10.9));
 }
@@ -162,7 +167,9 @@ fn draw(s: Scene&, f: Frame) {
 fn main() {
     film(Film {
         title: "Endgame", frames: 72, fps: 30,
-        params: [Param { "grain", 1.8, 0.25, 4.0 }],
+        params: [Param { "grain", 1.8, 0.25, 4.0 },
+                 Param { "sunlight", 0.0, 0.0, 20.0 },
+                 Param { "sun_radius", 0.266, 0.0, 90.0 }],
         grade: Grade { vignette: 0.22, bloom: 0.032, denoise: 0.84, denoise_range: 0.29 }
     }, draw);
 }

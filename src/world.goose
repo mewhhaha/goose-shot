@@ -31,6 +31,12 @@ fn point_light(s: Scene&, center: float3, intensity: float3) {
     s.lights.push(Light { center: center, intensity: intensity });
 }
 
+// Irradiance is the power per unit area perpendicular to the beam.
+// Use an angular radius of about 0.266 degrees for sunlight on Earth.
+fn directional(s: Scene&, direction: float3, radius_deg: f32, irradiance: float3) {
+    s.suns.push(Sun { direction, radius_deg, irradiance });
+}
+
 // A Lambertian panel emits the specified flux on its working side.
 // A two-sided card emits the same amount again on the reverse side.
 fn area_light(s: Scene&, center: float3, aim: float3, up: float3,
@@ -43,6 +49,10 @@ fn area_light(s: Scene&, center: float3, aim: float3, up: float3,
     assert(width > 0.0 && height > 0.0 && length_sq(n) > 0.5);
     s.lights.push(Light { center, flux / 3.14159265, u * (width * 0.5),
                           cross(n, u) * (height * 0.5), two_sided });
+}
+
+struct SamplePoint {
+    p: float3, n: float3, uv: float2, g: float3, front: bool,
 }
 
 struct Vertex { p: float3, n: float3, uv: float2 }

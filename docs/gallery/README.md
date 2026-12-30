@@ -24,6 +24,9 @@ on three crossing waves. Frame 0, 960 × 540, 96 samples and two bounces.
 study. [Open the full frame](celadon.png) to inspect the green glaze and
 soft shadows at 1920 × 1080, 48 samples per pixel and five bounces.
 
+Compare [two sun sizes over the chessboard](../films.md#light-a-scene-with-the-sun)
+to see how angular radius changes shadow edges and specular highlights.
+
 ## Motion studies
 
 | [Bonbon](../../examples/bonbon.goose) · frame 19 | [Bonbon](../../examples/bonbon.goose) · frame 33 |

@@ -81,6 +81,12 @@ struct Camera {
     aperture: f32 = 0.0, // lens radius in scene units
 }
 
+struct Sun {
+    direction: float3, // From the sun toward the scene.
+    radius_deg: f32,   // Angular radius, zero for parallel rays.
+    irradiance: float3,
+}
+
 struct Light {
     center: float3,
     intensity: float3,
@@ -110,6 +116,7 @@ root struct Scene {
     materials: Material[>..] = [],
     instances: Instance[>..] = [],
     lights: Light[>..] = [],
+    suns: Sun[>..] = [],
     textures: Texture[>..] = [],
     texels: float3[>..] = [], // linear RGB, top row first
     camera: Camera = Camera {},
@@ -178,6 +185,7 @@ fn clear_scene(s: Scene&) {
     s.materials.clear();
     s.instances.clear();
     s.lights.clear();
+    s.suns.clear();
     s.textures.clear();
     s.texels.clear();
     s.file_images = FileImages.None;

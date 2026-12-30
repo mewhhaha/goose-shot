@@ -33,6 +33,13 @@ fn validate_pose(s: const Scene&) -> const u8[:] {
             return "invalid material color, IOR or lobe weight";
         }
     }
+    for &sun in s.suns {
+        let d = length_sq(sun.direction);
+        if !is_finite(d) || d < 1.0e-32 || !nonnegative(sun.irradiance) ||
+           !is_finite(sun.radius_deg) || sun.radius_deg < 0.0 || sun.radius_deg > 90.0 {
+            return "invalid directional light, expected a direction, radius in [0,90] and nonnegative irradiance";
+        }
+    }
     for &l in s.lights {
         if !finite3(l.center) || !nonnegative(l.intensity) || !finite3(l.u) || !finite3(l.v) {
             return "invalid light";

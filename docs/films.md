@@ -101,9 +101,41 @@ A positive shutter angle enables motion blur. Each temporal sample rebuilds the 
 
 Colors are linear RGB. `point_light(s, position, intensity)` follows inverse-square falloff. `area_light(s, center, aim, up, width, height, flux)` is a one-sided rectangular emitter with total flux in each channel. Changing its dimensions changes the penumbra while preserving flux. Pass `true` after `flux` to emit the same power on the reverse side, as in [Celadon](../examples/celadon.goose). The panels contribute to reflections and lighting but stay invisible to the camera. Add emissive geometry for visible light fixtures.
 
+### Light a scene with the sun
+
+`directional(s, direction, radius_deg, irradiance)` casts light from
+infinity. The direction points **from the sun toward the scene**. Its
+length has no effect. Set the irradiance in linear RGB for a surface
+perpendicular to the incoming rays. Moving that surface farther away
+leaves its brightness unchanged.
+
+Use a radius of 0 for parallel rays with sharp shadows. Earth's sun has
+an angular radius of about 0.266°. A wider source softens shadow edges
+and broadens reflections. The allowed range is 0° to 90°. The disk lights
+the scene and appears in reflections. Camera misses show the environment,
+so leave the solar disk out of the environment map if it already contributes
+to indirect light.
+
+The two [Endgame](../examples/endgame.goose) stills below have the same
+light direction and power. Compare the rook's shadow and the highlights
+on the king's gold trim.
+
+| 0.266° radius | 12° radius |
+| --- | --- |
+| [![Narrow sun casting crisp shadows on the board](gallery/sun-0.266.png)](gallery/sun-0.266.png) | [![Wide sun casting soft shadows across the same board](gallery/sun-12.png)](gallery/sun-12.png) |
+
+```sh
+./goose-shot endgame --at f29 --set sunlight=4.5 --set sun_radius=12 \
+    --aperture 0 --spp 48 --bounces 2 --denoise 0.95 --size 576x324 --still build/day.png
+```
+
+Set `sunlight=0` to restore the studio lighting.
+
+### Choose a material and bounce count
+
 `Material` exposes albedo, metallic, roughness, emission, IOR, clearcoat, coat roughness and transmission. Use `ior: 1.0` on a matte dielectric for pure diffuse reflection. Transmission is ideal refraction with an air boundary and entry tint. Use consistent outward winding on closed volumes and allow enough bounces to leave them. Shadow rays treat geometry as opaque. Nested media, rough transmission and refractive caustics are unsupported.
 
-At one bounce, the renderer counts visible emission and direct point or area light. The environment is visible on a miss. Select two or more bounces for indirect illumination, reflected geometry and light from the environment. The path pass samples diffuse and visible GGX normals. It combines panel and material samples with multiple importance sampling, then uses Russian roulette on long paths. Sharp surfaces also sample reflected panels on the final bounce so a tiny highlight can be resolved without tracing another full path. Increase samples for small sources, glossy highlights and deep paths.
+At one bounce, the renderer counts visible emission and direct light from points, panels and suns. The environment is visible on a miss. Select two or more bounces for indirect illumination, reflected geometry and light from the environment. The path pass samples diffuse and visible GGX normals. It combines light and material samples with multiple importance sampling, then uses Russian roulette on long paths. Sharp surfaces also sample reflected panels and sun disks on the final bounce so a tiny highlight can be resolved without tracing another full path. Increase samples for small sources, glossy highlights and deep paths.
 
 ```sh
 ./goose-shot tide --at f0 --bounces 3 --spp 32 --denoise 0.9 --still build/tide.png
