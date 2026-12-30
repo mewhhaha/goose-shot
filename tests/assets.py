@@ -190,6 +190,48 @@ def check(project):
     helper.write_text(observed)
     invoke("AB","C")
     invoke(skipped="ABC")
+    # Later films can embed art even if no runtime reader opens it.
+    # An earlier asset must not replace that input before compilation.
+    original = sources[1].read_text()
+    embedded = project / "stamp.png"
+    data = png([28, 64, 201])
+    embedded.write_bytes(data)
+    sidecar = project / "notes.json"
+    sidecar.write_text('{"author":"Goose"}')
+    sources[1].write_text(original + '\nlet stamp = embed_file("../stamp.png");\n'
+                                     'let notes = embed_file("../notes.json");\n')
+    path = group[1]["outputs"][1]
+    path["path"] = "stamp.png"
+    good = contents()
+    # Fail the native compilation only for the film that embeds the PNG.
+    # Its fresh goosew dependency report must still protect the original.
+    fail_aot = project / "fail-aot"
+    fail_aot.write_text('#!/bin/sh\nif grep -q "stamp.png" "$SHOT_DEPS_FILE"; then exit 7; fi\n'
+                        'exec "$REAL_AOT" "$@"\n')
+    fail_aot.chmod(0o755)
+    with patch.dict(os.environ, WTIME_AOT_BIN=str(fail_aot.resolve()), REAL_AOT=assets.tools()[0]["WTIME_AOT_BIN"]):
+        invoke(problem="output shadows compiler input", clean=True)
+    assert contents() == good and embedded.read_bytes() == data
+    invoke(problem="output shadows compiler input")
+    assert contents() == good and embedded.read_bytes() == data
+    path["path"] = "out/b.png"
+    invoke("C", "AB")
+    invoke(skipped="ABC")
+    # Repeat from the compiled-film cache and through an implicit sidecar.
+    path["path"] = "stamp.png"
+    invoke(problem="output shadows compiler input")
+    assert embedded.read_bytes() == data
+    path["path"] = "notes.png"
+    invoke(problem="output shadows compiler input")
+    # A parser error can stop goosew before it emits a new report.
+    # The last good receipt still protects the embedded document.
+    valid = sources[1].read_text()
+    sources[1].write_text(valid + "fn broken(")
+    invoke(problem="output shadows compiler input")
+    sources[1].write_text(valid)
+    assert sidecar.read_text() == '{"author":"Goose"}' and not (project/"notes.png").exists()
+    path["path"] = "out/b.png"
+    invoke(skipped="ABC")
     rollback(project)
 
 
