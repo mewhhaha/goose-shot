@@ -99,11 +99,14 @@ func verify() -> String:
     if problem:
         return problem
     var model = v.model
-    for name in ["short", "index", "order", "normal"]:
+    for name in ["short", "index", "order", "normal", "bounds", "position_w", "normal_w"]:
         if v.load_cache("res://%s.gsvat" % name).is_empty() or v.model != model:
             return "Malformed bundle replaced a valid cache"
     if v.load_cache("res://bonbon.gsvat", 32).is_empty():
         return "Texture budget ignored"
+    problem = v.load_cache("res://travel.gsvat")
+    if problem or not v.seek(1.0) or v.vertex(0)[0].x != -13 or not v.seek(2.0) or v.vertex(0)[0].x != -13:
+        return "Late seek lost the exact final position"
     problem = v.load_cache("res://cloth.gsvat")
     if problem or v.times.size() != 4 or not v.seek(0.335) or absf(v.weight - 0.5) > 0.00001:
         return "Nonuniform cloth sample failed"

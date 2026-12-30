@@ -25,9 +25,11 @@ def check(render=False):
         shutil.copyfile(Path(__file__).with_suffix(".gd"), tmp / "vat.gd")
         shutil.copyfile("build/tests/vat-reference.bin", tmp / "vat-reference.bin")
         shutil.copyfile("build/tests/vat-cloth.gsvat", tmp / "cloth.gsvat")
+        shutil.copyfile("build/tests/vat-travel.gsvat", tmp / "travel.gsvat")
         raw = Path("build/tests/vat-safe.gsvat").read_bytes()
         (tmp / "short.gsvat").write_bytes(raw[:-1])
-        for name, offset, value in [("order", 76, 91), ("index", 152, 99), ("normal", 320, 0x7FC00000)]:
+        for name, offset, value in [("order", 76, 91), ("index", 152, 99), ("normal", 320, 0x7FC00000),
+                                    ("bounds", 32, 0xC1200000), ("position_w", 188, 0), ("normal_w", 332, 1 << 30)]:
             malformed = bytearray(raw)
             struct.pack_into("<I", malformed, offset, value)
             (tmp / f"{name}.gsvat").write_bytes(malformed)

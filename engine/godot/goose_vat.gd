@@ -48,7 +48,7 @@ func load_cache(path: String, max_side := 4096, max_bytes := 268435456) -> Strin
         return "Incompatible vertex texture dimensions"
     if count < 3 or frames < 1 or triangles < 1 or count > width * height or frames > width * height:
         return "Invalid sample counts"
-    if not low.is_finite() or not high.is_finite() or low.min(high) != low:
+    if not low.is_finite() or not high.is_finite() or low.min(high) != low or not (high - low).is_finite():
         return "Invalid deformation bounds"
     var pixels := width * height * 16
     if start != 64 + frames * 4 + count * (12 + 8 * flags) + triangles * 12:
@@ -95,14 +95,26 @@ func load_cache(path: String, max_side := 4096, max_bytes := 268435456) -> Strin
     var normals := PackedVector3Array()
     rest.resize(count)
     normals.resize(count)
+    var actual_low := high
+    var actual_high := low
     for i in count * frames:
-        var p := _point(pos, i)
-        var n := _point(norm, i)
-        if not p.is_finite() or p.clamp(low, high) != p or not n.is_finite() or absf(n.length_squared() - 1) > 0.00002:
+        var x := i % width
+        var y := floori(float(i) / width)
+        var position := pos.get_pixel(x, y)
+        var normal := norm.get_pixel(x, y)
+        if position.a != 1 or normal.a != 0:
+            return "Invalid vertex animation channels"
+        var p := Vector3(position.r, position.g, position.b)
+        var n := Vector3(normal.r, normal.g, normal.b)
+        if not p.is_finite() or not n.is_finite() or absf(n.length_squared() - 1) > 0.00002:
             return "Invalid vertex animation samples"
+        actual_low = actual_low.min(p)
+        actual_high = actual_high.max(p)
         if i < count:
             rest[i] = p
             normals[i] = n
+    if actual_low != low or actual_high != high:
+        return "Deformation bounds do not match samples"
     arrays[Mesh.ARRAY_VERTEX] = rest
     arrays[Mesh.ARRAY_NORMAL] = normals
     var surface := ArrayMesh.new()
@@ -149,7 +161,7 @@ func vertex(index: int) -> Array[Vector3]:
         return []
     var a := first * ids.size() + index
     var b := second * ids.size() + index
-    var p := _point(position_image, a).lerp(_point(position_image, b), weight)
+    var p := _point(position_image, a) * (1.0 - weight) + _point(position_image, b) * weight
     var n := _point(normal_image, a)
     var mixed := n.lerp(_point(normal_image, b), weight)
     return [p, mixed.normalized() if mixed.length_squared() > 1e-12 else n]

@@ -148,7 +148,9 @@ fn sample(out: Mesh&, c: const Clip&, seconds: f32) -> bool {
         let b = hi*c.ids.len+i;
         let n = xyz(c.normals[a]);
         let mixed = lerp(n,xyz(c.normals[b]),t);
-        out.positions.push(lerp(xyz(c.positions[a]),xyz(c.positions[b]),t));
+        // A weighted sum preserves both stored endpoints even if the
+        // difference between far-apart poses loses precision or overflows.
+        out.positions.push(xyz(c.positions[a])*(1-t)+xyz(c.positions[b])*t);
         out.normals.push(if length_sq(mixed) > 1e-12 { normalize(mixed) } else { n });
     }
     true
@@ -156,7 +158,7 @@ fn sample(out: Mesh&, c: const Clip&, seconds: f32) -> bool {
 
 fn valid(c: const Clip&) -> bool {
     let n = c.ids.len;
-    if c.uvs.len != n || (c.uvs1.len > 0 && c.uvs1.len != n) ||
+    if n == 0 || c.times.len == 0 || c.uvs.len != n || (c.uvs1.len > 0 && c.uvs1.len != n) ||
        c.positions.len != n*c.times.len || c.normals.len != c.positions.len { return false; }
     for t,i in c.times {
         if !is_finite(t) || t < 0 || (i > 0 && t <= c.times[i-1]) { return false; }

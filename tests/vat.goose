@@ -56,6 +56,20 @@ fn contracts() {
     assert(vat::save(path,c).len > 0 && read_file(path,retained) && retained == data);
 }
 
+fn long_seek() {
+    var c = vat::Clip {};
+    var mesh = Mesh {};
+    plane(mesh,32,1);
+    for &p in mesh.positions { p.x += 100000000; }
+    assert(vat::record(c,mesh,0).status == vat::Status.Ok);
+    for &p in mesh.positions { p.x = (p.x-100000000)+3; }
+    assert(vat::record(c,mesh,1).status == vat::Status.Ok);
+    assert(vat::save("build/tests/vat-travel.gsvat",c) == "");
+    var out = Mesh {};
+    assert(vat::sample(out,c,1) && out.positions == mesh.positions);
+    assert(vat::sample(out,c,2) && out.positions == mesh.positions);
+}
+
 fn panel() {
     let source = sim::Cloth { columns:7,rows:5,pin_top:true,origin:v(0,2,0),down:v(0,-0.4,0.12),across:v(0.6,0,0) };
     var state = sim::ClothState {};
@@ -131,6 +145,7 @@ fn candy() {
 
 fn main() {
     contracts();
+    long_seek();
     panel();
     candy();
     print("vertex animation tests passed");
