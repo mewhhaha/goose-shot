@@ -294,6 +294,9 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
     if invalid.len > 0 { return invalid; }
     var nodes: SceneNode[>..] = [];
     let issue = node_table(s,nodes);
+    for item in s.instances {
+        if s.materials[looks::original(item)].wear_layer >= 0 { return "call wear::bake before exporting a mixed surface"; }
+    }
     if issue.len != 0 { return issue; }
     var bin: u8[>..] = [];
     var views: u8[>..] = [];

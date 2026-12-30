@@ -39,11 +39,13 @@ python3 tests/chunk_export.py
 python3 tests/channel_export.py
 python3 tests/lightmap_export.py
 python3 tests/normal_bake_export.py
+python3 tests/retopo_export.py
 python3 tests/vertex_color_export.py
 python3 tests/variant_export.py
 python3 tests/orthographic_export.py
 python3 tests/transparent_export.py
 python3 tests/roughness_export.py
+python3 tests/wear_export.py
 python3 tests/sprite_export.py
 python3 tests/ring_export.py
 python3 tests/oct_export.py

@@ -1,6 +1,7 @@
 // Public entry point. A film is a Goose function of time and parameters.
 import .mesh;
 import .cage_loops;
+import .retopo;
 import .subdivision;
 import .mesh_convert;
 import .sdf;
@@ -61,6 +62,7 @@ import .texture_io;
 import .bake_texture;
 import .baker;
 import .unwrap;
+import .wear;
 import .vat;
 
 fn linear_plate(path: const u8[:]) -> bool {
@@ -332,6 +334,7 @@ fn check_animation_pose(base: const Scene&, s: const Scene&, factors: const Mate
        s.variant_names != base.variant_names || s.variant_maps != base.variant_maps {
         return "animation changed material names or variants";
     }
+    if s.wear_layers != base.wear_layers { return "animation changed a material wear mask"; }
     if s.materials.len != base.materials.len || s.textures != base.textures || s.texels != base.texels {
         return "animation changed material or texture data";
     }

@@ -57,7 +57,7 @@ fn inputs(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> Maps {
     factors.metallic = 1;
     factors.occlusion_strength = 1;
     factors.alpha = 1;
-    let q = sample_material(s,factors,pt.uv,pt.p,pt.uv1);
+    let q = texture::from_maps(s,factors,pt.uv,pt.p,pt.uv1);
     let color = if m.unlit_base { q.emission } else { q.albedo };
     Maps { color,q.emission,q.roughness,q.metallic,q.occlusion,q.alpha }
 }
@@ -180,6 +180,7 @@ fn publish(s: Scene&, cfg: Settings, pixels: const float3[:], alpha: const float
 }
 
 fn bake_with<Paint>(s: Scene&, instance_id: i64, var cfg: Settings, var output: Material) -> const u8[:] {
+    if output.wear_layer >= 0 { return "use wear::bake for a mixed surface"; }
     // KHR_materials_unlit stores one RGBA base map. Its RGB drives
     // emission in the renderer while the same image supplies coverage.
     if output.unlit_base {
@@ -271,6 +272,7 @@ fn bake(s: Scene&, instance_id: i64, cfg: Settings = Settings {}) -> const u8[:]
     let id = s.instances[instance_id].material;
     if id < 0 || id >= s.materials.len { return "unknown bake material"; }
     let m = s.materials[id];
+    if m.wear_layer >= 0 { return "use wear::bake for a mixed surface"; }
     return bake_with(s,instance_id,cfg,m) { scene,pt,raw => raw };
 }
 

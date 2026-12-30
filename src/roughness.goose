@@ -2,8 +2,6 @@
 // Both scalar maps and existing MR or ORM images are linear data.
 import .textures;
 
-enum ScalarChannel { Red, Green, Blue, Alpha }
-
 struct finish::Image {
     width: i64 = 0, height: i64 = 0,
     pixels: const float3[:], alpha: const float3[:],

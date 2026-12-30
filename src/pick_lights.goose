@@ -107,7 +107,7 @@ fn probe_lights(out: LightReport[>..]&, s: const Scene&, tree: const Tree&,
     var lut = Energy {};
     prepare_energy(lut);
     var look = finish(m);
-    if has_finish_maps(m) { map_finish(look,swatch); }
+    if s.colors.len > 0 || has_finish_maps(m) { map_finish(look,swatch); }
     let view = view_terms(look,lut,wo,clamp(dot(normal,wo),0.00001,1.0));
     let p = Probe { pt.p,origin,normal,id,look,view,mirror,stop,panels[..] };
     for &lamp,i in s.lights {

@@ -36,7 +36,7 @@ fn retain<T>(old: T[>..]&, current: const T[:]) -> bool {
 
 fn matches(state: State&, s: const Scene&, var cfg: Render, fixed_input: bool) -> bool {
     cfg.seed = 0; // used by exposure, independent of geometry and projection
-    let maps = s.textures.len > 0;
+    let maps = s.textures.len > 0 || s.wear_layers.len > 0;
     let previous = state.ready;
     var same = previous && state.config == cfg && maps == state.has_maps && state.fixed_input == fixed_input;
     state.config = cfg;

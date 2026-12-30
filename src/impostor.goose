@@ -56,6 +56,7 @@ fn subject(dst: Scene&, src: const Scene&, group: const i32[:]) -> const u8[:] {
     var ids: i32[>..] = [];
     ids.resize(src.meshes.len,-1);
     var mesh = Mesh {};
+    dst.wear_layers.append(src.wear_layers);
     for item,i in src.instances {
         if !selected[i] || !src.materials[item.material].camera_visible { continue; }
         if ids[item.mesh] == -1 {
@@ -63,6 +64,8 @@ fn subject(dst: Scene&, src: const Scene&, group: const i32[:]) -> const u8[:] {
             if err.len > 0 { return err; }
             ids[item.mesh] = add_mesh(dst,mesh);
         }
+        let wear = src.materials[item.material].wear_layer;
+        if wear >= 0 { dst.wear_layers[wear].owner = dst.instances.len; }
         instance(dst,ids[item.mesh],item.transform,item.material);
     }
     if dst.instances.len == 0 { return "impostor needs a camera-visible subject"; }
