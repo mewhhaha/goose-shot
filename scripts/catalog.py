@@ -32,6 +32,7 @@ MODULES = {
     "ik": ("rigging", "Limit Status Result solve"),
     "interchange": ("interchange", "load_scene load_scene_at load_mesh save_scene save_animation save_mesh evaluate_nodes"),
     "scene_nodes": ("interchange", "add_node node_name node_extras find_node"),
+    "weights": ("rigging", "Correction Settings Status Report Binding transfer"),
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
             "sample swing reach Delta Morph capture morph Influence Weights pair skin SurfacePin sample_pin"),
     "sim": ("simulation", "Sphere Physics Emitter Particle particles Cloth ClothState cloth"),
@@ -40,6 +41,7 @@ MODULES = {
     "groom": ("groom", "Brush Stroke Style Dynamics Guide Knot State clear reset guide scatter solve point fibres"),
     "foliage": ("foliage", "Tree grow"),
     "fracture": ("fracture", "Piece Surface Block voronoi mesh"),
+    "rock": ("rock", "Profile Mask Info triangles build seat collider"),
     "soft": ("soft", "Config State bind solve center volume surface"),
     "water": ("water", "Drop Barrier Pool State frequency solve height surface"),
     "terrain": ("terrain", "Grid Relief Field Ground field_bytes tile_bytes build height_range sample tile"),
