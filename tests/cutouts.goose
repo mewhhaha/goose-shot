@@ -1,6 +1,6 @@
 import shot from "../src";
 
-fn check(s: Scene&) {
+fn check(s: Scene&, span: f32 = 0) {
     let mask = s.materials[0];
     assert(mask.alpha_mask && mask.alpha_cutoff == 0.5 && mask.alpha == 0.75);
     let sample = sample_material(s,mask,float2 { 0.25,0.25 },float3_0);
@@ -14,7 +14,7 @@ fn check(s: Scene&) {
     var color: float3[>..] = [];
     var depth: float3[>..] = [];
     let cfg = Render { width: 33,height: 33,spp: 1,jobs: 4,pass: Pass.Albedo };
-    s.camera = Camera { eye: v(0,0,2), aim: float3_0, fov: 90 };
+    s.camera = Camera { eye: v(0,0,2), aim: float3_0, fov: 90, ortho_height: span };
     render(s,cfg,color);
     var z = cfg;
     z.pass = Pass.Depth;
@@ -24,10 +24,11 @@ fn check(s: Scene&) {
         for x in [12,20] {
             let solid = x == y;
             let ray = camera_ray(cam,x,y);
-            let hit = trace(tree,cam.eye,ray,100.0,-1,false);
+            let origin = camera_origin(cam,x,y);
+            let hit = trace(tree,origin,ray,100.0,-1,false);
             assert(hit.id >= 0);
             assert(w.facets[hit.id].object == (if solid { 0 } else { 1 }));
-            let p = cam.eye + ray*2.0;
+            let p = origin + ray*2.0;
             let shadow = trace(tree,p-v(0,0,0.5),v(0,0,1),1.0,-1,true);
             assert((shadow.id >= 0) == solid);
             let i = y*33+x;
@@ -53,12 +54,12 @@ fn check(s: Scene&) {
     assert(color[12*33+12].y == 1);
     build_tree(tree,w,s.materials);
     prepare_masks(tree,w,s);
-    let behind = trace(tree,cam.eye,camera_ray(cam,12,12),100.0,-1,false);
+    let behind = trace(tree,camera_origin(cam,12,12),camera_ray(cam,12,12),100.0,-1,false);
     assert(behind.id >= 0 && w.facets[behind.id].object == 1);
     build_tree(tree,w);
     prepare_masks(tree,w,s);
     for x in [12,20] {
-        let p = cam.eye + camera_ray(cam,x,12)*2.0;
+        let p = camera_origin(cam,x,12) + camera_ray(cam,x,12)*2.0;
         let shadow = trace(tree,p-v(0,0,0.5),v(0,0,1),1.0,-1,true);
         assert((shadow.id >= 0) == (x == 12));
     }
@@ -95,6 +96,7 @@ fn main() {
     instance(s,id,Transform {},Material { albedo: v(1,0,0),texture: tex,alpha: 0.75,alpha_mask: true });
     instance(s,id,Transform { translation: v(0,0,-1),scale: v(2,2,1) },Material { albedo: v(0,1,0) });
     check(s);
+    check(s,4);
     for path in ["build/cutouts.glb","build/cutouts.gltf"] {
         assert(save_scene(s,path) == "");
         var other = Scene {};

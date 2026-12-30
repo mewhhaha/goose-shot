@@ -18,7 +18,7 @@ MODULES = {
                   "blend photograph orbit CameraMove move_camera pin_subject"),
     "types": ("films", "Mesh MeshRange Transform ActionRange PatternKind Pattern Texture UVSets Material Instance "
               "Camera Light Sun Scene SceneNode v at add_mesh add_material instance clear_scene"),
-    "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_ray project"),
+    "world": ("films", "unit rgb peak luminance spin point_light directional area_light View view camera_origin camera_ray project"),
     "mesh": ("modeling", "rectangle panel plane cyclorama lathe_profile lathe ring uv_sphere sphere "
              "torus cylinder box rounded_box LoftOptions loft SweepPoint sweep spline subdivide "
              "recompute_normals twist"),
@@ -30,6 +30,8 @@ MODULES = {
                  "environment_color material_color Pigment sample_material"),
     "bake_texture": ("bake_texture", "bake_texture"),
     "fit": ("interchange", "fit_camera"),
+    "bone": ("bones", "Bone Landmark Model Frame Capsule add find attach point local_frame frame capsule closest clearance surface draw inspect"),
+    "arm": ("bones", "Shape Rig build pose"),
     "character_model": ("characters", "Diagnostic Text Node Span Part Change Property Track Sample Clip Model label names target_names find instantiate"),
     "character": ("characters", "load"),
     "character_tracks": ("characters", "sample"),

@@ -40,6 +40,7 @@ struct Options {
     qa_settings: qa::Settings = qa::Settings {},
     picked: bool = false, pick_lights: bool = false, x: i64 = 0, y: i64 = 0,
     aperture: f32 = -1.0,
+    ortho_height: f32 = -1.0,
     shutter: f32 = 0.0, temporal: i64 = 1,
     lint: bool = false, scout: bool = false, quiet: bool = false, pipe: bool = false,
     progress: bool = false, json_output: bool = false,
@@ -98,6 +99,7 @@ fn help(spec: const Film&) {
     print("  --pass NAME         beauty, depth, normal, geometric, position, albedo,");
     print("                      roughness, metallic, emission, object or uv");
     print("  --depth-range D     Distance mapped to black in a display depth image");
+    print("  --ortho HEIGHT      Vertical span in world units, zero for perspective");
     print("  --aperture R        Lens radius, zero for pinhole");
     print("  --shutter DEG       Motion blur over a fraction of a frame, 0 to 360");
     print("  --temporal N        Time samples across the shutter");
@@ -422,6 +424,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--jobs" { r.jobs = integer(value, 1, 64); }
         else if key == "--seed" { r.seed = integer(value, 0, 4294967295) as u32; }
         else if key == "--depth-range" { r.depth_range = decimal(value, 0.000001, 1.0e15); }
+        else if key == "--ortho" { opt.ortho_height = decimal(value,0.0,1.0e12); }
         else if key == "--aperture" { opt.aperture = decimal(value, 0.0, 100000.0); }
         else if key == "--exposure" { spec.grade.exposure = decimal(value, 0.0, 1.0e6); }
         else if key == "--denoise" { spec.grade.denoise = decimal(value, 0.0, 1.0); strength_chosen = true; }

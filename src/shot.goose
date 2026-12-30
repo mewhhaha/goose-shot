@@ -5,6 +5,7 @@ import .sim;
 import .events;
 import .body_binding;
 import .rig;
+import .arm;
 import .rig_export;
 import .character;
 import .retarget;
@@ -241,6 +242,7 @@ fn draw_pose<Draw>(s: Scene&, spec: const Film&, opt: const Options&, model: con
             split-model.textures.len, split, s.textures.len, model.texels, overrides.texels
         };
     }
+    if opt.ortho_height >= 0.0 { s.camera.ortho_height = opt.ortho_height; }
     if opt.aperture >= 0.0 { s.camera.aperture = opt.aperture; }
     let err = if shared { validate_pose(s) } else { validate(s) };
     if err.len > 0 { fail_pose(err,number,step,opt.temporal); }

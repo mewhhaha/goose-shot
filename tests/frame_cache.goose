@@ -41,6 +41,15 @@ fn main() {
     compare(cache,s,cfg,project_only);
     s.camera.blades = 5;
     compare(cache,s,cfg,project_only);
+    // An orthographic exposure uses a fixed edge plan even with an open
+    // aperture. Rebuild only that plan as the span or projection changes.
+    s.camera.ortho_height = 2.5;
+    compare(cache,s,cfg,project_only);
+    compare(cache,s,cfg,keep,Window { 11,7,48,30 });
+    s.camera.ortho_height = 1.3;
+    compare(cache,s,cfg,project_only);
+    s.camera.ortho_height = 0;
+    compare(cache,s,cfg,project_only);
     s.camera.aperture = 0.0;
     compare(cache,s,cfg,project_only);
     compare(cache,s,cfg,keep);
@@ -96,6 +105,11 @@ fn main() {
     cfg.pass = Pass.Depth;
     compare(cache,s,cfg,rebuild);
     s.camera.fov = 42.0;
+    compare(cache,s,cfg,project_only);
+    s.camera.ortho_height = 1.9;
+    compare(cache,s,cfg,project_only);
+    compare(cache,s,cfg,keep);
+    s.camera.ortho_height = 0;
     compare(cache,s,cfg,project_only);
     cfg.pass = Pass.UV;
     compare(cache,s,cfg,rebuild);

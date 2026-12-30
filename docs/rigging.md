@@ -20,6 +20,8 @@ For crossfades, masked gestures and additive motion, see [Mix joint actions](act
 
 See [Retarget motion and plant feet](retarget.md) for characters with different proportions.
 
+See [Bones, axes and moving landmarks](bones.md) for a mirrored arm study.
+
 ## Pose a chain
 
 Importing `shot` includes the `rig` namespace. Add each parent before its

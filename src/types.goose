@@ -108,6 +108,7 @@ struct Camera {
     blades: i32 = 0, // 0 for a disk or 3–64 for an inscribed regular polygon
     blade_angle_deg: f32 = 0.0, // first vertex, from camera right toward up
     anamorphic_squeeze: f32 = 1.0, // divide the pupil's horizontal extent by this
+    ortho_height: f32 = 0.0, // vertical span in scene units, zero selects perspective
 }
 
 struct Sun {
