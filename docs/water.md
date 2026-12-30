@@ -17,6 +17,7 @@ grid. Use it for small waves, reflections and the motion of floating props.
 It assumes constant resting depth and small displacements. It cannot model
 breaking waves, horizontal flow or submerged objects displacing water.
 Use the [whitewater effect](splash.md) to add impact spray and foam.
+Use [3D liquid parcels](liquid.md) for a measured pour or a moving cup.
 
 ```goose
 import shot from "../src";
