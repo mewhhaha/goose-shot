@@ -44,6 +44,11 @@ fn check_weights() {
     assert(rig::attach(s,actor,mesh,weights,-1,"Bad") != "");
     assert(rig::attach(s,actor,mesh,weights,material,"") != "");
     assert(rig::attach(s,actor,mesh,weights,material,"Bad",1) != "");
+    let start = s.nodes[first].start;
+    let saved = s.node_text[start];
+    s.node_text[start] = 0xff;
+    assert(rig::attach(s,actor,mesh,weights,material,"Bad") != "");
+    s.node_text[start] = saved;
     mesh.faces[0].z = 3;
     assert(rig::attach(s,actor,mesh,weights,material,"Bad") != "");
     mesh.faces[0].z = 2;
@@ -60,7 +65,7 @@ fn check_weights() {
 fn outfit(s: Scene&, turn: f32, change: i32 = 0, second: bool = false) {
     var actor = rig::Skeleton {};
     let origin = v(0,1,-0.81);
-    let first = actor_nodes(s,actor,turn,origin);
+    let first = actor_nodes(s,actor,turn,if change == 8 { origin+v(0,0.1,0) } else { origin });
     let fabric = add_material(s,Material { albedo: v(0.7,0.1,0.4) });
     let edge = add_material(s,Material { albedo: v(0.1,0.5,0.7) });
     for side in 2 {
@@ -204,7 +209,7 @@ fn other_tracks() {
 
 fn main() {
     if args().len > 1 {
-        film(Film { title: "Mixed surfaces",frames: 3,fps: 2,params: [Param { "change",0,0,7 }],
+        film(Film { title: "Mixed surfaces",frames: 3,fps: 2,params: [Param { "change",0,0,8 }],
                     render: Render { width: 128,height: 128,spp: 1,jobs: 1 } },draw);
         return;
     }

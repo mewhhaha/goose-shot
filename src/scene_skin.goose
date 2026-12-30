@@ -96,7 +96,8 @@ fn attach(s: Scene&, actor: const Skeleton&, rest: const Mesh&, weights: const W
         if error != "" { return error; }
         let n .= s.nodes[first_joint+i];
         let parent = if j.parent < 0 { -1 } else { first_joint+j.parent };
-        if n.parent != parent || n.name_len == 0 { return "skin needs named nodes in skeleton order"; }
+        if n.parent != parent || !asset::check_range(n.start,n.name_len,s.node_text.len) ||
+           !events::valid_text(node_name(s,first_joint+i)) { return "skin needs named nodes in skeleton order"; }
         if !asset::valid_transform(Transform { j.delta.translation,j.delta.rotation }) { return "invalid rig delta"; }
         let pose = combine(j.bind,j.delta);
         if n.local != (Transform { pose.translation,pose.rotation }) { return "skin joint node does not match rig pose"; }
@@ -105,6 +106,7 @@ fn attach(s: Scene&, actor: const Skeleton&, rest: const Mesh&, weights: const W
     for p,i in s.palettes {
         if first_joint >= p.first_joint+p.count || p.first_joint >= first_joint+count { continue; }
         if first_joint != p.first_joint || count != p.count ||
+           !asset::check_range(p.first_inverse,p.count,s.inverse_binds.len) ||
            inverse[..] != s.inverse_binds[p.first_inverse..p.first_inverse+p.count] {
             return "skin joint ranges overlap or disagree on bind pose";
         }

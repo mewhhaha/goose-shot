@@ -217,11 +217,6 @@ root struct Scene {
     nodes: SceneNode[>..] = [],
     node_text: u8[>..] = [],
     rig_text: u8[>..] = [],
-    palettes: rig::Palette[>..] = [],
-    inverse_binds: float4x4[>..] = [],
-    attachments: rig::Attachment[>..] = [],
-    bind_vertices: rig::BindVertex[>..] = [],
-    bind_faces: int3[>..] = [],
     cameras: cutscene::Lens[>..] = [],
     punctual: cutscene::Lamp[>..] = [],
     require_punctual: bool = false,
@@ -257,6 +252,11 @@ root struct Scene {
     environment_rotation: f32 = 0.0, // radians about +Y
     environment_strength: f32 = 1.0,
     file_images: FileImages = FileImages.None,
+    palettes: rig::Palette[>..] = [],
+    inverse_binds: float4x4[>..] = [],
+    attachments: rig::Attachment[>..] = [],
+    bind_vertices: rig::BindVertex[>..] = [],
+    bind_faces: int3[>..] = [],
 }
 
 fn image_pixels(s: const Scene&, index: i64) -> const float3[:] {

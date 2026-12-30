@@ -370,7 +370,7 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
         if skin.inverse.len > 0 || shapes.targets.len > 0 {
             return "scene skins cannot be combined with a standalone rig or morph clip";
         }
-        let err = bind_geometry(s,bind,skins,clip,curves);
+        let err = bind_geometry(s,bind,skins,nodes,clip,curves);
         if err != "" { return err; }
     }
     let written = if attached { geometry(bind,bin,views,acc) } else { geometry(s,bin,views,acc) };

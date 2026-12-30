@@ -101,7 +101,7 @@ def check(tmp):
     keep = tmp / "keep.glb"
     keep.write_bytes(b"existing")
     for mode, error in enumerate(["skin binding", "skin binding", "mesh data", "after rig::attach",
-                                  "after rig::attach", "scene hierarchy", "mesh data"], 1):
+                                  "after rig::attach", "scene hierarchy", "mesh data", "skin binding"], 1):
         run("--set", f"change={mode}", "--export-animation", keep, error=error)
         assert keep.read_bytes() == b"existing"
 

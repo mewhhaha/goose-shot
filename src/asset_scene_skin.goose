@@ -91,7 +91,7 @@ fn check_animation_geometry(base: const Scene&, s: const Scene&) -> const u8[:] 
 // Build only geometry streams for the writer. Static saves and renderers
 // continue to see the posed scene, even after an animated export.
 fn bind_geometry(s: const Scene&, bind: Scene&, skins: SceneSkins&,
-                 clip: TransformClip, curves: const CurveTrack[:]) -> const u8[:] {
+                 nodes: const SceneNode[:], clip: TransformClip, curves: const CurveTrack[:]) -> const u8[:] {
     bind.meshes.append(s.meshes);
     bind.positions.append(s.positions);
     bind.normals.append(s.normals);
@@ -102,7 +102,9 @@ fn bind_geometry(s: const Scene&, bind: Scene&, skins: SceneSkins&,
     skins.attributes.resize(s.meshes.len,-1);
     var placements: i64[>..] = [];
     placements.resize(s.meshes.len,0);
-    for item in s.instances { placements[item.mesh]++; }
+    for &node in nodes {
+        if node.instance_id >= 0 { placements[export_instance(s,node).mesh]++; }
+    }
     var roots: bool[>..] = [];
     roots.resize(s.nodes.len,false);
     for a in s.attachments {
@@ -128,7 +130,7 @@ fn bind_geometry(s: const Scene&, bind: Scene&, skins: SceneSkins&,
     for &track in curves {
         if track.node < roots.len && roots[track.node] { return "animate the skin joints instead of the mesh node"; }
     }
-    for target in clip.targets {
+    for &target in clip.targets {
         if target.node < roots.len && roots[target.node] { return "animate the skin joints instead of the mesh node"; }
     }
     ""
