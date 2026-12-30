@@ -55,6 +55,9 @@ MODULES = {
     "asset_curves": ("interchange", "Interpolation CurveTrack"),
     "scene_nodes": ("interchange", "add_node node_name node_extras find_node"),
     "weights": ("rigging", "Correction Settings Status Report Binding transfer"),
+    "skin_bind": ("skin", "Paint Settings Status Report Basis Pin Binding bind bytes"),
+    "skin": ("skin", "Driver Change Target response sculpt deform"),
+    "arm_limb": ("skin", "Layout elbow_v limb crease padding cover"),
     "viseme": ("dialogue", "Diagnostic Cue Track Rule Timing Performance parse load bind sample drive"),
     "rig_export": ("interchange", "save_rig save_rig_sets"),
     "rig": ("rigging", "Pose Joint Skeleton combine joint evaluate reset place orient interpolate "
