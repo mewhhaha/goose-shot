@@ -17,7 +17,16 @@ the source, `src/`, `SHOT_CPU` and `SHOT_DEBUG` for top-level examples
 that import only Shot. For nested examples, films with more imports and
 explicit file paths, Goose checks dependencies on each run using its
 incremental cache. This picks up edits even to modules imported by a
-shared study. If the Wasm bytes, wtime compiler, flags and last executable
+shared study.
+
+The launcher keeps Goose's compiled Wasm cache in `build/.goosew/`
+under the working directory. Delete that directory to reclaim space,
+use `SHOT_WASM_CACHE=/path/to/cache` to move it, or set
+`SHOT_WASM_CACHE=` to skip this cache. `scripts/build` uses it only
+when a cache directory is specified. [Asset manifests](assets.md)
+have separate dependency receipts and compiled films.
+
+If the Wasm bytes, wtime compiler, flags and last executable
 still match, `scripts/build` reuses that executable. Delete its `.aot`
 sidecar and run `./goose-shot build FILM` to force a fresh native compilation.
 

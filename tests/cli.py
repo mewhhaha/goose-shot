@@ -142,8 +142,11 @@ def check_example_imports(tmp):
     (examples / "outside.goose").symlink_to(values)
     (examples / "link").symlink_to(project / "studies", target_is_directory=True)
 
-    def launch(*args, **kwargs):
-        return sp.run(["./goose-shot", *args], cwd=project, capture_output=True, **kwargs)
+    defaults = os.environ.copy()
+    defaults.pop("SHOT_WASM_CACHE", None)
+
+    def launch(*args, env=defaults, **kwargs):
+        return sp.run(["./goose-shot", *args], cwd=project, capture_output=True, env=env, **kwargs)
 
     assert launch("list", check=True).stdout.splitlines() == [b"game/scene", b"shared", b"simple"]
     for bad in ("", "../studies/values", "game/../simple", "game//scene", "game/./scene",
@@ -155,11 +158,37 @@ def check_example_imports(tmp):
     assert launch("simple", env=dict(os.environ, GOOSEW="no-compiler"), check=True).stdout.strip() == b"Film"
     for name in ("game/scene", "shared"):
         assert launch(name, check=True).stdout.strip() == b"Filmone"
+    cache = project / "build/.goosew"
+    assert cache.is_dir() and any(cache.iterdir())
+    exe = project / "build/scene"
+    native = exe.read_bytes()
+    wasm = exe.with_suffix(".wasm").read_bytes()
+    stamp = exe.stat().st_ino
+    exe.with_suffix(".wasm").unlink()
+    assert launch("game/scene", check=True).stdout.strip() == b"Filmone"
+    assert exe.with_suffix(".wasm").read_bytes() == wasm and exe.stat().st_ino == stamp
+    # Same size and timestamp, different contents in a transitive import.
+    saved = values.stat().st_mtime_ns
     values.write_text('fn value() -> const u8[:] { "two" }\n')
+    os.utime(values, ns=(saved, saved))
     for name in ("game/scene", "shared"):
         assert launch(name, check=True).stdout.strip() == b"Filmtwo"
+    assert exe.read_bytes() != native
+    # Verify both an embedded input and a cache path containing spaces.
+    words = values.parent / "words.txt"
+    words.write_text("red")
+    values.write_text('let words = embed_file("words.txt");\nfn value() -> const u8[:] { words }\n')
+    other = project / "second cache"
+    env = dict(os.environ, SHOT_WASM_CACHE=str(other))
+    assert launch("game/scene", env=env, check=True).stdout.strip() == b"Filmred"
+    assert other.is_dir() and any(other.iterdir())
+    words.write_text("tan")
+    assert launch("game/scene", env=env, check=True).stdout.strip() == b"Filmtan"
+    shutil.rmtree(cache)
+    assert launch("game/scene", env=dict(defaults, SHOT_WASM_CACHE=""), check=True).stdout.strip() == b"Filmtan"
+    assert not cache.exists()
     values.unlink()
-    assert launch("game/scene").returncode != 0
+    assert launch("game/scene", env=env).returncode != 0
     (project / "src/shot.goose").unlink()
     assert launch("simple").returncode != 0
 

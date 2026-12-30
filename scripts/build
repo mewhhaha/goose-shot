@@ -17,7 +17,14 @@ esac
 src=${1:-examples/celadon.goose}
 flags=()
 if [[ ${SHOT_DEBUG:-0} == 1 ]]; then flags+=(--debug); fi
-if [[ -n ${SHOT_DEPS_FILE:-} ]]; then flags+=(--wasm-deps "$SHOT_DEPS_FILE"); fi
+if [[ -n ${SHOT_DEPS_FILE:-} ]]; then
+    # Manifest builds need a fresh report of all files read by the
+    # compiler. They already keep a separate cache of compiled films.
+    flags+=(--wasm-deps "$SHOT_DEPS_FILE")
+elif [[ -n ${SHOT_WASM_CACHE:-} ]]; then
+    mkdir -p -- "$SHOT_WASM_CACHE"
+    flags+=(--cache-dir "$SHOT_WASM_CACHE")
+fi
 out=${2:-build/$(basename -- "$src" .goose)}
 mkdir -p "$(dirname "$out")"
 tmp=$(mktemp -d "$(dirname "$out")/.shot.XXXXXXXX")

@@ -24,16 +24,9 @@ cp -R src "$output/src"
 
 # Supply a private, initially empty compiler cache to scripts/build. Leave
 # its optimization flags, Wasm output and wtime AOT invocation unchanged.
-export POTTERY_CACHE="$PWD/$output/cache"
-export POTTERY_COMPILER=${GOOSEW:-goosew}
-export GOOSEW="$PWD/$output/compile"
-mkdir "$POTTERY_CACHE"
-trap 'rm -rf -- "$POTTERY_CACHE"' EXIT
-cat > "$GOOSEW" <<'SH'
-#!/usr/bin/env bash
-exec "$POTTERY_COMPILER" "$@" --cache-dir "$POTTERY_CACHE" --no-daemon
-SH
-chmod +x "$GOOSEW"
+export SHOT_WASM_CACHE="$PWD/$output/cache"
+export GOOSEW_DAEMON=0
+trap 'rm -rf -- "$SHOT_WASM_CACHE"' EXIT
 
 echo "output $output"
 echo "size $size, jobs $jobs"
