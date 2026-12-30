@@ -2,6 +2,7 @@
 import .mesh;
 import .sdf;
 import .sim;
+import .events;
 import .body_binding;
 import .rig;
 import .ik;

@@ -24,7 +24,7 @@ fn main() {
 | `load_scene(scene, path)` | Replace geometry, materials, model textures and object placements. Keep the existing camera, lighting, environment map and exposure. |
 | `load_scene_at(scene, path, clip, time)` | Sample glTF or GLB transforms, morph weights and skinned meshes at a given time in seconds. |
 | `save_scene(scene, path)` | Write the current modeled objects and their placements. |
-| `save_animation(scene, path, times, poses)` | [Write sampled transforms](#export-a-transform-animation) as one GLB or glTF clip. |
+| `save_animation(scene, path, times, poses, name = "")` | [Write sampled transforms](#export-a-transform-animation) as one optionally named GLB or glTF clip. |
 | `load_mesh(mesh, path)` | Flatten the selected scene into one indexed mesh in world coordinates. |
 | `extract_mesh(mesh, scene, item)` | [Copy one part](modeling.md#extract-and-combine-parts) in world space, or pass `item.mesh` for local coordinates. |
 | `save_mesh(mesh, path)` | Write a mesh at the origin with a default material. |
@@ -193,6 +193,9 @@ the animation tracks. `load_scene` and `load_mesh` always use the authored
 node transforms and ignore animation.
 
 ### Export a transform animation
+
+For footsteps and hit windows, export a [gameplay event companion](events.md)
+using the same starting frame, last frame and playback rate.
 
 Capture the moving objects in a film with `--export-animation`. The output is
 one GLB or an embedded glTF file containing the meshes, materials and one
