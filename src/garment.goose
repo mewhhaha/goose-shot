@@ -25,6 +25,14 @@ fn predict(s: State&) {
     let cfg = s.settings;
     let dt: f32 = 1.0/cfg.hz;
     let travel = dt/(1+cfg.fabric.damping*dt);
+    // A changed tick rate rescales compliance once. A reset must keep
+    // the assigned material and any point loads intact.
+    if s.weave_hz > 0 && s.weave_hz != cfg.hz {
+        let scale: f32 = (cfg.hz*cfg.hz)*1.0/(s.weave_hz*s.weave_hz);
+        for &t in s.threads { t.alpha *= scale; }
+        for &h in s.hinges { h.alpha *= scale; }
+        s.weave_hz = cfg.hz;
+    }
     for &t in s.threads { t.lambda = float3_0; }
     for &h in s.hinges { h.lambda = 0; }
     for &p,i in s.particles {

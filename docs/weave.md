@@ -65,7 +65,8 @@ direction returns `Status.BadGrain` and the offending face index. A
 failed assignment preserves the previous material and simulation. The
 optional `add_load` splits a total mass in kilograms equally among
 distinct free particles. It accepts render indices before the first tick.
-A welded duplicate or a fixed point fails validation.
+A welded duplicate, a fixed point or a payload too small to change the
+stored masses fails validation.
 
 ## Material starting points
 
@@ -89,7 +90,9 @@ extension. The shear value is dimensionless and signed. For an axial or
 shear stiffness K and rest area A, the compliance term is
 `hz²/(K*A)`. Hinges use `hz²*span/(bend*edge_length)` where span is the
 sum of the two rest altitudes divided by three. Multipliers accumulate
-across solver passes within the tick.
+across solver passes within the tick. To compare rates on the same
+material, reset the cloth before changing `cloth.settings.hz`. The next
+prediction rescales the compliance terms without losing point loads.
 
 Finite passes still affect the response. A fine mesh carrying a large
 point load can stretch more because a correction needs to propagate

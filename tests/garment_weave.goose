@@ -26,6 +26,10 @@ fn coordinates() {
     let v0 = affine(v(0,1,0),false);
     let u0 = affine(v(1,0,0),false);
     let explicit = affine(v(0,0.1,-1),true);
+    for scale in [1.0e-27 as f32,1.0e27] {
+        assert(affine(v(0,scale,0),false) == v0);
+        assert(affine(v(scale,0,0),true) == u0);
+    }
     assert(abs(v0.warp-(sqrt(1.15*1.15+0.2*0.2)-1)) < 1e-5);
     assert(abs(v0.weft-0.04) < 1e-5 && abs(abs(v0.shear)-0.208) < 1e-5);
     assert(abs(v0.weft-u0.warp) < 1e-5 && abs(v0.warp-u0.weft) < 1e-5);
@@ -53,6 +57,8 @@ fn coordinates() {
     assert(garment::add_load(s,repeated,0.1).status == garment::Status.BadPin && s.mass == previous);
     let payload: i32[2] = [1,2];
     let mass = s.particles[1].mass;
+    assert(garment::add_load(s,payload,1e-12).status == garment::Status.BadMotion);
+    assert(s.mass == previous && s.particles[1].mass == mass && s.generation == base);
     assert(garment::add_load(s,payload,0.1).status == garment::Status.Ok);
     assert(abs(s.particles[1].mass-mass-0.05) < 1e-6 && abs(s.mass-previous-0.1) < 1e-6);
     assert(garment::step(s).status == garment::Status.Ok);
@@ -86,6 +92,21 @@ fn bending() {
         assert(distance(s.work[3],mesh.positions[3]) < start*0.93);
         for id in fixed { assert(s.work[id] == mesh.positions[id]); }
     }
+}
+
+fn rates() {
+    var changed = garment::State {};
+    var fresh = garment::State {};
+    let fabric = garment::woven();
+    let grain = v(0,1,0);
+    swatch::prepare(changed,2,true,grain,fabric,0.024,120);
+    swatch::prepare(fresh,2,true,grain,fabric,0.024,240);
+    assert(garment::step(changed).status == garment::Status.Ok);
+    garment::reset(changed);
+    changed.settings.hz = 240;
+    assert(garment::solve(changed,0.25).status == garment::Status.Ok);
+    assert(garment::solve(fresh,0.25).status == garment::Status.Ok);
+    assert(changed.mass == fresh.mass && changed.sample == fresh.sample);
 }
 
 fn loads() {
@@ -130,6 +151,7 @@ fn sweep() {
 fn main() {
     coordinates();
     bending();
+    rates();
     loads();
     sweep();
     print("woven garment tests passed");

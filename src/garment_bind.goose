@@ -64,6 +64,7 @@ root struct State {
     bends: Bend[>..] = [],
     threads: Thread[>..] = [],
     hinges: Hinge[>..] = [],
+    weave_hz: i64 = 0,          // rate used to scale XPBD compliance
     stitches: Stitch[>..] = [],
     faces: int3[>..] = [],       // particle triangles
     indices: i32[>..] = [],      // render vertex -> particle
@@ -334,6 +335,7 @@ fn bind(out: State&, rest: const Mesh&, settings: Settings = Settings {},
     out.edges.append(s.edges);
     out.threads.clear();
     out.hinges.clear();
+    out.weave_hz = 0;
     out.bends.clear();
     out.bends.append(s.bends);
     out.stitches.clear();

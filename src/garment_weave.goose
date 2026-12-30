@@ -11,9 +11,14 @@ fn valid_weave(w: Weave) -> bool {
 
 fn grain_axis(g: Grain, ab: float3, ac: float3, n: float3,
               a: float2, b: float2, c: float2) -> float3 {
-    if !mesh_positive(length_sq(g.direction)) { return float3_0; }
+    // Grain specifies a direction. Its magnitude should neither overflow
+    // length_sq nor turn a nonzero vector into a zero-length axis.
+    let d = g.direction;
+    let size = max(abs(d.x),max(abs(d.y),abs(d.z)));
+    if !mesh_finite(d) || size == 0 { return float3_0; }
+    let direction = d/size;
     if g.space == GrainSpace.Model {
-        let axis = normalize(g.direction);
+        let axis = normalize(direction);
         let tangent = axis-n*dot(axis,n);
         if length_sq(tangent) < 1e-12 { return float3_0; }
         return normalize(tangent);
@@ -23,8 +28,8 @@ fn grain_axis(g: Grain, ab: float3, ac: float3, n: float3,
     let v0 = c-a;
     let det = u.x*v0.y-u.y*v0.x;
     if !is_finite(det) || abs(det) <= 1e-6*length(u)*length(v0) { return float3_0; }
-    let x = (v0.y*g.direction.x-v0.x*g.direction.y)/det;
-    let y = (u.x*g.direction.y-u.y*g.direction.x)/det;
+    let x = (v0.y*direction.x-v0.x*direction.y)/det;
+    let y = (u.x*direction.y-u.y*direction.x)/det;
     mesh_unit(ab*x+ac*y,float3_0)
 }
 
@@ -97,6 +102,7 @@ fn weave(s: State&, fabric: Weave, grain: Grain = Grain {}, field: const Grain[:
     s.threads.append(threads);
     s.hinges.clear();
     s.hinges.append(hinges);
+    s.weave_hz = s.settings.hz;
     s.mass = total;
     for &p,i in s.particles { p.mass = masses[i]; p.inverse = 1.0/masses[i]; }
     s.settings.fabric.density = fabric.density;
@@ -108,7 +114,8 @@ fn weave(s: State&, fabric: Weave, grain: Grain = Grain {}, field: const Grain[:
 // Distribute a total payload, in kilograms, over distinct free particles.
 // Add loads after assigning the material and before starting motion.
 fn add_load(s: State&, vertices: const i32[:], kg: f32) -> Report {
-    if s.tick != 0 || !mesh_positive(kg) || vertices.len == 0 || !mesh_positive(s.mass+kg) {
+    if s.tick != 0 || !mesh_positive(kg) || vertices.len == 0 ||
+       !mesh_positive(s.mass+kg) || s.mass+kg <= s.mass {
         return Report { Status.BadMotion };
     }
     let portion = kg/vertices.len;
@@ -119,6 +126,8 @@ fn add_load(s: State&, vertices: const i32[:], kg: f32) -> Report {
         if id < 0 || id >= s.indices.len { return Report { Status.BadPin,id }; }
         let j = s.indices[id];
         if seen[j] || s.particles[j].fixed { return Report { Status.BadPin,id }; }
+        let mass = s.particles[j].mass;
+        if mass+portion <= mass || !mesh_positive(mass+portion) { return Report { Status.BadMotion,id }; }
         seen[j] = true;
     }
     for id in vertices {
