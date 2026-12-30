@@ -89,10 +89,10 @@ to the server arguments and restart the session. This enables `shot_edit`.
    A stale hash, ambiguous match, failed compile or failed lint leaves
    the original film intact. Re-read before revising a stale edit.
 4. Call `shot_describe` again to confirm the new default. Review a new
-   preview. The live rim shader requires `"glow":0` in the export
-   `settings` for standard GLB output. Set it in the manifest's `params`
-   too when packaging the edited film as a model. Check the exported
-   result in its target engine.
+   preview. To export a standard GLB, disable the live rim shader with
+   `"settings":{"glow":0}`. When packaging the edited film as a model, use
+   `"params":{"glow":0}` in its manifest entry. Check the exported result
+   in its target engine.
 
 ## Protocol and limits
 
