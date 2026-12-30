@@ -1,0 +1,195 @@
+import shot from "../src";
+import binary;
+
+struct Peaks {
+    angle: f32 = 0,
+    dip: f32 = 0,
+    gain: f32 = 1,
+    slip: f32 = 0,
+    residual: f32 = 0,
+}
+
+fn take(shape: quad::Shape, effort: gait::Effort, slope: float2 = float2_0, mode: i32 = 0) -> Peaks {
+    var s = rig::Skeleton {};
+    let ids,error = quad::build(s,shape);
+    assert(error == "");
+    var a = gait::walk(shape);
+    var b = gait::trot(shape);
+    a.slope = slope;
+    b.slope = slope;
+    let h = shape.fore.height;
+    let sign: f32 = if effort.impact > 0 { 1 } else { -1 };
+    let normal = normalize(v(-slope.x,1,-slope.y));
+    var totals = Peaks {};
+    var anchors: float3[4] = [float3_0;4];
+    var planted: bool[4] = [false;4];
+    var contacts: i32 = 0;
+    for k in 241 {
+        let t: f32 = k/60.0;
+        let gait_pose = if mode == 1 { gait::pose(s,ids,shape,t,a) }
+                        else if mode == 2 { gait::pose(s,ids,shape,t,b) }
+                        else { gait::transition(s,ids,shape,t,a,b,1.3,1.25) };
+        assert(gait_pose.message == "" && !gait_pose.limited);
+        let spine = s.joints[ids.spine].delta.rotation;
+        let chest = s.joints[ids.chest].world.translation;
+        let blade = s.joints[ids.legs[0].root].world.translation;
+        let r = gait::absorb(s,ids,shape,gait_pose,t,effort);
+        if r.message != "" { abort(r.message); }
+        assert(r.angle >= -0.15 && r.angle <= 0.22 && r.angle == r.motor.angle*r.gain);
+        assert(r.gain >= 0 && r.gain <= 1 && (r.gain == 1 || r.limited));
+        assert(r.activation >= 0 && r.activation <= 1 && r.saturated == r.motor.saturated);
+        assert(abs(r.activation-abs(r.motor.torque)/r.capacity) < 1e-5);
+        assert(abs(r.moment-r.impulse*shape.length*0.5) <= 1e-5*abs(r.moment));
+        assert(r.residual < 1e-5*h);
+        if t < effort.hit_time { assert(r.activation == 0 && r.angle == 0); }
+        if t == effort.hit_time {
+            assert(r.saturated && r.activation == 1 && r.angle == 0);
+            assert(abs(r.motor.velocity-r.moment/r.motor.inertia) < 1e-5);
+            assert(r.motor.torque*sign < 0 && r.motor.velocity*sign > 0);
+        }
+        let expected = mul(spine,spin(v(1,0,0),r.angle));
+        assert(length(expected-s.joints[ids.spine].delta.rotation) < 1e-5);
+        let dip = dot(chest-s.joints[ids.chest].world.translation,normal)*sign;
+        let drop = dot(blade-s.joints[ids.legs[0].root].world.translation,normal)*sign;
+        if r.angle*sign > 0.01 { assert(dip > 0 && drop > 0); }
+        totals.angle = max(totals.angle,r.angle*sign);
+        totals.dip = max(totals.dip,dip/h);
+        totals.gain = min(totals.gain,r.gain);
+        totals.residual = max(totals.residual,r.residual);
+        for f,i in r.feet {
+            let leg = if i < 2 { shape.fore } else { shape.hind };
+            let foot = s.joints[ids.legs[i].foot].world;
+            let toe = foot.translation+rotate(foot.rotation,v(0,-leg.sole,0));
+            assert(f.target == gait_pose.feet[i].target && f.rotation == gait_pose.feet[i].rotation);
+            assert(distance(foot.translation,f.target) == f.residual && f.residual <= r.residual);
+            assert(abs(dot(foot.rotation,f.rotation)) > 0.99999);
+            if f.planted {
+                if !planted[i] { anchors[i] = toe; }
+                if t >= effort.hit_time && t < effort.hit_time+0.2 { contacts += 1; }
+                totals.slip = max(totals.slip,distance(anchors[i],toe));
+                assert(distance(toe,f.ground) < 1e-5*h && abs(dot(normal,toe-shape.origin)) < 1e-5*h);
+            }
+            planted[i] = f.planted;
+        }
+        if k == 240 { assert(abs(r.angle) < 0.001); }
+    }
+    assert(contacts > 4 && totals.slip < 1e-5*h);
+    print("height ",h,", strength ",effort.strength,", impact ",effort.impact,
+          ", peak ",totals.angle," rad, minimum gain ",totals.gain,", slip ",totals.slip," m");
+    totals
+}
+
+fn control() {
+    var s = rig::Skeleton {};
+    let shape = quad::dog();
+    let ids,error = quad::build(s,shape);
+    assert(error == "");
+    let mode = gait::walk(shape);
+    let e = gait::Effort { impact:0.73,hit_time:1.452,mass:23 };
+    for t in [1.4519 as f32,1.452,1.72] {
+        let pose = gait::pose(s,ids,shape,t,mode);
+        var before: rig::Joint[>..] = [];
+        before.append(s.joints);
+        let idle = gait::absorb(s,ids,shape,pose,t);
+        assert(idle.message == "" && idle.activation == 0 && idle.angle == 0 && s.joints == before);
+        let active = gait::absorb(s,ids,shape,pose,t,e);
+        assert(active.message == "" && active.mass == 23);
+        if t <= e.hit_time { assert(s.joints == before && active.angle == 0); }
+        if t == e.hit_time { assert(active.motor.velocity > 0); }
+        if t > e.hit_time { assert(s.joints != before); }
+    }
+    let pose = gait::pose(s,ids,shape,1.61,mode);
+    let first = gait::absorb(s,ids,shape,pose,1.61,e);
+    var target: rig::Joint[>..] = [];
+    target.append(s.joints);
+    for t in [3 as f32,0.2,1.452,1.48,2.1,1.44] {
+        let seek = gait::pose(s,ids,shape,t,mode);
+        assert(gait::absorb(s,ids,shape,seek,t,e).message == "");
+        let repeat = gait::pose(s,ids,shape,1.61,mode);
+        let next = gait::absorb(s,ids,shape,repeat,1.61,e);
+        assert(first == next && target == s.joints);
+    }
+    var heavy = e;
+    heavy.mass = 46;
+    let again = gait::pose(s,ids,shape,1.61,mode);
+    let loaded = gait::absorb(s,ids,shape,again,1.61,heavy);
+    assert(loaded.impulse == 2*first.impulse && loaded.capacity == 2*first.capacity);
+    assert(loaded.motor.inertia == 2*first.motor.inertia && loaded.angle == first.angle);
+}
+
+fn stops(shape: quad::Shape) {
+    var s = rig::Skeleton {};
+    let ids,error = quad::build(s,shape);
+    assert(error == "");
+    let walk = gait::walk(shape);
+    let e = gait::Effort { impact:1,hit_time:0,strength:0.2,brace:0 };
+    // A hard stop can fall between film frames. Check motor ticks directly.
+    var stopped = false;
+    for frame in 91 {
+        let t: f32 = frame/240.0;
+        let pose = gait::pose(s,ids,shape,t,walk);
+        let hit = gait::absorb(s,ids,shape,pose,t,e);
+        assert(hit.message == "");
+        if hit.motor.stopped {
+            stopped = true;
+            assert(hit.limited && hit.motor.angle == 0.22);
+        }
+    }
+    assert(stopped);
+    let pose = gait::pose(s,ids,shape,1.58,walk);
+    let loose = gait::absorb(s,ids,shape,pose,1.58,gait::Effort { impact:0.8,brace:0 });
+    let again = gait::pose(s,ids,shape,1.58,walk);
+    let firm = gait::absorb(s,ids,shape,again,1.58,gait::Effort { impact:0.8,brace:1 });
+    assert(loose.message == "" && firm.message == "" && loose.impulse == firm.impulse);
+    assert(firm.capacity > loose.capacity && firm.angle < loose.angle);
+}
+
+fn invalid() {
+    var s = rig::Skeleton {};
+    let shape = quad::dog();
+    let ids,error = quad::build(s,shape);
+    assert(error == "");
+    var pose = gait::pose(s,ids,shape,1.6,gait::walk(shape));
+    var before: rig::Joint[>..] = [];
+    before.append(s.joints);
+    let nan = binary::f32_of_bits(0x7fc00000);
+    let inf = binary::f32_of_bits(0x7f800000);
+    for bad in [gait::Effort { strength:0.19 },gait::Effort { strength:2.1 },gait::Effort { brace:nan },
+                gait::Effort { impact:-1.1 },gait::Effort { impact:inf },gait::Effort { hit_time:-1 },
+                gait::Effort { mass:-1 },gait::Effort { mass:inf },gait::Effort { mass:1e-44 }] {
+        assert(gait::absorb(s,ids,shape,pose,1.6,bad).message != "" && before == s.joints);
+    }
+    let e = gait::Effort { impact:0.8 };
+    assert(gait::absorb(s,ids,shape,pose,nan,e).message != "" && before == s.joints);
+    assert(gait::absorb(s,ids,quad::horse(),pose,1.6,e).message != "" && before == s.joints);
+    var stale = pose;
+    stale.feet[3].target.x += 0.01;
+    assert(gait::absorb(s,ids,shape,stale,1.6,e).message != "" && before == s.joints);
+    // The final chain rejects an altered rigid link. Earlier replants
+    // and trunk deflection must stay private even on this late failure.
+    let foot = ids.legs[3].foot;
+    s.joints[foot].delta.translation.x = 0.01;
+    rig::evaluate(s);
+    pose.feet[3].target = s.joints[foot].world.translation;
+    before.clear();
+    before.append(s.joints);
+    assert(gait::absorb(s,ids,shape,pose,1.6,e).message != "" && before == s.joints);
+}
+
+fn main() {
+    control();
+    invalid();
+    var reduced = false;
+    for shape in [quad::cat(),quad::dog(),quad::horse()] {
+        stops(shape);
+        let weak = take(shape,gait::Effort { strength:0.4,impact:0.8 });
+        let strong = take(shape,gait::Effort { strength:1.8,impact:0.8 });
+        assert(weak.angle > 2*strong.angle && weak.dip > 2*strong.dip);
+        let up = take(shape,gait::Effort { strength:0.4,impact:-0.8 },float2 { 0.11,-0.18 },2);
+        reduced = reduced || up.gain < 1;
+        let stop = take(shape,gait::Effort { strength:0.2,brace:0,impact:1 },float2 { -0.13,0.16 },1);
+        assert(stop.angle >= 0.21);
+    }
+    assert(reduced);
+    print("quadruped impact and reseating checks passed");
+}

@@ -99,3 +99,60 @@ strides and `r.blend` increases from 0 to 1 during a transition. Time must
 be nonnegative. Keep long journeys near the origin to preserve float
 precision. A single seek is limited to 65,536 cycles. The ground is one
 plane, so this model does not detect stairs or sample terrain meshes.
+
+## Absorb a timed impact
+
+After each fresh `gait::pose` or `gait::transition`, call `gait::absorb`
+once. This example compares two strengths during the same change of pace.
+An 80% downward hit arrives at 1.5 seconds. At 1.6 seconds both dogs
+are resisting it.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var s = rig::Skeleton {};
+    let shape = quad::dog();
+    let ids, err = quad::build(s,shape);
+    assert(err == "");
+    for strength in [0.4 as f32,1.8] {
+        let t: f32 = 1.6;
+        let gait_pose = gait::transition(s,ids,shape,t,gait::walk(shape),gait::trot(shape),1.3,1.25);
+        let effort = gait::Effort { strength:strength,brace:0.4,impact:0.8,hit_time:1.5 };
+        let hit = gait::absorb(s,ids,shape,gait_pose,t,effort);
+        assert(hit.message == "");
+        print(100*strength,"% strength, ",hit.angle," rad, ",100*hit.activation,
+              "% effort, ",hit.residual," m foot error");
+    }
+}
+```
+
+Set `strength` from 0.2 to 2 for 20% to 200% of the reference strength.
+Increasing `brace` from 0 to 1 raises stiffness, damping and available
+torque. Set `impact` from −1 to 1. Positive values press down and negative
+values lift the shoulders. The default zero leaves the gait unchanged.
+At `hit_time` in seconds, angular velocity and muscle effort change
+immediately. The pose starts changing after that instant.
+
+The [hinge motor](body.md#tune-the-motor) pitches the spine about local
++X, lowers or raises the shoulder girdle and lets the neck compensate.
+Its stops are −0.15 and 0.22 rad. The motor starts at rest at the hit and
+runs for up to 60 seconds. Read `motor.velocity` in rad/s, `motor.torque`
+and `capacity` in N m, and `motor.inertia` in kg m². `activation` gives
+the fraction of available torque in use. `saturated` means the requested
+effort exceeded the cap.
+
+For an animal of shoulder height h in metres and mass m in kg, the signed
+vertical `impulse` in N s equals `0.11*m*sqrt(9.81*h)*impact`. A fixed
+horizontal lever of half the trunk length gives `moment`, the angular
+impulse in N m s. Set `mass` in kg or leave it at zero to use a rough
+size estimate. Doubling the mass doubles the impulse, inertia and torque
+scale together. These are animation controls for a single impulse.
+
+The solver pins all four original foot targets again. If a leg runs out
+of reach, `gain` gives the accepted fraction of the motor angle. `angle`
+is the applied pitch in radians. `limited` flags a joint stop or reduced
+gain. Inspect `feet[i].residual` and the largest `residual` in metres.
+Start from a reachable gait and pass the report for that same pose.
+On failure a nonempty `message` explains what went wrong and leaves the
+input rig unchanged.
