@@ -113,6 +113,7 @@ MODULES = {
     "body_weights": ("body_weights", "biped"),
     "skin_bind": ("skin", "Paint Settings Status Report Basis Pin Binding bind bytes"),
     "skin": ("skin", "Driver Change Target response sculpt deform"),
+    "gait": ("gait", "Motion Foot Report walk trot pose transition"),
     "arm_limb": ("skin", "Layout elbow_v limb crease padding cover"),
     "viseme": ("dialogue", "Diagnostic Cue Track Rule Timing Performance parse load bind sample drive"),
     "rig_types": ("rigging", "Influence Weights"),
