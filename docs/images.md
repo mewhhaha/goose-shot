@@ -45,7 +45,7 @@ linear images. EXR and PFM preserve negative values and highlights above one.
 
 Use `--transparent` with `--still` or `--stills` for straight-alpha PNGs.
 The default remains RGB. The flag also applies to the default `still.png`.
-PPM pipes, movies, PFM and EXR do not accept this option.
+[Multilayer EXR](layers.md) also supports transparency with premultiplied linear RGB. PPM pipes, movies, PFM and single-pass EXR do not accept this option.
 
 ```sh
 ./goose-shot examples/game/isometric.goose --at f0 --spp 16 --transparent --still build/crossing.png
