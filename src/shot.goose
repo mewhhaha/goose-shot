@@ -5,6 +5,7 @@ import .sim;
 import .rigid;
 import .rig;
 import .ik;
+import .weights;
 import .groom;
 import .water;
 import .terrain;
