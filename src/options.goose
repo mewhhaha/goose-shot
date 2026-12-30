@@ -1,5 +1,6 @@
 import .animation;
 import .sprites;
+import .costs;
 import .qa;
 import .render;
 import .grade;
@@ -32,6 +33,7 @@ struct Options {
     resuming: bool = false,
     extension: const u8[:] = "png",
     model: const u8[:] = "",
+    report: const u8[:] = "", costs: cost::Check = cost::Check {},
     animation: const u8[:] = "",
     input: const u8[:] = "",
     clip: i64 = -1,
@@ -119,6 +121,10 @@ fn help(spec: const Film&) {
     print("  --params            Show adjustable parameters");
     print("  --set NAME=VALUE    Override a parameter without rebuilding");
     print("  --export FILE       Export this pose to GLB, glTF or OBJ");
+    print("  --asset-report FILE   Save GLB or glTF cost breakdown as JSON");
+    print("  --budgets FILE --profile NAME  Check inclusive per-asset limits");
+    print("  --budget-strict      Block over-budget exports before publishing");
+    print("  --lod NAME           Identify this level in the report and log");
     print("  --export-animation FILE  Save moving instance transforms to GLB or glTF");
     print("  --input FILE        Replace geometry from GLB, glTF or OBJ");
     print("  --fit               Frame the current --input pose in the film camera");
@@ -314,6 +320,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         }
         if key == "--transparent" { r.transparent = true; continue; }
         if key == "--fit" { opt.fit = true; continue; }
+        if key == "--budget-strict" { opt.costs.strict = true; continue; }
         if key == "--lint" { opt.lint = true; continue; }
         if key == "--qa" { opt.audit = true; continue; }
         if key == "--qa-all" { opt.qa_settings.include_large = true; qa_option = true; continue; }
@@ -374,6 +381,10 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             opt.sheet.pivot = float2 { decimal(value[..at],0,8192),decimal(value[at+1..],0,8192) };
             sheet_option = true;
         }
+        else if key == "--asset-report" { opt.report = value; }
+        else if key == "--budgets" { opt.costs.budgets = value; }
+        else if key == "--profile" { opt.costs.profile = value; }
+        else if key == "--lod" { opt.costs.level = value; }
         else if key == "--export" { opt.model = value; }
         else if key == "--export-animation" {
             if opt.animation.len > 0 { fail("choose one animation file"); }
@@ -462,6 +473,15 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--qa-jump" { opt.qa_settings.jump_px = decimal(value,0.0,1.0e8); qa_option = true; }
         else if key == "--measure" { opt.trials = integer(value,1,1000); }
         else { fail("unknown option, see --help"); }
+    }
+    if opt.report.len > 0 {
+        if (opt.model.len == 0 && opt.animation.len == 0) || opt.lint || opt.picked || opt.scout ||
+           opt.still.len > 0 || opt.directory.len > 0 || opt.pipe || opt.audit || opt.trials > 0 {
+            fail("--asset-report requires an isolated GLB or glTF export");
+        }
+        check_output(opt,opt.report);
+    } else if opt.costs.profile.len > 0 || opt.costs.budgets.len > 0 || opt.costs.strict || opt.costs.level != "LOD0" {
+        fail("asset budget options require --asset-report FILE");
     }
     if opt.pick_lights && !opt.picked { fail("--lights requires --pick X,Y"); }
     if opt.json_output {
