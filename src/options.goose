@@ -6,6 +6,7 @@ import .importers;
 import .qa;
 import .render;
 import .grade;
+import .layers_types;
 import .format_path;
 import .file_info;
 import os;
@@ -37,6 +38,7 @@ struct Options {
     sheet: sprite::Settings = sprite::Settings {},
     resuming: bool = false,
     extension: const u8[:] = "png",
+    layered: bool = false, layers: layers::Passes = layers::Passes {},
     model: const u8[:] = "", godot_bundle: bool = false,
     report: const u8[:] = "", costs: cost::Check = cost::Check {},
     animation: const u8[:] = "",
@@ -102,7 +104,10 @@ fn help(spec: const Film&) {
     print("  --extrude N         Duplicate this many edge pixels (default 1)");
     print("  --pivot X,Y         Anchor in source pixels from top left (default center)");
     print("  --atlas-limit N     Maximum atlas edge (default 8192)");
-    print("  --transparent       RGBA PNG with transparent camera misses");
+    print("  --transparent       Transparent camera misses for RGBA PNG or multilayer EXR");
+    print("  --layers LIST       Multilayer EXR, all or a comma-separated selection of");
+    print("                      beauty,depth,normal,emission,object,material");
+    print("  --matte-pairs N     Cryptomatte pairs per ID type (1–8, default 3)");
     print("  --resume            Reuse verified frames from --stills DIR (PPM with --pipe or movie)");
     print("  --pipe              Stream binary PPM frames to stdout");
     print("  --progress          Report streamed frame numbers on stderr");
@@ -303,12 +308,29 @@ fn draft_size(w: i64, h: i64) -> i64, i64 {
     return max(1,(w*320 + edge/2)/edge), max(1,(h*320 + edge/2)/edge);
 }
 
+fn parse_layers(value: u8[:], pairs: i64) -> layers::Passes {
+    if value == "all" { return layers::Passes { pairs: pairs }; }
+    var p = layers::Passes { false,false,false,false,false,false,pairs };
+    for name in split(value,',') {
+        if name == "beauty" && !p.beauty { p.beauty = true; }
+        else if name == "depth" && !p.depth { p.depth = true; }
+        else if name == "normal" && !p.normal { p.normal = true; }
+        else if name == "emission" && !p.emission { p.emission = true; }
+        else if name == "object" && !p.object { p.object = true; }
+        else if name == "material" && !p.material { p.material = true; }
+        else { fail("unknown, empty or repeated --layers pass"); }
+    }
+    p
+}
+
 fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     let r .= spec.render;
     var selected = false;
     var movie_info = false;
     var qa_option = false;
     var format_chosen = false;
+    var single_pass = false;
+    var pairs_chosen = false;
     var sheet_option = false;
     var lod_option = false;
     var size_chosen = false;
@@ -523,7 +545,13 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--env-rotation" { opt.sky_rotation = decimal(value,-36000,36000)*0.017453293; }
         else if key == "--env-strength" { opt.sky_gain = decimal(value,0,1.0e8); }
         else if key == "--format" { opt.extension = value; format_chosen = true; }
-        else if key == "--pass" { r.pass = parse_pass(value); }
+        else if key == "--pass" { r.pass = parse_pass(value); single_pass = true; }
+        else if key == "--layers" {
+            if opt.layered { fail("choose one --layers list"); }
+            opt.layers = parse_layers(value,opt.layers.pairs);
+            opt.layered = true;
+        }
+        else if key == "--matte-pairs" { opt.layers.pairs = integer(value,1,8); pairs_chosen = true; }
         else if key == "--set" { override_param(spec, value); }
         else if key == "--size" {
             size_chosen = true;
@@ -629,7 +657,21 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if format_chosen && opt.extension != "ppm" { fail("streaming with --resume requires PPM"); }
         opt.extension = "ppm";
     }
-    if r.transparent && (opt.pipe || movie_info ||
+    if pairs_chosen && (!opt.layered || (!opt.layers.object && !opt.layers.material)) {
+        fail("--matte-pairs needs object or material in --layers");
+    }
+    if opt.layered {
+        if (opt.still.len == 0 && opt.directory.len == 0) ||
+           (opt.still.len > 0 && !file_format::has_suffix(opt.still,".exr")) ||
+           (format_chosen && opt.extension != "exr") || opt.pipe || movie_info || opt.atlas.len > 0 {
+            fail("--layers requires --still FILE.exr or --stills DIR in EXR format");
+        }
+        if single_pass || opt.resuming || opt.temporal > 1 || opt.shutter > 0 {
+            fail("--layers uses one pose without --pass, --resume or shutter sampling");
+        }
+        opt.extension = "exr";
+    }
+    if !opt.layered && r.transparent && (opt.pipe || movie_info ||
        (opt.still.len > 0 && !file_format::has_suffix(opt.still,".png")) ||
        (opt.directory.len > 0 && opt.extension != "png")) {
         fail("--transparent requires PNG output");

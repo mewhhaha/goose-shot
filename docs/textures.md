@@ -1,5 +1,7 @@
 # Textures and environment maps
 
+Use [triplanar projection](triplanar.md) to tile images across rocks and cliffs without UVs.
+
 [Vertex paint](vertex_colors.md) can tint a shared texture or supply an alpha mask.
 
 Set [the grain of brushed metal or the sheen of cloth](fibers.md) with image maps or constant factors.

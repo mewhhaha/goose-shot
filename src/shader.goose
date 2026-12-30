@@ -341,7 +341,7 @@ fn bind(s: Scene&, instance_id: i64, program: i32, overrides: const Parameter[:]
        item.mesh < 0 || item.mesh >= s.meshes.len { return "invalid shader instance"; }
     if item.original >= 0 { return "reset the active variant before binding a shader"; }
     var m = s.materials[item.material];
-    if m.unlit_base || m.wear_layer >= 0 || m.shader_id >= 0 { return "bind a shader to an ordinary lit material"; }
+    if m.projection.space != triplanar::Space.UV || m.unlit_base || m.wear_layer >= 0 || m.shader_id >= 0 { return "bind a shader to an ordinary lit material"; }
     let p = s.shader_programs[program];
     if p.outputs.offset >= 0 { return "bind a surface program, not a vertex offset"; }
     if (p.flags & SECOND) != 0 && !s.meshes[item.mesh].has_uv1 { return "shader requires TEXCOORD_1"; }

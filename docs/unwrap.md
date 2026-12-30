@@ -1,5 +1,7 @@
 # Pack UV islands for baking
 
+A [projected rock](triplanar.md) can enter `unwrap::pack` with no UVs. Use `target:0` to create its first chart.
+
 ![Six cube islands, reimported wood models and a curved wall with two circular end caps](unwrap.png)
 
 Each swatch shows a 128 × 128 atlas. The middle shows the models after GLB export and reimport. The swatches hide two rings of padding so the four-pixel gaps are visible. Rebuild the [comparison](../bench/unwrap.goose) with `scripts/build bench/unwrap.goose && build/unwrap --allow-files . --allow-fork --`.
