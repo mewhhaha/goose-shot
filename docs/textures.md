@@ -88,7 +88,8 @@ Images are limited to 65,535 pixels per axis and 67,108,864 pixels total.
 
 ## Material maps
 
-The seven material texture slots share UVs, scale, rotation and offset.
+The material slots share scale, rotation and offset. Each selects UV set 0
+or 1 with [`Material.uv_sets`](interchange.md#lightmap-uvs-and-packed-occlusion).
 Each slot accepts a scene texture index or `-1` for its constant value.
 Sample PNG, JPEG and PPM data maps with `load_texture(s, path, false)` to
 preserve the numeric values. For normal or roughness maps, a lossless
@@ -100,6 +101,7 @@ always read as linear.
 | `texture` | `--map 0=clay.png` | Linearized RGB multiplies `albedo` |
 | `normal_texture` | `--map 0.normal=detail.png` | Raw RGB encodes a tangent-space normal |
 | `metallic_roughness_texture` | `--map 0.metallic-roughness=surface.png` | Raw green multiplies `roughness` and blue multiplies `metallic` |
+| `occlusion_texture` | `--map 0.occlusion=surface.png` | Raw red controls indirect light |
 | `emission_texture` | `--map 0.emission=glow.png` | Linearized RGB multiplies `emission` |
 | `clearcoat_texture` | `--map 0.clearcoat=glaze.png` | Raw red multiplies `clearcoat` |
 | `coat_roughness_texture` | `--map 0.coat-roughness=glaze.png` | Raw green multiplies `coat_roughness` |
@@ -107,8 +109,12 @@ always read as linear.
 
 Use `metallic: 1.0, roughness: 1.0` to take both factors directly from a
 packed map. Use a nonzero emission factor to light up the emissive map.
-The metallic-roughness slot ignores red. You can also generate a pattern
-in Goose and pass its index to any of these fields.
+To use the red channel for ambient occlusion, set `occlusion_texture` to
+the same index as `metallic_roughness_texture`. Indirect light is multiplied
+by `1 + occlusion_strength * (red - 1)`. The strength defaults to 1 and
+must be in [0, 1]. Zero preserves the original light. Direct light and
+emission remain unchanged. You can also generate a pattern in Goose and
+pass its index to any of these fields.
 
 For patchy varnish, put coating coverage in red and coating roughness in
 green. Load the image once with `load_texture(s, "glaze.png", false)` and

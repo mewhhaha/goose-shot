@@ -119,6 +119,7 @@ fn clear(m: Mesh&) {
     m.positions.clear();
     m.normals.clear();
     m.uvs.clear();
+    m.uvs1.clear();
     m.faces.clear();
 }
 

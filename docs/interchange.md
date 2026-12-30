@@ -264,8 +264,8 @@ to the base geometry before applying node transforms. This lets two instances
 of one mesh take different shapes. Instances of the same primitive with equal
 weights share their local geometry.
 
-The importer supports position and normal deltas, and UV deltas on the
-selected texture coordinate set. Supplied normals are normalized after
+The importer supports position and normal deltas, and UV deltas on both
+texture coordinate sets. Supplied normals are normalized after
 blending. If the base mesh has no normals, they are generated from the
 deformed triangles. The renderer regenerates tangents from the posed surface.
 `save_scene` and `--export` bake the current shape into a static mesh.
@@ -530,6 +530,7 @@ from buffer views, local files or base64 data URIs. Use `image/png` or
 | `emission_texture` | `emissiveTexture` | sRGB color, multiplied by `emission` |
 | `normal_texture` | `normalTexture` | Linear tangent-space XYZ, with signed `normal_scale` applied to X and Y |
 | `metallic_roughness_texture` | `metallicRoughnessTexture` | Linear roughness in green and metallic in blue, multiplied by the corresponding factors |
+| `occlusion_texture` | `occlusionTexture` | Linear red attenuates indirect light according to `occlusion_strength` |
 | `clearcoat_texture` | `clearcoatTexture` | Linear red multiplied by `clearcoat` |
 | `coat_roughness_texture` | `clearcoatRoughnessTexture` | Linear green multiplied by `coat_roughness` |
 | `transmission_texture` | `transmissionTexture` | Linear red multiplied by `transmission` |
@@ -539,19 +540,48 @@ the normalized channel values. References to the same image share texels
 within each of these two groups. Loading another scene can change texture
 indices, including the index of the retained environment.
 
-Each primitive uses a single `TEXCOORD_n` set. Scale, rotation and offset
-from `KHR_texture_transform` apply in that order. All supported maps on one
-material must agree on their UV set and transform. An incompatible material
-returns an error. Repack the source maps onto a common chart before loading
-that material. `load_mesh` selects the first requested UV set and skips image
-decoding. The renderer uses bilinear repeat filtering and ignores custom
-glTF sampler settings.
+### Lightmap UVs and packed occlusion
+
+Use `mesh.uvs` for `TEXCOORD_0` and `mesh.uvs1` for `TEXCOORD_1`.
+Leave the second array empty or supply one coordinate per vertex. Split a
+vertex at each chart seam. Both `load_mesh` and `load_scene` keep the second
+set even if no texture uses it. Goose Shot preserves existing islands and
+padding. It does not unwrap new ones.
+
+Godot uses UV2 (`Mesh.ARRAY_TEX_UV2`) for lightmaps. Leave automatic UV2
+generation off when importing authored charts. Godot 4.7.2 imported an
+unreferenced `TEXCOORD_1` into UV2. A base color texture on set 0 with
+ambient occlusion on set 1 also kept the charts in UV2 and enabled
+`ao_on_uv2`. Without a base color texture the importer can swap the sets.
+For the packed box below it put the charts in `Mesh.ARRAY_TEX_UV` and
+the tiled coordinates in UV2. Inspect both arrays before baking lighting.
+
+Subdivision interpolates both UV sets along each indexed edge. Skinning,
+morphing and soft-body deformation keep both layouts. When combining
+meshes with and without a second set, the missing coordinates in a
+flattened mesh are zero. Newly appended primitives and solidify's boundary
+walls also get zeros in an existing second set. Author charts for those
+new surfaces before baking lighting.
+
+Material slots default to set 0. For a tiled base and unique ambient
+occlusion, use `uv_sets: UVSets { occlusion: 1 }`. Each slot can select
+0 or 1 independently, including a `texCoord` override inside
+`KHR_texture_transform`. Maps on one material share the same scale, rotation
+and offset, applied in that order. Incompatible transforms return an error.
+Missing UVs for a referenced image report the zero-based material and
+primitive. `load_mesh` skips image decoding. The renderer uses bilinear repeat
+filtering and ignores custom glTF sampler settings.
+
+The [six-chart box test](../tests/lightmap.goose) reuses one packed image
+for occlusion, roughness and metallic. It also checks two normal maps on the
+same geometry with different UV orientations.
 
 `save_scene` embeds referenced images as 8-bit RGB or RGBA PNGs. This preserves the
 decoded samples from JPEG sources without another lossy compression step.
-Values above 1 clip per channel. The writer emits one UV set, `TEXCOORD_0`,
-and preserves the material transform. Meshes with normal maps get object-space tangents
-derived from the untransformed UVs and vertex normals. Imported tangent
+Values above 1 clip per channel. The writer keeps both authored UV sets
+and the material transform. Meshes with normal maps get object-space tangents
+derived from the normal map’s selected UV set before the material transform
+and from vertex normals. Imported tangent
 streams are regenerated. Split hard edges and mirrored UV seams into
 separate vertices. Collapsed UV charts receive a perpendicular fallback
 tangent in the exported file.
@@ -559,7 +589,7 @@ tangent in the exported file.
 Unsupported image formats such as WebP on import and procedural textures
 on export leave the material's constant factors in place. An unreadable PNG
 or JPEG returns an error. To embed procedural base color,
-[bake it to an image](bake_texture.md) before saving. Occlusion maps are omitted.
+[bake it to an image](bake_texture.md) before saving.
 
 The last three slots use `KHR_materials_clearcoat` and
 `KHR_materials_transmission`. They work with optional and required extensions.

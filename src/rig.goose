@@ -194,10 +194,12 @@ fn morph(out: Mesh&, base: const Mesh&, targets: const Morph[:]) {
     out.positions.clear();
     out.normals.clear();
     out.uvs.clear();
+    out.uvs1.clear();
     out.faces.clear();
     out.positions.append(base.positions);
     out.normals.append(base.normals);
     out.uvs.append(base.uvs);
+    out.uvs1.append(base.uvs1);
     out.faces.append(base.faces);
     if targets.len == 0 { return; }
     for shape in targets {

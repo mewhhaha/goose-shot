@@ -36,6 +36,7 @@ root struct State {
     indices: i32[>..] = [],
     triangles: int3[>..] = [],
     uvs: float2[>..] = [],
+    uvs1: float2[>..] = [],
     rest_center: float3 = float3_0,
     rest_six: f32 = 0.0,
     reach: f32 = 0.0,
@@ -55,6 +56,7 @@ fn clear(s: State&) {
     s.indices.clear();
     s.triangles.clear();
     s.uvs.clear();
+    s.uvs1.clear();
     s.tick = -1;
     s.rest_six = 0.0;
     s.reach = 0.0;
@@ -106,6 +108,8 @@ fn topology(s: State&, m: const Mesh&) -> bool {
     if m.faces.len < 4 || m.faces.len > 2147483647 || m.positions.len > 2147483647 ||
        (m.uvs.len != 0 && m.uvs.len != m.positions.len) { return false; }
     for uv in m.uvs { if !is_finite(uv.x) || !is_finite(uv.y) { return false; } }
+    if m.uvs1.len != 0 && m.uvs1.len != m.positions.len { return false; }
+    for uv in m.uvs1 { if !is_finite(uv.x) || !is_finite(uv.y) { return false; } }
     var welded = dictionary<Position,i32> {};
     for p in m.positions {
         if !mesh_finite(p) { return false; }
@@ -171,6 +175,7 @@ fn topology(s: State&, m: const Mesh&) -> bool {
     s.triangles.append(m.faces);
     if m.uvs.len == 0 { s.uvs.resize(m.positions.len,float2_0); }
     else { s.uvs.append(m.uvs); }
+    s.uvs1.append(m.uvs1);
     return true;
 }
 
@@ -371,12 +376,14 @@ fn surface(m: Mesh&, s: const State&, smooth: bool = true) -> bool {
     m.positions.clear();
     m.normals.clear();
     m.uvs.clear();
+    m.uvs1.clear();
     m.faces.clear();
     for i in s.indices {
         m.positions.push(s.sample[i]);
         m.normals.push(mesh_unit(s.gradients[i],v(0,1,0)));
     }
     m.uvs.append(s.uvs);
+    m.uvs1.append(s.uvs1);
     m.faces.append(s.triangles);
     if !smooth { recompute_normals(m); }
     return true;

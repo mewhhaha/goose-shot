@@ -49,9 +49,10 @@ fn validate_pose_textures(s: const Scene&) -> const u8[:] {
     }
     for &m in s.materials {
         for id in [m.texture, m.normal_texture, m.metallic_roughness_texture, m.emission_texture,
-                   m.clearcoat_texture, m.coat_roughness_texture, m.transmission_texture] {
+                   m.clearcoat_texture, m.coat_roughness_texture, m.transmission_texture, m.occlusion_texture] {
             if id < -1 || id >= s.textures.len { return "invalid material texture index"; }
         }
+        if !is_finite(m.occlusion_strength) || m.occlusion_strength < 0 || m.occlusion_strength > 1 { return "invalid occlusion strength"; }
         if !is_finite(m.alpha) || m.alpha < 0 || m.alpha > 1 || !is_finite(m.alpha_cutoff) ||
            m.alpha_cutoff < 0 { return "invalid material alpha or cutoff"; }
         if !is_finite(m.normal_scale) { return "invalid normal map scale"; }
@@ -314,7 +315,7 @@ fn material_color(s: const Scene&, m: const Material&, uv: float2, p: float3) ->
 
 struct Pigment {
     albedo: float3, emission: float3, roughness: f32, metallic: f32,
-    clearcoat: f32, coat_roughness: f32, transmission: f32, alpha: f32 = 1.0,
+    clearcoat: f32, coat_roughness: f32, transmission: f32, alpha: f32 = 1.0, occlusion: f32 = 1.0,
 }
 
 inline fn texture::factors(m: const Material&) -> Pigment {
@@ -322,10 +323,16 @@ inline fn texture::factors(m: const Material&) -> Pigment {
 }
 
 fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3) -> Pigment {
+    return sample_material(s,m,uv,p,uv);
+}
+
+fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3, uv1: float2) -> Pigment {
     var sample = texture::factors(m);
     if m.emission_texture < 0 && !has_finish_maps(m) { return sample; }
-    let q = texture::transform_uv(m,uv) + m.uv_offset;
-    if !texture::finite2(q) { return sample; }
+    let first = texture::transform_uv(m,uv) + m.uv_offset;
+    let second = if m.uv_sets == (UVSets {}) { first } else { texture::transform_uv(m,uv1)+m.uv_offset };
+    if !texture::finite2(first) || !texture::finite2(second) { return sample; }
+    let q = if m.uv_sets.base_color == 0 { first } else { second };
     if m.texture >= 0 {
         sample.albedo *= texture::sample(s,m.texture,q,p);
         match s.textures[m.texture] {
@@ -338,26 +345,31 @@ fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3) -
             Procedural _ => {},
         }
     }
-    if m.emission_texture >= 0 { sample.emission *= texture::sample(s,m.emission_texture,q,p); }
+    if m.emission_texture >= 0 { sample.emission *= texture::sample(s,m.emission_texture,if m.uv_sets.emission == 0 { first } else { second },p); }
     if m.metallic_roughness_texture >= 0 {
         // glTF packs roughness into green and metalness into blue.
-        let packed = texture::sample(s,m.metallic_roughness_texture,q,p);
+        let packed = texture::sample(s,m.metallic_roughness_texture,if m.uv_sets.metallic_roughness == 0 { first } else { second },p);
         sample.roughness *= clamp(packed.y,0.0,1.0);
         sample.metallic *= clamp(packed.z,0.0,1.0);
     }
-    // Both clearcoat channels can share one linear image.
+    if m.occlusion_texture >= 0 {
+        let coords = if m.uv_sets.occlusion == 0 { first } else { second };
+        let red = clamp(texture::sample(s,m.occlusion_texture,coords,p).x,0.0,1.0);
+        sample.occlusion = 1.0 + m.occlusion_strength*(red-1.0);
+    }
+    let shared = m.coat_roughness_texture == m.clearcoat_texture && m.uv_sets.coat_roughness == m.uv_sets.clearcoat;
     if m.clearcoat_texture >= 0 {
-        let coat = texture::sample(s,m.clearcoat_texture,q,p);
+        let coat = texture::sample(s,m.clearcoat_texture,if m.uv_sets.clearcoat == 0 { first } else { second },p);
         sample.clearcoat *= clamp(coat.x,0.0,1.0);
-        if m.coat_roughness_texture == m.clearcoat_texture {
+        if shared {
             sample.coat_roughness *= clamp(coat.y,0.0,1.0);
         }
     }
-    if m.coat_roughness_texture >= 0 && m.coat_roughness_texture != m.clearcoat_texture {
-        sample.coat_roughness *= clamp(texture::sample(s,m.coat_roughness_texture,q,p).y,0.0,1.0);
+    if m.coat_roughness_texture >= 0 && !shared {
+        sample.coat_roughness *= clamp(texture::sample(s,m.coat_roughness_texture,if m.uv_sets.coat_roughness == 0 { first } else { second },p).y,0.0,1.0);
     }
     if m.transmission_texture >= 0 {
-        sample.transmission *= clamp(texture::sample(s,m.transmission_texture,q,p).x,0.0,1.0);
+        sample.transmission *= clamp(texture::sample(s,m.transmission_texture,if m.uv_sets.transmission == 0 { first } else { second },p).x,0.0,1.0);
     }
     sample
 }
@@ -374,8 +386,9 @@ fn mapped_normal(s: const Scene&, m: const Material&, w: const World&, id: i32, 
     let a .= w.vertices[f.x];
     let b .= w.vertices[f.y];
     let c .= w.vertices[f.z];
-    let u = b.uv-a.uv;
-    let v0 = c.uv-a.uv;
+    let second = m.uv_sets.normal == 1;
+    let u = if second { w.uvs1[f.y]-w.uvs1[f.x] } else { b.uv-a.uv };
+    let v0 = if second { w.uvs1[f.z]-w.uvs1[f.x] } else { c.uv-a.uv };
     let det = u.x*v0.y - u.y*v0.x;
     if abs(det) < 1.0e-20 || !is_finite(det) { return n; }
     let side: f32 = if det < 0.0 { -1.0 } else { 1.0 };

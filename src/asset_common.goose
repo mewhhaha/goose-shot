@@ -11,9 +11,9 @@ fn fits_float(x: f64) -> bool {
 }
 
 // glTF texture roles drive both the transfer curve and the JSON key.
-enum MapSlot { BaseColor, Normal, MetallicRoughness, Emission, Clearcoat, CoatRoughness, Transmission }
+enum MapSlot { BaseColor, Normal, MetallicRoughness, Emission, Clearcoat, CoatRoughness, Transmission, Occlusion }
 let MAP_SLOTS = [MapSlot.BaseColor, MapSlot.Normal, MapSlot.MetallicRoughness, MapSlot.Emission,
-                 MapSlot.Clearcoat, MapSlot.CoatRoughness, MapSlot.Transmission];
+                 MapSlot.Clearcoat, MapSlot.CoatRoughness, MapSlot.Transmission, MapSlot.Occlusion];
 
 fn color_map(slot: MapSlot) -> bool { slot == MapSlot.BaseColor || slot == MapSlot.Emission }
 
@@ -26,6 +26,7 @@ fn map_key(slot: MapSlot) -> const u8[:] {
         Clearcoat => "clearcoatTexture",
         CoatRoughness => "clearcoatRoughnessTexture",
         Transmission => "transmissionTexture",
+        Occlusion => "occlusionTexture",
     }
 }
 
@@ -38,6 +39,16 @@ fn map_texture(m: const Material&, slot: MapSlot) -> i32 {
         Clearcoat => m.clearcoat_texture,
         CoatRoughness => m.coat_roughness_texture,
         Transmission => m.transmission_texture,
+        Occlusion => m.occlusion_texture,
+    }
+}
+
+fn map_uv(m: const Material&, slot: MapSlot) -> u8 {
+    match slot {
+        BaseColor => m.uv_sets.base_color, Normal => m.uv_sets.normal,
+        MetallicRoughness => m.uv_sets.metallic_roughness, Emission => m.uv_sets.emission,
+        Clearcoat => m.uv_sets.clearcoat, CoatRoughness => m.uv_sets.coat_roughness,
+        Transmission => m.uv_sets.transmission, Occlusion => m.uv_sets.occlusion,
     }
 }
 
@@ -92,8 +103,12 @@ fn check_mesh<Source>(s: const Source&, r: MeshRange) -> const u8[:] {
        !check_range(r.first_face, r.face_count, s.faces.len) {
         return "invalid mesh range";
     }
+    if (r.has_uv1 || s.uvs1.len != 0) && s.uvs1.len != s.positions.len {
+        return "TEXCOORD_1 needs one UV per vertex";
+    }
     let end = r.first_vertex + r.vertex_count;
     for i in r.first_vertex..end {
+        if r.has_uv1 && (!finite(s.uvs1[i].x) || !finite(s.uvs1[i].y)) { return "non-finite TEXCOORD_1"; }
         if !finite(s.positions[i]) || !finite(s.normals[i]) ||
            !finite(s.uvs[i].x) || !finite(s.uvs[i].y) {
             return "non-finite vertex attribute";
@@ -108,12 +123,21 @@ fn check_mesh<Source>(s: const Source&, r: MeshRange) -> const u8[:] {
 
 fn check_scene(s: const Scene&) -> const u8[:] {
     if s.instances.len == 0 { return "scene has no mesh instances"; }
-    for item in s.instances {
+    for item,primitive in s.instances {
         if item.mesh < 0 || item.mesh >= s.meshes.len ||
            item.material < 0 || item.material >= s.materials.len {
             return "invalid mesh or material index";
         }
         if !valid_transform(item.transform) { return "invalid instance transform"; }
+        let m .= s.materials[item.material];
+        if m.uv_sets != (UVSets {}) {
+            for slot in MAP_SLOTS {
+                let set = map_uv(m,slot);
+                if map_texture(m,slot) >= 0 && (set > 1 || (set == 1 && !s.meshes[item.mesh].has_uv1)) {
+                    return missing_uv(item.material,primitive,set);
+                }
+            }
+        }
     }
     for r in s.meshes {
         let err = check_mesh(s,r);
@@ -130,6 +154,8 @@ fn bake<Source>(dst: Mesh&, s: const Source&, r: MeshRange, m: float4x4, pending
     if !finite(det) || det == 0.0 { return "singular mesh transform"; }
     let normal_matrix = transpose(inverse(linear));
     let base = dst.positions.len;
+    let second = dst.uvs1.len;
+    if r.has_uv1 && second == 0 { dst.uvs1.resize(base,float2_0); }
     let offset = base - r.first_vertex;
     if base + r.vertex_count > 2147483647 { return "mesh exceeds the index limit"; }
     for i in r.first_vertex..r.first_vertex + r.vertex_count {
@@ -139,11 +165,14 @@ fn bake<Source>(dst: Mesh&, s: const Source&, r: MeshRange, m: float4x4, pending
             dst.positions.resize(base);
             dst.normals.resize(base);
             dst.uvs.resize(base);
+            dst.uvs1.resize(second);
             return "non-finite transformed vertex";
         }
         dst.positions.push(p);
         dst.normals.push(if pending_flat { float3_0 } else { unit_normal(n) });
         dst.uvs.push(s.uvs[i]);
+        if r.has_uv1 { dst.uvs1.push(s.uvs1[i]); }
+        else if second != 0 { dst.uvs1.push(float2_0); }
     }
     for i in r.first_face..r.first_face + r.face_count {
         let f = s.faces[i];
@@ -153,4 +182,13 @@ fn bake<Source>(dst: Mesh&, s: const Source&, r: MeshRange, m: float4x4, pending
         dst.faces.push(if det < 0.0 { int3 { a, c, b } } else { int3 { a, b, c } });
     }
     return "";
+}
+
+// Like the other file diagnostics this slice is borrowed. The next
+// missing-UV diagnostic in the same process replaces its contents.
+var uv_message: u8[128] = [0;128];
+fn missing_uv(material: i64, primitive: i64, set: u8) -> const u8[:] {
+    let line = str("material ",material," primitive ",primitive," missing TEXCOORD_",set as i64);
+    uv_message[..line.len].move_from(line[..]);
+    return uv_message[..line.len];
 }

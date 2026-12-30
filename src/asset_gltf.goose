@@ -310,13 +310,12 @@ fn with_document<Use>(s: Scene&, path: const u8[:], text: const u8[:], bin: cons
     if buffer_err.len != 0 { return buffer_err; }
     let view_err = load_views(root, buffers, bin, storage, views);
     if view_err.len != 0 { return view_err; }
-    var uv_sets: i64[>..] = [];
-    let mat_err = read_materials(s, root, path, views, with_maps, required_coat, uv_sets);
+    let mat_err = read_materials(s, root, path, views, with_maps, required_coat);
     if mat_err.len != 0 { return mat_err; }
     var accessors: json::Node?[>..] = [];
     var a = array_first(json::member(root, "accessors"));
     while a { accessors.push(a); a .= a.next; }
-    let mesh_err = read_primitives(s, root, views, uv_sets, accessors, plan);
+    let mesh_err = read_primitives(s, root, views, accessors, plan);
     if mesh_err.len != 0 { return mesh_err; }
     return Use(Document { root, plan.meshes[..], plan.parts[..], plan.sources[..],
                           plan.weights[..], views[..], accessors[..] });

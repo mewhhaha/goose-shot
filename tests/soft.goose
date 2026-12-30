@@ -13,12 +13,14 @@ fn topology() {
 
     var cube = Mesh {};
     box(cube,v(2,3,4));
+    for uv in cube.uvs { cube.uvs1.push(uv*0.5); }
     assert(soft::bind(s,cube));
     assert(s.particles.len == 8 && s.edges.len == 18);
     assert(abs(soft::volume(s)-24.0) < 0.00001);
     var flat = Mesh {};
     assert(soft::surface(flat,s,false));
     assert(flat.faces == cube.faces && flat.positions == cube.positions && flat.uvs == cube.uvs);
+    assert(flat.uvs1 == cube.uvs1);
     for a,i in flat.normals { assert(dot(a,cube.normals[i]) > 0.99999); }
 
     let first = cube.faces[0];
@@ -34,6 +36,7 @@ fn topology() {
     assert(soft::bind(s,cube) && s.rest_six < 0.0);
     let offset = cube.positions.len;
     box(cube,float3_1);
+    assert(cube.uvs1.len == cube.positions.len && cube.uvs1[offset] == float2_0);
     for &p in cube.positions[offset..] { p.x += 5.0; }
     assert(!soft::bind(s,cube)); // two independent shells
     assert(s.particles.len == 0);

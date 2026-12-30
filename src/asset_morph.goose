@@ -15,6 +15,7 @@ fn read_weights(value: json::Node?, count: i64, dst: MorphWeights&) -> bool {
 
 fn uv_accessor(attributes: json::Node?, coord: i64) -> i64 {
     if coord == 0 { return integer(json::member(attributes, "TEXCOORD_0")); }
+    if coord == 1 { return integer(json::member(attributes, "TEXCOORD_1")); }
     var name: u8[>..] = [];
     format(name, "TEXCOORD_", coord);
     return integer(json::member(attributes, name));
@@ -55,6 +56,19 @@ fn apply_target(s: Scene&, range: MeshRange, attrs: json::Node?, target: json::N
             let j = range.first_vertex+i;
             if position { s.positions[j] += d*weight; }
             if normal { s.normals[j] += d*weight; }
+        }
+    }
+    if range.has_uv1 {
+        let second = uv_accessor(target,1);
+        if second != -1 {
+            var storage: u8[>..] = [];
+            let delta = stream(views,accessors,second,2,storage,StreamRole.MorphUV);
+            if delta.count != range.vertex_count { return "invalid glTF morph UV1 accessor"; }
+            for i in delta.count {
+                let k = range.first_vertex+i;
+                s.uvs1[k] += read_uv(delta,i)*weight;
+                if !finite(s.uvs1[k].x) || !finite(s.uvs1[k].y) { return "non-finite glTF morphed UV1"; }
+            }
         }
     }
     let id = uv_accessor(target,coord);

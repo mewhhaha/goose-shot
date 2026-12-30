@@ -8,6 +8,7 @@ root struct Mesh {
     positions: float3[>..] = [],
     normals: float3[>..] = [],
     uvs: float2[>..] = [],
+    uvs1: float2[>..] = [],
     faces: int3[>..] = [],
 }
 
@@ -16,6 +17,7 @@ struct MeshRange {
     vertex_count: i64,
     first_face: i64,
     face_count: i64,
+    has_uv1: bool = false,
 }
 
 struct Transform {
@@ -44,6 +46,12 @@ enum Texture {
     Procedural { pattern: Pattern },
 }
 
+// Zero selects TEXCOORD_0. One selects the optional second layout.
+struct UVSets {
+    base_color: u8 = 0, normal: u8 = 0, metallic_roughness: u8 = 0, emission: u8 = 0,
+    clearcoat: u8 = 0, coat_roughness: u8 = 0, transmission: u8 = 0, occlusion: u8 = 0,
+}
+
 struct Material {
     albedo: float3 = float3 { 0.6, 0.6, 0.6 },
     roughness: f32 = 0.5,
@@ -57,7 +65,7 @@ struct Material {
     uv_scale: float2 = float2_1,
     uv_offset: float2 = float2_0,
     uv_rotation: f32 = 0.0, // radians around the UV origin
-    // All slots share one UV set and transform. Only color and emission
+    // All slots share a UV transform. Only color and emission
     // use an sRGB transfer curve. Scalar factors multiply linear channels.
     normal_texture: i32 = -1,
     normal_scale: f32 = 1.0,
@@ -70,6 +78,9 @@ struct Material {
     alpha: f32 = 1.0,                 // linear baseColorFactor.a
     alpha_mask: bool = false,          // opaque unless MASK is requested
     alpha_cutoff: f32 = 0.5,
+    occlusion_texture: i32 = -1,
+    occlusion_strength: f32 = 1.0,
+    uv_sets: UVSets = UVSets {},
 }
 
 inline fn has_layer_maps(m: const Material&) -> bool {
@@ -77,7 +88,7 @@ inline fn has_layer_maps(m: const Material&) -> bool {
 }
 
 inline fn has_finish_maps(m: const Material&) -> bool {
-    m.texture >= 0 || m.metallic_roughness_texture >= 0 || has_layer_maps(m)
+    m.texture >= 0 || m.metallic_roughness_texture >= 0 || m.occlusion_texture >= 0 || has_layer_maps(m)
 }
 
 struct Instance {
@@ -152,6 +163,7 @@ root struct Scene {
     positions: float3[>..] = [],
     normals: float3[>..] = [],
     uvs: float2[>..] = [],
+    uvs1: float2[>..] = [],
     faces: int3[>..] = [], // global indices, even for the second mesh
     meshes: MeshRange[>..] = [],
     materials: Material[>..] = [],
@@ -188,10 +200,14 @@ fn at(p: float3) -> Transform { Transform { translation: p } }
 fn add_mesh(s: Scene&, mesh: const Mesh&) -> i32 {
     let base = s.positions.len;
     let id = s.meshes.len as i32;
-    s.meshes.push(MeshRange { base, mesh.positions.len, s.faces.len, mesh.faces.len });
+    s.meshes.push(MeshRange { base, mesh.positions.len, s.faces.len, mesh.faces.len, mesh.uvs1.len > 0 });
     s.positions.append(mesh.positions);
     s.normals.append(mesh.normals);
     s.uvs.append(mesh.uvs);
+    if mesh.uvs1.len > 0 {
+        if s.uvs1.len == 0 { for i in base { s.uvs1.push(float2_0); } }
+        s.uvs1.append(mesh.uvs1);
+    } else if s.uvs1.len > 0 { for i in mesh.positions.len { s.uvs1.push(float2_0); } }
     let b = base as i32;
     for f in mesh.faces {
         s.faces.push(int3 { f.x + b, f.y + b, f.z + b });
@@ -221,6 +237,7 @@ fn clear_scene(s: Scene&) {
     s.positions.clear();
     s.normals.clear();
     s.uvs.clear();
+    s.uvs1.clear();
     s.faces.clear();
     s.meshes.clear();
     s.materials.clear();

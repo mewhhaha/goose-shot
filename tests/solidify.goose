@@ -45,9 +45,13 @@ fn seams() {
     var m = Mesh {};
     cylinder(m,1,2,16,false);
     m.positions[16].z = -m.positions[0].z;
+    for uv in m.uvs { m.uvs1.push(uv*0.5); }
     let n = m.positions.len;
     assert(solidify(m,0.2) == "");
     assert(m.positions.len == 2*n+4*32);
+    assert(m.uvs1.len == m.positions.len);
+    for uv,i in m.uvs1[..2*n] { assert(uv == m.uvs[i]*0.5); }
+    for uv in m.uvs1[2*n..] { assert(uv == float2_0); }
     for row in [0,17,n,n+17] {
         assert(m.positions[row] == m.positions[row+16]);
         assert(m.uvs[row].x == 0.0 && m.uvs[row+16].x == 1.0);
