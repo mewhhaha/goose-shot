@@ -63,6 +63,16 @@ fn read_limits(limits: i64[N]&, check: Check) -> const u8[:] {
     var doc: json::Node[>..] = [];
     var decoded: u8[>..] = [];
     let root = asset::gltf_json(bytes,doc,decoded);
+    guard root else { return "invalid asset budgets JSON"; }
+    var key = root.first;
+    var saw_version = false;
+    var saw_profiles = false;
+    while key {
+        if key.key == "version" && !saw_version { saw_version = true; }
+        else if key.key == "profiles" && !saw_profiles { saw_profiles = true; }
+        else { return "duplicate or unknown budget document key"; }
+        key .= key.next;
+    }
     let profiles = json::member(root,"profiles");
     if asset::integer(json::member(root,"version")) != 1 || !asset::object(profiles) {
         return "expected version 1 asset budgets with named profiles";

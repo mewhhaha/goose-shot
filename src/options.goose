@@ -278,6 +278,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     var qa_option = false;
     var format_chosen = false;
     var sheet_option = false;
+    var lod_option = false;
     var size_chosen = false;
     var spp_chosen = false;
     var bounces_chosen = false;
@@ -384,7 +385,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--asset-report" { opt.report = value; }
         else if key == "--budgets" { opt.costs.budgets = value; }
         else if key == "--profile" { opt.costs.profile = value; }
-        else if key == "--lod" { opt.costs.level = value; }
+        else if key == "--lod" { opt.costs.level = value; lod_option = true; }
         else if key == "--export" { opt.model = value; }
         else if key == "--export-animation" {
             if opt.animation.len > 0 { fail("choose one animation file"); }
@@ -480,7 +481,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             fail("--asset-report requires an isolated GLB or glTF export");
         }
         check_output(opt,opt.report);
-    } else if opt.costs.profile.len > 0 || opt.costs.budgets.len > 0 || opt.costs.strict || opt.costs.level != "LOD0" {
+    } else if opt.costs.profile.len > 0 || opt.costs.budgets.len > 0 || opt.costs.strict || lod_option {
         fail("asset budget options require --asset-report FILE");
     }
     if opt.pick_lights && !opt.picked { fail("--lights requires --pick X,Y"); }
