@@ -397,14 +397,16 @@ fn texture::from_maps(s: const Scene&, m: const Material&, uv: float2, p: float3
     }
     if m.anisotropy_texture >= 0 {
         let coords = if m.uv_sets.anisotropy == 0 { first } else { second };
-        let brush = texture::sample(s,m.anisotropy_texture,coords,p);
+        // Reflectance and direction maps can be authored with linear HDR
+        // data. Bound their channels before decoding or normalizing.
+        let brush = shader::limit(texture::sample(s,m.anisotropy_texture,coords,p));
         let direction = float2 { 2*brush.x-1,2*brush.y-1 };
         if length_sq(direction) > 1e-12 { sample.direction = normalize(direction); }
-        sample.anisotropy *= clamp(brush.z,0.0,1.0);
+        sample.anisotropy *= brush.z;
     }
     if m.sheen_color_texture >= 0 {
         let coords = if m.uv_sets.sheen_color == 0 { first } else { second };
-        sample.sheen_color *= texture::sample(s,m.sheen_color_texture,coords,p);
+        sample.sheen_color *= shader::limit(texture::sample(s,m.sheen_color_texture,coords,p));
     }
     if m.sheen_roughness_texture >= 0 {
         let id = m.sheen_roughness_texture;
@@ -413,7 +415,8 @@ fn texture::from_maps(s: const Scene&, m: const Material&, uv: float2, p: float3
             Image img => {
                 if img.alpha {
                     let start = img.first+img.width*img.height;
-                    sample.sheen_roughness *= texture::bilinear(image_pixels(s,id),start,img.width,img.height,coords,false).x;
+                    let alpha = texture::bilinear(image_pixels(s,id),start,img.width,img.height,coords,false).x;
+                    sample.sheen_roughness *= clamp(alpha,0.0,1.0);
                 }
             },
             Procedural _ => {},

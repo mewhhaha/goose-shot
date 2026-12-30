@@ -153,7 +153,7 @@ fn only_emission(s: const Scene&, cfg: Render) -> bool {
     if cfg.bounces == 1 && s.lights.len == 0 && s.suns.len == 0 { return true; }
     for &inst in s.instances {
         let m .= s.materials[inst.material];
-        if m.sheen_color != float3_0 || m.shader_id >= 0 || m.wear_layer >= 0 || m.albedo != float3_0 || m.ior != 1.0 || m.metallic != 0.0 ||
+        if m.shader_id >= 0 || m.wear_layer >= 0 || m.albedo != float3_0 || m.ior != 1.0 || m.metallic != 0.0 ||
            m.clearcoat != 0.0 || m.transmission != 0.0 || m.sheen_color != float3_0 { return false; }
     }
     true

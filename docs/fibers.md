@@ -46,7 +46,9 @@ on the camera side.
 
 RGB in `sheen_color_texture` uses sRGB. Alpha in `sheen_roughness_texture`
 is linear and independent of cutout opacity. A missing alpha plane gives
-a multiplier of 1. Each texture has its own `uv_sets` choice. The three
+a multiplier of 1. The brush and sheen inputs clamp sampled channels to
+[0, 1], including when you use an HDR texture. Each texture has its own
+`uv_sets` choice. The three
 new slots use the standard [shared UV transform](interchange.md#material-textures).
 Use `--pick X,Y --json` to inspect sampled values, including the direction
 before rotation.

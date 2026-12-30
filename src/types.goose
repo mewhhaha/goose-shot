@@ -97,11 +97,11 @@ struct Material {
     uv_sets: UVSets = UVSets {},
     wear_layer: i32 = -1,
     shader_id: i32 = -1,
+    unlit_base: bool = false, // Imported KHR_materials_unlit stores base RGB in emission.
     anisotropy: f32 = 0, anisotropy_rotation: f32 = 0, // radians from +U toward +V
     anisotropy_texture: i32 = -1, // linear tangent direction RG, strength B
     sheen_color: float3 = float3_0, sheen_roughness: f32 = 0,
     sheen_color_texture: i32 = -1, sheen_roughness_texture: i32 = -1, // sRGB, linear alpha
-    unlit_base: bool = false, // Imported KHR_materials_unlit stores base RGB in emission.
 }
 
 fn valid_fibers(m: const Material&) -> bool {

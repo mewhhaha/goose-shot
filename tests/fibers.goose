@@ -88,6 +88,66 @@ fn brushed() {
     assert(validate(s) != "");
 }
 
+fn boundaries() {
+    var s = Scene {};
+    let shared,issue = texture_rgba(s,2,1,[255,0,255,0,0,255,0,255],false);
+    assert(issue == "");
+    let m = Material { uv_sets:UVSets { anisotropy:1,sheen_roughness:1 },anisotropy:1,
+                      anisotropy_texture:shared,sheen_color:float3_1,sheen_roughness:1,
+                      sheen_color_texture:shared,sheen_roughness_texture:shared };
+    let uv = float2 { 0.75,0.5 };
+    let left = sample_material(s,m,uv,float3_0,float2 { 0.25,0.5 });
+    assert(left.sheen_color == v(0,1,0) && left.sheen_roughness == 0 && left.alpha == 1);
+    assert(left.anisotropy == 1 && left.direction.x > 0.7 && left.direction.y < -0.7);
+    // At the wrap boundary and at the midpoint the two directions
+    // cancel. The neutral direction falls back to the local tangent.
+    for i in -2..3 {
+        let edge = sample_material(s,m,uv,float3_0,float2 { i*0.5,0.5 });
+        assert(edge.anisotropy == 0.5 && edge.sheen_roughness == 0.5);
+        assert(edge.direction == (float2 { 1,0 }) && edge.alpha == 1);
+    }
+    let hdr,problem = texture_linear(s,1,1,[v(3e38,0.5,0.1)]);
+    assert(problem == "");
+    let fabric = Material { anisotropy:0.8,anisotropy_texture:hdr,sheen_color:float3_1,
+                            sheen_roughness:0.42,sheen_color_texture:hdr,sheen_roughness_texture:hdr };
+    let p = sample_material(s,fabric,float2_0,float3_0);
+    assert(p.direction == (float2 { 1,0 }) && p.sheen_color == v(1,0.5,0.1));
+    close(p.sheen_roughness,0.42);
+    var wall = Mesh {};
+    panel(wall);
+    instance(s,add_mesh(s,wall),Transform {},fabric);
+    point_light(s,v(3,0,0.31),rgb(15));
+    s.camera = Camera { eye:v(4,0,0.03),aim:float3_0 };
+    var pixels: float3[>..] = [];
+    render(s,Render { width:33,height:33,spp:1 },pixels);
+    for c in pixels { assert(texture::valid_rgb(c)); }
+}
+
+fn mirrored_frame() {
+    for x in [-1,1] {
+        for y in [-1,1] {
+            var s = Scene {};
+            var wall = Mesh {};
+            panel(wall);
+            for uv in wall.uvs { wall.uvs1.push(float2 { 1-uv.x,uv.y }); }
+            let rot = spin(unit(v(1,2,3)),0.85);
+            let tex,problem = texture_linear(s,1,1,[v(0.8,0.9,1)]);
+            assert(problem == "");
+            let mat = Material { uv_sets:UVSets { anisotropy:1 },anisotropy:1,anisotropy_texture:tex };
+            instance(s,add_mesh(s,wall),Transform { rotation:rot,scale:v(2*x,0.41*y,0.9) },mat);
+            var w = World {};
+            bake(w,s);
+            let d = sample_material(s,mat,float2_0,float3_0).direction;
+            let expected = rotate(rot,v(-0.6*x,-0.8*y,0));
+            for side in [-1,1] {
+                var f = finish(mat);
+                brush_frame(f,mat,w,0,w.facets[0].normal*side,d);
+                assert(distance(f.tangent,expected) < 0.000002);
+            }
+        }
+    }
+}
+
 fn cloth() {
     var s = Scene {};
     s.environment = float3_0;
@@ -161,5 +221,7 @@ fn integrate() {
 fn main() {
     integrate();
     brushed();
+    boundaries();
+    mirrored_frame();
     cloth();
 }
