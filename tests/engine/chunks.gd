@@ -48,12 +48,14 @@ func check_wind(level: Chunks) -> String:
         return "Scaled wind batch expected margin %s, got %s" % [3.0 * bound, margin]
     # Even distant grass must reject invalid input before the LOD filter.
     for lod in 2:
-        grass.scale = [1, 2, 1]
-        var invalid := {"node": Node3D.new(), "lod": lod, "positions": {}}
-        var accepted := level._populate(invalid, [grass])
-        invalid.node.free()
-        if accepted or not level.problem.contains(grass.id):
-            return "Accepted nonuniform wind scale or lost the offending placement ID"
+        for size in [[1, 2, 1], [1, 1], [1, 1, 1, 2], [1, "2", 1], [0, 0, 0], [1e99, 1e99, 1e99], null]:
+            grass.scale = size
+            level.problem = ""
+            var invalid := {"node": Node3D.new(), "lod": lod, "positions": {}}
+            var accepted := level._populate(invalid, [grass])
+            invalid.node.free()
+            if accepted or not level.problem.contains(grass.id):
+                return "Accepted invalid wind scale %s or lost the offending placement ID" % [size]
     return ""
 
 

@@ -209,6 +209,18 @@ func _group(tile: Dictionary, key: String, transforms: Array) -> void:
         tile.triangles += part[3] * transforms.size()
 
 
+static func _placement_scale(raw: Variant) -> Vector3:
+    if not raw is Array or raw.size() != 3:
+        return Vector3.ZERO
+    for axis in raw:
+        if not (axis is float or axis is int):
+            return Vector3.ZERO
+    var size := vector(raw)
+    if not size.is_finite() or size[size.min_axis_index()] <= 0.0:
+        return Vector3.ZERO
+    return size
+
+
 func _populate(tile: Dictionary, records: Array) -> bool:
     var groups := {}
     var obstacles := StaticBody3D.new()
@@ -219,8 +231,11 @@ func _populate(tile: Dictionary, records: Array) -> bool:
         if not prototypes.has(item.prototype) or tile.positions.has(item.id):
             return false
         var p: Dictionary = prototypes[item.prototype]
-        var size := vector(item.scale)
-        if p.wind and (not size.is_finite() or size.x <= 0.0 or size.x != size.y or size.x != size.z):
+        var size := _placement_scale(item.get("scale"))
+        if size == Vector3.ZERO:
+            problem = "placement %s requires three positive scale values" % item.id
+            return false
+        if p.wind and (size.x != size.y or size.x != size.z):
             problem = "wind placement %s requires positive uniform scale" % item.id
             return false
         if far and p.layer == "grass":
