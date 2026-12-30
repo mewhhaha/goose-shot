@@ -7,22 +7,17 @@ Shaded frames were **11.81× to 20.76× faster** than Bloodshot on one
 or four CPUs. Seven of the eight cases also reached 10× with setup.
 One-sample Skyline on four CPUs reached 9.90× on the first frame.
 
+[At 4K](3cd92af.md#4k-on-four-cpus), all four shaded cases reached 10×
+with setup. With [interpolation disabled at 1080p](3cd92af.md#per-sample-shading-at-1080p)
+seven of eight warm cases reached 10×. Five reached it with setup.
+
 For [five-bounce Celadon](3cd92af.md#five-bounces-and-two-area-lights),
 full shading took 4.901 seconds at 1080p and reached 2.32×. The
 optional preview delivered a PNG in 0.947 seconds, reaching 11.99×.
 See the [earlier preview study](preview.md) for stills and error measurements.
 
-**[Measurements for 2b1e303](2b1e303.md)** cover 1080p and 4K
-direct light, the five-bounce Celadon film and complete builds.
-All eight 1080p direct-light cases reached 10× after warm-up, spanning
-11.54× to 19.51×. Seven reached it on the first frame with setup included.
-One-sample Skyline on four CPUs reached 8.70× on the first frame.
-
-[At 4K](2b1e303.md#4k-on-four-cpus), all four shaded cases passed the
-10× target both warm and with setup. With [per-sample shading at 1080p](2b1e303.md#per-sample-shading-at-1080p)
-seven of eight warm cases reached 10×. Both of these follow-ups use
-three launches per case.
-
+[The earlier measurements](2b1e303.md) include a double-precision
+check of the single pixel where 4K Pottery coverage differed.
 [The previous five-launch comparison](98e2868.md) tested the adaptive
 shadow grid. [The earlier run](4c8902f.md) used one process and seven warm
 frames per case.

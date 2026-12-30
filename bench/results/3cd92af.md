@@ -61,6 +61,33 @@ miss in the two 1080p depth passes. Linear RGB agreement at one and
 four samples was 48.78 and 56.32 dB PSNR on Pottery and 40.43 and
 51.00 dB on Skyline. The engines use different subpixel positions.
 
+## 4K on four CPUs
+
+At 3840 × 2160 all four shaded cases passed 10× with setup included.
+The first-frame ratio ranged from **12.28× to 16.71×**. Warm
+ratios ranged from **15.47× to 19.79×**. We used the same geometry,
+cameras, lighting and acceptance limits. Each engine ran three fresh
+processes per case with two timed frames each. The table compares
+the median of six warm renders and the median of three first frames.
+
+| Scene | CPUs | Pass | Bloodshot | Goose Shot | Warm speedup | First frame speedup | Image agreement |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Pottery | 4 | Depth | 503.16 ms | 16.46 ms | 30.56× | 19.30× | 1 mask difference |
+| Pottery | 4 | 1 spp | 1,581.25 ms | 83.77 ms | 18.88× | 15.95× | 50.84 dB |
+| Pottery | 4 | 4 spp | 5,777.08 ms | 291.94 ms | 19.79× | 16.71× | 56.21 dB |
+| Skyline | 4 | Depth | 644.78 ms | 25.36 ms | 25.42× | 18.19× | 0 mask differences |
+| Skyline | 4 | 1 spp | 1,868.15 ms | 120.77 ms | 15.47× | 12.28× | 43.42 dB |
+| Skyline | 4 | 4 spp | 6,869.78 ms | 380.62 ms | 18.05× | 14.70× | 53.48 dB |
+
+[Pottery 4K trials](pottery-4k-3cd92af.json) · [Skyline 4K trials](skyline-4k-3cd92af.json)
+
+All 36 buffers matched their own renderer's [previous 4K results](2b1e303.md#4k-on-four-cpus).
+Skyline's depth passes agreed on all 8,294,400 hits and misses.
+On Pottery, pixel `(917, 719)` at the left edge of the floor was the
+only disagreement. Goose Shot recorded a hit and Bloodshot recorded
+a miss. The [double-precision check](2b1e303.md#4k-on-four-cpus)
+places the ray about 0.0001 pixel inside the floor.
+
 ## Per-sample shading at 1080p
 
 With `--exact`, Goose Shot evaluates the material and lighting at every
@@ -204,9 +231,19 @@ python3 bench/check_celadon.py bench/results/celadon \
     --report bench/results/celadon-3cd92af.json | cmp - bench/results/quality-3cd92af.json
 ```
 
-For per-sample timings, rerun the comparison loop with `--exact`,
-`--modes rgb`, `--launches 3` and `--trials 2`. Write the new reports
-to separate paths.
+Reproduce the two additional comparisons with the same executables.
+
+```sh
+for mesh in build/skyline.mesh build/bloodshot/pottery.mesh; do
+    study=$(basename "$mesh" .mesh)
+    python3 bench/compare.py --renderer build/render-3cd92af --mesh "$mesh" \
+        --size 1920x1080 --exact --launches 3 --trials 2 --cores 1 4 --cpus 0,1,2,3 \
+        --modes rgb --spp 1 4 --json "build/$study-exact-3cd92af.json"
+    python3 bench/compare.py --renderer build/render-3cd92af --mesh "$mesh" \
+        --size 3840x2160 --launches 3 --trials 2 --cores 4 --cpus 0,1,2,3 \
+        --modes depth rgb --spp 1 4 --json "build/$study-4k-3cd92af.json"
+done
+```
 
 To compare first frames with [2b1e303](https://github.com/mewhhaha/goose-shot/tree/2b1e303a59dde20fde17bfbb075d5b4b12907e3b),
 build each renderer against its own source tree.

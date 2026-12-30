@@ -95,9 +95,9 @@ The engines use different subpixel
 patterns. At four samples, the 1080p linear images agreed to 56.32 dB
 PSNR on Pottery and 51.00 dB on Skyline.
 
-At [4K on four CPUs](bench/results/2b1e303.md#4k-on-four-cpus), all four
+At [4K on four CPUs](bench/results/3cd92af.md#4k-on-four-cpus), all four
 shaded cases reached 10× with setup included. First-frame speedups ranged
-from 11.98× to 17.42× and warm speedups from 14.48× to 20.33×. The depth
+from 12.28× to 16.71× and warm speedups from 15.47× to 19.79×. The depth
 passes differed on one hit out of 8,294,400 pixels in Pottery and none
 in Skyline.
 
