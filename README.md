@@ -220,7 +220,7 @@ Run `./goose-shot test` with Python 3 installed. The test runner builds and exec
 ## Scope
 
 The standalone CPU renderer supports point, area
-and directional lights, GGX reflection, clearcoat, ideal refraction, indirect
+and directional lights, GGX reflection, clearcoat, ideal and [rough refraction](docs/frost.md), indirect
 light, motion blur and depth of field. The [optional OpenGL preview](docs/gpu_preview.md)
 handles one point light and reports CPU fallback for unsupported scenes.
 

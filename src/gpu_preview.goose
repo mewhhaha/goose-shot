@@ -17,8 +17,9 @@ fn compatible(s: const Scene&, cfg: Render) -> const u8[:] {
         return "preview needs one sample, one bounce and opaque output";
     }
     if shading_rate(cfg) != 1 { return "shared shading uses CPU"; }
-    if s.lights.len != 1 || s.lights[0].u != float3_0 || s.suns.len != 0 {
-        return "preview needs exactly one point light";
+    if cfg.filter_gloss { return "filtered gloss uses CPU"; }
+    if s.lights.len != 1 || !unbounded_point(s.lights[0]) || s.suns.len != 0 {
+        return "preview needs exactly one point light without a cone or range limit";
     }
     if s.environment_texture >= 0 { return "environment textures use CPU"; }
     if s.screen_passes.len != 0 { return "custom screen passes use CPU"; }

@@ -47,6 +47,23 @@ def read(film, number, expected):
     return data
 
 
+def filtered_gloss(tmp):
+    # A packed metallic-roughness map is supported only with the
+    # ordinary sampler. Report the reason before any draw request.
+    output = tmp / "filtered.pfm"
+    cpu = tmp / "cpu-filtered.pfm"
+    flags = [*FLAGS, "--filter-gloss", "--at", "f0"]
+    cmd = [FILM, "--allow-files", ".", "--allow-fork", "--", "--preview-link", "device"]
+    packet = sp.check_output([*cmd, *flags, "--still", output], input=b"")
+    signature, kind, frame, length = WIRE.unpack_from(packet)
+    assert (signature, kind, frame) == (b"GSP1", 2, 0)
+    assert b"filtered gloss" in packet[WIRE.size:WIRE.size+length]
+    assert WIRE.unpack_from(packet, WIRE.size+length) == (b"GSP1", 3, 0, 24)
+    assert struct.unpack_from("<Q", packet, len(packet)-8)[0] == 0
+    run(*flags, "--still", cpu, film="gpu_preview")
+    assert output.read_bytes() == cpu.read_bytes()
+
+
 def simulate(tmp, mode):
     # Real binary requests from one wtime process. Refuse a frame, return
     # invalid values for another, then accept the next one in the same run.
@@ -89,6 +106,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir="build/tests") as directory:
         tmp = Path(directory)
         missing_device(tmp)
+        filtered_gloss(tmp)
         for mode in ("beauty", "depth"):
             simulate(tmp, mode)
     print("optional preview link, CPU-only mode, invalid response and recovery passed")

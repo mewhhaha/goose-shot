@@ -2,13 +2,13 @@
 
 This run used **software rendering on the CPU**. The Linux runner exposed no physical GPU. These measurements exercise the complete OpenGL path, including startup, uploads and readback. A hardware speedup would need a separate run on a GPU.
 
-**The native CPU renderer was faster in all four cases.** At 960×540 the warm medians were 41.32 ms for Orbit and 59.36 ms for the tile, versus 98.89 ms and 77.10 ms through llvmpipe. Automatic device selection keeps the CPU path on this machine.
+The native CPU path had the lower warm median in three cases. Software OpenGL had the lower warm median for the 320×180 tile. At 960×540 the native CPU warm medians were 46.15 ms for Orbit and 72.19 ms for the tile, versus 103.72 ms and 84.74 ms through llvmpipe. Automatic device selection keeps the CPU path on this machine.
 
 - The host was an AMD EPYC 9V74, Linux 6.18.64 x86-64, Python 3.12.14, with a four-CPU quota. Other tasks shared the runner.
 - The EGL renderer was llvmpipe (LLVM 19.1.7, 256 bits), OpenGL 4.5 core, Mesa 25.0.7-2+deb13u1. ModernGL 5.12.0 and glcontext 3.0.0 provided the optional bindings.
 - Both paths used the same Goose-to-Wasm and wtime film binary per scene, frames 0 through 11, one exact sample, one bounce, one point light, seed 191 and linear PFM output. Each received four workers via `--jobs 4` or `LP_NUM_THREADS=4`. Mesa's shader disk cache was disabled.
 
-These timings used the preview implementation on top of `e1b30c3`, with the pinned goose-to-wasm v2026.6-35 and wtime v0.18.59. The recorded file fingerprints identify the preview sources.
+These timings used the preview implementation on top of `44900cb`, with the pinned goose-to-wasm v2026.6-35 and wtime v0.18.59. The recorded file fingerprints identify the preview sources.
 
 Follow [preview setup](../../../docs/gpu_preview.md), then run the following from the checkout.
 
@@ -24,14 +24,14 @@ Each case alternated backend order over three fresh sessions. First delivery is 
 
 | Film | Size | Backend | First | Warm p10 | Warm median | Warm p90 |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| Orbit | 320×180 | Goose CPU | 59.76 | 14.72 | 17.01 | 26.39 |
-| Orbit | 320×180 | llvmpipe | 1453.66 | 35.82 | 42.39 | 54.23 |
-| Orbit | 960×540 | Goose CPU | 103.62 | 36.79 | 41.32 | 54.47 |
-| Orbit | 960×540 | llvmpipe | 1608.12 | 82.12 | 98.89 | 138.13 |
-| Tile | 320×180 | Goose CPU | 61.98 | 9.26 | 10.71 | 12.96 |
-| Tile | 320×180 | llvmpipe | 1579.30 | 11.69 | 14.30 | 22.65 |
-| Tile | 960×540 | Goose CPU | 115.87 | 56.64 | 59.36 | 76.07 |
-| Tile | 960×540 | llvmpipe | 1567.37 | 60.11 | 77.10 | 99.66 |
+| Orbit | 320×180 | Goose CPU | 74.79 | 18.81 | 22.26 | 24.74 |
+| Orbit | 320×180 | llvmpipe | 1656.37 | 41.66 | 47.75 | 60.37 |
+| Orbit | 960×540 | Goose CPU | 93.40 | 39.40 | 46.15 | 66.28 |
+| Orbit | 960×540 | llvmpipe | 1842.44 | 90.09 | 103.72 | 145.38 |
+| Tile | 320×180 | Goose CPU | 80.56 | 15.42 | 19.91 | 96.63 |
+| Tile | 320×180 | llvmpipe | 1604.98 | 13.71 | 17.25 | 30.74 |
+| Tile | 960×540 | Goose CPU | 149.16 | 64.14 | 72.19 | 93.31 |
+| Tile | 960×540 | llvmpipe | 1698.29 | 61.25 | 84.74 | 108.86 |
 
 ## Where time and memory went
 
@@ -39,10 +39,10 @@ Setup is the median host device-opening and shader-program time, including the o
 
 | Film | Size | Setup ms | Upload ms | Draw ms | Readback ms | Request ms | Reply ms | GL peak MiB | Host RSS peak MiB |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Orbit | 320×180 | 161.50 | 0.432 | 24.817 | 0.157 | 2.656 | 0.832 | 4.01 | 123.3 |
-| Orbit | 960×540 | 135.73 | 0.430 | 48.234 | 0.958 | 2.356 | 8.081 | 12.80 | 138.8 |
-| Tile | 320×180 | 130.70 | 0.137 | 6.221 | 0.134 | 0.331 | 0.703 | 1.59 | 118.5 |
-| Tile | 960×540 | 121.74 | 0.184 | 29.304 | 1.025 | 0.392 | 15.995 | 10.38 | 134.0 |
+| Orbit | 320×180 | 136.36 | 0.385 | 23.787 | 0.159 | 8.916 | 0.763 | 4.01 | 123.6 |
+| Orbit | 960×540 | 173.09 | 0.393 | 52.390 | 0.760 | 2.473 | 7.117 | 12.80 | 138.8 |
+| Tile | 320×180 | 153.49 | 0.181 | 7.006 | 0.161 | 0.489 | 1.329 | 1.59 | 118.5 |
+| Tile | 960×540 | 163.58 | 0.160 | 31.369 | 0.857 | 0.397 | 19.667 | 10.38 | 133.8 |
 
 GL peak is the highest tracked live allocation across the three contexts. It sums the nine actual buffer capacities and 20 bytes per pixel for RGBA32F plus the depth target, allowing four bytes for depth. It excludes private driver allocations, code and temporary copies. llvmpipe uses system memory. Dedicated VRAM consumption was unavailable. The final column is the highest Linux `ru_maxrss` for the Python host including Mesa, excluding the separate film process.
 

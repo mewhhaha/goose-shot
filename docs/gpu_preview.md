@@ -28,11 +28,11 @@ The launcher defaults to `--spp 1 --bounces 1 --exact`. It accepts `--still` and
 | --- | --- |
 | Visibility | Indexed triangles, perspective or orthographic camera, near and optional far clipping, hardware depth attachment |
 | Output | Linear RGB beauty or positive axial depth, zero depth on a miss, flat environment background |
-| Lighting | One point light, inverse-square attenuation and triangle shadow intersections |
+| Lighting | One point light with no range limit, inverse-square attenuation and triangle shadow intersections |
 | Surface | Isotropic GGX, roughness, metallic, dielectric IOR, clearcoat, emission and linear vertex color |
 | Mapping | Base color, emission and metallic-roughness images on UV0 or UV1, repeated bilinear filtering, offset, scale and rotation |
 
-Masks, hidden surfaces, transparency, transmission, normal and layer maps, triplanar textures, shader graphs, screen passes, subsurface scattering, anisotropy, sheen, additional lights and textured skies use the CPU. So do extra samples, indirect bounces, shutter sampling, cropped raster windows and other diagnostic passes. Use the ordinary film command for movie pipes, multilayer EXR, atlases, resume, inspection and model exports.
+Masks, hidden surfaces, transparency, transmission, normal and layer maps, filtered gloss, triplanar textures, shader graphs, screen passes, subsurface scattering, anisotropy and sheen use the CPU. So do spotlights, range-limited lights, additional lights, textured skies, extra samples, indirect bounces, shutter sampling, cropped raster windows and other diagnostic passes. Use the ordinary film command for movie pipes, multilayer EXR, atlases, resume, inspection and model exports.
 
 The prototype limits a single frame to 8,388,608 pixels and 8,192 per axis, two million transformed vertices and two million triangles, 65,536 materials and 8,388,608 texels. Each upload buffer can hold 128 MiB at most and the whole request can hold 384 MiB. Lower device limits also trigger CPU fallback. To inspect a validated scene before requesting a frame, call `gpu_preview::compatible(scene, settings)`. An empty result means the declared features fit. The shadow index and device resources are checked during rendering.
 
