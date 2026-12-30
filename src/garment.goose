@@ -31,7 +31,7 @@ fn predict(s: State&) {
     }
 }
 
-fn relax(s: State&, pass: i64) {
+fn relax(s: State&, pass: i64, strain_threshold: f32 = 0) {
     let reverse = (s.tick+pass)%2 == 1;
     let fabric = s.settings.fabric;
     let x = s.work[..];
@@ -46,6 +46,25 @@ fn relax(s: State&, pass: i64) {
             project(x,particles,e.a,e.b,e.rest,fabric.bend);
         }
     }
+    join_seams(s);
+    if strain_threshold > 0 {
+        // Check for localized strain after stitching and bending.
+        // Sweep in reverse order so a seam can redistribute tension
+        // back into the panel. Compressed folds stay free.
+        for i in s.edges.len {
+            let e .= s.edges[if reverse { i } else { s.edges.len-1-i }];
+            let cap = e.rest*(1+strain_threshold);
+            if length_sq(x[e.a]-x[e.b]) > cap*cap {
+                project(x,particles,e.a,e.b,cap,1);
+            }
+        }
+        join_seams(s);
+    }
+}
+
+fn join_seams(s: State&) {
+    let x = s.work[..];
+    let particles = s.particles[..];
     let time: f32 = (s.tick+1)*1.0/s.settings.hz;
     for &link in s.stitches {
         let gap = if time >= link.close_time { 0.0 } else { link.gap*(1.0-time/link.close_time) };
