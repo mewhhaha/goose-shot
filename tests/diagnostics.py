@@ -49,6 +49,11 @@ def check(project):
                                    ("--size", "0x12", 1, 32768)]:
         result = error("orbit", "--info", key, value, "--json")
         assert (result["option"], result["value"], result["min"], result["max"]) == (key, value, low, high)
+    for value in ("0:48", "48:49"):
+        assert "invalid frame range" in run("orbit", "--range", value, "--lint", status=2)
+        result = error("orbit", "--range", value, "--lint", "--json")
+        assert result["message"] == "invalid frame range" and result["code"] == "out_of_range"
+        assert result["option"] == "--range" and result["value"] == value and result["max"] == 47
     assert error("orbit", "--lint", "--json", "--spp")["option"] == "--spp"
     assert error("orbit", "--params", "--set", "", "--json")["value"] == ""
     assert error("orbit", "--lint", "--json", "--at", "2s")["max_exclusive"] == 2
