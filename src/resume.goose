@@ -49,6 +49,11 @@ fn pose(seed: u64, s: const Scene&) -> u64 {
     key = include(key,s.meshes[..]);
     key = include(key,s.materials[..]);
     key = include(key,s.wear_layers[..]);
+    key = include(key,s.shader_programs[..]);
+    key = include(key,s.shader_operations[..]);
+    key = include(key,s.shader_parameters[..]);
+    key = include(key,s.shader_bindings[..]);
+    key = include(key,s.shader_values[..]);
     key = include(key,s.instances[..]);
     key = include(key,s.lights[..]);
     key = include(key,s.suns[..]);

@@ -203,6 +203,7 @@ fn replace_model_maps(scene: Scene&, model: const Scene&, shared: bool = false) 
         }
     }
     let base = append_images(scene,model,shared);
+    shader::copy(scene,model,base);
     scene.wear_layers.clear();
     scene.wear_layers.append(model.wear_layers);
     for &layer in scene.wear_layers {

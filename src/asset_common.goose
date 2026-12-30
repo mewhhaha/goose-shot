@@ -1,6 +1,7 @@
 // Shared geometry conventions for the file readers and writers.
 namespace asset;
 import .variants;
+import .shader;
 import binary;
 import os;
 
@@ -142,7 +143,7 @@ fn wear::check_layer(s: const Scene&, instance_id: i64, layer: const wear::Layer
     for material in [layer.base,layer.exposed] {
         if material < 0 || material >= s.materials.len { return "unknown wear source material"; }
         let m .= s.materials[material];
-        if m.wear_layer >= 0 || m.unlit_base { return "wear needs two ordinary lit materials"; }
+        if m.wear_layer >= 0 || m.shader_id >= 0 || m.unlit_base { return "wear needs two ordinary lit materials"; }
         for slot in [asset::MapSlot.BaseColor,asset::MapSlot.MetallicRoughness] {
             if asset::map_texture(m,slot) < 0 { continue; }
             let set = asset::map_uv(m,slot);
@@ -154,6 +155,8 @@ fn wear::check_layer(s: const Scene&, instance_id: i64, layer: const wear::Layer
 
 fn check_scene(s: const Scene&) -> const u8[:] {
     if s.instances.len == 0 { return "scene has no mesh instances"; }
+    let programs = shader::validate(s);
+    if programs.len > 0 { return programs; }
     let names = looks::validate(s);
     if names.len > 0 { return names; }
     // Compute UV requirements once per override, even when many instances
@@ -176,6 +179,11 @@ fn check_scene(s: const Scene&) -> const u8[:] {
             return "invalid mesh or material index";
         }
         if !valid_transform(item.transform) { return "invalid instance transform"; }
+        let shader_id = s.materials[item.material].shader_id;
+        if shader_id >= 0 && !s.meshes[item.mesh].has_uv1 &&
+           (s.shader_programs[s.shader_bindings[shader_id].program].flags & shader::SECOND) != 0 {
+            return missing_uv(item.material,primitive,1);
+        }
         let layer = s.materials[item.material].wear_layer;
         if layer < -1 || layer >= s.wear_layers.len { return "invalid wear layer index"; }
         if layer >= 0 {
