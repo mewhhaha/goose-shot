@@ -276,6 +276,49 @@ up to 128 targets. One import allows up to 65,536 distinct morphed primitive
 shapes, 512 MiB of morphed vertex and triangle data and 134,217,728 pairs
 of vertices and targets.
 
+### Independent keyframe tracks
+
+`save_tracks` writes exactly the keys and interpolation you supply. Each
+channel targets one local property of one node. Its time array contains
+finite, nonnegative, strictly increasing seconds. The following switch
+holds X at zero until 0.5 seconds, then snaps to one.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var s = Scene {};
+    var m = Mesh {};
+    box(m,v(0.5,0.5,0.5));
+    instance(s,add_mesh(s,m),Transform {},Material {});
+    let times: f32[3] = [0,0.5,1];
+    let values: f32[9] = [0,0,0, 1,0,0, 1,0,0];
+    let snap = CurveTrack { 0,"translation",times[..],values[..],Interpolation.Step };
+    let err, channel = save_tracks(s,"switch.glb","Trigger",[snap]);
+    assert(err == "" && channel == -1);
+}
+```
+
+Use XYZ for `translation` or `scale` and unit XYZW quaternions for
+`rotation`. Flatten the components in key order. All arrays must stay
+alive through the write. A failure identifies the zero-based channel
+or returns -1 for a file or scene error.
+
+| Mode | Rule |
+| --- | --- |
+| `Interpolation.Step` | Hold until the next key. The new value takes effect at that exact time. |
+| `Interpolation.Linear` | Linear between values, spherical interpolation for rotation. |
+| `Interpolation.CubicSpline` | At least two keys. Supply `incoming` and `outgoing` arrays matching the values, in units per second, including both endpoints. |
+
+Cubic tangents are derivatives of the components. The writer preserves
+quaternion signs and tangent magnitudes. Interpolated rotations are
+normalized by the player. A channel can have only one interpolation mode.
+For mixed easing, use explicit cubic slopes for smooth sections where
+representable or sample the source into a linear track. The latter is
+an approximation between samples and cannot represent a true jump.
+Keep switches on separate step channels. The [fixture](../tests/curve_tracks.goose)
+combines a switch, a sliding door and a rotation on three schedules.
+
 ### Named actions and root motion
 
 A clip can be selected by exact name or by zero-based index. Use

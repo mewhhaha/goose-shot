@@ -234,3 +234,22 @@ fn load_action(scene: Scene&, path: const u8[:], name: const u8[:], time: f32,
     if issue.len != 0 { return issue; }
     return apply_model(scene,model);
 }
+
+// Export independent, exact glTF curves. The second result identifies
+// the zero-based offending channel or -1 for file or scene diagnostics.
+fn save_tracks(scene: const Scene&, path: const u8[:], name: const u8[:],
+               curves: const CurveTrack[:]) -> const u8[:], i64 {
+    let glb = file_format::has_suffix(path,".glb");
+    if !glb && !file_format::has_suffix(path,".gltf") { return "tracks need a .glb or .gltf file",-1; }
+    if name.len == 0 || !events::valid_text(name) { return "invalid curve animation name",-1; }
+    if curves.len == 0 { return "need at least one curve",-1; }
+    let problem = asset::check_scene(scene);
+    if problem.len > 0 { return problem,-1; }
+    let checked, channel = asset::check_curves(scene,curves);
+    if checked.len > 0 { return checked,channel; }
+    var out: u8[>..] = [];
+    let err = asset::write_document(out,scene,glb,asset::TransformClip { name: name },asset::SkinData {},[],curves);
+    if err.len > 0 { return err,-1; }
+    if !write_file_atomic(path,out) { return "unable to write tracks file",-1; }
+    return "",-1;
+}
