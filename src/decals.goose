@@ -5,6 +5,14 @@ import .textures;
 import .asset_common;
 import dictionary;
 
+// Projector axes are directions. Keep their scale out of the UVs even
+// if the square of a finite input underflows or overflows.
+inline fn axis(a: float3) -> float3 {
+    let d = length_sq(a);
+    if d >= 1e-32 && is_finite(d) { return a*(1.0/sqrt(d)); }
+    shader::direction(a)
+}
+
 fn check(s: const Scene&, p: const Projector&) -> const u8[:] {
     if p.receiver < 0 || p.receiver >= s.instances.len || p.id < 0 { return "invalid decal receiver or ID"; }
     let item = s.instances[p.receiver];
@@ -12,7 +20,7 @@ fn check(s: const Scene&, p: const Projector&) -> const u8[:] {
         return "a decal needs a lit receiving material";
     }
     if !asset::valid_transform(item.transform) || !finite3(p.center) || !finite3(p.outward) || !finite3(p.up) ||
-       !(length_sq(cross(unit(p.outward),unit(p.up))) > 1e-10) ||
+       !(length_sq(cross(axis(p.outward),axis(p.up))) > 1e-10) ||
        !texture::finite2(p.size) || p.size.x <= 0 || p.size.y <= 0 ||
        !is_finite(p.behind+p.ahead) || p.behind < 0 || p.ahead < 0 || p.behind+p.ahead <= 0 {
         return "invalid decal frame, size or depth";
@@ -122,8 +130,8 @@ fn picked(s: const Scene&, var p: Projector, position: float3, normal: float3,
     if !asset::valid_transform(t) { return p,"invalid decal receiver transform"; }
     let inv = conjugate(normalize(t.rotation));
     p.center = rotate(inv,position-t.translation)/t.scale;
-    p.outward = unit(rotate(inv,normal)*t.scale);
-    p.up = unit(rotate(inv,up)/t.scale);
+    p.outward = axis(rotate(inv,normal)*t.scale);
+    p.up = axis(rotate(inv,up)/t.scale);
     return p,check(s,p);
 }
 
@@ -155,17 +163,23 @@ fn project_local(s: const Scene&, p: const Projector&, q: Local) -> Hit {
     let depth = max(p.ahead,p.behind);
     let radius2 = 0.25*length_sq(p.size)+depth*depth;
     if length_sq(delta) > radius2*1.00001 { return Hit {}; }
-    let n = unit(p.outward);
+    let n = axis(p.outward);
     let d = dot(delta,n);
-    if d < -p.behind || d > p.ahead || !is_finite(d) { return Hit {}; }
+    // A pick and a subsequent hit each traverse an f32 rigid transform.
+    // Keep inclusive boundaries stable, limiting the depth allowance to
+    // one ten-thousandth of the slab even on a very wide projector.
+    let extent = max(depth,max(p.size.x,p.size.y));
+    let allowance = min(0.0001*depth,0.000002*extent);
+    if d < -p.behind-allowance || d > p.ahead+allowance || !is_finite(d) { return Hit {}; }
     let cosine = dot(n,q.normal);
     if cosine <= 0 || cosine+1e-6 < trig::cos(p.cutoff_deg*0.01745329252) { return Hit {}; }
-    let x = unit(cross(p.up,n));
+    let x = axis(cross(axis(p.up),n));
     let y = cross(n,x);
-    let uv = float2 { 0.5+dot(delta,x)/p.size.x,0.5-dot(delta,y)/p.size.y };
-    if !texture::finite2(uv) { return Hit {}; }
+    let raw = float2 { 0.5+dot(delta,x)/p.size.x,0.5-dot(delta,y)/p.size.y };
+    if !texture::finite2(raw) || raw.x < -0.000002 || raw.y < -0.000002 ||
+       raw.x > 1.000002 || raw.y > 1.000002 { return Hit {}; }
+    let uv = float2 { clamp(raw.x,0.0,1.0),clamp(raw.y,0.0,1.0) };
     let edge = min(min(uv.x,1-uv.x),min(uv.y,1-uv.y));
-    if edge < 0 { return Hit {}; }
     var strength = p.opacity;
     if p.edge > 0 {
         let k = min(1.0,edge/p.edge);
@@ -181,6 +195,9 @@ fn project_local(s: const Scene&, p: const Projector&, q: Local) -> Hit {
 
 fn project(s: const Scene&, p: const Projector&, pt: SamplePoint) -> Hit {
     if !pt.front || pt.object != p.receiver || pt.object < 0 || pt.object >= s.instances.len { return Hit {}; }
+    // Inspection may pass a projector that has not been placed yet.
+    // The shading loop checks the whole stack once during validation.
+    if check(s,p) != "" { return Hit {}; }
     project_local(s,p,local(s.instances[pt.object].transform,pt))
 }
 
@@ -195,7 +212,7 @@ fn detail(s: const Scene&, a: const Paint&, h: Hit, t: Transform, n: float3, wo:
     if length_sq(tangent) < 0.5 { return n; }
     let parity: f32 = if t.scale.x*t.scale.y*t.scale.z < 0 { -1 } else { 1 };
     let bitangent = cross(tangent,n)*parity;
-    let slope = lerp(v(0,0,1),unit(value),h.weight*a.normal_mix);
+    let slope = lerp(v(0,0,1),axis(value),h.weight*a.normal_mix);
     let mapped = unit(tangent*slope.x+bitangent*slope.y+n*slope.z);
     if !finite3(mapped) || (wo != float3_0 && dot(mapped,wo) <= 0) { return n; }
     mapped

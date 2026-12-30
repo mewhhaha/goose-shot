@@ -60,6 +60,9 @@ For direct placement set `center`, `outward` and `up` in object space.
 `size` is the full width and height. Positive signed depth is measured
 toward `outward`. Samples must be between `-behind` and `ahead`, within
 the rectangle and within `cutoff_deg` of the geometric face normal.
+Hard edges include their boundary with a rounding allowance of two
+millionths of the corresponding dimension. The depth allowance is
+capped at 0.01% of the larger half-depth.
 Only front faces receive the mark. Multiple front-facing sheets inside
 the same box on one receiver can all be painted. Narrow the depth
 limits or give those sheets separate instance IDs to isolate one.

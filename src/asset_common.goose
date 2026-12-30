@@ -2,6 +2,7 @@
 namespace asset;
 import .variants;
 import .shader;
+import .decals;
 import binary;
 import os;
 

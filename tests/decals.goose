@@ -46,6 +46,10 @@ fn sorting() {
     assert(decal::place(s,p,true) == "" && s.decals[2].id == 3);
     p.edge = 2;
     assert(decal::place(s,p,true) != "" && s.decals[2].edge == 0);
+    var invalid = p;
+    invalid.edge = 0;
+    invalid.mask = 0;
+    assert(decal::project(s,invalid,a0).weight == 0);
     assert(decal::remove(s,0,9) && !decal::remove(s,0,9));
     let a,e = texture_rgba(s,1,1,[255,255,255,64],false);
     assert(e == "");
@@ -66,6 +70,44 @@ fn sorting() {
     assert(save_scene(s,"build/live-decals.glb") != "");
     clear_scene(s);
     assert(s.decals.len == 0);
+}
+
+// Exact contact at a hard edge or a depth limit should remain visible
+// after the receiver and projector take separate round trips to world.
+fn boundaries() {
+    var s = Scene {};
+    panel_scene(s);
+    let sample = pixel(s,0.25,0);
+    for k in [1e-35 as f32,1e-18,1.0,1e18,1e35] {
+        let p = decal::Projector { receiver:0,outward:v(0,0,k),up:v(0,k,0),
+            paint:decal::Paint {normal:v(0.6*k,0,0.8*k),normal_mix:1} };
+        let h = decal::project(s,p,sample);
+        assert(h.weight == 1 && abs(h.uv.x-0.75) < 1e-6);
+        close(decal::detail(s,p.paint,h,Transform {},sample.n,sample.n),v(0.6,0,0.8));
+    }
+    for sign in [1.0 as f32,-1.0] {
+        for angle in 36 {
+            let t = Transform { translation:v(2,-1,0.4),rotation:spin(unit(v(2,1,-1)),angle*0.17453293),
+                                scale:v(sign*2,0.6,1.1) };
+            s.instances[0].transform = t;
+            let center = v(0.18,-0.11,0);
+            let pt = pixel(s,center.x,center.y);
+            let seed = decal::Projector { receiver:0,size:float2 { 0.2,0.38 },behind:0.02,ahead:0.01,
+                paint:decal::Paint { normal:v(0.6,0.4,0.8),normal_mix:1 } };
+            let p,e = decal::picked(s,seed,pt.p,pt.g,rotate(t.rotation,v(0,1,0)));
+            assert(e == "");
+            for d in [v(0.1,0,0),v(-0.1,0,0),v(0,0.19,0),v(0,-0.19,0),v(0,0,0.01),v(0,0,-0.02)] {
+                var point = pt;
+                point.p = rotate(t.rotation,(center+d)*t.scale)+t.translation;
+                let hit = decal::project(s,p,point);
+                assert(hit.weight == 1 && hit.uv.x >= 0 && hit.uv.x <= 1 && hit.uv.y >= 0 && hit.uv.y <= 1);
+                let mapped = decal::detail(s,p.paint,hit,t,pt.n,pt.n);
+                close(mapped,rotate(t.rotation,unit(v(0.6*sign,-0.4,0.8))));
+                point.p = rotate(t.rotation,(center+d*1.001)*t.scale)+t.translation;
+                assert(decal::project(s,p,point).weight == 0);
+            }
+        }
+    }
 }
 
 fn projection() {
@@ -248,6 +290,7 @@ fn cached() {
 fn main() {
     sorting();
     projection();
+    boundaries();
     passes();
     reflection();
     curved();
