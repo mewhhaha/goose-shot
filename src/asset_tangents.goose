@@ -68,6 +68,7 @@ fn needs_tangents(s: const Scene&, material: i32) -> bool {
 // separate baked mesh for the renderer.
 fn export_instance(s: const Scene&, node: const SceneNode&) -> Instance {
     var item = s.instances[node.instance_id];
+    item.material = looks::original(item);
     if node.source_mesh >= 0 { item.mesh = node.source_mesh; }
     return item;
 }
@@ -75,11 +76,12 @@ fn export_instance(s: const Scene&, node: const SceneNode&) -> Instance {
 // Append only the necessary views after the four regular mesh accessors.
 // Return the first free view index for the images.
 fn write_tangents(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
-                  indices: i64[:], nodes: const SceneNode[:]) -> i64 {
+                  indices: i64[:], nodes: const SceneNode[:], sets: const i32[:]) -> i64 {
     for &node in nodes {
         if node.instance_id < 0 { continue; }
         let item = export_instance(s,node);
-        if needs_tangents(s, item.material) { indices[tangent_key(s,item)] = 0; }
+        let key = tangent_key(s,item,sets);
+        if key >= 0 { indices[key] = 0; }
     }
     var view = s.meshes.len * 2;
     var accessor = s.meshes.len * 4;
@@ -101,9 +103,19 @@ fn write_tangents(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&
     return view;
 }
 
-// Material variants can select different normal-map UVs on one mesh.
-fn tangent_key(s: const Scene&, item: Instance) -> i64 {
-    (item.mesh as i64)*2 + (if s.materials[item.material].uv_sets.normal == 1 { 1 } else { 0 })
+// A primitive has one TANGENT stream. A normal map on an override
+// still needs one. If both UV sets are used, let the consumer derive
+// the correct frame from the active material instead of writing a lie.
+fn normal_set(s: const Scene&, mat: i32) -> i32 {
+    if !needs_tangents(s,mat) { return 0; }
+    if s.materials[mat].uv_sets.normal == 1 { 2 } else { 1 }
+}
+
+fn tangent_key(s: const Scene&, item: Instance, sets: const i32[:]) -> i64 {
+    var mask = normal_set(s,item.material);
+    if item.mapping >= 0 { mask = mask | sets[item.mapping]; }
+    if mask == 0 || mask == 3 { return -1; }
+    (item.mesh as i64)*2 + (mask-1)
 }
 
 fn write_attributes(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,

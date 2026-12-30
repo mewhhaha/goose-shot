@@ -103,6 +103,7 @@ always read as linear.
 | `texture` | `--map 0=clay.png` | Linearized RGB multiplies `albedo` |
 | `normal_texture` | `--map 0.normal=detail.png` | Raw RGB encodes a tangent-space normal |
 | `metallic_roughness_texture` | `--map 0.metallic-roughness=surface.png` | Raw green multiplies `roughness` and blue multiplies `metallic` |
+| [`roughness_map`](roughness.md) | `--map 0.roughness=finish.png` | Override just roughness or invert a smoothness channel |
 | `occlusion_texture` | `--map 0.occlusion=surface.png` | Raw red controls indirect light |
 | `emission_texture` | `--map 0.emission=glow.png` | Linearized RGB multiplies `emission` |
 | `clearcoat_texture` | `--map 0.clearcoat=glaze.png` | Raw red multiplies `clearcoat` |

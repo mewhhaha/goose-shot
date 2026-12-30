@@ -1,6 +1,7 @@
 # Sew open triangle garments
 
-See [moving garments](garment-motion.md) to follow a rig or an animated surface.
+See [moving garments](garment-motion.md) for a rig or animated surface and
+[cloth contact](garment-layers.md) for folds and overlapping layers.
 
 The [hanging sleeve](../examples/cloth/sewn.goose) starts as two tapered
 panels. A brass hoop holds the top edge while gravity pulls the cuff down.

@@ -1,4 +1,5 @@
 import .animation;
+import .roughness;
 import .sprites;
 import .costs;
 import .importers;
@@ -19,8 +20,11 @@ struct Film {
     grade: Grade = Grade {},
 }
 
-enum MapSlot { Color, Normal, MetallicRoughness, Emission, Clearcoat, CoatRoughness, Transmission, Occlusion }
-struct MapOption { material: i64, slot: MapSlot, path: const u8[:] }
+enum MapSlot { Color, Normal, MetallicRoughness, Roughness, Emission, Clearcoat, CoatRoughness, Transmission, Occlusion }
+struct MapOption {
+    material: i64, slot: MapSlot, path: const u8[:],
+    channel: ScalarChannel = ScalarChannel.Red, smoothness: bool = false,
+}
 
 struct Options {
     sky: const u8[:] = "",
@@ -39,6 +43,7 @@ struct Options {
     vat_path: const u8[:] = "",
     vat_instance: i64 = 0, vat_limit: i64 = 4096, vat_mib: i64 = 256, vat_substeps: i64 = 1,
     input: const u8[:] = "",
+    variant: const u8[:] = "",
     custom: importer::Settings = importer::Settings {},
     list_readers: bool = false, input_deps: bool = false,
     clip: i64 = -1,
@@ -137,6 +142,7 @@ fn help(spec: const Film&) {
     print("  --vat-substeps N    Split each selected frame interval into N samples");
     print("  --vat-mib N         Maximum total file size in MiB (default 256)");
     print("  --input FILE        Replace geometry from GLB, glTF or OBJ");
+    print("  --variant NAME      Preview a named material variant");
     print("  --fit               Frame the current --input pose in the film camera");
     print("  --readers           List project importers, options and features as JSON");
     print("  --reader-option KEY=VALUE  Pass a custom input option");
@@ -144,6 +150,8 @@ fn help(spec: const Film&) {
     print("  --input-deps        List additional input paths on a quiet export");
     print("  --clip N|NAME       Sample a glTF animation by zero-based index or name");
     print("  --clip-name NAME    Select a literal name, including numeric names");
+    print("  --map N.roughness=FILE   Linear red channel. Use smoothness for 1-x");
+    print("                           Append -r, -g, -b or -a to select a channel");
     print("  --map N=FILE        Modulate material N with a color texture");
     print("  --map N.SLOT=FILE   Override normal, metallic-roughness, emission,");
     print("                      clearcoat, coat-roughness, transmission or occlusion");
@@ -426,6 +434,10 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--vat-substeps" { opt.vat_substeps = integer(value,1,64); vat_option = true; }
         else if key == "--vat-mib" { opt.vat_mib = integer(value,1,512); vat_option = true; }
         else if key == "--input" { opt.input = value; }
+        else if key == "--variant" {
+            if value.len == 0 || opt.variant.len > 0 { fail("choose one named material variant"); }
+            opt.variant = value;
+        }
         else if key == "--clip" || key == "--clip-name" {
             if opt.clip >= 0 { fail("choose one input clip"); }
             let _, numeric = parse_int(value);
@@ -438,10 +450,25 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             if opt.maps.len == 32 { fail("too many material overrides"); }
             let dot_at = position(value[..at],'.');
             var slot = MapSlot.Color;
+            var channel = ScalarChannel.Red;
+            var smooth = false;
             if dot_at >= 0 {
                 let part = value[dot_at+1..at];
                 if part == "normal" { slot = MapSlot.Normal; }
                 else if part == "metallic-roughness" { slot = MapSlot.MetallicRoughness; }
+                else if part == "roughness" || part == "smoothness" ||
+                        (part.len == 11 && part[..10] == "roughness-") ||
+                        (part.len == 12 && part[..11] == "smoothness-") {
+                    slot = MapSlot.Roughness;
+                    smooth = part[0] == 's';
+                    if part.len > 10 {
+                        let c = part[part.len-1];
+                        if c == 'g' { channel = ScalarChannel.Green; }
+                        else if c == 'b' { channel = ScalarChannel.Blue; }
+                        else if c == 'a' { channel = ScalarChannel.Alpha; }
+                        else if c != 'r' { fail("expected roughness channel r, g, b or a"); }
+                    }
+                }
                 else if part == "emission" { slot = MapSlot.Emission; }
                 else if part == "clearcoat" { slot = MapSlot.Clearcoat; }
                 else if part == "coat-roughness" { slot = MapSlot.CoatRoughness; }
@@ -450,7 +477,13 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
                 else if part != "color" { fail("unknown material texture slot"); }
             }
             let end = if dot_at < 0 { at } else { dot_at };
-            opt.maps.push(MapOption { integer(value[..end],0,2147483647), slot, value[at+1..] });
+            let material = integer(value[..end],0,2147483647);
+            if slot == MapSlot.Roughness {
+                for &prev in opt.maps {
+                    if prev.material == material && prev.slot == slot { fail("choose one roughness input per material"); }
+                }
+            }
+            opt.maps.push(MapOption { material,slot,value[at+1..],channel,smooth });
         }
         else if key == "--environment" { opt.sky = value; }
         else if key == "--env-rotation" { opt.sky_rotation = decimal(value,-36000,36000)*0.017453293; }

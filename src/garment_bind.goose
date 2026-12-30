@@ -26,7 +26,7 @@ struct Seam {
     close_time: f32 = 0.0,
 }
 enum Status { Ok, BadMesh, BadWeld, BadFabric, BadPin, BadMotion, BadDetail, Nonmanifold,
-              Orientation, Boundary, Duplicate, Length, Unstable, BadCollider }
+              Orientation, Boundary, Duplicate, Length, Unstable, BadCollider, BadContact, ContactLimit }
 struct Report {
     status: Status = Status.Ok,
     vertex: i64 = -1,

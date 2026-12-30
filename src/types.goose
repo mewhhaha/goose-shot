@@ -94,10 +94,15 @@ inline fn has_finish_maps(m: const Material&) -> bool {
     m.texture >= 0 || m.metallic_roughness_texture >= 0 || m.occlusion_texture >= 0 || has_layer_maps(m)
 }
 
+struct LookName { offset: i64 = 0, size: i64 = 0 }
+struct VariantMap { variant: i32, material: i32, next: i32 = -1 }
+
 struct Instance {
     mesh: i32,
     material: i32,
     transform: Transform = Transform {},
+    mapping: i32 = -1,
+    original: i32 = -1, // default material during a variant preview
 }
 
 struct Camera {
@@ -172,6 +177,10 @@ root struct Scene {
     faces: int3[>..] = [], // global indices, even for the second mesh
     meshes: MeshRange[>..] = [],
     materials: Material[>..] = [],
+    look_text: u8[>..] = [],
+    material_names: LookName[>..] = [],
+    variant_names: LookName[>..] = [],
+    variant_maps: VariantMap[>..] = [],
     instances: Instance[>..] = [],
     lights: Light[>..] = [],
     suns: Sun[>..] = [],
@@ -271,6 +280,10 @@ fn clear_scene(s: Scene&) {
     s.faces.clear();
     s.meshes.clear();
     s.materials.clear();
+    s.look_text.clear();
+    s.material_names.clear();
+    s.variant_names.clear();
+    s.variant_maps.clear();
     s.instances.clear();
     s.nodes.clear();
     s.node_text.clear();
