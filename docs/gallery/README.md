@@ -35,6 +35,11 @@ to see the reflection sweep across the glaze. The two-second clip has
 Compare [two sun sizes over the chessboard](../films.md#light-a-scene-with-the-sun)
 to see how angular radius changes shadow edges and specular highlights.
 
+[Download Cascade as an animated GLB](cascade.glb) to inspect the falling
+dominoes in a 3D viewer. The [export guide](../interchange.md#export-a-transform-animation)
+shows how to reproduce all 72 keys per moving channel at 30 fps and bring
+the motion back into the film.
+
 ## Motion studies
 
 | [Bonbon](../../examples/bonbon.goose) · frame 19 | [Bonbon](../../examples/bonbon.goose) · frame 33 |

@@ -1,6 +1,6 @@
 # Goose Shot
 
-Write a 3D film as a Goose function of time. Build it into one Linux executable, render a still, export a posed mesh or stream a movie to FFmpeg.
+Write a 3D film as a Goose function of time and compile it to one Linux executable. Render stills, export animated models or stream a movie to FFmpeg.
 
 [![Tide, three glowing paper lanterns reflected in a simulated pool](docs/gallery/tide.png)](examples/tide.goose)
 
@@ -51,10 +51,14 @@ Only movie encoding requires FFmpeg. For the full film, `./goose-shot render orb
 To inspect your own GLB, glTF or OBJ, use [`--fit`](docs/interchange.md#frame-an-imported-model)
 to frame it and `--pass normal` to see the surfaces independently of the lights.
 For an animated glTF, add `--clip 0` to sample its first animation.
+To take motion into another 3D tool, [export a transform animation](docs/interchange.md#export-a-transform-animation)
+or [download the falling dominoes](docs/gallery/cascade.glb).
 To [read the surface under a pixel](docs/films.md#read-picks-and-bounds-as-json-lines)
 or follow projected bounds across frames, add `--json` to a pick or scout.
 
 ```sh
+./goose-shot cascade --export-animation build/dominoes.glb
+./goose-shot cascade --input build/dominoes.glb --clip 0 --at f40 --still build/dominoes.png
 ./goose-shot orbit --input model.glb --fit --pass normal --at f12 --still build/model.png
 ./goose-shot orbit --size 97x65 --at f0,0.5s,f32 --pick 48,32 --json
 ```
@@ -220,7 +224,9 @@ light, motion blur and depth of field.
 Model exchange supports [animated glTF transforms](docs/interchange.md#sample-a-transform-animation),
 [morph targets](docs/interchange.md#morph-targets), [skinning](docs/interchange.md#skinned-meshes)
 and [seven texture slots](docs/interchange.md#material-textures) on one UV set,
-including clearcoat, coat roughness and transmission. Exports capture one static pose.
+including clearcoat, coat roughness and transmission. GLB and glTF exports support
+sampled translation, rotation and scale for objects with fixed geometry and materials.
+Use `--export` to capture a deformed mesh at a single pose.
 Bloodshot’s GPU backends, full OpenPBR material set, 2D editor and audio
 tools are outside this release.
 
