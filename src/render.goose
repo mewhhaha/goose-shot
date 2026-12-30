@@ -51,16 +51,37 @@ fn camera_setup(s: const Scene&, cfg: Render, w: const World&, lut: Energy&, sha
     if cfg.pass == Pass.Depth { return; }
     shaders.patches.clear();
     shaders.terms.clear();
+    // The gradients for edges u and v are cross(v, normal) and
+    // cross(normal, u), scaled by the reciprocal parallelogram area.
+    // Scalar products avoid spilling temporary vectors in the Wasm ABI.
+    let vertices = w.vertices[..];
     for &f in w.facets {
-        let a .= w.vertices[f.idx.x];
-        let b .= w.vertices[f.idx.y];
-        let c .= w.vertices[f.idx.z];
-        let u = b.p - a.p;
-        let h = c.p - a.p;
-        let scale = 1.0 / length(cross(u,h));
+        let a .= vertices[f.idx.x];
+        let b .= vertices[f.idx.y];
+        let c .= vertices[f.idx.z];
+        let ux = b.p.x-a.p.x;
+        let uy = b.p.y-a.p.y;
+        let uz = b.p.z-a.p.z;
+        let vx = c.p.x-a.p.x;
+        let vy = c.p.y-a.p.y;
+        let vz = c.p.z-a.p.z;
+        let nx = uy*vz-uz*vy;
+        let ny = uz*vx-ux*vz;
+        let nz = ux*vy-uy*vx;
+        let scale = 1.0/sqrt(nx*nx+ny*ny+nz*nz);
+        let x = f.normal.x;
+        let y = f.normal.y;
+        let z = f.normal.z;
         let flat = a.n == b.n && b.n == c.n;
-        shaders.patches.push(Patch { a.p, if flat && a.n == float3_0 { f.normal } else { a.n }, b.n-a.n, c.n-a.n,
-                                     cross(h,f.normal)*scale, cross(f.normal,u)*scale, flat, f.material });
+        let normal = if flat && a.n == float3_0 { f.normal } else { a.n };
+        shaders.patches.push(Patch {
+            a.p, normal,
+            float3 { b.n.x-a.n.x,b.n.y-a.n.y,b.n.z-a.n.z },
+            float3 { c.n.x-a.n.x,c.n.y-a.n.y,c.n.z-a.n.z },
+            float3 { (vy*z-vz*y)*scale,(vz*x-vx*z)*scale,(vx*y-vy*x)*scale },
+            float3 { (y*uz-z*uy)*scale,(z*ux-x*uz)*scale,(x*uy-y*ux)*scale },
+            flat, f.material
+        });
     }
     if cfg.pass != Pass.Beauty { return; }
     shaders.lights.clear();

@@ -10,7 +10,7 @@ import binary;
 struct Visible { q: f32, id: i32 }
 struct Band { top: i64, end: i64 }
 
-fn screen(cam: const View&, p: double3) -> double3 {
+inline fn screen(cam: const View&, p: double3) -> double3 {
     let q = 1.0 / p.z;
     double3 { cam.cx + p.x * q, cam.cy - p.y * q, q }
 }
@@ -38,28 +38,52 @@ struct EdgeSetup {
     ax: f64, ay: f64, az: f64, bx: f64, by: f64, cy: f64,
     dx: f64, dy: f64, ac: f64, ab: f64, bc: f64, left: bool, id: i32,
 }
-struct TileRange { lo: i64, hi: i64 }
+struct TileRange { lo: i32, hi: i32 }
 
 fn plan_triangle(width: i64, height: i64, plan: EdgeSetup[>..]&, offsets: i32[:], zones: TileRange[>..]&,
-                 id: i32, var a: double3, var b: double3, var c: double3) {
-    if a.y > b.y { swap(a,b); }
-    if b.y > c.y { swap(b,c); }
-    if a.y > b.y { swap(a,b); }
+                 id: i32, p: const double3&, q: const double3&, r: const double3&) {
+    let right = width-0.5;
+    if (p.x < -0.5 && q.x < -0.5 && r.x < -0.5) ||
+       (p.x > right && q.x > right && r.x > right) { return; }
+    // A stable three-way sort of references keeps equal-height edges in
+    // submission order without moving three full coordinate triples.
+    var a .= p;
+    var b .= q;
+    var c .= r;
+    if a.y > b.y { let t .= a; a .= b; b .= t; }
+    if b.y > c.y { let t .= b; b .= c; c .= t; }
+    if a.y > b.y { let t .= a; a .= b; b .= t; }
     if c.y < -0.5 || a.y > height-0.5 { return; }
-    if max(a.x,max(b.x,c.x)) < -0.5 || min(a.x,min(b.x,c.x)) > width-0.5 { return; }
-    let ab = b-a;
-    let ac = c-a;
-    let area = ab.x*ac.y - ab.y*ac.x;
+    let abx = b.x-a.x;
+    let aby = b.y-a.y;
+    let abz = b.z-a.z;
+    let acx = c.x-a.x;
+    let acy = c.y-a.y;
+    let acz = c.z-a.z;
+    let area = abx*acy - aby*acx;
     if abs(area) < 1.0e-18 { return; }
-    let dx = (ab.z*ac.y - ab.y*ac.z) / area;
-    let dy = (ac.z*ab.x - ac.x*ab.z) / area;
-    let top = if b.y == a.y { 0.0 } else { ab.x/ab.y };
+    let dx = (abz*acy - aby*acz) / area;
+    let dy = (acz*abx - acx*abz) / area;
+    let top = if b.y == a.y { 0.0 } else { abx/aby };
     let bot = if c.y == b.y { 0.0 } else { (c.x-b.x)/(c.y-b.y) };
-    plan.push(EdgeSetup { a.x,a.y,a.z,b.x,b.y,c.y, dx,dy, ac.x/ac.y,top,bot,area > 0.0,id });
-    let lo = clamp((a.y-0.5) as! i64 / TILE_H,0,offsets.len-2);
-    let hi = clamp((c.y+0.5) as! i64 / TILE_H + 1,1,offsets.len-1);
-    zones.push(TileRange { lo,hi });
+    plan.push(EdgeSetup { a.x,a.y,a.z,b.x,b.y,c.y,dx,dy,acx/acy,top,bot,area > 0.0,id });
+    // Pad by the maximum sample jitter. Clamp in pixel space before
+    // converting, including when a clipped edge extends far off screen.
+    let lo = span_limit(floor(a.y-0.5),height-1) / TILE_H;
+    let hi = span_limit(floor(c.y+0.5),height-1) / TILE_H + 1;
+    zones.push(TileRange { lo as i32, hi as i32 });
     for j in lo..hi { offsets[j] += 1; }
+}
+
+// Keep dot products in f32, then promote for perspective division.
+inline fn camera_point(cam: const View&, p: const float3&) -> double3 {
+    let x = p.x-cam.eye.x;
+    let y = p.y-cam.eye.y;
+    let z = p.z-cam.eye.z;
+    let u = (cam.right.x*x+cam.right.y*y+cam.right.z*z)*cam.focal;
+    let v = (cam.up.x*x+cam.up.y*y+cam.up.z*z)*cam.focal;
+    let d = cam.forward.x*x+cam.forward.y*y+cam.forward.z*z;
+    double3 { u,v,d }
 }
 
 fn plan_tiles(w: const World&, cam: const View&, plan: EdgeSetup[>..]&, offsets: i32[>..]&, order: i32[>..]&) {
@@ -68,26 +92,26 @@ fn plan_tiles(w: const World&, cam: const View&, plan: EdgeSetup[>..]&, offsets:
     order.clear();
     offsets.resize((cam.height+TILE_H-1)/TILE_H+1, 0);
     var zones: TileRange[>..] = [];
-    var points: double3[>..] = [];
     var projected: double3[>..] = [];
-    for vert in w.vertices {
-        let p = vert.p - cam.eye;
-        let q = double3 { dot(cam.right, p) * cam.focal, dot(cam.up, p) * cam.focal, dot(cam.forward, p) };
-        points.push(q);
-        if q.z >= cam.near { projected.push(screen(cam, q)); }
+    let vertices = w.vertices[..];
+    for &vert in vertices {
+        let q = camera_point(cam,vert.p);
+        if q.z >= cam.near { projected.push(screen(cam,q)); }
         else { projected.push(double3_0); }
     }
     for &face, k in w.facets {
         let i = face.idx;
-        let a = projected[i.x];
-        let b = projected[i.y];
-        let c = projected[i.z];
+        let a .= projected[i.x];
+        let b .= projected[i.y];
+        let c .= projected[i.z];
         if a.z > 0.0 && b.z > 0.0 && c.z > 0.0 {
             plan_triangle(cam.width, cam.height, plan, offsets, zones, k as i32, a, b, c);
         } else if a.z > 0.0 || b.z > 0.0 || c.z > 0.0 {
             // Sutherland-Hodgman clipping against the near plane. Depending
             // on which vertices survive, this leaves a triangle or a quad.
-            let tri = [points[i.x], points[i.y], points[i.z]];
+            // Rebuild the three camera-space vertices only for crossings.
+            let tri = [camera_point(cam,vertices[i.x].p), camera_point(cam,vertices[i.y].p),
+                       camera_point(cam,vertices[i.z].p)];
             var poly: double3[..4] = [];
             var prev = tri[2];
             for curr in tri {
