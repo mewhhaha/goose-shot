@@ -22,6 +22,7 @@ Ask a film for its parameters and adjust them without recompiling. Frames are ze
 
 ```sh
 ./goose-shot celadon --params
+./goose-shot bonbon --draft --stills build/contact --at f14,f19,f33
 ./goose-shot orbit --qa --qa-object 1 --qa-margin 12 --qa-strict
 ./goose-shot celadon --at f57 --set glaze=0.16 --export build/cup.glb
 ./goose-shot orbit --at f12 --size 1920x1080 --spp 1 --measure 5
@@ -29,7 +30,7 @@ Ask a film for its parameters and adjust them without recompiling. Frames are ze
 ./goose-shot movie orbit build/orbit.mp4 --size 640x360 --spp 4
 ```
 
-Only movie encoding requires FFmpeg. For the full film, `./goose-shot render orbit` writes `build/orbit.mp4`. Use `movie` to choose another output path, with `.mp4` for H.264 and `.mov` for ProRes. The launcher grants a film access to the current directory and permission to start rendering workers. Run trusted films from your project directory.
+Use `--draft` for a quick motion check at up to 320 pixels on the long side. Only movie encoding requires FFmpeg. For the full film, `./goose-shot render orbit` writes `build/orbit.mp4`. Use `movie` to choose another output path, with `.mp4` for H.264 and `.mov` for ProRes. The launcher grants a film access to the current directory and permission to start rendering workers. Run trusted films from your project directory.
 
 With Python 3 installed, [search the local API](docs/catalog.md) for signatures, defaults, source lines and examples. The catalog also works before compiler setup.
 

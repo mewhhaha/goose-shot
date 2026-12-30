@@ -110,6 +110,18 @@ def check_build(tmp):
     assert sp.check_output([out]).strip() == b"two"
 
 
+def check_draft(tmp):
+    info = json.loads(run("--info"))
+    draft = json.loads(run("--draft", "--info"))
+    assert draft == dict(info, width=320, height=180, bounces=1, spp=1)
+    custom = ["--spp", "3", "--size", "481x301", "--bounces", "2"]
+    for args in (["--draft", *custom], [*custom, "--draft"]):
+        assert json.loads(run(*args, "--info")) == dict(info, width=481, height=301, bounces=2, spp=3)
+    run("--draft", "--at", "f7", "--still", tmp / "draft.png")
+    run("--size", "320x180", "--spp", "1", "--bounces", "1", "--at", "f7", "--still", tmp / "manual.png")
+    assert (tmp / "draft.png").read_bytes() == (tmp / "manual.png").read_bytes()
+
+
 def check(tmp):
     info = json.loads(run("--info"))
     assert (info["frames"], info["fps"], info["title"]) == (48, 24, "Orbit")
@@ -271,6 +283,7 @@ if __name__ == "__main__":
         tmp = Path(directory).resolve().relative_to(Path.cwd())
         check_catalog(tmp)
         check(tmp)
+        check_draft(tmp)
         check_template(tmp)
         check_build(tmp)
     print("film CLI tests passed")

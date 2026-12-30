@@ -15,6 +15,20 @@ and find a film that uses it.
 
 This copies Tide and sets its import relative to `films/`. Choose any name from `./goose-shot list` as the second argument or omit it to start from Orbit. The copy keeps the title, parameters and defaults of the example. Change them in `main` and edit the geometry, lights and camera in `draw`. Keeping the film in the same relative location as `src/` lets the import travel with the project.
 
+## Review motion quickly
+
+`--draft` caps the longer side at 320 pixels and preserves the aspect
+ratio. It uses one sample per pixel and one bounce, so reflections and
+indirect lighting will differ from a final render. Frame numbers, timing,
+the scene and the grade stay the same. Explicit `--size`, `--spp` and
+`--bounces` values take priority in either order.
+
+```sh
+./goose-shot bonbon --draft --stills build/contact --at f14,f19,f33
+./goose-shot movie bonbon build/bounce.mp4 --draft
+./goose-shot jade --draft --spp 4 --at f46 --still build/cuts.png
+```
+
 ## Select and inspect a pose
 
 ```sh

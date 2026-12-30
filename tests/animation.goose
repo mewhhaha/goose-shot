@@ -57,6 +57,12 @@ fn test_camera() {
 }
 
 fn main() {
+    let pw, ph = draft_size(1080,1920);
+    assert(pw == 180 && ph == 320);
+    let sw, sh = draft_size(201,151);
+    assert(sw == 201 && sh == 151);
+    let tw, th = draft_size(32768,1);
+    assert(tw == 320 && th == 1);
     test_curves();
     test_trig();
     test_camera();

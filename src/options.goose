@@ -57,6 +57,7 @@ fn help(spec: const Film&) {
     print("  --at fN | Ns        Frame, seconds or an ordered list like f0,0.5s,f32");
     print("  --range A:B         Inclusive frame range for a sequence or inspection");
     print("  --size WxH          Output resolution");
+    print("  --draft             Preview at up to 320 pixels on the long side, 1 spp, 1 bounce");
     print("  --exact             Disable smooth-span interpolation");
     print("  --spp N             Samples per pixel");
     print("  --bounces N         1 for direct light, higher for indirect paths");
@@ -170,11 +171,22 @@ fn parse_pass(name: const u8[:]) -> Pass {
     return Pass.Beauty;
 }
 
+// Preserve the authored framing for a quick motion check. Round the
+// short axis to the nearest pixel and never enlarge a small film.
+fn draft_size(w: i64, h: i64) -> i64, i64 {
+    let edge = max(w,h);
+    if edge <= 320 || edge > 32768 || min(w,h) <= 0 { return w,h; }
+    return max(1,(w*320 + edge/2)/edge), max(1,(h*320 + edge/2)/edge);
+}
+
 fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     let r .= spec.render;
     var selected = false;
     var qa_option = false;
     var format_chosen = false;
+    var size_chosen = false;
+    var spp_chosen = false;
+    var bounces_chosen = false;
     var angle_chosen = false;
     var temporal_chosen = false;
     var i = 1;
@@ -200,6 +212,16 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if key == "--qa-all" { opt.qa_settings.include_large = true; qa_option = true; continue; }
         if key == "--qa-strict" { opt.strict = true; qa_option = true; continue; }
         if key == "--scout" { opt.scout = true; continue; }
+        if key == "--draft" {
+            if !size_chosen {
+                let w, h = draft_size(r.width,r.height);
+                r.width = w;
+                r.height = h;
+            }
+            if !spp_chosen { r.spp = 1; }
+            if !bounces_chosen { r.bounces = 1; }
+            continue;
+        }
         if key == "--exact" { r.interpolate = false; continue; }
         if key == "--quiet" { opt.quiet = true; continue; }
         if key == "--pipe" { opt.pipe = true; continue; }
@@ -235,6 +257,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--pass" { r.pass = parse_pass(value); }
         else if key == "--set" { override_param(spec, value); }
         else if key == "--size" {
+            size_chosen = true;
             let w, h = pair(value, 'x');
             r.width = w;
             r.height = h;
@@ -259,8 +282,8 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
             else if value == "srgb" { spec.grade.curve = Curve.SRGB; }
             else { fail("unknown display curve"); }
         }
-        else if key == "--spp" { r.spp = integer(value, 1, 65536); }
-        else if key == "--bounces" { r.bounces = integer(value, 1, 64); }
+        else if key == "--spp" { r.spp = integer(value, 1, 65536); spp_chosen = true; }
+        else if key == "--bounces" { r.bounces = integer(value, 1, 64); bounces_chosen = true; }
         else if key == "--jobs" { r.jobs = integer(value, 1, 64); }
         else if key == "--seed" { r.seed = integer(value, 0, 4294967295) as u32; }
         else if key == "--depth-range" { r.depth_range = decimal(value, 0.000001, 1.0e15); }
