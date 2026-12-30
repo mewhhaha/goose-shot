@@ -32,6 +32,19 @@ fn shade(s: const Scene&, index: i32, pt: const SamplePoint&, wo: float3,
 fn interpret(s: const Scene&, p: Program, b: Binding, pt: const SamplePoint&,
              wo: float3, var sample: Pigment) -> Pigment {
     var reg: float3[..MAX_NODES] = [];
+    execute(s,p,b,pt,wo,reg);
+    let out = p.outputs;
+    if out.color >= 0 { sample.albedo = limit(reg[out.color]); }
+    if out.roughness >= 0 { sample.roughness = clamp(reg[out.roughness].x,0.0,1.0); }
+    if out.metallic >= 0 { sample.metallic = clamp(reg[out.metallic].x,0.0,1.0); }
+    if out.emission >= 0 {
+        let e = reg[out.emission];
+        sample.emission = v(max(e.x,0.0),max(e.y,0.0),max(e.z,0.0));
+    }
+    sample
+}
+
+fn execute(s: const Scene&, p: Program, b: Binding, pt: const SamplePoint&, wo: float3, reg: float3[..MAX_NODES]&) {
     for &n in s.shader_operations[p.start..p.start+p.size] {
         let q = match n.op {
             Constant => if n.kind == Kind.Scalar { rgb(n.value.x) } else { n.value },
@@ -62,13 +75,4 @@ fn interpret(s: const Scene&, p: Program, b: Binding, pt: const SamplePoint&,
         };
         reg.push(if finite(q) { q } else { float3_0 });
     }
-    let out = p.outputs;
-    if out.color >= 0 { sample.albedo = limit(reg[out.color]); }
-    if out.roughness >= 0 { sample.roughness = clamp(reg[out.roughness].x,0.0,1.0); }
-    if out.metallic >= 0 { sample.metallic = clamp(reg[out.metallic].x,0.0,1.0); }
-    if out.emission >= 0 {
-        let e = reg[out.emission];
-        sample.emission = v(max(e.x,0.0),max(e.y,0.0),max(e.z,0.0));
-    }
-    sample
 }

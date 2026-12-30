@@ -17,6 +17,7 @@ struct Node {
 }
 struct Outputs {
     color: i32 = -1, roughness: i32 = -1, metallic: i32 = -1, emission: i32 = -1,
+    offset: i32 = -1, // local-space displacement, in a separate vertex program
 }
 root struct Graph {
     nodes: Node[>..] = [], inputs: Parameter[>..] = [], outputs: Outputs = Outputs {},

@@ -155,6 +155,18 @@ fn infer(n: Node&, prior: const Node[:], params: const Parameter[:], images: i64
 
 fn check_outputs(o: Outputs, nodes: const Node[:]) -> const u8[:] {
     if o == (Outputs {}) { return "shader needs at least one output"; }
+    if o.offset != -1 {
+        if o.offset < 0 || o.offset >= nodes.len { return issue(o.offset,"unknown vertex offset"); }
+        if o != (Outputs { offset:o.offset }) { return "separate vertex and surface programs"; }
+        if nodes[o.offset].kind != Kind.Vector { return issue(nodes[o.offset].source,"vertex offset needs a vector"); }
+        for &n in nodes {
+            if n.op == Op.Normal { return issue(n.source,"Normal is unavailable for position-only deformation"); }
+            if n.op == Op.View { return issue(n.source,"View is unavailable for position-only deformation"); }
+            if n.op == Op.Image { return issue(n.source,"Image is unavailable for position-only deformation"); }
+            if n.op == Op.UV || n.op == Op.UV1 { return issue(n.source,"UV is unavailable for position-only deformation"); }
+        }
+        return "";
+    }
     for id,i in [o.color,o.roughness,o.metallic,o.emission] {
         if id == -1 { continue; }
         if id < 0 || id >= nodes.len { return issue(id,"unknown output"); }
@@ -236,13 +248,13 @@ fn compile(s: Scene&, g: const Graph&) -> i32,const u8[:] {
         }
     }
     let o = g.outputs;
-    var ids = [o.color,o.roughness,o.metallic,o.emission];
+    var ids = [o.color,o.roughness,o.metallic,o.emission,o.offset];
     for &id in ids {
         if id == -1 { continue; }
         if id < 0 || id >= g.nodes.len { return -1,issue(id,"unknown output"); }
         id = order[id];
     }
-    let out = Outputs { ids[0],ids[1],ids[2],ids[3] };
+    let out = Outputs { ids[0],ids[1],ids[2],ids[3],ids[4] };
     let err = check_outputs(out,code);
     if err.len > 0 { return -1,err; }
     let program = Program { s.shader_operations.len,code.len,s.shader_parameters.len,g.inputs.len,out,flags,specialize(out,code) };
@@ -291,6 +303,9 @@ fn validate(s: const Scene&) -> const u8[:] {
     for v in s.shader_values { if !finite(v) { return "invalid shader parameter value"; } }
     for &m in s.materials {
         if m.shader_id < -1 || m.shader_id >= s.shader_bindings.len { return "invalid shader binding index"; }
+        if m.shader_id >= 0 && s.shader_programs[s.shader_bindings[m.shader_id].program].outputs.offset >= 0 {
+            return "vertex program used as surface shader";
+        }
         if m.shader_id >= 0 && (m.wear_layer >= 0 || m.unlit_base) { return "shader needs an ordinary lit material"; }
     }
     ""
@@ -328,23 +343,11 @@ fn bind(s: Scene&, instance_id: i64, program: i32, overrides: const Parameter[:]
     var m = s.materials[item.material];
     if m.unlit_base || m.wear_layer >= 0 || m.shader_id >= 0 { return "bind a shader to an ordinary lit material"; }
     let p = s.shader_programs[program];
-    let err = check_program(s,p);
-    if err.len > 0 { return err; }
+    if p.outputs.offset >= 0 { return "bind a surface program, not a vertex offset"; }
     if (p.flags & SECOND) != 0 && !s.meshes[item.mesh].has_uv1 { return "shader requires TEXCOORD_1"; }
-    if overrides.len > p.count { return "too many shader parameters"; }
-    let invalid = check_inputs(overrides);
-    if invalid.len > 0 { return invalid; }
-    let params = s.shader_parameters[p.inputs..p.inputs+p.count];
-    var values: float3[..MAX_NODES] = [];
-    for &param in params { values.push(param.value); }
-    for &arg in overrides {
-        let at,issue0 = lookup(params,arg);
-        if issue0.len > 0 { return issue0; }
-        values[at] = arg.value;
-    }
-    m.shader_id = s.shader_bindings.len as i32;
-    s.shader_bindings.push(Binding { program,s.shader_values.len,seconds });
-    s.shader_values.append(values);
+    let link,err = link_program(s,program,overrides,seconds);
+    if err.len > 0 { return err; }
+    m.shader_id = link;
     let id = atlas::copy_material(s,item.material,m);
     s.instances[instance_id].material = id;
     ""
@@ -376,4 +379,33 @@ fn time(s: Scene&, instance_id: i64, seconds: f32) -> const u8[:] {
     if !is_finite(seconds) { return "invalid shader time"; }
     s.shader_bindings[index].seconds = seconds;
     ""
+}
+
+
+fn link_program(s: Scene&, program: i32, overrides: const Parameter[:], seconds: f32) -> i32,const u8[:] {
+    let p = s.shader_programs[program];
+    let err = check_program(s,p);
+    if err.len > 0 { return -1,err; }
+    if overrides.len > p.count { return -1,"too many shader parameters"; }
+    let invalid = check_inputs(overrides);
+    if invalid.len > 0 { return -1,invalid; }
+    let params = s.shader_parameters[p.inputs..p.inputs+p.count];
+    var values: float3[..MAX_NODES] = [];
+    for &param in params { values.push(param.value); }
+    for &arg in overrides {
+        let at,issue0 = lookup(params,arg);
+        if issue0.len > 0 { return -1,issue0; }
+        values[at] = arg.value;
+    }
+    let id = s.shader_bindings.len as i32;
+    s.shader_bindings.push(Binding { program,s.shader_values.len,seconds });
+    s.shader_values.append(values);
+    return id,"";
+}
+
+fn vertex(s: Scene&, program: i32, overrides: const Parameter[:] = [], seconds: f32 = 0) -> i32,const u8[:] {
+    if program < 0 || program >= s.shader_programs.len { return -1,"unknown vertex program"; }
+    if !is_finite(seconds) { return -1,"invalid shader time"; }
+    if s.shader_programs[program].outputs.offset < 0 { return -1,"vertex shader needs a vector offset"; }
+    return link_program(s,program,overrides,seconds);
 }
