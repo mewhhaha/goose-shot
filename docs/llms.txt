@@ -1,14 +1,14 @@
 # Goose Shot
 
-> A code-first 3D film and game asset pipeline in Goose. The local launcher compiles films with goose-to-wasm and wtime. Use Goose Shot 0.2.0 or a current checkout for these agent tools.
+> A code-first 3D film and game asset pipeline in Goose. The local launcher compiles films with goose-to-wasm and wtime. Use Goose Shot 0.3.0 or a current checkout for these agent tools.
 
 ## Start here
 
-- [Agent workflow index](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/agent_features.md) links the 0.2.0 changes and upgrade notes.
+- [Agent workflow index](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/agent_features.md) covers agent workflows and upgrade notes.
 - [Skill](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/skills/goose-shot/SKILL.md) gives the working sequence and recovery steps.
 - [Project guidance](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/AGENTS.md) covers editing the repository.
 - [Setup and examples](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/README.md) lists the supported host and toolchain.
-- [Recipes](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/recipes.md) links tasks to runnable commands.
+- [Recipes](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/recipes.md) include 17 tasks with runnable commands, expected results and recovery steps.
 - [Local MCP](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/mcp.md) explains stdio transport, source edits and output paths.
 
 ## Discover and validate
@@ -21,6 +21,15 @@
 - [Visibility](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/visibility.md) covers occlusion, masks and motion thresholds.
 - [Art direction](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/direction.md) covers measurable lighting and composition targets.
 - [Rendered visibility demonstration](https://mewhhaha.github.io/goose-shot/agents.html) includes a reproducible command and [measured samples](https://mewhhaha.github.io/goose-shot/site/agents/samples.json).
+
+## Animate a character
+
+- [Character tools in 0.3.0](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/game_features.md) include guides and links to the pull requests.
+- [Body controls](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/body.md) cover measured bipeds, planted feet, joint limits, torque and impacts.
+- [Starter skin weights](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/body_weights.md) shows how to fit a mesh to the biped, isolate a garment and correct both sides of a UV seam.
+- [Rigging](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/rigging.md) shows how to combine weighted clothing with rigid accessories.
+- [Postmark](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/postmark.md) explains the 28-joint courier. [Try the strength controls](https://mewhhaha.github.io/goose-shot/postmark.html) or run `./goose-shot recipes pose-biped` to compare two builds.
+- [Catch](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/catch.md) traces elbow effort during a lift and a hit. Run `./goose-shot recipes catch-impact` to measure the response.
 
 ## Ship a game asset
 

@@ -1,5 +1,9 @@
 # Catch a weight with a driven elbow
 
+[Watch Catch](gallery/catch.mp4) · [Try an impact on Postmark](https://mewhhaha.github.io/goose-shot/postmark.html)
+
+![Side view of the biceps, triceps and weighted forearm at contact](gallery/catch.png)
+
 [Catch](../examples/rig/catch.goose) is a four-second arm curl. Watch
 the brass marker on the scale. It follows the requested angle. The
 forearm follows the [motor](body.md), so a heavy load or a sudden hit

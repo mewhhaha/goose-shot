@@ -8,8 +8,13 @@ Copy the address while a film is open to share it, as in
 The [paper](../flight.goose) and [porcelain](../glide.goose) geese on the
 homepage are Goose scenes too.
 
-Every still here comes from the Goose renderer. Run `./scripts/gallery` in
-the repository root to reproduce the stills in `build/gallery/`. It uses four workers and
+The [Postmark character demo](https://mewhhaha.github.io/goose-shot/postmark.html)
+includes the [walk](postmark.mp4), a [slow-motion impact comparison](postmark-impact.mp4)
+and the [Catch muscle study](catch.mp4). The [site guide](../site/README.md#rebuild-postmark)
+explains how to render those clips and posters. The game previews use Godot.
+
+Run `./scripts/gallery` from the repository root to reproduce the showcase
+stills in `build/gallery/`. It uses four workers and
 the films' lighting, cameras, exposure and grades. The script sets the
 denoising strength for each shot. It takes several minutes on a four-CPU machine.
 

@@ -72,6 +72,8 @@ for a short walkthrough.
 
 * Define a [skeleton and weights](rigging.md), solve joint limits, or
   [bring in BVH motion](bvh.md) and [retarget the stride](retarget.md).
+* [Generate skin weights](body_weights.md) on an A- or T-pose. Check
+  for unbound vertices and adjust the bend across each sleeve or knee.
 * Blend [actions and joint masks](actions.md). Keep [root motion](interchange.md#named-actions-and-root-motion),
   [keyframe curves](interchange.md#independent-keyframe-tracks),
   [game events](events.md) and [dialogue cues](dialogue.md) on the same clock.

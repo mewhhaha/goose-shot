@@ -1,6 +1,6 @@
 # Postmark
 
-[Watch both builds](gallery/postmark.mp4) · [Download the Godot replay](gallery/postmark-godot.zip) · [Edit the film in Goose](../examples/rig/postmark.goose)
+[Try the live rig](https://mewhhaha.github.io/goose-shot/postmark.html) · [Watch both builds](gallery/postmark.mp4) · [Download the Godot replay](gallery/postmark-godot.zip) · [Edit the film in Goose](../examples/rig/postmark.goose)
 
 A red panda courier walks six steps, waves and calls “Mail for you!”
 while carrying a sealed envelope in the other paw. The three-second film
@@ -12,6 +12,18 @@ jaw, brows and ears.
 | ![Red panda courier in a teal cap holding a letter and waving mid-step](gallery/postmark.png) | ![The same greeting on longer legs with the opposite foot planted](gallery/postmark-tall.png) |
 
 ## Try a different performance
+
+In the [browser](https://mewhhaha.github.io/goose-shot/postmark.html),
+switch between **Yield** and **Resist**, then use **Replay hit** to slow
+down the recovery. **Upward** shows the shoulder turning to keep the paw
+clear of the face. Turn on **Bones** to see how hard the waving arm works.
+Drag to turn the model or use arrow keys while the view has focus.
+
+**Save GLB** bakes all 181 poses for the selected build and writes the
+six control values to `animations[0].extras.gooseShot`. The two films
+below the controls show the original takes. The browser uses its own
+lighting and runs the same [Goose solver](../bench/postmark_web.goose)
+as the command line. The exported animation plays without the solver.
 
 Run the [film](../examples/rig/postmark.goose) from the repository root.
 A positive impact knocks the waving paw down. Compare the same 220 g load
@@ -28,6 +40,13 @@ frame 86 the weaker wrist is 21 cm above it and the stronger wrist is
 39 cm above it. They approach the same height again near frame 108.
 For a view inside a single joint, [Catch](catch.md) shows how the
 motor recruits the biceps and triceps to lift and brake a weight.
+
+[Watch both impacts](gallery/postmark-impact.mp4) together at 40% speed.
+The [live comparison](https://mewhhaha.github.io/goose-shot/postmark.html#response)
+plots wrist height during playback. Download **Data (CSV)** for the two
+curves, activation, joint torques and shoulder clearance adjustment.
+The comparison always uses the same two presets. The sliders above it
+control the live courier independently.
 
 | Control | Default | Effect |
 | --- | ---: | --- |
@@ -107,6 +126,14 @@ cycle between both couriers, the compact rig and the tall rig. Drag the
 slider to scrub, or use **Left** and **Right** to pause and step one
 frame at a time. Switching views keeps the same frame. Watch the boot
 against a board edge to check for sliding.
+
+To play your own take, extract a fresh copy of the project and close
+the editor. Save the **Compact** performance from the browser as
+`compact.glb` in that copy, or save the **Tall** performance as
+`tall.glb`. Keep both files beside `project.godot`. Try **Yield** in
+one lane and **Resist** in the other, then seek to frame 86.
+In Blender, set the scene to 60 fps before importing the GLB to use
+the same frame numbers.
 
 ```sh
 python3 scripts/postmark_game.py --zip build/postmark-godot.zip

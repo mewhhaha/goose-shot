@@ -32,7 +32,13 @@ def check_links():
         links = re.findall(r"\]\(([^)]+)\)", path.read_text(encoding="utf-8"))
         assert links, path
         for link in links:
-            target = (path.parent / link.split("#")[0]).resolve()
+            page = "https://mewhhaha.github.io/goose-shot/"
+            name = link.split("#")[0]
+            if name.startswith(page):
+                target = (ROOT / "docs" / name[len(page):]).resolve()
+                assert target.is_relative_to(ROOT / "docs"), (path, link)
+            else:
+                target = (path.parent / name).resolve()
             assert target.is_relative_to(ROOT) and target.is_file(), (path, link)
 
 
@@ -56,9 +62,11 @@ def discovery(tmp):
     assert json.loads(run(tmp, "recipes", "--json", "--", "--qa-name"))[0]["id"] == "frame-subject"
 
     for query, key in [("inverse kinematics", "pose-biped"), ("rig::attach", "pose-biped"),
+                       ("automatic skin weights", "pose-biped"),
                        ("muscle strength", "catch-impact"), ("arm impulse", "catch-impact")]:
         assert json.loads(run(tmp, "recipes", query, "--json"))[0] == tasks[key]
     for query, key in [("biped", "body::build"), ("foot lock", "body::reach"),
+                       ("automatic skin weights", "weights::biped"),
                        ("skinned mesh", "rig::attach"), ("muscle impact", "body::sample"),
                        ("rig/catch", "body::sample")]:
         matches = json.loads(run(tmp, "catalog", query, "--json"))

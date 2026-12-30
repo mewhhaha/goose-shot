@@ -65,7 +65,7 @@ or follow projected bounds across frames, add `--json` to a pick or scout.
 
 ## Work with an agent
 
-Find a task with [runnable recipes](docs/recipes.md) or [search the local
+Choose from 17 [runnable recipes](docs/recipes.md) or [search the local
 API](docs/catalog.md) for signatures, defaults and usage sites. Both
 commands only need Python 3. For an agent working from a brief, start
 with the [Goose Shot skill](skills/goose-shot/SKILL.md). Connect a trusted
@@ -79,6 +79,33 @@ project to a [local MCP client](docs/mcp.md) or
 ./goose-shot catalog Material.roughness
 ./goose-shot catalog sim::cloth --kind fn --json
 ```
+
+## Animate a character
+
+[Try Postmark in the browser](https://mewhhaha.github.io/goose-shot/postmark.html).
+Compare **Yield** and **Resist** at frame 86. With the same load and hit,
+the red panda’s wrist sits about 21 cm above the chest in the first take
+and 39 cm in the stronger one. The [Goose film](docs/postmark.md) uses a
+28-joint rig to keep each planted foot still while the upper body recoils.
+Choose **Save GLB** for a three-second animation with your settings or
+copy the command below the preview to rebuild it locally.
+
+To build your own character, [start with a height or limb lengths](docs/body.md)
+and [generate initial skin weights](docs/body_weights.md) from an A- or
+T-pose. You can [attach weighted clothing](docs/rigging.md#animate-weighted-surfaces-and-rigid-props)
+and rigid accessories to the same skeleton.
+For a closer look at muscle effort, [Catch](docs/catch.md) shows the biceps
+and triceps lifting and braking a weight. Compare contact at frame 60,
+the dip at 71 and recovery at 90.
+
+```sh
+./goose-shot recipes pose-biped
+./goose-shot catalog weights::biped
+./goose-shot recipes catch-impact
+./goose-shot rig/catch --draft --at f60,f71,f90 --atlas build/recovery.png --columns 3 --jobs 1
+```
+
+[See the character tools added in 0.3.0](docs/game_features.md#character-animation-in-030).
 
 ## Take a scene into a game
 
@@ -265,7 +292,11 @@ gives the exact frame ranges for each shot.
 
 ## Checking a change
 
-Run `./goose-shot test` with Python 3 installed. The test runner builds and executes the Goose suites under wtime, validates frame zero of every example and exercises the film CLI. With FFmpeg and ffprobe present it also checks a short video. Use `./goose-shot test --full` to validate every pose of every film and compile and run the Goose examples in the guides. Run `SHOT_DEBUG=1 ./goose-shot test` to enable Goose's extra runtime checks. The benchmark reference is optional and has [additional build dependencies](bench/bloodshot/README.md).
+Run `./goose-shot test` with Python 3 installed. The test runner builds and executes the Goose suites under wtime, validates frame zero of every example and exercises the film CLI. With FFmpeg and ffprobe present it also checks a short video. Use `./goose-shot test --full` to validate all 3,212 frames across 57 example films and compile and run the Goose examples in the guides. Run `SHOT_DEBUG=1 ./goose-shot test` to enable Goose's extra runtime checks. The benchmark reference is optional and has [additional build dependencies](bench/bloodshot/README.md).
+
+With Node.js installed, the full suite also rebuilds the browser solver
+and compares its preview and downloaded animations against fresh native
+exports. Run that check alone with `python3 tests/postmark_web.py`.
 
 To test imported assets, follow the [engine setup](docs/engine_checks.md)
 and run `python3 tests/engine/suite.py`. Add `--render` for graphical
@@ -280,6 +311,8 @@ handles one point light and reports CPU fallback for unsupported scenes.
 
 Use `--export` for a single pose and `--export-animation` for
 [transform tracks](docs/interchange.md#export-a-transform-animation).
+Use [`rig::attach`](docs/rigging.md#animate-weighted-surfaces-and-rigid-props)
+to export skinned surfaces and rigid parts in the same animation.
 For editable characters, [`save_rig`](docs/interchange.md#export-an-editable-rig)
 writes a skinned mesh and [`save_morphs`](docs/interchange.md#export-editable-shapes)
 writes shape targets and weights. [Material exchange](docs/interchange.md#material-textures)

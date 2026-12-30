@@ -53,8 +53,9 @@ origin)` returns an editable `body::Shape` with approximate proportions.
 The default height is 1.75 m. The floor point between the heels defaults
 to the origin. The straight legs put the ankles at 4% of standing height,
 leaving room for a foot mesh. The head joint is near the base of the
-skull. Model and attach geometry separately with `rig::place` or
-[skin weights](rigging.md#deform-a-mesh).
+skull. Use `rig::place` for rigid parts. For a modeled surface, call
+[`weights::biped(binding,actor,ids,mesh)`](body_weights.md) in the rest
+pose for editable starting weights, then [attach the mesh](rigging.md#animate-weighted-surfaces-and-rigid-props).
 
 | Shape field | Placement |
 | --- | --- |
@@ -72,15 +73,17 @@ or `1.57079633` for a T-pose. The left arm rotates toward −X, the right
 toward +X. Joint deltas are relative to these rest rotations. A world-space
 hand goal still uses the same coordinates. The default is arms down.
 
-`body::build(s)` uses the 17-joint layout of [Postmark](postmark.md).
-Its root starts below the height for straight legs, ready for a crouched
-stance. Use `body::names()` for this layout. A custom shape can omit the
-jaw or tail with `has_jaw` and `has_tail`. Both default to false for an
-adult. `body::labels(shape)` returns the matching export order. Missing
-indices are -1. Use the returned `ids` after every build because limb
-indices shift when optional joints are omitted. The hands are `grip`
-on the left and `paw` on the right. Invalid dimensions return an error
-and preserve the previous skeleton.
+`body::build(s)` creates 17 joints. Its root starts below the height for
+straight legs, ready for a crouched stance. Use `body::names()` for this
+layout. [Postmark](postmark.md) adds eight joints for clothing and three
+for the tail, giving the exported character 28 joints.
+
+A custom shape can omit the jaw or tail with `has_jaw` and `has_tail`.
+Both default to false for an adult. Use `body::labels(shape)` for the
+matching export order. Missing indices are -1. Use the returned `ids`
+after every build because limb indices shift when optional joints are
+omitted. The hands are `grip` on the left and `paw` on the right. Invalid
+dimensions return an error and preserve the previous skeleton.
 
 ## Pin a foot or reach for an object
 

@@ -42,7 +42,7 @@ def check_links(page):
         for attr in ("aria-controls", "aria-labelledby", "aria-describedby", "for"):
             for target in tag.get(attr, "").split():
                 assert target in page.ids, (tag, target)
-        urls = [tag[key] for key in ("href", "src", "data-loop") if key in tag]
+        urls = [tag[key] for key in ("href", "src", "poster", "data-loop") if key in tag]
         if "srcset" in tag:
             urls.extend(item.split()[0] for item in tag["srcset"].split(","))
         if tag.get("property") == "og:image":
@@ -176,6 +176,28 @@ def movie(path, frames, fps, aspect):
         assert int(stream["nb_frames"]) == frames and Fraction(stream["avg_frame_rate"]) == fps, path
 
 
+def postmark(index):
+    assert any(tag.get("href") == "postmark.html" for tag in index.tags)
+    page = Page()
+    page.feed((DOCS / "postmark.html").read_text(encoding="utf-8"))
+    page.close()
+    check_links(page)
+    assert {"surface", "bones", "fallback", "bake", "command", "copy"} <= page.ids
+    assert [t["data-take"] for t in page.tags if "data-take" in t] == ["wave", "yield", "resist", "lift"]
+    assert [t["data-tall"] for t in page.tags if "data-tall" in t] == ["0", "1"]
+    ranges = {t["id"]: tuple(float(t[k]) for k in ("min", "max", "value"))
+              for t in page.tags if t.get("type") == "range"}
+    assert ranges == {"frame": (0, 180, 76), "strength": (.2, 2, 1), "brace": (0, 1, .4),
+                      "load": (0, .5, 0), "impact": (-1, 1, 0), "hit_time": (0, 3, 1.28)}
+    assert (DOCS / "site/postmark.wasm").read_bytes()[:8] == b"\0asm\1\0\0\0"
+    assert [t["src"] for t in page.tags if t.get("type") == "video/mp4"] == [
+        "gallery/postmark-impact.mp4", "gallery/postmark.mp4", "gallery/catch.mp4"]
+    movie(DOCS / "gallery/postmark-impact.mp4", 96, 24, Fraction(9, 5))
+    movie(DOCS / "gallery/postmark.mp4", 180, 60, Fraction(9, 5))
+    movie(DOCS / "gallery/catch.mp4", 120, 30, Fraction(16, 9))
+    print("Checked Postmark controls, solver and both animation studies")
+
+
 def check_films(page, binaries):
     names = set()
     for tag in page.tags:
@@ -215,4 +237,5 @@ if __name__ == "__main__":
     guide_links(page)
     agent_workflows()
     game_assets(page)
+    postmark(page)
     check_films(page, Path(sys.argv[1]) if len(sys.argv) > 1 else None)
