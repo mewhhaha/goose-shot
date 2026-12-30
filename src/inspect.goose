@@ -158,7 +158,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
     if scale.x*scale.y*scale.z < 0.0 { swap(weights.y,weights.z); }
     let pt = surface(w, h.id, origin + ray*h.t, ray, h.u, h.v);
     let m .= s.materials[f.material];
-    let color = sample_material(s,m,pt);
+    let color = sample_material(s,m,pt,-unit(ray));
     let normal = mapped_normal(s,m,w,h.id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,-ray);
     let toward_eye = -unit(ray);
     let reflected = unit(normal*(2.0*dot(normal,toward_eye))-toward_eye);

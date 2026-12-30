@@ -184,6 +184,7 @@ fn bake_texture(s: Scene&, instance_id: i64, width: i64, height: i64,
         return -1, "invalid texture bake mesh or material";
     }
     var m = s.materials[obj.material];
+    if m.shader_id >= 0 { return -1, "use shader::bake for a live graph"; }
     if m.wear_layer >= 0 { return -1, "use wear::bake for a mixed surface"; }
     if m.texture < 0 || m.texture >= s.textures.len { return -1, "missing procedural color map"; }
     let pattern = match s.textures[m.texture] {

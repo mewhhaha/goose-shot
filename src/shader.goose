@@ -159,10 +159,32 @@ fn check_outputs(o: Outputs, nodes: const Node[:]) -> const u8[:] {
         if id == -1 { continue; }
         if id < 0 || id >= nodes.len { return issue(id,"unknown output"); }
         if i == 0 || i == 3 {
-            if nodes[id].kind != Kind.Color { return issue(id,"base color and emission need color outputs"); }
-        } else if nodes[id].kind != Kind.Scalar { return issue(id,"roughness and metallic need scalar outputs"); }
+            if nodes[id].kind != Kind.Color { return issue(nodes[id].source,"base color and emission need color outputs"); }
+        } else if nodes[id].kind != Kind.Scalar { return issue(nodes[id].source,"roughness and metallic need scalar outputs"); }
     }
     ""
+}
+
+// Fold the common UV → image × tint path into a single lookup. Keep the
+// source program for introspection, validation and engine translation.
+fn specialize(o: Outputs, code: const Node[:]) -> ImagePlan {
+    if o.color < 0 || o.roughness >= 0 || o.metallic >= 0 || o.emission >= 0 { return ImagePlan {}; }
+    var id = o.color;
+    var plan = ImagePlan {};
+    if code[id].op == Op.Multiply {
+        var other = code[id].b;
+        id = code[id].a;
+        if code[other].op == Op.Image { swap(id,other); }
+        let tint = code[other];
+        if tint.kind != Kind.Color { return ImagePlan {}; }
+        if tint.op == Op.Constant { plan.scale = tint.value; }
+        else if tint.op == Op.Uniform { plan.tint = tint.index; }
+        else { return ImagePlan {}; }
+    }
+    let tex = code[id];
+    if tex.op != Op.Image || code[tex.a].op != Op.UV { return ImagePlan {}; }
+    plan.image = tex.index;
+    plan
 }
 
 fn compile(s: Scene&, g: const Graph&) -> i32,const u8[:] {
@@ -178,6 +200,7 @@ fn compile(s: Scene&, g: const Graph&) -> i32,const u8[:] {
         for node,i in g.nodes {
             if order[i] >= 0 { continue; }
             var n = node;
+            n.source = i as i32;
             let count = arity(n.op);
             var ready = true;
             var refs: i32[3] = [-1;3];
@@ -210,7 +233,7 @@ fn compile(s: Scene&, g: const Graph&) -> i32,const u8[:] {
     let out = Outputs { ids[0],ids[1],ids[2],ids[3] };
     let err = check_outputs(out,code);
     if err.len > 0 { return -1,err; }
-    let program = Program { s.shader_operations.len,code.len,s.shader_parameters.len,g.inputs.len,out,flags };
+    let program = Program { s.shader_operations.len,code.len,s.shader_parameters.len,g.inputs.len,out,flags,specialize(out,code) };
     let id = s.shader_programs.len as i32;
     s.shader_operations.append(code);
     s.shader_parameters.append(g.inputs);
@@ -236,7 +259,10 @@ fn check_program(s: const Scene&, p: Program) -> const u8[:] {
         flags = flags | n.flags;
     }
     if flags != p.flags { return "invalid shader dependencies"; }
-    check_outputs(p.outputs,code)
+    let output = check_outputs(p.outputs,code);
+    if output.len > 0 { return output; }
+    if p.simple != specialize(p.outputs,code) { return "inconsistent shader image plan"; }
+    ""
 }
 
 fn validate(s: const Scene&) -> const u8[:] {
@@ -264,6 +290,7 @@ fn copy(dst: Scene&, src: const Scene&, base: i32) {
     dst.shader_parameters.clear(); dst.shader_parameters.append(src.shader_parameters);
     dst.shader_bindings.clear(); dst.shader_bindings.append(src.shader_bindings);
     dst.shader_values.clear(); dst.shader_values.append(src.shader_values);
+    for &p in dst.shader_programs { if p.simple.image >= 0 { p.simple.image += base; } }
     for &node in dst.shader_operations { if node.op == Op.Image { node.index += base; } }
 }
 
@@ -306,7 +333,7 @@ fn bind(s: Scene&, instance_id: i64, program: i32, overrides: const Parameter[:]
     m.shader_id = s.shader_bindings.len as i32;
     s.shader_bindings.push(Binding { program,s.shader_values.len,seconds });
     s.shader_values.append(values);
-    let id = add_material(s,m);
+    let id = atlas::copy_material(s,item.material,m);
     s.instances[instance_id].material = id;
     ""
 }

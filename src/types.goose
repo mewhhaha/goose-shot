@@ -103,7 +103,11 @@ inline fn has_layer_maps(m: const Material&) -> bool {
 }
 
 inline fn has_finish_maps(m: const Material&) -> bool {
-    m.shader_id >= 0 || m.wear_layer >= 0 || m.texture >= 0 || m.metallic_roughness_texture >= 0 || m.occlusion_texture >= 0 || has_layer_maps(m)
+    m.shader_id >= 0 || m.wear_layer >= 0 || has_fixed_maps(m)
+}
+
+inline fn has_fixed_maps(m: const Material&) -> bool {
+    m.texture >= 0 || m.metallic_roughness_texture >= 0 || m.occlusion_texture >= 0 || has_layer_maps(m)
 }
 
 struct LookName { offset: i64 = 0, size: i64 = 0 }

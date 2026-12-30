@@ -46,6 +46,7 @@ python3 tests/orthographic_export.py
 python3 tests/transparent_export.py
 python3 tests/roughness_export.py
 python3 tests/wear_export.py
+python3 tests/shader_export.py
 python3 tests/sprite_export.py
 python3 tests/ring_export.py
 python3 tests/oct_export.py

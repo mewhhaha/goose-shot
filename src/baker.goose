@@ -180,6 +180,7 @@ fn publish(s: Scene&, cfg: Settings, pixels: const float3[:], alpha: const float
 }
 
 fn bake_with<Paint>(s: Scene&, instance_id: i64, var cfg: Settings, var output: Material) -> const u8[:] {
+    if output.shader_id >= 0 { return "use shader::bake for a live graph"; }
     if output.wear_layer >= 0 { return "use wear::bake for a mixed surface"; }
     // KHR_materials_unlit stores one RGBA base map. Its RGB drives
     // emission in the renderer while the same image supplies coverage.

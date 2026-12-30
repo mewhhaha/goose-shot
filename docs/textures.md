@@ -181,3 +181,5 @@ The point-light path uses ray visibility for scenes with cutouts.
 [The checkerboard test](../tests/cutouts.goose) places a green object
 behind a red fence. After [engine setup](interchange.md#test-cascade-in-a-game-engine)
 run `python3 tests/engine/cutouts.py` to verify the imported Godot material.
+
+Use [surface shaders](shader.md) to mix textures with typed parameters, time or the viewing angle.
