@@ -1,33 +1,41 @@
 #!/usr/bin/env bash
-# Copy a working film and point its import back to this checkout.
+# Copy a working film and point its package imports back to this checkout.
 set -euo pipefail
-root=$(cd "$(dirname "$0")/.." && pwd)
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+source "$root/scripts/examples"
 fail() { printf '%s\n' "$*" >&2; exit 2; }
 (( $# >= 1 && $# <= 2 )) || fail "Usage: ./goose-shot new FILE.goose [EXAMPLE]"
 dest=$1
-example=${2:-orbit}
+example=${2-orbit}
 [[ $dest == *.goose && $(basename -- "$dest") != .goose ]] ||
     fail "Choose a filename ending in .goose"
-[[ $example =~ ^[a-zA-Z0-9_-]+$ && -f "$root/examples/$example.goose" ]] ||
-    fail "No such example. See ./goose-shot list"
+template=$(example_source "$root" "$example") || fail "No such example. See ./goose-shot list"
+origin=$(dirname -- "$template")
 [[ ! -e $dest && ! -L $dest ]] || fail "File already exists: $dest"
 dir=$(dirname -- "$dest")
 mkdir -p -- "$dir"
-lib=$(realpath --relative-to="$dir" -- "$root/src")
-[[ $lib != *$'\n'* && $lib != *'"'* && $lib != *'\'* ]] ||
-    fail "The library path contains a character that needs escaping in Goose."
-if [[ $lib != .* ]]; then lib="./$lib"; fi
 temp=$(mktemp -- "$dir/.goose-shot.XXXXXXXX")
 trap 'rm -f -- "$temp"' EXIT
+# Match only quoted relative package imports. Keep package names, system
+# imports, runtime paths and comments in the copied film unchanged.
+relative='^([[:blank:]]*import[[:blank:]]+([a-zA-Z0-9_]+)[[:blank:]]+from[[:blank:]]+")(\.\.?/[^"]+)("[[:blank:]]*;.*)$'
 found=0
 while IFS= read -r line || [[ -n $line ]]; do
-    if [[ $line == 'import shot from "../src";' ]]; then
-        printf 'import shot from "%s";\n' "$lib"
-        found=1
+    if [[ $line =~ $relative ]]; then
+        prefix=${BASH_REMATCH[1]}
+        package=${BASH_REMATCH[2]}
+        path=${BASH_REMATCH[3]}
+        suffix=${BASH_REMATCH[4]}
+        lib=$(realpath -e --relative-to="$dir" -- "$origin/$path") || fail "Missing package: $path"
+        [[ $lib != *$'\n'* && $lib != *'"'* && $lib != *'\'* ]] ||
+            fail "The package path contains a character that needs escaping in Goose."
+        case $lib in .|..|./*|../*) ;; *) lib="./$lib" ;; esac
+        printf '%s%s%s\n' "$prefix" "$lib" "$suffix"
+        if [[ $package == shot ]]; then found=1; fi
     else
         printf '%s\n' "$line"
     fi
-done < "$root/examples/$example.goose" > "$temp"
+done < "$template" > "$temp"
 (( found == 1 )) || fail "The example does not have a standard shot import."
 ln -T -- "$temp" "$dest"
 printf 'Created %s from %s\n' "$dest" "$example"

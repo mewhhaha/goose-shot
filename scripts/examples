@@ -1,0 +1,23 @@
+# Shared by the launcher and scripts/new. A short name is a path under
+# examples/ without the .goose suffix. Explicit source paths use the CLI's
+# separate .goose form and can point outside this checkout.
+valid_example_name() {
+    [[ $1 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*(/[a-zA-Z0-9_][a-zA-Z0-9_-]*)*$ ]]
+}
+
+example_source() {
+    local path="$1/examples/$2.goose"
+    valid_example_name "$2" || return 1
+    # Match the physical files listed by find. Reject symlinked files and
+    # directory components that could redirect a name out of examples/.
+    [[ -f $path && $(realpath -e -- "$path") == "$path" ]] || return 1
+    printf '%s\n' "$path"
+}
+
+list_examples() {
+    local name
+    while IFS= read -r -d '' name; do
+        name=${name%.goose}
+        if valid_example_name "$name"; then printf '%s\n' "$name"; fi
+    done < <(find "$1/examples" -type f -name '*.goose' -printf '%P\0') | LC_ALL=C sort
+}
