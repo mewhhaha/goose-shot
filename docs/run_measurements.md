@@ -138,7 +138,9 @@ exchange could hide a short second flight.
 
 These checks cover the **241 authored keys**. A player interpolating the
 local joint angles between those keys may move a planted foot slightly
-below ground.
+below ground. Keep this default file for the checker. For a second clip
+intended for slow playback, try [extra animation samples](interchange.md#export-a-transform-animation)
+with `--animation-substeps 2` and inspect the result in the target engine.
 
 The next table follows `comparison` in the JSON report. Each row samples
 the nearest matching phase, which can differ from the pose of maximum
