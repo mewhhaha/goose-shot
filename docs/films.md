@@ -502,7 +502,9 @@ At one bounce, the renderer counts visible emission and direct light from points
 For motion, [export an animation](interchange.md#export-a-transform-animation)
 with `./goose-shot orbit --export-animation build/orbit-motion.glb`.
 Add `--range` or `--at` to choose keys. This captures object transforms
-at each frame time and keeps the original meshes and materials.
+at each frame time and keeps the original meshes and materials. Use
+`--animation-substeps 2` to sample `Frame.time` halfway between each pair
+of selected keys without changing playback speed.
 
 ### Shape light with a hidden card
 

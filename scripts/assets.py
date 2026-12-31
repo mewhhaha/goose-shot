@@ -31,7 +31,7 @@ OPTIONS = FLAGS | set("""
     at range size crop spp bounces jobs seed pass depth-range ortho aperture shutter temporal
     exposure denoise denoise-range denoise-passes curve clip clip-name columns padding extrude
     pivot atlas-limit env-rotation env-strength shade-block layers matte-pairs variant input-camera
-    vat-instance vat-substeps vat-limit vat-mib animate-material
+    vat-instance vat-substeps vat-limit vat-mib animation-substeps animate-material
 """.split())
 
 

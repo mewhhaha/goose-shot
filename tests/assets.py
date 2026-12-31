@@ -162,6 +162,12 @@ def check(project):
     compiled = times()
     assert len(compiled) == 2  # two distinct prop.goose paths, one reused
     invoke(skipped="ABC")
+    group[2]["outputs"][0]["options"] = {"animation-substeps":2}
+    invoke("C", "AB")
+    assert contents()["c.glb"] != first["c.glb"]
+    del group[2]["outputs"][0]["options"]
+    invoke("C", "AB")
+    assert contents() == first
     stamp = shared.stat().st_mtime_ns
     shared.write_bytes(png([42,210,12]))
     os.utime(shared, ns=(stamp,stamp))
