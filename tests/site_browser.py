@@ -445,7 +445,7 @@ def footfall(browser, url):
     page.goto(urljoin(url, "footfall.html#horse-0-clearance"))
     page.reload()
     page.locator("#marks").wait_for(state="visible")
-    assert page.inner_text("#key") == "f22" and page.inner_text("#skin") == "Rig 0.167 H"
+    assert page.inner_text("#key") == "f22" and page.inner_text("#skin") == "Rig 0.153 H"
     assert "Muybridge" in page.inner_text("#image")
     page.click("#chart-help")
     page.locator("#marks").wait_for(state="hidden")

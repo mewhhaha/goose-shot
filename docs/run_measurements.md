@@ -65,8 +65,12 @@ and applies all of its skin weights when posing it. Each foot is measured
 against the plane Y = 0. Only its flat sole must be rigid.
 
 A contact requires the lowest point to lie within 0.001% of the bind
-shoulder height of the ground, with the entire sole flat to twice that
-tolerance. Slip during a hold must stay below 0.004% of bind height.
+shoulder height of the ground. The entire sole must land flat to twice
+that tolerance. The horse can then lift its heel over the planted toe.
+For each tilted hoof, reconstruct the patch by rotating its landing
+positions about the original front edge. The distance from that prediction
+to the skinned vertices must stay below 0.004% of bind height. On flat
+soles compare each vertex directly to its landing position.
 
 The toe marker is the centroid of the forward tip, within 2% of bind
 shoulder height of the foremost vertex. To measure back rise it blends
@@ -83,7 +87,7 @@ the height of the shoulder pivot. Take the average posed Z of the
 dorsal points within 2.25% of that height on either side of the centre
 and 4% of it from the midline, then sample the outline there. On this
 horse the ridge gives H = 1.678 m and the neck gives 1.833 m. The
-same 3.51 m span at key 11 would read 1.91 H using the neck.
+same 3.55 m span at key 11 would read 1.94 H using the neck.
 
 ## Match the references
 
@@ -222,9 +226,9 @@ values. The source measurements are approximate.
 | Cat | Arch | 1629 | 16 | 0.121 | 0.135 | +0.014 |
 | Cat | Tail drop | 1629 | 16 | 0.529 | 0.536 | +0.008 |
 | Cat | Rump rise | 1629 | 16 | 0.011 | −0.090 | −0.101 |
-| Horse | Span | 9 | 11 | 2.200 | 2.090 | −0.110 |
-| Horse | Span | 0 | 22 | 0.560 | 0.504 | −0.056 |
-| Horse | Clearance | 0 | 22 | 0.220 | 0.167 | −0.053 |
+| Horse | Span | 9 | 11 | 2.200 | 2.115 | −0.085 |
+| Horse | Span | 0 | 22 | 0.560 | 0.488 | −0.072 |
+| Horse | Clearance | 0 | 22 | 0.220 | 0.153 | −0.067 |
 
 **Dog.** The turning greyhound crosses its hind toes farther under its
 body than the exported dog. The 1.009 H crossover lies between the
@@ -253,8 +257,8 @@ by about 24 pixels, judging by the adjacent planted frames. A projected
 withers height around 250–265 pixels gives roughly 0.53 H of spread and
 0.10 H of clearance. The saddle and crop make both estimates approximate.
 The two recordings use different clocks. Jockey frame 447 maps to
-key 23, where the model spans 0.4726 H and clears 0.1847 H. Historical
-image 0 maps to key 22, where the model clears 0.167 H against the
+key 23, where the model spans 0.4576 H and clears 0.1834 H. Historical
+image 0 maps to key 22, where the model clears 0.153 H against the
 historical 0.22 H. The two recordings disagree on how far the lowest
 hoof rises.
 
@@ -339,36 +343,38 @@ angles between neighboring 60 Hz keys.
   to remove the fixed angle between the facial ridge and the joint.
   This measures the nod independently of muzzle shape.
 
-These are mean absolute differences from the 100 observations above.
-The first two columns of angles use the horse mesh from `ad01135`
-to isolate the effect of the new motion. The last column uses the
-same motion on the revised bay horse. Its hoof shape and skin weights
-shift the projected hoof centres.
+The table shows mean absolute differences from those 100 observations.
+The first two columns of angles use the mesh from `ad01135` to isolate
+the change in motion. The next column uses that revised motion on the
+bay horse. Changes to hoof shape and weights shift its hoof centres.
+The final column adds heel lift over a planted toe and adjusts recovery.
 
-| Movement | Pairs | Earlier gallop | New motion | New motion and mesh |
-| --- | ---: | ---: | ---: | ---: |
-| Fore fold | 23 | 47.90° | 5.22° | 3.47° |
-| Fore unfold | 7 | 6.97° | 5.30° | 5.88° |
-| Long fore reach | 11 | 3.43° | 3.43° | 5.32° |
-| Hock recovery | 31 | 9.07° | 4.28° | 5.01° |
-| Support | 10 | 10.43° | 3.66° | 3.72° |
-| Head nod | 18 | 2.25° | 1.20° | 1.20° |
+| Movement | Pairs | Earlier gallop | New motion | Bay horse | With toe pivot |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fore fold | 23 | 47.90° | 5.22° | 3.47° | 3.05° |
+| Fore unfold | 7 | 6.97° | 5.30° | 5.88° | 5.93° |
+| Long fore reach | 11 | 3.43° | 3.43° | 5.32° | 5.32° |
+| Hock recovery | 31 | 9.07° | 4.28° | 5.01° | 5.18° |
+| Support | 10 | 10.43° | 3.66° | 3.72° | 3.96° |
+| Head nod | 18 | 2.25° | 1.20° | 1.20° | 1.20° |
 
-The nine leading foreleg folds from keys 21 to 27 average 3.10° of
-absolute error on the new mesh. The largest change in either foreleg’s
-projected angle is 20.97° per 60 Hz key. The front hoof turns farther,
-up to 28.21° per key as its sole turns upward. The eye-to-nostril angle
+The nine leading foreleg folds from keys 21 to 27 average 2.42° of
+absolute error with the toe pivot. The largest change in either foreleg’s
+projected angle is 17.49° per 60 Hz key. The front hoof turns farther,
+up to 29.69° per key as its sole turns upward. The eye-to-nostril angle
 spans 13.59° and 11.89° over the two nine-image samples. The exported
 head spans 11.74° at the same phases.
 
 These are fitting observations from one horse. Occlusion, perspective,
 the rider and a few pixels of landmark uncertainty all affect the
 comparison. A contact boundary can shift by about two source frames,
-or one exported key. The largest remaining difference is 15.68° as the
-leading hind leg recovers in image 460. In image 378 the trailing
-foreleg is 13.25° short of the observed fold. The horse in the film
-has already lifted its heel. The rig holds the whole sole flat until
-release.
+or one exported key. In image 460, the leading hind leg differs by
+15.68°. In image 378 the trailing foreleg fold differs by 8.52°.
+
+The limb angle and the pitch of the hoof are separate measurements.
+Run `python3 tests/jockey.py build/horse-run.glb --shoes` for the
+[26 heel-to-toe observations](gallop.md#compare-the-shoe-angles). The horse in the film
+rotates its hooves much farther in the air, especially at the back.
 
 ## Try a negative control
 
@@ -480,10 +486,11 @@ for horse.
 
 All distances below are in millimetres. Minimum is the lowest coat
 vertex along Blender’s world Z axis. Negative means below ground. Slide
-is the largest horizontal displacement of any sole vertex from its first
-position in a hold. An interval counts as held only if every sole vertex
-on that foot is within 0.001% of bind shoulder height of the ground at
-both endpoint keys.
+is the largest horizontal displacement of a planted sole vertex from its
+landing position. On the flat part of stance the check uses the whole
+sole. As the heel lifts it follows the front edge of the horse's hoof.
+Both endpoint keys of a hold must place the contact within 0.001% of
+bind shoulder height of the ground.
 
 | Animal | Hz | Minimum at keys | Slide at keys | Minimum between | Slide between |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -491,8 +498,8 @@ both endpoint keys.
 | Dog | 480 | −0.00019 | 0.00119 | −0.253 | 0.136 |
 | Cat | 60 | −0.00011 | 0.00024 | −2.890 | 1.632 |
 | Cat | 480 | −0.00015 | 0.00039 | −0.050 | 0.026 |
-| Horse | 60 | −0.00061 | 0.00145 | −11.210 | 4.651 |
-| Horse | 480 | −0.00064 | 0.00144 | −0.276 | 0.170 |
+| Horse | 60 | −0.00061 | 0.00096 | −9.571 | 3.365 |
+| Horse | 480 | −0.00083 | 0.00144 | −0.212 | 0.086 |
 
 The check fails on a missing contact cycle, wrong strike order, or more
 than 0.05 mm of penetration or slide at stored keys. Between-key values

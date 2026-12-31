@@ -28,7 +28,9 @@ names. For a self-contained gallop, export with gait=3 as shown above.
 
 Rigid socket nodes such as ForeL or Head follow the skinned joints.
 Attach props to those sockets. The contact rings are a height guide for
-this flat trail. Between gallop keys the player corrects foot placement
-during slow motion. Standalone files use standard glTF interpolation.
+this flat trail. On the galloping horse, each ring sits under the front
+edge of the hoof so the heel can lift over a planted toe. In other clips
+the ring follows the centre of the sole. Between gallop keys the player
+corrects foot placement during slow motion. Standalone files use standard glTF interpolation.
 
 Code and models are distributed under the enclosed LICENSE.

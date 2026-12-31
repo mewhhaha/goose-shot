@@ -81,14 +81,26 @@ function skeleton(canvas, model, view, contacts, activation) {
       ctx.stroke();
     }
   }
-  ctx.strokeStyle = "#0b2932";
-  points.forEach(([x, y], i) => {
-    const support = contacts[feet.indexOf(i)]?.planted;
+  function dot(x, y, radius, color) {
     ctx.beginPath();
-    ctx.arc(x, y, line*(support ? 3.2 : 1.85), 0, Math.PI*2);
-    ctx.fillStyle = support ? "#81ffc0" : tint(i);
+    ctx.arc(x, y, line*radius, 0, Math.PI*2);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = "#0b2932";
     ctx.fill();
     ctx.stroke();
+  }
+  points.forEach(([x, y], i) => dot(x, y, 1.85, tint(i)));
+  // A raised heel can still bear weight at the toe. Connect the ankle
+  // to the same point the solver holds on the trail and saves to CSV.
+  contacts.forEach(({planted, x, y, z}, leg) => {
+    if (!planted) return;
+    const point = project(x, y, z);
+    ctx.beginPath();
+    ctx.moveTo(...points[feet[leg]]);
+    ctx.lineTo(...point);
+    ctx.strokeStyle = "#81ffc0";
+    ctx.stroke();
+    dot(...point, 3.2, "#81ffc0");
   });
 }
 
@@ -99,9 +111,9 @@ export function viewport(canvas, overlay, models) {
   return function draw({model, contacts, travel, activation}, {yaw, pitch, rig, portrait}, gait) {
     const animal = models.indexOf(model);
     const h = heights[animal], units = size/h;
-    const floor = feet.flatMap(i => {
-      const m = model.bones[i].world;
-      return [m[12]*units, m[13]*units, m[14]*units];
+    const floor = contacts.flatMap(({x, z, planted}, leg) => {
+      const y = model.bones[feet[leg]].world[13];
+      return [x*units, planted ? 0 : y*units, z*units];
     });
     const running = gait === 3;
     const tall = !running && animal === 1;

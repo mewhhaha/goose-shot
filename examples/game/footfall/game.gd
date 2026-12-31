@@ -13,6 +13,9 @@ extends Node3D
 const HEIGHTS := [0.55, 0.25, 1.40]
 const LENGTHS := [1.08, 1.18, 1.06] # Pelvis to chest in shoulder heights
 const SOLES := [0.075, 0.08, 0.085]
+# Distance from the hoof centre to the forward edge of the flat sole,
+# as a fraction of bind shoulder height. Only gallops use this pivot.
+const TOE := [0.05730, 0.05168]
 const VIEWS := [0.38, 0.0, 1.08]
 const SPEEDS := [1.0, 0.5, 0.25]
 const HZ := 60.0
@@ -161,31 +164,39 @@ func read_keys(t: float) -> void:
         joint.basis = Basis(skins[clip].get_bone_pose_rotation(bones[joint]))
 
 
-func seek(sole: float) -> void:
+func contact_offset(leg: int) -> Vector3:
+    var toe: float = TOE[leg >> 1] if clip == 5 else 0.0
+    return Vector3(0, -SOLES[animal], toe) * HEIGHTS[animal]
+
+
+func seek() -> void:
     var step := time * HZ
     if clip < HEIGHTS.size() or absf(step - roundf(step)) < 0.00001:
         read_keys(time)
         return
     # Use the surrounding 60 Hz keys even on random seeks or reversed leads.
     read_keys(floorf(step) / HZ)
-    var before := foot_positions()
+    var before := foot_positions(true)
     read_keys(ceilf(step) / HZ)
-    var after := foot_positions()
+    var after := foot_positions(true)
     read_keys(time)
     for i in 4:
         var foot: Node3D = feet[clip][i]
-        var point := foot.global_position
-        if before[i].distance_to(after[i]) < 0.00001 and absf(before[i].y - sole) < 0.00001:
-            pin(foot, before[i])
-        elif point.y < sole:
-            point.y = sole
-            pin(foot, point)
+        # At push-off the hoof can rotate while the toe stays fixed.
+        # Solve for the ankle that puts this local point on its anchor.
+        var offset := foot.global_basis * contact_offset(i)
+        var point := foot.global_position + offset
+        if before[i].distance_to(after[i]) < 0.00001 and absf(before[i].y) < 0.00001:
+            pin(foot, before[i] - offset)
+        elif point.y < 0.0:
+            point.y = 0.0
+            pin(foot, point - offset)
 
 
 func sample_at(seconds: float) -> void:
     time = clampf(seconds, 0, durations[clip])
     var h: float = HEIGHTS[animal]
-    seek(h * SOLES[animal])
+    seek()
     # A trimmed take can start far down the trail. Follow the pelvis with
     # a fixed look-ahead so the gait keeps its vertical bounce and sway.
     var center: float = roots[clip].position.z + 0.5 * LENGTHS[animal] * h
@@ -195,15 +206,16 @@ func sample_at(seconds: float) -> void:
     var distance := span * h / (2 * tan(deg_to_rad(camera.fov) * 0.5))
     var direction := Vector3(-cos(yaw), 0.10, sin(yaw)).normalized()
     camera.look_at_from_position(aim + direction * distance, aim)
-    meadow.mark(foot_positions(), h * SOLES[animal], contacts)
+    meadow.mark(foot_positions(true), contacts)
     controls.update_state(animal, clip >= HEIGHTS.size(), roundi(time * HZ), roundi(durations[clip] * HZ),
                           playing, view, speed, contacts)
 
 
-func foot_positions() -> Array[Vector3]:
+func foot_positions(at_surface := false) -> Array[Vector3]:
     var points: Array[Vector3] = []
-    for foot in feet[clip]:
-        points.append(foot.global_position)
+    for i in 4:
+        var foot: Node3D = feet[clip][i]
+        points.append(foot.to_global(contact_offset(i)) if at_surface else foot.global_position)
     return points
 
 
