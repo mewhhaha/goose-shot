@@ -319,7 +319,7 @@ gives the exact frame ranges for each shot.
 - [Textures and environments](docs/textures.md), [daylight and haze](docs/daylight.md), [UV island packing](docs/unwrap.md), [texture baking](docs/bake_texture.md), [grading](docs/grade.md), [image formats](docs/images.md), [multilayer EXR and Cryptomatte](docs/layers.md)
 - [GLB, glTF and OBJ interchange](docs/interchange.md), [mesh LODs](docs/lod.md), [asset budgets](docs/budgets.md), [incremental builds](docs/assets.md), [sprite atlases](docs/sprites.md), [impostors](docs/impostors.md)
 - [Reproducing the CPU and build benchmarks](bench/README.md), [optional OpenGL preview](docs/gpu_preview.md)
-- [Previewing and publishing the GitHub Pages site](docs/site/README.md)
+- [Previewing and publishing the GitHub Pages site](docs/site/README.md), [packaging a release](docs/release.md)
 
 ## Checking a change
 

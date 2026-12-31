@@ -54,6 +54,15 @@ the world-space [contact plan](../examples/rig/plant.contacts.json).
 
 The [character tools](game_features.md#character-animation-in-030)
 cover the new body, skinning, action and impact workflows in 0.3.0.
+Version 0.3.0 also adds these agent tools:
+
+- [`sandbox`](sandbox.md) and `shot_sandbox` compile and run untrusted
+  films as WebAssembly without access to the project or network.
+- [Pose sheets](poses.md) animate a skeleton from JSON key poses that a
+  film reads at run time.
+- [`motion`](motion.md) and `shot_motion` find snaps, sliding feet and
+  loop seams in a film or GLB.
+
 The table below lists the workflows introduced in 0.2.0.
 
 | Workflow | Issue | Pull request |
