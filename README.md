@@ -65,7 +65,7 @@ or follow projected bounds across frames, add `--json` to a pick or scout.
 
 ## Work with an agent
 
-Choose from 17 [runnable recipes](docs/recipes.md) or [search the local
+Choose from 18 [runnable recipes](docs/recipes.md) or [search the local
 API](docs/catalog.md) for signatures, defaults and usage sites. Both
 commands only need Python 3. For an agent working from a brief, start
 with the [Goose Shot skill](skills/goose-shot/SKILL.md). Connect a trusted
@@ -103,6 +103,20 @@ the dip at 71 and recovery at 90.
 ./goose-shot catalog weights::biped
 ./goose-shot recipes catch-impact
 ./goose-shot rig/catch --draft --at f60,f71,f90 --atlas build/recovery.png --columns 3 --jobs 1
+```
+
+[Footfall](docs/footfall.md) fits a dog, a cat and a horse to one
+[25-joint skeleton](docs/quad.md). Start from their measurements, fit
+[skin weights](docs/quad_weights.md) and [change gait](docs/gait.md).
+The same feet stay pinned when the shoulders take a hit.
+
+| Dog | Cat | Horse |
+| --- | --- | --- |
+| [![Dog on a trail](docs/gallery/footfall-dog.png)](docs/footfall.md) | [![Tabby walking](docs/gallery/footfall-cat.png)](docs/footfall.md) | [![Horse trotting](docs/gallery/footfall-horse.png)](docs/footfall.md) |
+
+```sh
+./goose-shot recipes animate-quadruped
+./goose-shot rig/footfall --set animal=2 --set stage=0 --export-animation build/horse.glb
 ```
 
 [See the character tools added in 0.3.0](docs/game_features.md#character-animation-in-030).
@@ -292,7 +306,7 @@ gives the exact frame ranges for each shot.
 
 ## Checking a change
 
-Run `./goose-shot test` with Python 3 installed. The test runner builds and executes the Goose suites under wtime, validates frame zero of every example and exercises the film CLI. With FFmpeg and ffprobe present it also checks a short video. Use `./goose-shot test --full` to validate all 3,212 frames across 57 example films and compile and run the Goose examples in the guides. Run `SHOT_DEBUG=1 ./goose-shot test` to enable Goose's extra runtime checks. The benchmark reference is optional and has [additional build dependencies](bench/bloodshot/README.md).
+Run `./goose-shot test` with Python 3 installed. The test runner builds and executes the Goose suites under wtime, validates frame zero of every example and exercises the film CLI. With FFmpeg and ffprobe present it also checks a short video. Use `./goose-shot test --full` to validate all 3,453 frames across 58 example films and compile and run the Goose examples in the guides. Run `SHOT_DEBUG=1 ./goose-shot test` to enable Goose's extra runtime checks. The benchmark reference is optional and has [additional build dependencies](bench/bloodshot/README.md).
 
 With Node.js installed, the full suite also rebuilds the browser solver
 and compares its preview and downloaded animations against fresh native

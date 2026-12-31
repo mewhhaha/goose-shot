@@ -109,6 +109,26 @@ RECIPES = [
            "or the second with --set impact=0. Each negative control should exit 3.",
            ["examples/rig/catch.goose", "studies/lifting.goose", "docs/catch.md", "docs/body.md",
             "docs/muscle.md", "docs/visibility.md"]),
+    recipe("animate-quadruped", "Rig a dog, cat or horse and verify its response to a hit",
+           "footfall quadruped animal four legged walk trot transition front hind foot placement "
+           "paws hooves model automatic skin weights gait phase timing animation GLB Godot strength impact", [
+               "catalog quad::build --limit 1 --json",
+               "catalog weights::quadruped --limit 1 --json",
+               "catalog gait::transition --limit 1 --json",
+               "catalog gait::absorb --limit 1 --json",
+               "new films/trail.goose rig/footfall --with-assets",
+               "films/trail.goose --params --json",
+               "films/trail.goose --draft --set animal=1 --at f43,f108,f173 --atlas build/cat.png --columns 3 --jobs 1",
+               "films/trail.goose --set animal=2 --set stage=0 --at f0,f120,f240 --qa --qa-name Coat --qa-strict",
+               "films/trail.goose --set animal=2 --set stage=0 --export-animation build/horse.glb",
+               "visibility films/trail.goose --draft --object Nose --set stage=0 --set strength=0.4 "
+               "--set impact=0.8 --at f90,f98 --min-move-px 10 --jobs 1",
+           ],
+           "Open the cat contact sheet and a four-second horse GLB with one 25-joint skin. "
+           "The last command checks the dog's nose. It drops about 13 px as the shoulders give.",
+           "Keep the camera, animal and times fixed. Repeat the last check with --set impact=0 or "
+           "--set strength=1.8. Both controls should move less than 3 px and exit 3.",
+           ["docs/footfall.md", "docs/quad.md", "docs/gait.md", "docs/quad_weights.md", "examples/rig/footfall.goose"]),
     recipe("check-contact", "Check planted feet against a floor",
            "plant slide foot contact motion world space gap penetration walk", [
                "contacts rig/plant examples/rig/plant.contacts.json",

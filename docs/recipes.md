@@ -97,6 +97,22 @@ the same load holds the joint at its lower stop of 0.12 rad. Inspect
 the [Catch trace](catch.md#inspect-the-numbers) for the corresponding
 muscle geometry and a way to sample the motion without rendering.
 
+## Rig and check a four-legged animal
+
+Use `./goose-shot recipes animate-quadruped --json` to create
+[Footfall](footfall.md) in a fresh project. The commands make a cat
+contact sheet, check the horse's framing and export a four-second
+animation in metres with one 25-joint skin. In the last command, check
+the default dog's `Nose` from frame 90 to frame 98. With `strength=0.4`
+and `impact=0.8`, the dip exceeds 10 draft pixels. Change only the
+impact to 0 or the strength to 1.8. Both controls should now move less
+than 3 px and fail that threshold with exit 3.
+
+For a custom animal, edit [measurements](quad.md) in the standing
+bind, generate [starter weights](quad_weights.md) once and check
+[`gait::transition`](gait.md) at footfall boundaries. Use
+`Reaction.feet[i].residual` after a hit to check the actual contact.
+
 ## Set up the project
 
 Run `./goose-shot probe --json` in a trusted checkout. Read `ready` and

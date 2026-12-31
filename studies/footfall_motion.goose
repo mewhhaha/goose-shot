@@ -1,0 +1,69 @@
+// The native film and the in-browser controller both call this pose.
+// The caller imports either shot or just gait_impact from the library.
+namespace footfall;
+
+const DOG: i64 = 0;
+const CAT: i64 = 1;
+const HORSE: i64 = 2;
+const HZ: i64 = 60;
+const LAST: i64 = 240;
+
+fn breed(kind: i64) -> quad::Shape {
+    if kind == CAT { quad::cat() } else if kind == HORSE { quad::horse() } else { quad::dog() }
+}
+
+fn fade(t: f32, a: f32, b: f32) -> f32 { ease(ramp(t,a,b),Ease.Smooth) }
+fn pitch(angle: f32) -> floatq { spin(v(1,0,0),angle) }
+fn yaw(angle: f32) -> floatq { spin(v(0,1,0),angle) }
+fn roll(angle: f32) -> floatq { spin(v(0,0,1),angle) }
+
+struct Take {
+    report: gait::Report,
+    hit: gait::Reaction,
+    ears: floatq[2] = [floatq_identity;2],
+    fringe: floatq = floatq_identity,
+}
+
+fn expression(take: Take&, kind: i64, t: f32) {
+    let angle = TAU*take.report.cycle;
+    for i in 2 {
+        let side: f32 = 2*i-1;
+        if kind == DOG {
+            let bob = trig::sin(2*angle-0.79+0.31*side);
+            take.ears[i] = mul(roll(side*(0.095+0.087*bob)),pitch(0.124+0.106*bob));
+        } else {
+            let cock = 0.083*trig::sin(7*t+side)+0.26*fade(abs(t-1.11),0.29,0);
+            take.ears[i] = mul(yaw((0.42+cock)*side),roll(-side*(0.293+0.042*trig::sin(angle))));
+        }
+    }
+    take.fringe = pitch(0.025*trig::sin(2*angle-0.45));
+}
+
+// First establish the targets. Respond to a signed blow, then let the
+// animal notice the camera and turn back to the trail. The look affects
+// only the head and the tail, leaving the planted chains untouched.
+fn perform(actor: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, kind: i64,
+           mode: i64, t: f32, effort: gait::Effort) -> Take {
+    let walk = gait::walk(shape);
+    let trot = gait::trot(shape);
+    let report = if mode == 0 { gait::transition(actor,ids,shape,t,walk,trot,1.3,1.25) }
+                 else { gait::pose(actor,ids,shape,t,if mode == 1 { walk } else { trot }) };
+    if report.message != "" { return Take { report,gait::Reaction { report.message } }; }
+    let hit = gait::absorb(actor,ids,shape,report,t,effort);
+    var take = Take { report,hit };
+    if hit.message != "" { return take; }
+    let look = fade(t,0.12,0.69)*fade(t,1.56,0.97);
+    let extent = if kind == HORSE { 0.162 } else if kind == DOG { 0.391 } else { 0.329 };
+    let glance = mul(yaw(-extent*look),roll(0.112*look));
+    let head = actor.joints[ids.head].delta.rotation;
+    actor.joints[ids.head].delta.rotation = mul(head,glance);
+    if kind == DOG {
+        for id,i in ids.tail {
+            let wag = yaw(0.117*trig::sin(TAU*report.cycle*2-0.52*i));
+            actor.joints[id].delta.rotation = mul(actor.joints[id].delta.rotation,wag);
+        }
+    }
+    rig::evaluate(actor);
+    expression(take,kind,t);
+    take
+}

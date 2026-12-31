@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Render the same four seconds as the GLB. Keep f240 for playback at
+# exactly 4.0 seconds, and write the half-open interval [0,4) to video.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dest=build/footfall-clips
+case "${1:-}" in
+    dog) animal=0; poster=45 ;;
+    cat) animal=1; poster=43 ;;
+    horse) animal=2; poster=173 ;;
+    *) echo "Usage: ./scripts/footfall-clips {dog|cat|horse} [--poster]" >&2; exit 2 ;;
+esac
+mkdir -p "$dest"
+still=0
+if [[ $# == 2 && $2 == --poster ]]; then
+    output=$dest/footfall-$1.png
+    still=1
+elif [[ $# == 1 ]]; then
+    output=$dest/footfall-$1.mp4
+else
+    echo "Expected a model name and optional --poster" >&2
+    exit 2
+fi
+if [[ -e "$output" ]]; then
+    echo "Move $output before rendering it again" >&2
+    exit 1
+fi
+stage=$(mktemp -d "$dest/.render.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+./scripts/build examples/rig/footfall.goose "$stage/film"
+render=("$stage/film" --allow-files . --allow-fork -- --set "animal=$animal" --size 896x504
+        --bounces 1 --spp 5 --temporal 2 --shutter 145 --jobs "${SHOT_JOBS:-4}")
+if (( still )); then
+    "${render[@]}" --at "f$poster" --still "$stage/poster.png"
+    ln "$stage/poster.png" "$output"
+else
+    transfer='scale=in_range=full:out_range=tv:out_color_matrix=bt709'
+    transfer+=',setparams=range=limited:color_primaries=bt709:colorspace=bt709:color_trc=iec61966-2-1'
+    "${render[@]}" --range 0:239 --pipe --progress |
+        ffmpeg -v error -nostdin -n -f image2pipe -vcodec ppm -framerate 60 -i - \
+            -vf "$transfer" -an -color_range tv -colorspace bt709 -color_primaries bt709 \
+            -color_trc iec61966-2-1 -c:v libx264 -preset slow -crf 15 -pix_fmt yuv420p \
+            -movflags +faststart -threads 2 "$stage/clip.mp4"
+    ln "$stage/clip.mp4" "$output"
+fi
+echo "Wrote $output"
