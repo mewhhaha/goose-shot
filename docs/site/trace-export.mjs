@@ -1,6 +1,7 @@
+import {texturePNG} from './trace-colors.mjs'
 import {checkRig, checkKeys, keys, rotations, skeleton} from './trace-motion.mjs'
 
-const widths = {SCALAR: 1, VEC3: 3, VEC4: 4, MAT4: 16}
+const widths = {SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16}
 const aligned = n => Math.ceil(n / 4) * 4
 function glb(doc, parts, size) {
   doc.buffers = [{byteLength: size}]
@@ -47,9 +48,20 @@ export function exportGLB(model, p) {
   }
   const attributes = {
     POSITION: add(model.positions, 'VEC3', 34962, true),
-    NORMAL: add(model.normals, 'VEC3', 34962),
-    COLOR_0: add(model.colors, 'VEC3', 34962)
+    NORMAL: add(model.normals, 'VEC3', 34962)
   }
+  if (model.texture) {
+    attributes.TEXCOORD_0 = add(model.uvs, 'VEC2', 34962)
+    const png = texturePNG(model.texture)
+    const bufferView = doc.bufferViews.push({buffer: 0, byteOffset: size, byteLength: png.length}) - 1
+    parts.push([size, png])
+    size += aligned(png.length)
+    doc.images = [{mimeType: 'image/png', bufferView}]
+    doc.samplers = [{wrapS: 33071, wrapT: 33071}]
+    doc.textures = [{source: 0, sampler: 0}]
+    doc.materials[0].name = 'Side projection'
+    doc.materials[0].pbrMetallicRoughness.baseColorTexture = {index: 0}
+  } else doc.materials[0].pbrMetallicRoughness.baseColorFactor = [...model.colors.slice(0, 3), 1]
   const indices = add(model.indices, 'SCALAR', 34963)
   doc.meshes = [{name: 'Trace', primitives: [{attributes, indices, material: 0}]}]
   if (!p.joints.length) return glb(doc, parts, size)
@@ -70,7 +82,8 @@ export function exportGLB(model, p) {
   const jointNodes = []
   function child(parent, node) {
     const id = doc.nodes.push(node) - 1
-    ;(doc.nodes[parent].children ??= []).push(id)
+    const children = doc.nodes[parent].children ??= []
+    children.push(id)
     return id
   }
   const delta = (a, b) => a.map((v, i) => v - b[i])

@@ -1,3 +1,4 @@
+import {projectColors} from './trace-colors.mjs'
 import {initMesh, buildMesh} from './trace-mesh.mjs'
 import {check, checkRig, rotations, samplePose} from './trace-motion.mjs'
 export {exportGLB} from './trace-export.mjs'
@@ -99,7 +100,7 @@ function bind(p, positions) {
   return {jointIds, weights}
 }
 
-export function buildModel(p) {
+export function buildModel(p, frame) {
   checkRig(p)
   check(p.heightM, .001, 1000, 'Height in metres')
   if (!/^#[a-f0-9]{6}$/i.test(p.color)) throw Error('Expected a six-digit sRGB colour')
@@ -110,7 +111,7 @@ export function buildModel(p) {
   })
   const colors = new Float32Array(mesh.positions.length)
   for (let i = 0; i < colors.length; i++) colors[i] = rgb[i % 3]
-  return {...mesh, colors, ...bind(p, mesh.positions)}
+  return {...mesh, colors, ...bind(p, mesh.positions), ...(frame && projectColors(p, frame, mesh.positions))}
 }
 
 export function poseModel(model, p, time) {
@@ -143,5 +144,5 @@ export function poseModel(model, p, time) {
     const scale = 1 / (Math.hypot(nx, ny, nz) || 1)
     normals[i] = nx * scale; normals[i + 1] = ny * scale; normals[i + 2] = nz * scale
   }
-  return {positions, normals, indices, colors}
+  return {positions, normals, indices, colors, uvs: model.uvs, texture: model.texture}
 }

@@ -1,0 +1,145 @@
+# From an image or clip to a moving model
+
+[Open Trace](https://mewhhaha.github.io/goose-shot/trace.html) · [Sample project](site/trace-cat.json) · [Reference video](gallery/trace-cat.mp4) · [Still](gallery/trace-cat.png)
+
+Try **Play** on the tabby. The source view shows the estimated bones and
+the preview shows the skinned mesh. Drag the preview to see how much
+depth the silhouette implies. Turn off **Project colors** to inspect the
+surface in one colour. Drag the tail tip in **Pose** and step across the
+new key. **Undo** restores the original.
+
+## Draw on a local clip
+
+1. **Open** a photo or short clip. Use a side view, a steady camera and a
+   plain background. A transparent PNG works well. Scrub to a frame with
+   space between the limbs and choose **Set rest** before drawing.
+2. In **Mask**, adjust the threshold, paint missing pieces and erase
+   shadows or background. Check between the paws and around the chin,
+   ears and tail. A bridge of even a few pixels can join two limbs.
+3. In **Draw**, start with a root inside the pelvis, then mark the spine,
+   chest, neck and head. Select an existing joint to branch. Name each
+   joint. For a cat trace the hip, forward knee, backward hock and paw.
+   Trace the shoulder, elbow, wrist and paw on the foreleg. Mark near
+   and far legs separately. **Suggest rig** offers a starting estimate.
+   In **Move**, check every joint on the rest frame. Editing this skeleton
+   changes the bind pose and clears incompatible motion.
+4. Use joint **Depth** to separate the two sides. Positive values are
+   closer to the camera. Set the mesh **Height** to the real height of
+   the whole image in metres including the margins. For a 25 cm animal
+   spanning 220 pixels vertically in a 512-pixel frame, enter
+   `0.25 × 512 / 220 ≈ 0.582`. Adjust **Thickness** while orbiting.
+5. In **Motion**, set **From**, **To** and **FPS**. Start with a short
+   range. **Track** can work in either direction from a clear pose.
+   Step through the result, including where two limbs cross. Amber marks
+   indicate a confidence below 50%. Even green points can follow the wrong
+   leg or moving background. Correct an estimate by dragging a joint in
+   **Pose**. Manual keys survive the next tracking pass. Place a key before
+   and after an occlusion. Track again from a reliable frame.
+6. **Save project** downloads the mask, skeleton, settings and motion.
+   Reopen the JSON and attach the original media to keep tracing. **Export
+   GLB** saves a single model with its skin and animation when present.
+   A still also works. Step forward, pose the joints and add more keys.
+
+Local files are decoded in the browser. The project JSON includes shapes
+and motion, without image pixels, video, audio or media paths. Keep the
+original separately. **Project colors** is off for local files by default.
+Turning it on copies the masked rest image into the GLB as a PNG. Check
+the mask for private details before sharing an export.
+
+## What a single view tells you
+
+- The [Goose mesher](trace-mesh.md) inflates the visible outline with
+  symmetric front and back faces. Projected colours appear on both sides.
+  Thin features can vanish at low detail. Two overlapping paws can fuse.
+  Hidden surfaces, thickness and colour on the far side remain guesses.
+- Each joint has an editable depth relative to the image height. The
+  tracker solves in the image plane, keeping that depth and each bind
+  length fixed. A dragged tip bends the chain up to its nearest branch.
+  Motion outside that plane, camera shake, changing scale or a limb moving
+  towards the camera can make the projected lengths disagree with the video.
+- [Optical tracking](trace-tracking.md) follows visible patches on the
+  surface. A shoulder beneath fur may need hand placement. The solver
+  preserves lengths but cannot identify bones from a coat, recover an
+  occluded joint, enforce species-specific angles or infer muscle forces.
+  Use [Footfall](footfall.md) for articulated animal rigs, planted paws
+  and controlled impacts.
+- The demo uses an original Goose Shot tabby looking up. The motion
+  has 23 marked joints and 36 samples at 12 FPS. Five manual anchors
+  guide optical tracking. These are estimates for this view. The
+  [real running footage measurements](run_measurements.md) are separate.
+
+## Command line
+
+Run `./goose-shot recipes trace-video --json` in the checkout. Node.js
+18.3+ runs the bundled Wasm and the same project code as the editor.
+FFmpeg and ffprobe are needed for local image and video decoding. No
+compiler or media decoder is needed to export the saved sample as clay.
+
+```sh
+./goose-shot trace docs/site/trace-cat.json --out build/tabby.glb --json
+./goose-shot orbit --input build/tabby.glb --clip 0 --fit --at f12 --draft --still build/tabby.png
+./goose-shot trace docs/site/trace-cat.json --media docs/gallery/trace-cat.mp4 \
+  --start 0 --end 2.9166666666666665 --fps 12 --project-colors \
+  --out build/alert.glb --project-out build/alert.json --json
+```
+
+For a new subject, choose an exposed rest frame and check the suggested
+rig before tracking the rest of the clip. CLI times are seconds. Editor
+frame numbers are zero-based at the selected sample rate.
+
+```sh
+./goose-shot trace walk.mp4 --rest 1 --rig quadruped --height 0.582 --project-out build/first.json
+# Open first.json in Trace, attach walk.mp4, refine the joints and save edited.json.
+./goose-shot trace edited.json --media walk.mp4 --end 2.5 --fps 24 \
+  --out build/walk.glb --project-out build/walk.json --json
+```
+
+The report lists mesh counts, saved keys and `review` entries with times
+and zero-based joint indices. Use `--rig none` for a static mesh, `--rig auto`
+for general forms, `--mask` with a white foreground on black, or
+`--joints` for a JSON array of hand-picked points. See `trace --help`.
+Existing output files are preserved unless you pass `--force`.
+
+## Data and import
+
+A project has `version: 1`. Its binary mask is stored as alternating
+background and foreground run lengths in row order, beginning with
+background. Use [the shared API](site/trace-core.mjs) to parse, pose,
+track and serialize. Unknown fields are discarded.
+
+```json
+[
+  {"name":"Root","parent":-1,"x":0.35,"y":0.51,"z":0},
+  {"name":"Neck","parent":0,"x":0.67,"y":0.49,"z":0},
+  {"name":"Head","parent":1,"x":0.78,"y":0.43,"z":0.02}
+]
+```
+
+Coordinates start at the upper left. Both axes run from 0 to 1. Each
+parent is an earlier joint index, or −1 for a root. Depth ranges from
+−0.5 to 0.5 image heights. Keys store `time`, normalized `points`, a
+`confidence` per landmark and a `manual` flag. The rest key is implicit
+unless a pose overrides it. The editor and CLI scale local media to
+1152 pixels on the long side at most. Use up to 64 joints, 600 tracking
+steps per run, 1200 saved poses and a 48–192 cell mesh. Sample at 1–60 FPS.
+
+The GLB uses metres, Y up, a four-weight skin, inverse bind matrices,
+root translations and local rotations. Each named segment pivots at the
+parent landmark with its end offset recorded in `extras.tip`. Generated
+tip nodes show terminal landmarks. A clip starts at zero seconds, with its
+original start recorded in animation extras. Use a Godot animation import
+rate that is a multiple of the sample rate, such as 60 Hz for 12 FPS.
+Inspect the exported poses and contact frames again in your target engine.
+
+Use [the engine checks](engine_checks.md) and run
+`python3 tests/engine/suite.py --only trace` to validate both exports.
+The test compares every vertex at 141 times, evaluates Blender’s mesh
+and reconstructs Godot skinning from the imported weights, bind poses and
+playing skeleton. It also checks the texture, UVs and clay colour.
+
+For a native Goose film use `trace::inflate` with a binary mask.
+[Mesh reference and build instructions](trace-mesh.md) cover the standalone
+Wasm build and limits. Run the core and CLI checks with
+`node tests/trace_core.mjs` and `node tests/trace_cli.mjs`. Serve
+`docs/` over HTTP for the editor and run
+`python3 tests/trace_browser.py http://127.0.0.1:4587/` against that server.

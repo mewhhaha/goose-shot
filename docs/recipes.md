@@ -99,6 +99,12 @@ muscle geometry and a way to sample the motion without rendering.
 
 ## Rig and check a four-legged animal
 
+Use `./goose-shot recipes trace-video --json` in the checkout to turn a
+[Trace project](trace.md) into a skinned GLB and render it. For your own
+video, [draw the bones](https://mewhhaha.github.io/goose-shot/trace.html),
+track a short range and inspect each flagged joint before exporting. A
+single side view leaves hidden limbs and depth open to interpretation.
+
 Use `./goose-shot recipes animate-quadruped --json` to create
 [Footfall](footfall.md) in a fresh project. The commands make a cat
 contact sheet, check the horse at three points in a gallop and export

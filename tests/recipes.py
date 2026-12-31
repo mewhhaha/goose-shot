@@ -66,7 +66,7 @@ def discovery(tmp):
                        ("automatic skin weights", "pose-biped"),
                        ("muscle strength", "catch-impact"), ("arm impulse", "catch-impact"),
                        ("quadruped", "animate-quadruped"), ("four legged", "animate-quadruped"),
-                       ("horse trot", "animate-quadruped"), ("dog gallop", "animate-quadruped")]:
+                       ("optical flow", "trace-video"), ("horse trot", "animate-quadruped"), ("dog gallop", "animate-quadruped")]:
         assert json.loads(run(tmp, "recipes", query, "--json"))[0] == tasks[key]
     for query, key in [("biped", "body::build"), ("foot lock", "body::reach"),
                        ("automatic skin weights", "weights::biped"),
@@ -235,6 +235,12 @@ def all_recipes(tmp, tasks, godot):
             continue  # Already exercised by the walkthroughs.
         directory = tmp / key
         directory.mkdir()
+        if key == "trace-video":
+            if not shutil.which("node"):
+                continue
+            sample = Path("docs/site/trace-cat.json")
+            (directory / sample.parent).mkdir(parents=True)
+            shutil.copyfile(ROOT / sample, directory / sample)
         if row["directory"] == "checkout":
             # Use private copies to keep manifest receipts and outputs isolated.
             for folder in ("examples", "studies", "src"):

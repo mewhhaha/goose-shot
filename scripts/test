@@ -27,6 +27,15 @@ for src in examples/**/*.goose; do
     scripts/build "$src" "$exe"
     "$exe" --allow-files . --allow-fork -- "${selection[@]}" --lint
 done
+if command -v node > /dev/null; then
+    node tests/trace_mesh.mjs
+    node tests/trace_track.mjs
+    node tests/trace_quadruped.mjs
+    node tests/trace_core.mjs
+    node tests/trace_cli.mjs
+else
+    echo "Skipping Trace editor and CLI tests (Node.js unavailable)"
+fi
 python3 tests/cli.py
 if (( ${#selection[@]} == 0 )); then
     python3 tests/recipes.py --all

@@ -19,7 +19,7 @@ HEADLESS = ("check", "actions", "rig", "material_keys", "cutouts", "sprites", "j
 RENDER = ("cascade", "postmark", "footfall", "wayfinder", "shaders", "chunks", "daylight",
           "gesture", "impostors", "vat", "wind", "volume", "decals", "valley",
           "breakwater", "downloads")
-BLENDER = ("cutscene", "fibers", "layers")
+BLENDER = ("cutscene", "fibers", "layers", "trace")
 CONFIRMATION = {
     "events": "Godot confirmed foot contact and hit windows at 15 and 144 Hz",
     "viseme": "Godot confirmed three dialogue curves and the independent blink",

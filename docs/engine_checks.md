@@ -14,7 +14,7 @@ the supplied files in a temporary project and leaves them unchanged.
 ## Set up the tools
 
 Run `./goose-shot setup` from the repository root. The full suite uses
-Python 3.12, Node.js 18 or newer, Godot 4.7.2 stable and Blender 4.3.2.
+Python 3.12, Node.js 18.3 or newer, Godot 4.7.2 stable and Blender 4.3.2.
 Put `godot` and `blender` on PATH or set `GODOT` and `BLENDER` to their
 absolute paths. Install the two independent glTF readers locally.
 
@@ -62,6 +62,7 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 tests/engine/suite.py --render
 | --- | --- |
 | `check cascade downloads` | Transform and scale comparisons, [live dominoes](cascade.md), editor import and standalone projects |
 | `rig actions events viseme postmark` | Skinning, action selection, event loops, mouth shapes, [closed garments, bone and socket alignment and planted feet](postmark.md#measure-foot-slide) |
+| `trace` | [Side-view rig](trace.md), clay and projected colour exports, 23 joints, 36 keys and quarter steps in Blender and Godot. Requires FFmpeg and ffprobe. |
 | `footfall` | [Three quadrupeds](gallery/footfall-godot.zip), walk-to-trot and gallop clips, a custom impact and reversed lead, socket and bone alignment, quarter-speed contacts, tracking cameras and visible ear and mane colours in rendered frames |
 | `joints gesture pinna` | [Ragdolls](joints.md), [arm layers](gesture.md) and [flexed sleeves](pinna.md) |
 | `material_keys cutouts variants` | Animated material properties, alpha masking and glTF Transform variant selection |
@@ -78,7 +79,7 @@ command and exits with a nonzero status. Cases run sequentially because
 some consumers share the same files under `build/`. Run this suite and
 `./goose-shot test --full` separately in a given checkout.
 
-`wayfinder`, `cutscene`, `fibers`, `layers` and `breakwater` use Blender.
+`wayfinder`, `cutscene`, `fibers`, `layers`, `trace` and `breakwater` use Blender.
 Only `variants` needs the second npm command. The `downloads` case
 imports the published projects in the headless editor, including when
 testing gameplay with `--render`. To inspect editor startup on a display

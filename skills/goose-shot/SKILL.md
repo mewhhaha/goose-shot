@@ -9,6 +9,12 @@ Translate the brief into observable checks. For a courier waving with a
 letter, identify the letter, the waving palm and the start and peak poses.
 Agree on the target consumer, output size and any required editable parts.
 
+For a model from a photo or clip, open [Trace](https://mewhhaha.github.io/goose-shot/trace.html)
+or run `./goose-shot recipes trace-video --json` from the checkout.
+Read the [guide](../../docs/trace.md). Save an editable project alongside the GLB.
+Check visible paw contacts and occluded joints against the original before
+accepting the track. Only project source colours into a shared model when intended.
+
 ## Start small
 
 Use a trusted checkout and project. A film can read project files and
