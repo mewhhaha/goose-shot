@@ -114,7 +114,8 @@ the [filmed cat](gallop.md#cat).
 
 The [motion checker](run_measurements.md) finds landings and releases
 from the exported soles and compares them with the recordings. Use the
-default 60 Hz clip for this test. Count from frame zero.
+default 60 Hz clip for this test. Count from frame zero. With a local
+copy of a recording, [step through it beside a fresh render](run_measurements.md#step-through-the-footage-beside-the-render).
 
 ```sh
 ./goose-shot rig/footfall --set animal=0 --set gait=3 --set stage=0 --export-animation build/dog-run.glb

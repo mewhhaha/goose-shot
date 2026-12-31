@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>Footfall · Stride comparison</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0 auto; padding: 3vw 4vw; max-width: 1440px; color: #eef2f6; background: #0c0e12;
+       font: 15px/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums }
+header, .bar, .line, figcaption, .panel, .step { display: flex; align-items: center; gap: 12px }
+header, .line, figcaption { justify-content: space-between }
+header, .line { flex-wrap: wrap }
+header { margin: 0 0 20px }
+strong { color: #ffad70; font: bold 13px ui-monospace, monospace; letter-spacing: .07em }
+h1 { margin: 5px 0 0; font-size: clamp(24px, 3vw, 40px); line-height: 1.15; letter-spacing: -.045em }
+h2 { font-size: 19px; margin: 0 }
+p { color: #b6becb; margin: 8px 0; max-width: 85ch }
+.panel { align-items: stretch }
+figure { margin: 0; width: 50%; min-width: 0 }
+body:not(.horse) #reference { width: 42.857% }
+body:not(.horse) #rig { width: 57.143% }
+figcaption { font-size: 16px; font-weight: 650; margin-bottom: 8px }
+#reference figcaption { color: #90d9e7 }
+#rig figcaption { color: #ffad70 }
+canvas, img { display: block; width: 100%; background: #191d23; border-radius: 14px; aspect-ratio: 16/9 }
+#reference img { object-fit: contain }
+body:not(.horse) #reference img { aspect-ratio: 4/3 }
+.dog #reference img.crop { object-fit: cover; object-position: 50% 57% }
+#reference img.mirrored { transform: scaleX(-1) }
+.line { margin: 12px 0; font-size: 14px }
+input { accent-color: #ff933d }
+label, button, input { cursor: pointer }
+.bar { background: #191d23; padding: 14px; border-radius: 14px; margin: 16px 0 26px; gap: 20px }
+#seek { min-width: 0; flex: 1 }
+button { font: inherit; background: #252b34; color: inherit; border: 1px solid #ffffff20;
+         border-radius: 9px; min-height: 38px; padding: 5px 14px; font-weight: 600 }
+button:hover { border-color: #ffad70 }
+button:disabled { opacity: .43; cursor: default }
+:focus-visible { outline: 2px solid #90d9e7; outline-offset: 3px }
+#play, button[aria-pressed=true] { color: #15181e; background: #ff983f }
+#play { min-width: 95px }
+#events { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 12px 0 15px }
+#events section { padding: 12px; border: 1px solid #ffffff21; border-radius: 14px }
+h3 { margin: 0 0 5px; font-size: 15px }
+#events button { width: 100%; display: flex; justify-content: space-between; gap: 5px; margin-top: 6px; font-size: 14px }
+footer { border-top: 1px solid #ffffff21; padding-top: 8px; margin-top: 20px; font-size: 13px }
+@media (max-width: 750px) {
+  #events { grid-template-columns: 1fr 1fr }
+  .bar, .step, .panel { gap: 8px }
+  .bar { flex-wrap: wrap; padding: 10px }
+  .step { margin-left: auto }
+  .bar #seek { flex-basis: 100%; order: 2 }
+}
+@media (max-width: 550px) {
+  .panel { flex-direction: column }
+  .panel figure, body:not(.horse) #reference, body:not(.horse) #rig { width: 100% }
+  header { gap: 5px; margin-bottom: 10px }
+  figcaption { font-size: 14px; margin-bottom: 4px }
+  #events { gap: 8px }
+  #events section { padding: 7px }
+  #events button { padding: 5px }
+  #reference img, canvas { max-height: 30vh; object-fit: contain }
+  .dog #reference img.crop { max-height: none }
+}
+</style>
+</head>
+<body>
+<header>
+  <div><strong>GOOSE SHOT / FOOTFALL</strong><h1 id="title"></h1></div>
+  <span id="lead"></span>
+</header>
+<div class="panel">
+  <figure id="reference">
+    <figcaption><span>Recording</span><span id="number"></span></figcaption>
+    <img id="image" alt="Selected image from the local recording">
+  </figure>
+  <figure id="rig">
+    <figcaption><span>Footfall</span><span id="key"></span></figcaption>
+    <canvas id="pose" width="640" height="360" aria-label="Nearest rendered pose at 60 Hz"></canvas>
+  </figure>
+</div>
+<div class="line">
+  <div><label id="crop-opt" hidden><input type="checkbox" id="crop"> Full frame </label>
+    <label><input type="checkbox" id="mirror"> Mirror recording</label></div>
+  <span id="down"></span>
+</div>
+<div class="bar">
+  <button id="play">Play</button>
+  <input type="range" id="seek" min="0" aria-label="Source image">
+  <div class="step"><button id="prev" aria-label="Previous image">←</button><button id="next" aria-label="Next image">→</button></div>
+</div>
+<h2>Observed contact</h2>
+<p>Select a landing or the first clear image after support. Use the arrow keys to inspect nearby frames.</p>
+<div id="events"></div>
+<p id="clock"></p>
+<p id="note"></p>
+<footer><p>Private copy with reference images. Check the recording’s license before sharing.</p></footer>
+<script id="stride" type="application/json">__STRIDE_DATA__</script>
+<script>
+const data = JSON.parse(document.getElementById("stride").textContent);
+const el = id => document.getElementById(id);
+const names = {dog: "Greyhound", cat: "LaSOT cat-9", horse: "UVG Jockey"};
+const feet = {ForeL: "Left fore", ForeR: "Right fore", HindL: "Left hind", HindR: "Right hind"};
+const notes = {
+  dog: "The greyhound turns across the camera. Some paws leave the frame. The clip plays in slow motion and its capture rate is unknown.",
+  cat: "Use the LaSOT image numbers. Grass and overlap hide some paw movements. No capture times are recorded.",
+  horse: "Jockey runs toward the left in the closer shot. Check the original direction before identifying the lead. The 120 Hz recording crops some hooves."
+};
+document.body.className = data.animal;
+el("title").textContent = names[data.animal];
+el("lead").textContent = (data.second ? "Additional stride" : "Fitted stride") + " · " +
+                         (data.lead ? "Left" : "Right") + " lead";
+el("clock").textContent = "One recorded stride spans " + data.period + " image intervals. The rig takes " +
+                          data.length + " frames at 60 Hz. Each image is paired with the closest pose in the cycle. Play loops one stride in three seconds. Step to inspect every image.";
+el("note").textContent = notes[data.animal];
+el("crop-opt").hidden = data.animal !== "dog";
+el("crop").onchange = () => el("image").classList.toggle("crop", !el("crop").checked);
+el("crop").onchange();
+el("mirror").checked = data.animal === "horse";
+el("mirror").onchange = () => el("image").classList.toggle("mirrored", el("mirror").checked);
+el("mirror").onchange();
+
+const atlas = new Image();
+const canvas = el("pose").getContext("2d");
+const seek = el("seek");
+seek.max = data.last;
+seek.min = data.first;
+let index = 0, tick = null;
+const buttons = [];
+for (const [id, label] of Object.entries(feet)) {
+  const section = document.createElement("section");
+  const heading = document.createElement("h3");
+  heading.textContent = label;
+  section.append(heading);
+  for (const [i, image] of data.events[id].entries()) {
+    const button = document.createElement("button");
+    const number = document.createElement("span");
+    button.textContent = i === 0 ? "Land" : "Clear";
+    button.disabled = image === null;
+    number.textContent = image ?? "Hidden";
+    button.append(number);
+    button.onclick = () => select(image);
+    buttons.push([button, image]);
+    section.append(button);
+  }
+  el("events").append(section);
+}
+
+function show(image) {
+  index = image - data.first;
+  const key = data.keys[index];
+  el("image").src = "data:image/jpeg;base64," + data.images[index];
+  if (atlas.naturalWidth) canvas.drawImage(atlas, ...data.rects[key], 0, 0, 640, 360);
+  el("number").textContent = "Image " + image;
+  el("key").textContent = "f" + key;
+  seek.value = image;
+  seek.setAttribute("aria-valuetext", "Source image " + image + ", rig frame " + key);
+  el("prev").disabled = index === 0;
+  el("next").disabled = image === data.last;
+  for (const [button, n] of buttons) button.setAttribute("aria-pressed", image === n);
+  const down = Object.keys(feet).filter(id => {
+    const [land, lift] = data.contacts[id];
+    return land <= key && key < lift;
+  });
+  el("down").textContent = "Rig · " + (down.map(id => feet[id]).join(" + ") || "Flight");
+}
+function select(image) {
+  cancelAnimationFrame(tick);
+  tick = null;
+  el("play").textContent = "Play";
+  show(Math.max(data.first, Math.min(data.last, image)));
+}
+seek.oninput = () => select(seek.valueAsNumber);
+el("prev").onclick = () => select(data.first + index - 1);
+el("next").onclick = () => select(data.first + index + 1);
+document.addEventListener("keydown", event => {
+  if (event.target === seek || event.altKey || event.metaKey || event.ctrlKey) return;
+  if (event.key === "ArrowLeft") el("prev").click();
+  if (event.key === "ArrowRight") el("next").click();
+});
+el("play").onclick = () => {
+  if (tick !== null) return select(data.first + index);
+  el("play").textContent = "Pause";
+  const start = performance.now(), initial = index;
+  // The range includes overlapping phases for inspecting contact edges.
+  // Repeat one period containing the selected image, without doubling it.
+  const first = Math.min(initial, data.keys.length - data.period);
+  function step(now) {
+    const delta = Math.floor(Math.max(0, now - start) * data.period / 3000);
+    const next = first + (initial - first + delta) % data.period;
+    if (next !== index) show(data.first + next);
+    tick = requestAnimationFrame(step);
+  }
+  tick = requestAnimationFrame(step);
+};
+document.addEventListener("visibilitychange", () => { if (document.hidden) select(data.first + index); });
+atlas.onload = () => show(data.first + index);
+atlas.src = "data:image/png;base64," + data.atlas;
+select(data.first);
+</script>
+</body>
+</html>

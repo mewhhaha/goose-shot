@@ -109,6 +109,42 @@ shape differences to guide inspection. A positive clearance at one key
 does not measure the duration of a flight between keys or the force of a
 landing.
 
+## Step through the footage beside the render
+
+Use a local copy of one of the [recordings above](#match-the-references).
+The [review script](../scripts/review_gallop.py) needs the Goose Shot
+compiler setup and Python 3.9 or later. For video input it also needs
+FFmpeg. Pick the command for your source.
+
+```sh
+python3 scripts/review_gallop.py dog /path/to/greyhound.webm
+python3 scripts/review_gallop.py cat /path/to/cat-9/img
+python3 scripts/review_gallop.py horse /path/to/Jockey.mp4 --second
+```
+
+Open the new HTML file under `build/` in a browser. It contains reference
+images from your local copy. Keep it private unless you have permission to
+share it. The report works offline and needs no server. Use **Land** or
+**Clear** to jump to a contact boundary, then the arrow keys to inspect
+the images on either side. **Mirror recording** changes only its display.
+Use **Full frame** for the original vertical framing of the greyhound.
+
+The labels assume the named recordings in their original frame order.
+Check that the image numbers and foot placements agree. Resampling or
+dropping images breaks the alignment. For a trimmed video use
+`--first-image 1450` if its first frame was LaSOT image 1450, for example.
+For a JPEG directory keep the eight-digit names. Adding `--second` selects
+[another observed stride](#check-an-earlier-stride-in-each-recording).
+Use `--output build/another.html` to keep multiple reports.
+
+The review renders a full stride without shutter blur on the observed
+lead. Repeated poses are expected. The nearest 60 Hz key can stay on
+screen across several images of slow-motion footage. A landing can fall
+between keys, so compare the feet just before and after each event.
+**Play** repeats one stride containing the selected image. Use the
+arrow keys to inspect every image, including the repeated endpoint.
+The playback speed of the report does not measure the animal's speed.
+
 ## Compare observed and exported motion
 
 These results use `gait=3`, `stage=0` and the default right lead. The cat
@@ -195,8 +231,10 @@ about 137 pixels in a 431 × 242 view. The lowest hoof clears the ground
 by about 24 pixels, judging by the adjacent planted frames. A projected
 withers height around 250–265 pixels gives roughly 0.53 H of spread and
 0.10 H of clearance. The saddle and crop make both estimates approximate.
-The export's 0.098 H clearance at key 22 is close to the modern estimate
-and well below the historical 0.22 H.
+The two recordings use different clocks. Jockey frame 447 maps to
+key 23, where the model spans 0.4727 H and clears 0.1275 H. Historical
+image 0 maps to key 22, where the 0.098 H clearance falls well below
+the historical 0.22 H.
 
 Jockey frames 402 and 455 are 53 intervals apart. Over ten strides the
 average is closer to 54 intervals, or 0.45 seconds at 120 Hz.
