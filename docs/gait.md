@@ -96,6 +96,15 @@ A horse can yield at the carpus or hock while its foot stays planted.
 and is always zero in stance. Both are animation weights. The walk,
 trot and pawed gallops leave `cushion` at zero.
 
+Use `gait::fit_coupling(leg,requested)` when generating a profile for
+different rigs. It clips a finite ratio to the range allowed by that
+leg. A negative request can produce extension only if `min_ankle` is
+negative. Leave `Foot.coupling` at `gait::AUTO_COUPLING` to use the usual
+fold and cushion curves. Explicit IK calls still reject incompatible
+values. Before applying an impact, `gait::absorb` checks the actual
+elbow and wrist or stifle and hock against the report, even when the
+tip still lands at the expected point.
+
 If you move a shoulder after sampling a [gallop](gallop.md), use the
 same coupling when placing the foot again. For leg index `i` and
 its reported foot `f`, read `gait::swing_leg(shape,i,f).ratio` and pass

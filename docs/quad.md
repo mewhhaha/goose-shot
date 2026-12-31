@@ -105,20 +105,24 @@ and are rejected. Set body motion before planting. The solver derives
 the bend plane from the parent’s lateral axis on every call, so a seek
 does not depend on the last foot placement.
 
-Elbows fold backward and stifles forward. The carpus or hock bends
-the opposite way by `ratio` times the main flexion. Choose a ratio
-from 0 to 1. Zero locks the distal joint straight. Set `min_flex`,
-`max_flex`, `min_ankle` and `max_ankle` in radians measured from straight,
-from zero up to but excluding π. Both ranges must permit the same
-coupled pose. A bounded search solves for flexion at the requested
-root-to-foot distance. The resulting `flex` and `ankle` are magnitudes.
+Elbows fold backward and stifles forward. Keep the standing `ratio` in
+the shape between 0 and 1. Zero holds the carpus or hock straight.
+A positive ratio bends it in the opposite direction to the elbow or
+stifle. All angles use radians measured from straight. Set `min_flex`
+and `max_flex` in [0, π), and `min_ankle` and `max_ankle` in (−π, π).
+The defaults permit flexion only.
 
-For one pose, `quad::plant_coupled(actor,ids,shape,i,goal,q,ratio)` lets
-the ankle bend more than the elbow or stifle. Supply the orientation
-`q` and a temporary ratio from 0 to 2. A ratio of 1.5 pairs 60° of elbow
-flexion with 90° at the carpus. The joint limits still apply. The ratio
-is rejected if the two ranges have no compatible pose. Keep the standing
-ratio in the shape between 0 and 1. See [running leg recovery](gait.md#check-the-contacts)
+For one pose, `quad::plant_coupled(actor,ids,shape,i,goal,q,ratio)` takes
+a foot orientation `q` and a temporary ratio from −1 to 2. A ratio of 1.5
+pairs 60° of elbow flexion with 90° at the carpus. To let a loaded wrist
+extend 15° past straight at the same elbow angle, allow at least that
+much extension in `min_ankle` (for example, −0.30 radians) and pass −0.25
+as the ratio. Read the signed angle in `result.ankle` and the nonnegative
+elbow or stifle bend in `result.flex`.
+
+The solver rejects a ratio if the ranges admit no common pose. It also
+limits the total bend between the first and last links to π so the
+root-to-foot distance decreases throughout the search. See [running leg recovery](gait.md#check-the-contacts)
 to retain the gallop's bend when moving a shoulder.
 
 Unreachable goals still set the requested foot orientation and stop
