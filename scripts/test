@@ -90,9 +90,11 @@ if (( ${#selection[@]} == 0 )); then
         "$exe" --allow-files . --allow-fork -- --lint
     done
     python3 tests/site.py build/tests
+    python3 tests/run_checks.py
     if command -v node > /dev/null; then
         python3 tests/postmark_web.py
         python3 tests/footfall_web.py
+        python3 tests/footfall_download.py
     else
         echo "Skipping browser animation parity (Node.js unavailable)"
     fi

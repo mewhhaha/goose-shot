@@ -65,10 +65,32 @@ For a horse, compare frames 11 and 22 to see the hooves gather with
 much less bend in the back. The cat poster uses `lead_left=1` to match
 the [filmed cat](gallop.md#cat).
 
+The [motion checker](run_measurements.md) finds landings and releases
+from the exported soles and compares them with the recordings. Use the
+default 60 Hz clip for this test. Count from frame zero.
+
+```sh
+./goose-shot rig/footfall --set animal=0 --set gait=3 --set stage=0 --export-animation build/dog-run.glb
+python3 tests/run_export.py dog build/dog-run.glb --json
+```
+
+## Export for slow motion
+
 The default GLB has 241 keys. Planted feet stay fixed at those samples.
 Between keys, a viewer interpolates the local transforms on each bone.
 In slow motion the sole can dip a few millimetres below the floor.
-Evaluate the rig directly for exact contact at arbitrary times.
+For close views, sample the actual gait eight times per frame. The clip
+still lasts four seconds. Keep all 1,921 keys on import. An engine that
+resamples the animation at 60 Hz can lose the extra detail.
+
+```sh
+./goose-shot rig/footfall --set animal=0 --set gait=3 --set stage=0 --animation-substeps 8 --export-animation build/dog-dense.glb
+```
+
+For the right-lead dog this increases the GLB from 2.02 MB to 3.22 MB.
+In Blender 4.3.2 the deepest sampled dip fell from 7.34 mm to 0.14 mm.
+For exact contact at an arbitrary seek, call the
+[solver](gallop.md) at that time.
 
 ## Change the body plan
 
