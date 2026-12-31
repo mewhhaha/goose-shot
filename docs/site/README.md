@@ -156,13 +156,13 @@ first 0.8 seconds omitted from the comparison clip.
 
 [Footfall](../footfall.html) reads the three bodies and blink tracks from
 [the Godot project](../gallery/footfall-godot.zip). Each seek runs the
-[Goose pose function](../../bench/footfall_web.goose) in an 8 MiB
-WebAssembly instance. Each animal has the same 25 joint names. The solver
-also drives the ears and the horse’s forelock and three sections of mane.
+[Goose pose function](../../bench/footfall_web.goose) in a 32-bit
+WebAssembly instance. Its memory starts at 1 MiB and can grow to 8 MiB.
+Each animal has the same 25 joint names. The solver also drives the ears
+and the horse’s forelock and three sections of mane.
 
-Run these commands from the checkout root with the pinned tools, Python
-and Node.js. The film build uses goose-to-wasm and wtime. The browser
-solver uses the 32-bit WebAssembly target.
+Run these commands from the checkout root with the [pinned tools](../../scripts/setup),
+Python and Node.js. The film build uses goose-to-wasm and wtime.
 
 ```sh
 mkdir -p build
@@ -187,10 +187,11 @@ the dog and horse.
 
 The first check rebuilds the solver and compares 1,470 poses. It covers
 all 241 keys of six clips and eight poses apiece from three custom takes.
-The second reads back 11 browser downloads, including both leads, impact
-controls and 480 Hz files. It checks all four feet and 18 silhouette
-measurements. Test the live controls with the browser check above. Use
-**Head** or F with the canvas focused to inspect the muzzle and ears.
+The second runs the browser’s GLB writer in Node.js and checks 11 files,
+including both leads, impact controls and 480 Hz samples. It checks all
+four feet and 18 silhouette measurements. Test the live controls with the
+browser check above. Use **Head** or F with the canvas focused to inspect
+the muzzle and ears.
 
 ## Publish an update
 
