@@ -125,19 +125,20 @@ fn limits() {
     }
 }
 
-fn swing_limits() {
-    let shape = quad::horse();
+fn swing_radii(shape: quad::Shape, index: i64, ratios: const f32[:]) {
     var s = rig::Skeleton {};
     let ids,error = quad::build(s,shape);
     assert(error == "");
-    let limb = ids.legs[0];
+    let limb = ids.legs[index];
     let root = s.joints[limb.root].world.translation;
     let q = spin(v(1,0,0),0.73);
     // Sample the reachable radii, including both stops. Recover each
     // angle from FK lengths independently of the solver's offset().
-    for ratio in [0 as f32,0.22,1,1.5,2] {
-        let leg = shape.fore;
-        let hi = if ratio == 0 { leg.max_flex } else { min(leg.max_flex,leg.max_ankle/ratio) };
+    for ratio in ratios {
+        let leg = if index < 2 { shape.fore } else { shape.hind };
+        var hi = leg.max_flex;
+        if ratio > 0 { hi = min(hi,leg.max_ankle/ratio); }
+        if ratio < 0 { hi = min(hi,min(leg.min_ankle/ratio,PI/(1-ratio))); }
         var previous: f32 = 2*leg.height;
         for k in 33 {
             let bend = lerp(leg.min_flex,hi,(k as f32)/32);
@@ -149,16 +150,43 @@ fn swing_limits() {
             assert(radius < previous);
             previous = radius;
             let target = root+radius*down;
-            let r = quad::plant_coupled(s,ids,shape,0,target,q,ratio);
+            let r = quad::plant_coupled(s,ids,shape,index,target,q,ratio);
             assert(r.message == "" && !r.limited && r.residual < 1e-5*leg.height);
             assert(abs(r.flex-bend) < 2e-5 && abs(r.ankle-wrist) < 2e-5);
+            assert(r.ankle >= leg.min_ankle && r.ankle <= leg.max_ankle);
+            assert(abs((1-ratio)*r.flex) <= PI+1e-6);
+            let b = s.joints[limb.bend].world.translation;
+            let c = s.joints[limb.ankle].world.translation;
+            let d = s.joints[limb.foot].world.translation;
+            let sign: f32 = if index < 2 { 1 } else { -1 };
+            let measured = trig::atan2(sign*cross(c-b,d-c).x,dot(c-b,d-c));
+            assert(abs(measured-wrist) < 3e-5);
             lengths(s,limb,leg);
             same(s.joints[limb.foot].world.translation,target,leg.height);
             assert(abs(dot(s.joints[limb.foot].world.rotation,q)) > 0.99999);
         }
-        let stop = quad::plant_coupled(s,ids,shape,0,root,q,ratio);
+        let stop = quad::plant_coupled(s,ids,shape,index,root,q,ratio);
         assert(stop.message == "" && stop.limited && abs(stop.flex-hi) < 1e-5);
+        let far = quad::plant_coupled(s,ids,shape,index,root+v(0,-3*leg.height,0),q,ratio);
+        assert(far.message == "" && far.limited && abs(far.flex-leg.min_flex) < 1e-5);
     }
+}
+
+fn swing_limits() {
+    let shape = quad::horse();
+    swing_radii(shape,0,[0 as f32,0.22,1,1.5,2]);
+    // Reach each of the extension stops: minimum ankle at -1, outer
+    // link separation at -0.5 and maximum flex at -0.1. Check both signs
+    // of the anatomical hinge axis and both sides of the animal.
+    var custom = quad::cat();
+    custom.fore.min_ankle = -1.23;
+    custom.hind.min_ankle = -1.23;
+    for i in 4 { swing_radii(custom,i,[-1 as f32,-0.75,-0.5,-0.1,0,0.1]); }
+
+    var s = rig::Skeleton {};
+    let ids,error = quad::build(s,shape);
+    assert(error == "");
+    let q = spin(v(1,0,0),0.73);
 
     var saved: rig::Joint[>..] = [];
     saved.append(s.joints);
@@ -174,6 +202,22 @@ fn swing_limits() {
     for ratio in [0 as f32,2] {
         assert(quad::plant_coupled(s,ids,tight,0,goal,q,ratio).message != "");
     }
+    // The bind still fits, but the requested extension violates either
+    // the ankle stop or the radius monotonicity bound at minimum flex.
+    var restricted = shape;
+    restricted.fore.min_ankle = -0.05;
+    assert(quad::valid_shape(restricted));
+    assert(quad::plant_coupled(s,ids,restricted,0,goal,q,-1).message != "");
+    restricted.fore.min_flex = 1.65;
+    restricted.fore.min_ankle = -2.0;
+    assert(quad::valid_shape(restricted));
+    assert(quad::plant_coupled(s,ids,restricted,0,goal,q,-1).message != "");
+    restricted.fore.min_flex = 0;
+    for ratio in [-1.01 as f32,-binary::f32_of_bits(0x7f800000)] {
+        assert(quad::plant_coupled(s,ids,restricted,0,goal,q,ratio).message != "");
+    }
+    restricted.fore.min_ankle = -3.2;
+    assert(!quad::valid_shape(restricted));
     assert(s.joints == saved);
 }
 

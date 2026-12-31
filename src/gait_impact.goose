@@ -105,6 +105,28 @@ fn replant(work: rig::Skeleton&, base: const rig::Skeleton&, ids: quad::Ids,
     true
 }
 
+// A three-link chain can put the same paw at the same target with
+// different wrist bends. Check the actual bind-local hinges before
+// even an idle hit. Local rotations avoid subtracting distant world
+// coordinates. Either quaternion sign describes the same pose.
+fn hinges_match(s: const rig::Skeleton&, limb: quad::Limb, leg: quad::Leg, fore: bool) -> bool {
+    if !quad::valid_coupling(leg,leg.ratio) { return false; }
+    for id in [limb.bend,limb.ankle,limb.foot] {
+        if s.joints[id].delta.translation != float3_0 { return false; }
+    }
+    let knee = s.joints[limb.bend];
+    let heel = s.joints[limb.ankle];
+    let bend = rig::combine(knee.bind,knee.delta).rotation;
+    let ankle = rig::combine(heel.bind,heel.delta).rotation;
+    let flex = 2*trig::atan2(abs(bend.x),abs(bend.w));
+    let lo,hi = quad::flex_limits(leg,leg.ratio);
+    if !(flex >= lo-2e-6 && flex <= hi+2e-6) { return false; }
+    let sign: f32 = if fore { 1 } else { -1 };
+    let a = quad::pitch(-sign*flex);
+    let b = quad::pitch(sign*flex*leg.ratio);
+    min(length(bend-a),length(bend+a)) <= 2e-6 && min(length(ankle-b),length(ankle+b)) <= 2e-6
+}
+
 // Apply once after a fresh pose or transition at this time. Keep planted
 // contacts fixed and return the motor effort, accepted angle and IK errors.
 fn absorb(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, pose: Report,
@@ -128,6 +150,9 @@ fn absorb(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, pose: Report,
            !(f.phase >= 0 && f.phase < 1 && f.residual <= 1e-5*leg.height) ||
            !(min(length(joint.rotation-f.rotation),length(joint.rotation+f.rotation)) <= 1e-5) {
             return Reaction { "gait targets do not match this pose" };
+        }
+        if !hinges_match(base,ids.legs[i],swing_leg(shape,i,f),i < 2) {
+            return Reaction { "gait coupling does not match this pose" };
         }
         if shape.hoof && f.planted {
             // A stale toe length can leave the ankle and its rotation

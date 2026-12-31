@@ -13,6 +13,9 @@ struct Motion {
     slope: float2 = float2_0, // ground rise per metre along X and Z
 }
 
+// Outside the entire signed ankle range. Zero is a straight, rigid ankle.
+const AUTO_COUPLING: f32 = -3;
+
 // Each target is a foot pivot. The sole meets ground when planted.
 struct Foot {
     phase: f32 = 0,
@@ -26,6 +29,25 @@ struct Foot {
     fold: f32 = 0, // wrist or hock bend in recovery
     cushion: f32 = 0, // ankle flexion through landing and lift-off
     toe: f32 = 0, // forward offset of sole contact from the pivot, metres
+    coupling: f32 = AUTO_COUPLING, // optional carpus or hock ratio for this phase
+}
+
+// A generated profile can ask for more extension or flexion than a
+// custom limb permits. The feasible ratios form one interval containing
+// the bind ratio. Approach its edge from inside to keep rounded values
+// feasible. Explicit IK requests and reports must still validate as-is.
+fn fit_coupling(leg: const quad::Leg&, requested: f32) -> f32 {
+    if !is_finite(requested) || requested == AUTO_COUPLING { return requested; }
+    var outside = clamp(requested,-1,2);
+    if quad::valid_coupling(leg,outside) { return outside; }
+    if outside < 0 && leg.min_ankle == 0 { return 0; }
+    var inside = leg.ratio;
+    for step in 26 {
+        let trial = 0.5*(inside+outside);
+        if quad::valid_coupling(leg,trial) { inside = trial; }
+        else { outside = trial; }
+    }
+    inside
 }
 
 // A custom ankle can have a smaller range than the elbow or stifle.
@@ -48,6 +70,11 @@ fn recovery(var shape: quad::Shape, i: i64, foot: Foot) -> quad::Shape {
 // Use the same coupling on the initial swing and after a hit. A horse
 // can flex its carpus further than its elbow without changing the bind.
 fn swing_leg(shape: quad::Shape, i: i64, foot: Foot) -> quad::Leg {
+    if foot.coupling != AUTO_COUPLING {
+        var leg = if i < 2 { shape.fore } else { shape.hind };
+        leg.ratio = foot.coupling;
+        return leg;
+    }
     if !shape.hoof {
         return if i < 2 { recovery(shape,i,foot).fore } else { shape.hind };
     }
