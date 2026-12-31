@@ -43,7 +43,7 @@ fn skin_matrices(s: const Scene&, first: i64, inverse: const float4x4[:],
 
 // Export and draw the very same normalized float weights. The importer
 // divides the blended matrix by the sum to account for rounding.
-fn bind_vertex(w: Weights, count: i64, result: Weights&) -> const u8[:] {
+inline fn bind_vertex(w: const Weights&, count: i64, result: Weights&) -> const u8[:] {
     var sum: f64 = 0;
     for link in w.links {
         if !asset::finite(link.weight) || link.weight < 0 { return "invalid skin weight"; }
@@ -63,18 +63,31 @@ fn bind_vertex(w: Weights, count: i64, result: Weights&) -> const u8[:] {
     ""
 }
 
-fn blended(w: Weights, matrices: const float4x4[:]) -> float4x4, bool {
-    var m: float4x4 = [float4_0;4];
+// Accumulate each column in link order without materializing a scaled
+// 4x4 matrix per influence. Divide once after the final link.
+inline fn weighted_column(a: float4, b: const float4&, w: f32) -> float4 {
+    float4 { a.x+b.x*w, a.y+b.y*w, a.z+b.z*w, a.w+b.w*w }
+}
+
+inline fn blended(w: const Weights&, matrices: const float4x4[:]) -> float4x4, bool {
+    var x = float4_0;
+    var y = float4_0;
+    var z = float4_0;
+    var t = float4_0;
     var total: f32 = 0;
     for link in w.links {
         if link.joint < 0 || link.joint >= matrices.len || !(link.weight > 0 && link.weight <= 1) {
-            return m,false;
+            return [x,y,z,t],false;
         }
-        m += matrices[link.joint]*link.weight;
+        let m .= matrices[link.joint];
+        x = weighted_column(x,m[0],link.weight);
+        y = weighted_column(y,m[1],link.weight);
+        z = weighted_column(z,m[2],link.weight);
+        t = weighted_column(t,m[3],link.weight);
         total += link.weight;
     }
-    if total == 0 { return m,false; }
-    return m/total,true;
+    if total == 0 { return [x,y,z,t],false; }
+    return [x/total,y/total,z/total,t/total],true;
 }
 
 // Attach a model-space rest mesh to existing logical joint nodes. Supply
@@ -121,13 +134,14 @@ fn attach(s: Scene&, actor: const Skeleton&, rest: const Mesh&, weights: const W
     let invalid = asset::check_mesh(posed,r);
     if invalid != "" { return invalid; }
     var vertices: BindVertex[>..] = [];
-    for w,i in weights {
+    vertices.resize(weights.len,BindVertex { float3_0,float3_0,Weights {} });
+    for &w,i in weights {
         var normalized = Weights {};
         let issue = bind_vertex(w,count,normalized);
         if issue != "" { return issue; }
         let n = asset::unit_normal(rest.normals[i]);
         posed.normals[i] = n;
-        vertices.push(BindVertex { rest.positions[i],n,normalized });
+        vertices[i] = BindVertex { rest.positions[i],n,normalized };
     }
     let failure = asset::pose_geometry(posed,r,true) { i => blended(vertices[i].weights,matrices) };
     if failure != "" { return failure; }
@@ -136,16 +150,8 @@ fn attach(s: Scene&, actor: const Skeleton&, rest: const Mesh&, weights: const W
         s.palettes.push(Palette { first_joint,s.inverse_binds.len,count });
         s.inverse_binds.append(inverse);
     }
-    let mesh = add_mesh(s,rest);
-    let range = s.meshes[mesh];
-    let base = range.first_vertex as i32;
-    for p,i in posed.positions {
-        s.positions[base+i] = p;
-        s.normals[base+i] = posed.normals[i];
-    }
-    for f,i in posed.faces {
-        s.faces[range.first_face+i] = int3 { f.x+base,f.y+base,f.z+base };
-    }
+    // The posed streams already include normal and winding corrections.
+    let mesh = append_mesh_streams(s,posed);
     let node = add_node(s,-1,Transform {},name,s.instances.len);
     instance(s,mesh,Transform {},material_id);
     s.attachments.push(Attachment { node,mesh,palette,s.bind_vertices.len,s.bind_faces.len });

@@ -296,6 +296,11 @@ fn paint_vertex(mesh: Mesh&, index: i64, rgba: float4) -> bool {
 }
 
 fn add_mesh(s: Scene&, mesh: const Mesh&) -> i32 {
+    append_mesh_streams(s,mesh)
+}
+
+// A Mesh and the one-mesh scratch Scene from rig::attach share this layout.
+fn append_mesh_streams<Source>(s: Scene&, mesh: const Source&) -> i32 {
     let base = s.positions.len;
     let id = s.meshes.len as i32;
     s.meshes.push(MeshRange { base, mesh.positions.len, s.faces.len, mesh.faces.len, mesh.uvs1.len > 0, mesh.colors.len > 0 });
@@ -314,8 +319,11 @@ fn add_mesh(s: Scene&, mesh: const Mesh&) -> i32 {
         s.uvs1.append(mesh.uvs1);
     } else if s.uvs1.len > 0 { for i in mesh.positions.len { s.uvs1.push(float2_0); } }
     let b = base as i32;
-    for f in mesh.faces {
-        s.faces.push(int3 { f.x + b, f.y + b, f.z + b });
+    if b == 0 { s.faces.append(mesh.faces); }
+    else {
+        for f in mesh.faces {
+            s.faces.push(int3 { f.x + b, f.y + b, f.z + b });
+        }
     }
     return id;
 }

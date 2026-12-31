@@ -45,6 +45,7 @@ python3 bench/check_speed.py --first-frame bench/results/pottery-78ef118.json be
 | What changes at small image sizes? | [Preview setup](122a022.md#preview-setup) and [matching sample positions](../bloodshot/center.md) |
 | Where does coverage differ? | [The 4K Pottery edge pixel](2b1e303.md#4k-on-four-cpus) |
 | What changes in a finished image? | [Celadon comparisons](celadon.md), [lighting preview](preview.md) and [noise filtering](c2af749.md#preview-quality) |
+| How much time does dense skin export take? | [Footfall and a four-joint sphere](skin-export.md) |
 | What does caching save on a sequence? | [Geometry, models and textures across 48 frames](inputs.md) |
 
 ## Earlier runs

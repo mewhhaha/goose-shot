@@ -21,6 +21,51 @@ fn panel(mesh: Mesh&, origin: float3) {
     mesh.faces.push(int3 { 0,1,2 });
 }
 
+// Keep the order of the library matrix operations, down to float rounding.
+// A reflected surface flips the winding. A singular blend falls back to
+// the geometric normal even when the mesh supplied its own normals.
+fn check_skin_math() {
+    let palette = [
+        float4x4_identity,
+        asset::matrix(Transform { scale:v(1,1,-1) }),
+        asset::matrix(Transform { v(1.7,-0.2,0.1),spin(v(1,1,2),0.38),v(0.4,1.1,0.6) }),
+        asset::matrix(Transform { v(-0.2,0.7,1.8),spin(v(-3,4,1),1.2),v(2.4,0.3,1.6) }),
+    ];
+    let reflected = rig::Weights { links:[rig::Influence { 1,1 }] };
+    let mixed = rig::Weights { links:[rig::Influence { 2,0.31 },rig::Influence { 0,0.13 },
+                                     rig::Influence { 3,0.17 },rig::Influence { 1,0.09 }] };
+    for w in [mixed,reflected,rig::pair(0,1,0.5)] {
+        var sum: f32 = 0;
+        var blend: float4x4 = [float4_0;4];
+        for link in w.links {
+            blend += palette[link.joint]*link.weight;
+            sum += link.weight;
+        }
+        let expected = blend/sum;
+        let actual,ok = rig::blended(w,palette);
+        assert(ok && actual == expected);
+        var mesh = Mesh {};
+        panel(mesh,v(0.21,0.33,0.17));
+        for &n in mesh.normals { n = normalize(v(0.7,0.5,1.2)); }
+        var s = Scene {};
+        add_mesh(s,mesh);
+        let range = s.meshes[0];
+        let issue = asset::pose_geometry(s,range,true) { i => rig::blended(w,palette) };
+        assert(issue == "");
+        let a = to3x3(expected);
+        let det = determinant(a);
+        assert(s.faces[0] == (if det < 0 { int3 { 0,2,1 } } else { int3 { 0,1,2 } }));
+        for p,i in mesh.positions {
+            assert(s.positions[i] == mul(a,p)+xyz(expected[3]));
+            if det == 0 { assert(s.normals[i] == v(0,0,1)); }
+            else {
+                let n = mul(transpose(inverse(a)),mesh.normals[i]);
+                assert(s.normals[i] == n/sqrt(length_sq(n)));
+            }
+        }
+    }
+}
+
 fn check_weights() {
     var s = Scene {};
     var actor = rig::Skeleton {};
@@ -213,6 +258,7 @@ fn main() {
                     render: Render { width: 128,height: 128,spp: 1,jobs: 1 } },draw);
         return;
     }
+    check_skin_math();
     check_weights();
     other_tracks();
     round_trip("build/scene-skin.glb");

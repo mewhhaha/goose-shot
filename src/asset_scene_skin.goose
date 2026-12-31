@@ -34,15 +34,18 @@ fn check_attachment(s: const Scene&, a: rig::Attachment, r: MeshRange) -> const 
     let problem = rig::skin_matrices(s,p.first_joint,s.inverse_binds[p.first_inverse..p.first_inverse+p.count],matrices);
     if problem != "" { return problem; }
     var pose = Scene {};
+    pose.positions.resize(r.vertex_count,float3_0);
+    pose.normals.resize(r.vertex_count,float3_0);
     let vertices = s.bind_vertices[a.first_vertex..a.first_vertex+r.vertex_count];
-    for &vertex in vertices {
-        pose.positions.push(vertex.position);
-        pose.normals.push(vertex.normal);
+    for &vertex,i in vertices {
+        pose.positions[i] = vertex.position;
+        pose.normals[i] = vertex.normal;
     }
-    for f in s.bind_faces[a.first_face..a.first_face+r.face_count] {
+    let faces = s.bind_faces[a.first_face..a.first_face+r.face_count];
+    for f in faces {
         if min(f.x,min(f.y,f.z)) < 0 || max(f.x,max(f.y,f.z)) >= r.vertex_count { return "invalid skin bind face"; }
-        pose.faces.push(f);
     }
+    pose.faces.append(faces);
     let local = MeshRange { 0,r.vertex_count,0,r.face_count };
     let err = pose_geometry(pose,local,true) { i => rig::blended(vertices[i].weights,matrices) };
     if err != "" { return err; }
