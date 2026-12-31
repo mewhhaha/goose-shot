@@ -43,6 +43,7 @@ import .quad_weights;
 import .normal_bake;
 import .skin;
 import .gait;
+import .gait_run;
 import .gait_impact;
 import .arm_limb;
 import .viseme;
