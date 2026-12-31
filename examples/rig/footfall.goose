@@ -1,0 +1,42 @@
+// Footfall. One interchangeable rig, three body plans.
+import shot from "../../src";
+import footfall_model from "../../studies";
+
+var coat = Mesh {};
+var binding = weights::Binding {};
+
+fn draw(s: Scene&, f: Frame) {
+    let kind = (f.param("animal")+0.5) as i64;
+    let shape = footfall::breed(kind);
+    let h = shape.fore.height;
+    var actor = rig::Skeleton {};
+    let ids,err = quad::build(actor,shape);
+    if err != "" { fail(err); }
+    if coat.positions.len == 0 { footfall::sculpt(coat,binding,actor,shape,ids,kind); }
+    let mode = (f.param("gait")+0.5) as i64;
+    let effort = gait::Effort { strength:f.param("strength"),brace:f.param("brace"),
+        impact:f.param("impact"),hit_time:f.param("hit_time") };
+    let take = footfall::perform(actor,ids,shape,kind,mode,f.time,effort);
+    if take.hit.message != "" { fail(take.hit.message); }
+    footfall::show(s,coat,binding,actor,shape);
+    footfall::portrait(s,kind,ids,h,f.time,take);
+    if f.param("stage") > 0.5 { footfall::meadow(s,h,f.param("view")); }
+    let focus = v(0,if kind == footfall::CAT { 1.133 } else { 0.904 },0)*h + v(0,0,take.report.travel);
+    let angle = f.param("view");
+    let eye = focus+v(-4*trig::cos(angle),0.672,4*trig::sin(angle))*h;
+    s.camera = Camera { eye:eye,aim:focus,ortho_height:h*(if kind == footfall::CAT { 2.746 } else { 2.37 }),aspect:1.777778 };
+    s.environment = v(0.318,0.454,0.611);
+    point_light(s,focus+v(-1.61,-0.6,-1.74)*h,v(2.39,2.42,3.07)*h*h);
+    directional(s,v(0.735,-1,-0.649),3.3,v(3.42,2.95,2.36));
+    directional(s,v(-0.74,-0.61,0.52),4,v(1.97,1.46,0.88));
+    area_light(s,focus+v(-1.54,-0.433,1.57)*h,focus,v(0,1,0),2.61*h,0.72*h,v(9,11,15)*h*h);
+}
+
+fn main() {
+    film(Film { title:"Footfall",frames:footfall::LAST+1,fps:footfall::HZ,
+        render:Render { width:640,height:360,spp:8,jobs:2 },
+        params:[Param { "animal",0,0,2 },Param { "gait",0,0,2 },Param { "stage",1,0,1 },
+                Param { "view",0.44,-3.15,3.15 },Param { "strength",1,0.2,2 },
+                Param { "brace",0.4,0,1 },Param { "impact",0,-1,1 },Param { "hit_time",1.5,0,4 }],
+        grade:Grade { denoise:0.94,denoise_passes:2,denoise_range:0.27,vignette:0.17 } },draw);
+}

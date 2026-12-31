@@ -36,6 +36,11 @@ Choose **Save GLB** to take all 181 poses into a game. The downloadable
 | [Limit shoulder swing and twist](body.md#limit-a-shoulder-in-its-bind-frame) | [#248](https://github.com/mewhhaha/goose-shot/issues/248) | [#250](https://github.com/mewhhaha/goose-shot/pull/250) |
 | [Fit clothing and animate two courier builds](postmark.md) | [#239](https://github.com/mewhhaha/goose-shot/issues/239) | [#251](https://github.com/mewhhaha/goose-shot/pull/251) |
 | [Generate editable biped skin weights](body_weights.md) | [#252](https://github.com/mewhhaha/goose-shot/issues/252) | [#253](https://github.com/mewhhaha/goose-shot/pull/253) |
+| [Change a pose in the browser and export the clip](postmark.md) | [#240](https://github.com/mewhhaha/goose-shot/issues/240) | [#257](https://github.com/mewhhaha/goose-shot/pull/257) |
+| [Measure a four-legged skeleton and pin a foot](quad.md) | [#254](https://github.com/mewhhaha/goose-shot/issues/254) | [#261](https://github.com/mewhhaha/goose-shot/pull/261) |
+| [Change from a walk to a trot with planted feet](gait.md) | [#255](https://github.com/mewhhaha/goose-shot/issues/255) | [#262](https://github.com/mewhhaha/goose-shot/pull/262) |
+| [Absorb an impulse through a four-legged stance](gait.md#absorb-a-timed-impact) | [#259](https://github.com/mewhhaha/goose-shot/issues/259) | [#263](https://github.com/mewhhaha/goose-shot/pull/263) |
+| [Generate editable weights for a quadruped](quad_weights.md) | [#258](https://github.com/mewhhaha/goose-shot/issues/258) | [#265](https://github.com/mewhhaha/goose-shot/pull/265) |
 
 ## Bring a scene into a game
 

@@ -13,6 +13,11 @@ includes the [walk](postmark.mp4), a [slow-motion impact comparison](postmark-im
 and the [Catch muscle study](catch.mp4). The [site guide](../site/README.md#rebuild-postmark)
 explains how to render those clips and posters. The game previews use Godot.
 
+In [Footfall](../footfall.md), compare the [dog](footfall-dog.png),
+[cat](footfall-cat.png) and [horse](footfall-horse.png) skins. Generate
+each still with `./scripts/footfall-clips dog --poster`, substituting
+the animal name.
+
 Run `./scripts/gallery` from the repository root to reproduce the showcase
 stills in `build/gallery/`. It uses four workers and
 the films' lighting, cameras, exposure and grades. The script sets the

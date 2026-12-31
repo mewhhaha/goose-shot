@@ -60,6 +60,11 @@ and read the closest working example.
   velocity and activation on the exported `Weight` node. Try `impact=0`
   or `strength=1` as separate controls with the same camera.
 
+- For a [quadruped](../../docs/footfall.md), run `recipes animate-quadruped`.
+  Fit the standing mesh with `weights::quadruped`, apply the gait, then
+  call `gait::absorb` once. Check all four contact residuals and inspect
+  the armature and skin in an export with `stage=0`.
+
 ## Inspect a change
 
 Run in a clean workspace or choose fresh paths. Check the controls

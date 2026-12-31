@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import struct
 import subprocess as sp
 import tempfile
 
@@ -63,7 +64,9 @@ def discovery(tmp):
 
     for query, key in [("inverse kinematics", "pose-biped"), ("rig::attach", "pose-biped"),
                        ("automatic skin weights", "pose-biped"),
-                       ("muscle strength", "catch-impact"), ("arm impulse", "catch-impact")]:
+                       ("muscle strength", "catch-impact"), ("arm impulse", "catch-impact"),
+                       ("quadruped", "animate-quadruped"), ("four legged", "animate-quadruped"),
+                       ("horse trot", "animate-quadruped")]:
         assert json.loads(run(tmp, "recipes", query, "--json"))[0] == tasks[key]
     for query, key in [("biped", "body::build"), ("foot lock", "body::reach"),
                        ("automatic skin weights", "weights::biped"),
@@ -186,9 +189,34 @@ def rigging(tmp, tasks):
     assert active > resting + 0.006  # More than 6 mm of bulge at the same angle.
 
 
+def quadruped(tmp, tasks):
+    tmp.mkdir()
+    commands = tasks["animate-quadruped"]["commands"]
+    for command in commands:
+        result = execute(tmp, command)
+        if " --qa-strict" in command:
+            assert json.loads(result.splitlines()[-1])["checked"] == 3
+    motion = json.loads(result)["motion"]
+    assert -14 < motion["rise_px"] < -12 and motion["move_px"] > 12
+    for setting in ("impact=0", "strength=1.8"):
+        control = json.loads(execute(tmp, commands[-1] + " --set " + setting, status=3))
+        assert control["motion"]["move_px"] < 3
+        assert any(report["kind"] == "insufficient_motion" for report in control["frames"][-1]["findings"])
+    assert (tmp / "build/cat.png").read_bytes().startswith(b"\x89PNG")
+    raw = (tmp / "build/horse.glb").read_bytes()
+    assert raw[:4] == b"glTF"
+    doc = json.loads(raw[20:20+struct.unpack_from("<I", raw, 12)[0]])
+    skin, = doc["skins"]
+    clip, = doc["animations"]
+    assert len(skin["joints"]) == 25
+    assert all(doc["accessors"][s["input"]]["count"] == 241 for s in clip["samplers"])
+    assert "Coat" in {node.get("name") for node in doc["nodes"] if node.get("skin") == 0}
+    assert abs(doc["nodes"][0]["translation"][1] - 1.4) < 0.12
+
+
 def all_recipes(tmp, tasks, godot):
     for key, row in tasks.items():
-        if key in ("raise-hand", "pose-biped", "catch-impact"):
+        if key in ("raise-hand", "pose-biped", "catch-impact", "animate-quadruped"):
             continue  # Already exercised by the walkthroughs.
         directory = tmp / key
         directory.mkdir()
@@ -216,5 +244,6 @@ if __name__ == "__main__":
         walkthrough(tmp, tasks)
         rigging(tmp / "rig controls", tasks)
         if args.all or args.godot:
+            quadruped(tmp / "four legs", tasks)
             all_recipes(tmp, tasks, args.godot)
     print("Agent, biped, impact and negative controls passed with recipe links and catalog usages")
