@@ -189,7 +189,7 @@ To animate your own model, keep the same measurements for the bind and
 all sampled frames.
 
 1. [Build the skeleton](quad.md) in metres with +Y up, +Z forward and
-   the right legs on +X. Align the rest mesh to the pre-bent joints.
+   the left legs on +X. Align the rest mesh to the pre-bent joints.
 2. Run [`weights::quadruped`](quad_weights.md#fit-a-running-animal) once.
    Footfall uses the long-stride profile for all gaits. Inspect unmapped
    points, apply a mask or corrections, and check the shoulders, soles

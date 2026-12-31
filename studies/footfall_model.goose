@@ -58,7 +58,7 @@ fn eyes(s: Scene&, head: i64, c: Palette, kind: i64, blink: f32) {
     let cat = kind == CAT;
     let horse = kind == HORSE;
     for i in 2 {
-        let side: f32 = 2*i-1;
+        let side: f32 = 1-2*i;
         let label = if i == 0 { "L" } else { "R" };
         let eye = if horse { trace(kind,v(0,0.015,0.123),v(side,0,0)) }
                   else { trace(kind,v(if cat { 0.175*side } else { 0.159*side },0.044,0.119),v(0,0,1)) };
@@ -94,7 +94,7 @@ fn muzzle_details(s: Scene&, head: i64, c: Palette, kind: i64) {
     if kind == HORSE {
         for side in [-1,1] {
             let p = trace(kind,v(0,-0.224,0.362),v(side*0.68,0,0.73));
-            spot(s,c,head,if side < 0 { "NostrilL" } else { "NostrilR" },c.rim,p,
+            spot(s,c,head,if side > 0 { "NostrilL" } else { "NostrilR" },c.rim,p,
                  v(0.018,0.029,0.006),mul(face_normal(kind,p),roll(-0.35*side)));
         }
     } else {
@@ -157,7 +157,7 @@ fn ears(s: Scene&, head: i64, c: Palette, kind: i64, take: const Take&) {
         // The brown ears are much heavier at the rounded tip. The top
         // folds out from the skull and the bottom flicks on each stride.
         for i in 2 {
-            let side: f32 = 2*i-1;
+            let side: f32 = 1-2*i;
             var m = Mesh {};
             uv_sphere(m,1,32,26);
             for &p in m.positions {
@@ -181,7 +181,7 @@ fn ears(s: Scene&, head: i64, c: Palette, kind: i64, take: const Take&) {
     let lining = ear_section(s,[float2 { 0.725,0.193 },float2 { 0.681,0.098 },float2 { 0.54,0.008 },
         float2 { 0.39,-0.038 },float2 { 0,-0.079 }],cat);
     for i in 2 {
-        let side: f32 = 2*i-1;
+        let side: f32 = 1-2*i;
         let label = if i == 0 { "L" } else { "R" };
         let turn = take.ears[i];
         let origin = if cat { v(0.185*side,0.256,0.083) } else { v(0.089*side,0.161,0.027) };

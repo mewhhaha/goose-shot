@@ -46,6 +46,8 @@ fn stance(shape: quad::Shape) {
             let other = ids.legs[i-1];
             for j in 4 {
                 let left = s.joints[other.root+j].world.translation-shape.origin;
+                // With +Z forward the anatomical left of a glTF model is +X.
+                assert(left.x > 0 && abs(left.x-leg.width) < 1e-5*height);
                 same(s.joints[limb.root+j].world.translation-shape.origin,v(-left.x,left.y,left.z),height);
             }
         }

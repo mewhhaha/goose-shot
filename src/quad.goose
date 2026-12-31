@@ -1,4 +1,5 @@
-// Measured quadrupeds. Metres, +Y up, +Z forward. Neutral floor at origin.y.
+// Measured quadrupeds. Follow glTF in metres with +Y up, +Z forward,
+// anatomical left on +X and the neutral floor at origin.y.
 namespace quad;
 import .rig;
 import .body_guard;
@@ -81,7 +82,7 @@ fn labels(shape: Shape) -> const u8[:][25] {
 fn neutral(shape: Shape, index: i64) -> float3 {
     let leg = if index < 2 { shape.fore } else { shape.hind };
     let z = if index < 2 { 0.5*shape.length } else { -0.5*shape.length };
-    shape.origin+v(if index%2 == 0 { -leg.width } else { leg.width },leg.sole,z+leg.advance)
+    shape.origin+v(if index%2 == 0 { leg.width } else { -leg.width },leg.sole,z+leg.advance)
 }
 
 struct Result {
@@ -149,7 +150,7 @@ fn trunk(shape: const Shape&) -> float3[9] {
 }
 
 fn links(leg: const Leg&, index: i64) -> float3[4] {
-    [v(if index%2 == 0 { -leg.width } else { leg.width },0,0),
+    [v(if index%2 == 0 { leg.width } else { -leg.width },0,0),
      v(0,-leg.upper,0),v(0,-leg.lower,0),v(0,-leg.distal,0)]
 }
 
@@ -235,12 +236,12 @@ fn plant(s: rig::Skeleton&, ids: Ids, shape: Shape, index: i64, goal: float3,
     if !is_finite(length_sq(delta)) { return Result { "quadruped contact out of range" }; }
     let frame = posed.joints[parent].world.rotation;
     let down = v(0,-1,0);
-    let right = v(1,0,0);
+    let hinge = v(1,0,0);
     let dir = mesh_unit(delta,rotate(frame,down));
-    let lateral = cross(dir,cross(rotate(frame,right),dir));
+    let lateral = cross(dir,cross(rotate(frame,hinge),dir));
     let axis = if length_sq(lateral) < 1e-12 { rig::perpendicular(dir,rotate(frame,down)) }
                else { normalize(lateral) };
-    let plane = rig::swing(right,axis,dir);
+    let plane = rig::swing(hinge,axis,dir);
     let reference = rotate(plane,down);
     let turn = trig::atan2(dot(axis,cross(reference,dir)),dot(reference,dir));
     let flex,lead = angles(leg,length_sq(rig::pin_vector(delta)));

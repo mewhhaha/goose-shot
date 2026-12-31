@@ -13,7 +13,7 @@ fn check(w: const rig::Weights&, x: float3) {
         for prev in w.links[..i] { assert(link.weight <= prev.weight && link.joint != prev.joint); }
         if link.joint >= 9 {
             let leg = (link.joint-9)/4;
-            assert((if leg%2 == 0 { x.x < 0 } else { x.x > 0 }));
+            assert((if leg%2 == 0 { x.x > 0 } else { x.x < 0 }));
             assert((if leg < 2 { x.z > 0 } else { x.z < 0 }));
         }
         sum += link.weight;
@@ -30,7 +30,7 @@ fn sample(shape: quad::Shape) {
     for limb,i in ids.legs {
         let leg = if i < 2 { shape.fore } else { shape.hind };
         let foot = quad::neutral(shape,i);
-        let x = if i%2 == 0 { -0.003 } else { 0.003 };
+        let x = if i%2 == 0 { 0.003 } else { -0.003 };
         let z = if i < 2 { 0.46 } else { -0.46 };
         mesh.positions.append([foot,foot+v(0,-leg.sole,0.07*h),
             actor.joints[limb.ankle].world.translation,
@@ -86,8 +86,8 @@ fn seams() {
     let p = actor.joints[fore.bend].world.translation;
     var m = Mesh {};
     // Two copies of the elbow with different neighbours and attributes.
-    m.positions.append([p,p+v(0,-0.13,0),p+v(-0.02,-0.11,0),p,
-                        p+v(0,0.21,0),p+v(-0.04,0.17,0),v(0.1,0.5,-0.3)]);
+    m.positions.append([p,p+v(0,-0.13,0),p+v(0.02,-0.11,0),p,
+                        p+v(0,0.21,0),p+v(0.04,0.17,0),v(-0.1,0.5,-0.3)]);
     m.faces.append([int3 { 0,1,2 },int3 { 3,4,5 },int3 { 2,6,5 }]);
     let settings = weights::Settings { inspect_joint:fore.bend };
     var raw = weights::Binding {};
@@ -120,7 +120,7 @@ fn seams() {
     for w in data.weights {
         for link in w.links { assert(link.joint == arm[0] || link.joint == arm[1]); }
     }
-    m.positions[4] = v(-4,0,5);
+    m.positions[4] = v(4,0,5);
     assert(weights::quadruped(data,actor,ids,shape,m,cut,arm,fixes) == "");
     assert(data.reports[0].status == weights::Status.Corrected && data.weights[0] == data.weights[3]);
     assert(data.reports[3].inspected == 1 && abs(data.reports[3].dropped-0.2) < 1e-6);

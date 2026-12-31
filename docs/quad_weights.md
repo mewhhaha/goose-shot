@@ -2,7 +2,7 @@
 
 Build a [standing cat, dog or horse](quad.md). Fit a procedural or
 imported mesh to the bent legs, spine, head and tail in that bind pose.
-Keep both in metres with +Y up, +Z forward and the right legs on +X.
+Keep both in metres with +Y up, +Z forward and the left legs on +X.
 
 Call `weights::quadruped(data,actor,ids,shape,mesh)` once. The result
 is a `weights::Binding` with one weight record and report per vertex.

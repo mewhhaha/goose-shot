@@ -27,7 +27,7 @@ struct Take {
 fn expression(take: Take&, kind: i64, t: f32) {
     let angle = TAU*take.report.cycle;
     for i in 2 {
-        let side: f32 = 2*i-1;
+        let side: f32 = 1-2*i;
         if kind == DOG {
             let bob = trig::sin(2*angle-0.79+0.31*side);
             take.ears[i] = mul(roll(side*(0.095+0.087*bob)),pitch(0.124+0.106*bob));

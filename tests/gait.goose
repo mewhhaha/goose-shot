@@ -103,7 +103,7 @@ fn measure(shape: quad::Shape, a: gait::Motion, b: gait::Motion) {
         }
         if a.slope == float2_0 {
             let hips = s.joints[ids.pelvis].world.translation.x-shape.origin.x;
-            let load = r.feet[3].load-r.feet[2].load;
+            let load = r.feet[2].load-r.feet[3].load;
             if abs(load) > 0.85 { assert(hips*load > 0); }
             shift = max(shift,abs(hips));
         }

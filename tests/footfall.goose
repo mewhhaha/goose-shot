@@ -36,7 +36,7 @@ fn check_pose(limits: Limits&, m: const Mesh&, w: const weights::Binding&,
         points.push(q);
         rotations.push(turn);
         if p.y == 0 {
-            let foot = (if p.z > 0 { 0 } else { 2 })+(if p.x < 0 { 0 } else { 1 });
+            let foot = (if p.z > 0 { 0 } else { 2 })+(if p.x > 0 { 0 } else { 1 });
             let id = ids.legs[foot].foot;
             assert(weights.links.len == 1 && weights.links[0].joint == id);
             touching[foot]++;
