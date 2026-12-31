@@ -149,10 +149,11 @@ def decode(path):
         require(min(ws) >= 0 and abs(total-1) < 2e-6 and max(js) < len(joints)
                 and all(map(math.isfinite, p)), "invalid coat vertex or weights")
         pairs = [(j, w/total) for j, w in zip(js, ws) if w]
-        if len(pairs) == 1 and pairs[0][0] in paws:
-            paws[pairs[0][0]].append(p)
-        elif p[1] < .05*h:
-            raise ValueError("unbound contact patch")
+        dominant = max(pairs, key=lambda pair: pair[1])[0]
+        if p[1] < 1e-6*h:
+            require(dominant in paws and len(pairs) == 1, "unbound contact patch")
+        if dominant in paws:
+            paws[dominant].append((p, pairs))
         if p[1] > .95*h and abs(p[2]) < .79*h and abs(p[0]) < .18*h:
             dorsal.append((p, pairs))
     return h, paws, dorsal, map(pose, frames)
@@ -160,29 +161,26 @@ def decode(path):
 
 def sample(path):
     h, paws, dorsal, poses = decode(path)
-    # Use the centroid of the skin within 2% of bind height of each toe
-    # tip. A rigid foot transforms this centroid exactly like its vertices.
-    soles = [[p for p in points if abs(p[1]) < 1e-6*h] for points in paws.values()]
+    # Only the flat soles must be rigid. Around the ankle and toe the
+    # skin can blend into other bones, even near the floor.
+    soles = [[p for p, _ in points if abs(p[1]) < 1e-6*h] for points in paws.values()]
     require(all(len(sole) >= 5 for sole in soles), "missing rigid sole vertices")
     toes = []
     for points in paws.values():
-        end = max(p[2] for p in points)
-        tip = [p for p in points if p[2] >= end-.02*h]
-        toes.append(tuple(map(statistics.mean, zip(*tip))))
+        end = max(p[2] for p, _ in points)
+        toes.append([(p, ws) for p, ws in points if p[2] >= end-.02*h])
     previous = [None] * 4
     drift = 0
     frames = []
     for k, (palette, joints) in enumerate(poses):
         bottom, tips = [], []
         for i, (j, points) in enumerate(paws.items()):
-            # All vertices in each rigidly painted foot are transformed by
-            # that bone's actual skin palette, including inverse bind.
-            m = palette[j]
-            y = min(component(m, p, 4) for p in points)
+            y = min(sum(w*component(palette[b], p, 4) for b, w in ws) for p, ws in points)
             bottom.append(y)
-            tips.append(component(m, toes[i], 8))
+            z = sum(w*component(palette[b], p, 8) for p, ws in toes[i] for b, w in ws)
+            tips.append(z/len(toes[i]))
             if abs(y) <= 1e-5*h:
-                plate = [tuple(component(m, p, r) for r in (0, 4, 8)) for p in soles[i]]
+                plate = [tuple(component(palette[j], p, r) for r in (0, 4, 8)) for p in soles[i]]
                 require(max(abs(p[1]) for p in plate) <= 2e-5*h, f"{FEET[i]} tilted sole at f{k}")
                 if previous[i] is None:
                     previous[i] = plate

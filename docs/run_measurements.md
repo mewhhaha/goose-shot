@@ -49,7 +49,10 @@ The shape profile takes the median at each phase over complete strides.
 
 The checker composes the exported joint transforms, compares the 25 skin
 joints with their named sockets and applies the inverse bind matrices to
-the coat. It measures each rigidly painted foot against the plane Y = 0.
+the coat. It assigns each vertex to its strongest joint for measurement
+and applies all of its skin weights when posing it. Each foot is measured
+against the plane Y = 0. Only its flat sole must be rigid.
+
 A contact requires the lowest point to lie within 0.001% of the bind
 shoulder height of the ground, with the entire sole flat to twice that
 tolerance. Slip during a hold must stay below 0.004% of bind height.
@@ -70,9 +73,14 @@ the signed perpendicular distance of the middle sample above the chord.
 | [UVG Jockey](https://ultravideo.fi/dataset.html) | 402 | 53 images | Timing |
 | [Muybridge racehorse](https://commons.wikimedia.org/wiki/File:Muybridge_race_horse_animated.gif) | 3 | 15 images | Silhouette |
 
-Use the numbered LaSOT images directly, for example
-`cat-9/img/00001597.jpg`. Count the greyhound WebM and historical GIF from
-zero. In the JSON, `source_frame` and `source_error` give the observation
+The greyhound and cat run toward screen right. Jockey runs toward screen
+left in the closer side view. The historical GIF faces right. Measure
+forward along the animal's path, +Z in the export. Use the numbered LaSOT
+images directly, for example `cat-9/img/00001597.jpg`. Count the videos
+and GIF from zero. See the [gallop guide](gallop.md#compare-with-moving-animals)
+for source provenance and the anatomical limits of each preset.
+
+In the JSON, `source_frame` and `source_error` give the observation
 and its uncertainty in source images. A release denotes the first clear
 image after support. For example, the trailing fore hoof in Jockey still
 touches the ground at frame 431, so its release is 432 ±2.
@@ -92,6 +100,92 @@ placement of a toe within the fur affect the measured silhouette. Use
 shape differences to guide inspection. A positive clearance at one key
 does not measure the duration of a flight between keys or the force of a
 landing.
+
+## Compare observed and exported motion
+
+These results use `gait=3`, `stage=0` and the default right lead. The cat
+example above swaps both foot pairs to match the recording. To reproduce
+the table, use the same commands with the corresponding animal index and
+omit both `--set lead_left=1` and `--lead-left`.
+
+Each pair of keys below gives touchdown and the first clear pose.
+The last two columns compare all eight events with the reference.
+The allowed timing error varies with how clearly each event is visible.
+
+| Actor | ForeL | ForeR | HindL | HindR | Largest error in keys | Allowed error in keys |
+| --- | --- | --- | --- | --- | ---: | ---: |
+| Dog | 9–13 | 12–16 | 3–8 | 0–5 | 0.835 | 1.23–1.46 |
+| Cat | 8–12 | 11–16 | 3–8 | 0–5 | 0.937 | 1.46–1.91 |
+| Horse | 8–15 | 14–21 | 0–8 | 5–12 | 0.755 | 2.02 |
+
+Each entry below gives the observed and exported percentages of a stride
+in contact, in that order. The cat's sides are swapped to match the
+default right lead. Each additional 60 Hz key changes duty by about
+5.6 percentage points for the dog or cat and 3.7 for the horse.
+
+| Actor | ForeL | ForeR | HindL | HindR |
+| --- | ---: | ---: | ---: | ---: |
+| Dog | 21.5 / 22.2 | 22.8 / 22.2 | 24.1 / 27.8 | 26.6 / 27.8 |
+| Cat | 25.3 / 22.2 | 24.1 / 27.8 | 25.3 / 27.8 | 26.6 / 27.8 |
+| Horse | 24.5 / 25.9 | 28.3 / 25.9 | 28.3 / 29.6 | 26.4 / 25.9 |
+
+The dog has one sampled extended flight at key 8 and gathers in the air
+at 16–17. The cat goes directly from hind to fore support at key 8 and
+gathers at 16–17. The horse has one flight at 21–26. In the recordings
+the gathered flights occupy roughly 12 images each, about 15% of a stride
+for the dog and cat and 23% for the horse. The cat's close hind-to-fore
+exchange could hide a short second flight.
+
+These checks cover the **241 authored keys**. A player interpolating the
+local joint angles between those keys may move a planted foot slightly
+below ground.
+
+The next table follows `comparison` in the JSON report. Each row samples
+the nearest matching phase, which can differ from the pose of maximum
+reach or tightest gathering. The last three columns use visible withers
+heights H. Differences are calculated before rounding the displayed
+values. The source measurements are approximate.
+
+| Actor | Measurement | Source image | Key | Observed | Exported | Difference |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Dog | Span | 168 | 7 | 2.960 | 2.652 | −0.308 |
+| Dog | Arch | 176 | 9 | −0.018 | −0.022 | −0.004 |
+| Dog | Arch | 209 | 16 | 0.080 | 0.092 | +0.012 |
+| Dog | Crossover | 209 | 16 | 1.120 | 0.872 | −0.248 |
+| Dog | Crossover | 214 | 17 | 0.820 | 0.642 | −0.178 |
+| Cat | Span | 1597 | 9 | 2.701 | 2.643 | −0.059 |
+| Cat | Arch | 1597 | 9 | 0.034 | −0.006 | −0.040 |
+| Cat | Span | 1629 | 16 | 0.356 | 0.276 | −0.080 |
+| Cat | Arch | 1629 | 16 | 0.121 | 0.143 | +0.022 |
+| Horse | Span | 9 | 11 | 2.200 | 2.019 | −0.181 |
+| Horse | Span | 0 | 22 | 0.560 | 0.513 | −0.047 |
+| Horse | Clearance | 0 | 22 | 0.220 | 0.098 | −0.122 |
+
+**Dog.** The turning greyhound crosses its hind toes farther under its
+body than the exported dog. The 0.872 H crossover lies between the
+greyhound's 1.12 H and the roughly 0.78 H in the sixth side exposure of
+[Muybridge's Maggie](https://commons.wikimedia.org/wiki/File:Dog_Maggie_galloping_(rbm-QP301M8-1887-710).jpg).
+Allow roughly 10–15% variation in projected greyhound lengths from the
+turn, camera angle and changing shoulder height. The crossover difference
+exceeds that estimate.
+
+**Cat.** The export gathers more tightly. In the 480 × 360 source, H is
+about 87 pixels. Changing a contour pick by 3–5 pixels shifts the back
+rise by roughly 0.04–0.06 H. The clearest signal is the increase in arch
+from extension to gathering, visible in both the recording and the GLB.
+
+**Horse.** The table uses the historical side sequence. The modern UVG
+frames crop part of the stride. Nearby views suggest a peak spread of
+2.0–2.1 H with roughly 0.15 H uncertainty, gathered span near 0.53 H and
+lowest hoof height near 0.10 H. The export's 0.098 H clearance at key 22
+is close to that modern estimate and well below the historical 0.22 H.
+Jockey frames 402 and 455 are 53 intervals apart. Over ten strides the
+average is closer to 54 intervals, or 0.45 seconds at 120 Hz.
+
+These silhouette estimates describe the recorded poses. Only the contact,
+timing and motion checks determine the command's exit status.
+
+## Try a negative control
 
 The command exits with an error for a wrong actor or lead, lost or slipping
 contacts, an inconsistent stride clock, or a mistimed footfall. A useful
