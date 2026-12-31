@@ -304,6 +304,13 @@ fn breakover(left: bool) {
             let time = end-0.01;
             let pose = gait::run(s,ids,shape,time,r);
             let effort = gait::Effort { impact:force,hit_time:time-0.1,strength:0.35,brace:0.2 };
+            // The pose is still correct at the ankle. Dropping or
+            // changing its recorded lever would move the reported toe.
+            var stale = pose;
+            stale.feet[i].toe = 0;
+            assert(gait::absorb(s,ids,shape,stale,time,effort).message != "");
+            stale.feet[i].toe = edge+0.01;
+            assert(gait::absorb(s,ids,shape,stale,time,effort).message != "");
             let hit = gait::absorb(s,ids,shape,pose,time,effort);
             assert(hit.message == "" && hit.feet[i].toe == edge && hit.feet[i].ground == anchor);
             assert(distance(anchor,sole(s,ids,shape,i,edge)) < 1e-5*h);
