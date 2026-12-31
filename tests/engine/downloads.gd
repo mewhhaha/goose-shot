@@ -79,7 +79,7 @@ func courier(scene: Node) -> String:
 
 
 func animals(scene: Node) -> String:
-    if scene.players.size() != 3 or not scene.playing or scene.animal != 0:
+    if scene.players.size() != 6 or not scene.playing or scene.animal != 0:
         return "Footfall did not start in the dog view"
     press(KEY_SPACE)
     scene.controls.slider.value = 96
@@ -98,13 +98,24 @@ func animals(scene: Node) -> String:
     press(KEY_C)
     if scene.view != 1 or scene.speed != 1 or not scene.contacts:
         return "Footfall review shortcuts failed"
+    press(KEY_G)
+    if scene.clip != 5 or scene.models[2].visible or not scene.models[5].visible:
+        return "Footfall did not switch the horse to a gallop"
     scene.controls.tabs[0].pressed.emit()
-    if scene.animal != 0 or not scene.controls.tabs[0].button_pressed:
-        return "Footfall button did not switch back to the dog"
+    if scene.clip != 3 or not scene.controls.tabs[0].button_pressed or not scene.controls.gaits[1].button_pressed:
+        return "Footfall lost the gallop when switching animals"
+    scene.controls.gaits[0].pressed.emit()
+    if scene.clip != 0 or scene.playing or scene.time != 1.6:
+        return "Footfall lost the paused pose when returning to walk and trot"
+    scene.controls.gaits[1].pressed.emit()
+    if scene.clip != 3 or scene.speed != 1 or scene.view != 1 or not scene.contacts:
+        return "Footfall lost review settings when switching gaits"
     if "--render" in OS.get_cmdline_user_args():
         var tab: Button = scene.controls.tabs[2]
+        var gait: Button = scene.controls.gaits[1]
         var slider: HSlider = scene.controls.slider
-        if tab.size.y < 60 or slider.size.x < 260 or tab.get_global_rect().end.x > 1152:
+        if (tab.size.y < 60 or gait.size.y < 60 or slider.size.x < 260 or tab.get_global_rect().end.x > 1152
+            or gait.get_global_rect().end.x >= scene.controls.tabs[0].get_global_rect().position.x):
             return "Footfall compact controls do not fit"
     await screenshot("footfall-game")
     scene.controls.slider.value = 240

@@ -62,7 +62,7 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 tests/engine/suite.py --render
 | --- | --- |
 | `check cascade downloads` | Transform and scale comparisons, [live dominoes](cascade.md), editor import and standalone projects |
 | `rig actions events viseme postmark` | Skinning, action selection, event loops, mouth shapes, [closed garments, bone and socket alignment and planted feet](postmark.md#measure-foot-slide) |
-| `footfall` | [Three quadrupeds](gallery/footfall-godot.zip), a custom take, socket and bone alignment, planted paws and hooves and tracking cameras |
+| `footfall` | [Three quadrupeds](gallery/footfall-godot.zip), walk-to-trot and gallop clips, a custom impact and reversed lead, socket and bone alignment, quarter-speed contacts and tracking cameras |
 | `joints gesture pinna` | [Ragdolls](joints.md), [arm layers](gesture.md) and [flexed sleeves](pinna.md) |
 | `material_keys cutouts variants` | Animated material properties, alpha masking and glTF Transform variant selection |
 | `shaders wayfinder decals` | Spatial shader outputs, [team paint](wayfinder.md) and editable or baked [decals](decal_delivery.md) |

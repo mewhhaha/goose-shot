@@ -5,7 +5,16 @@ const ANIMALS := ["dog", "cat", "horse"]
 
 # Predict support independently of the played poses. Integrate the walk-to-trot
 # change of cadence and blend each phase along the shorter arc around the cycle.
-func planted(species: int, h: float, leg: int, t: float) -> bool:
+func planted(clip: int, h: float, leg: int, t: float, left_lead: bool) -> bool:
+    var species := clip % 3
+    if clip >= 3:
+        var side := leg ^ 1 if left_lead else leg
+        var period := 0.45 if species == 2 else 0.30
+        var strike: float = [[0.481, 0.620, 0.165, 0], [0.392, 0.608, 0.139, 0],
+                             [0.29, 0.49, 0, 0.175]][species][side]
+        var support: float = [[0.215, 0.228, 0.241, 0.266], [0.253, 0.241, 0.253, 0.266],
+                              [0.259, 0.26, 0.27, 0.259]][species][side]
+        return fposmod(t / period - strike + 0.000004, 1) < support
     var walk: float = [0.70, 0.78, 0.63][species]
     var trot: float = [0.44, 0.49, 0.39][species]
     var offset: float = [0.23, 0.19, 0.25][species]
@@ -20,11 +29,12 @@ func planted(species: int, h: float, leg: int, t: float) -> bool:
     return fposmod(cycle - phase + 0.000002, 1) < duty
 
 
-func verify(game: Node, species: int, seconds: int) -> String:
-    game.select(species)
-    if game.durations[species] != seconds or game.controls.slider.max_value != seconds * 60:
+func verify(game: Node, clip: int, seconds: int, left_lead := false) -> String:
+    var species := clip % 3
+    game.select(clip)
+    if game.durations[clip] != seconds or game.controls.slider.max_value != seconds * 60:
         return "Wrong duration or last frame"
-    var model: Node3D = game.models[species]
+    var model: Node3D = game.models[clip]
     var arms := model.find_children("*", "Skeleton3D", true, false)
     var coat := model.find_child("Coat", true, false) as MeshInstance3D
     if arms.size() != 1 or not coat or not coat.skin or coat.get_node(coat.skeleton) != arms[0]:
@@ -42,55 +52,82 @@ func verify(game: Node, species: int, seconds: int) -> String:
     var steps := [0, 0, 0, 0]
     var peak := [0.0, 0.0]
     var low := 0.0
+    var airborne := 0
+    var samples := {}
+    game.sample_at(0)
+    var start_z: float = game.roots[clip].position.z
     var travel := 0.0
     var joint_error := 0.0
-    for tick in (seconds * 120 + 1):
-        var t := tick / 120.0
+    for tick in (seconds * 240 + 1):
+        var t := tick / 240.0
         game.sample_at(t)
         for bone in sockets.size():
             var pose := arm.global_transform * arm.get_bone_global_pose(bone)
             var logical := sockets[bone].global_transform
-            # Near 90 degrees Godot rounds the cat's rigid hock to a right
-            # angle while Skeleton3D preserves the original quaternion.
+            # This also checks the wrist and hock at right angles, where
+            # a round trip through Euler angles used to separate the two.
             joint_error = maxf(joint_error, pose.origin.distance_to(logical.origin))
-            if (joint_error > 0.00015
+            if (joint_error > 0.00002
                 or absf(pose.basis.get_rotation_quaternion().dot(logical.basis.get_rotation_quaternion())) < 0.99999):
                 return "Skin and %s diverged at %.4f seconds" % [sockets[bone].name, t]
-        var z: float = game.roots[species].position.z - game.start_z[species]
+        var z: float = game.roots[clip].position.z - start_z
         if tick > 0 and z <= travel:
             return "Root stalled or reversed at %.4f seconds" % t
         travel = z
-        var half := tick % 2
+        if tick % 83 == 1:
+            samples[t] = game.foot_positions()
+        var subframe := 0 if tick % 4 == 0 else 1
+        var clearance := h
         for leg in 4:
-            var foot: Node3D = game.feet[species][leg]
+            var foot: Node3D = game.feet[clip][leg]
             var point := foot.to_global(Vector3(0, -sole, 0))
             low = minf(low, point.y)
-            # For a halfway sample, both bracketing keys must be planted.
-            if not planted(species, h, leg, t - half / 120.0) or not planted(species, h, leg, t + half / 120.0):
+            clearance = minf(clearance, point.y)
+            # At quarter speed, both bracketing keys must be planted.
+            if (not planted(clip, h, leg, floorf(tick / 4.0) / 60.0, left_lead)
+                or not planted(clip, h, leg, ceilf(tick / 4.0) / 60.0, left_lead)):
                 anchors.erase(leg)
                 continue
             if not anchors.has(leg):
                 anchors[leg] = Vector3(point.x, 0, point.z)
                 steps[leg] += 1
-            peak[half] = maxf(peak[half], point.distance_to(anchors[leg]))
-    print(ANIMALS[species], " ", seconds, "s, contacts ", steps, ", max slip (key, halfway) ",
+            peak[subframe] = maxf(peak[subframe], point.distance_to(anchors[leg]))
+        if not subframe and clearance > h * 0.01:
+            airborne += 1
+    var seeks := samples.keys()
+    seeks.reverse()
+    for t in seeks:
+        game.sample_at(t)
+        var replay: Array = game.foot_positions()
+        for leg in 4:
+            if replay[leg].distance_to(samples[t][leg]) > 0.00001:
+                return "Foot pose depended on seek order"
+    print(label(clip), " ", seconds, "s, contacts ", steps, ", max slip (key, interpolated) ",
           peak, " m, lowest point ", low, " m, max socket error ", joint_error, " m")
     if steps.min() < seconds or travel < h * seconds:
         return "Insufficient strides or forward motion"
-    if peak[0] > 0.00001 or peak[1] > h * 0.002 or low < -h * 0.002:
+    if clip >= 3 and airborne < seconds:
+        return "Gallop lost its airborne phase"
+    var tolerance := h * (0.0005 if clip >= 3 else 0.002)
+    if peak[0] > 0.00001 or peak[1] > tolerance or low < -tolerance:
         return "Planted foot slid or passed through the trail"
     return ""
 
 
-func framing(game: Node, species: int) -> String:
+func label(clip: int) -> String:
+    return ANIMALS[clip % 3] + ("-gallop" if clip >= 3 else "")
+
+
+func framing(game: Node, clip: int) -> String:
+    var species := clip % 3
     # Test the screen position of all four contact points through every
     # camera, including the more foreshortened front view.
     var size := root.get_visible_rect().size
     for view in 3:
         game.view = view
-        for frame in 241:
+        for frame in (roundi(game.durations[clip] * 60) + 1):
             game.sample_at(frame / 60.0)
-            for foot in game.feet[species]:
+            for foot in game.feet[clip]:
                 var sole: float = game.HEIGHTS[species] * game.SOLES[species]
                 var p: Vector2 = game.camera.unproject_position(foot.to_global(Vector3(0, -sole, 0))) / size
                 if p.x < 0.05 or p.x > 0.95 or p.y < 0.12 or p.y > 0.85:
@@ -99,12 +136,12 @@ func framing(game: Node, species: int) -> String:
     return ""
 
 
-func render(game: Node, species: int) -> String:
-    game.sample_at(0.8 if species == 0 else 2.85)
+func render(game: Node, clip: int) -> String:
+    game.sample_at([48, 171, 171, 188, 187, 171][clip] / 60.0)
     await RenderingServer.frame_post_draw
     await RenderingServer.frame_post_draw
     var image := root.get_texture().get_image()
-    game.models[species].visible = false
+    game.models[clip].visible = false
     await RenderingServer.frame_post_draw
     await RenderingServer.frame_post_draw
     var empty := root.get_texture().get_image()
@@ -117,7 +154,7 @@ func render(game: Node, species: int) -> String:
                 coverage += 1
     if coverage < 4000:
         return "Too little visible animal geometry: %d samples" % coverage
-    if image.save_png("res://footfall-" + ANIMALS[species] + ".png") != OK:
+    if image.save_png("res://footfall-" + label(clip) + ".png") != OK:
         return "Could not save frame"
     return ""
 
@@ -128,7 +165,7 @@ func run() -> void:
     root.add_child(scene)
     scene.playing = false
     var chest: Transform3D
-    for i in 3:
+    for i in 6:
         var problem := verify(scene, i, 4)
         if not problem:
             problem = framing(scene, i)
@@ -138,15 +175,28 @@ func run() -> void:
         if not problem and "--render" in OS.get_cmdline_user_args():
             problem = await render(scene, i)
         if problem:
-            printerr(ANIMALS[i], ": ", problem)
+            printerr(label(i), ": ", problem)
             quit(1)
             return
     scene.free()
     var custom := packed.instantiate()
     custom.dog_clip = "res://dip.glb"
+    custom.dog_gallop = "res://left.glb"
+    custom.start_galloping = true
     root.add_child(custom)
     custom.playing = false
-    var problem := verify(custom, 0, 2)
+    if custom.clip != 3:
+        printerr("Did not start in gallop mode")
+        quit(1)
+        return
+    var problem := verify(custom, 3, 2, true)
+    if not problem:
+        problem = framing(custom, 3)
+    if problem:
+        printerr("Custom left lead failed: ", problem)
+        quit(1)
+        return
+    problem = verify(custom, 0, 2)
     custom.sample_at(1.63)
     var dip: Transform3D = custom.models[0].find_child("Chest", true, false).global_transform
     if problem or chest.is_equal_approx(dip):
