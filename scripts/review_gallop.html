@@ -113,7 +113,7 @@ el("title").textContent = names[data.animal];
 el("lead").textContent = (data.second ? "Additional stride" : "Fitted stride") + " · " +
                          (data.lead ? "Left" : "Right") + " lead";
 el("clock").textContent = "One recorded stride spans " + data.period + " image intervals. The rig takes " +
-                          data.length + " frames at 60 Hz. Each image is paired with the closest pose in the cycle. Playback stretches one stride to three seconds.";
+                          data.length + " frames at 60 Hz. Each image is paired with the closest pose in the cycle. Play loops one stride in three seconds. Step to inspect every image.";
 el("note").textContent = notes[data.animal];
 el("crop-opt").hidden = data.animal !== "dog";
 el("crop").onchange = () => el("image").classList.toggle("crop", !el("crop").checked);
@@ -184,9 +184,12 @@ el("play").onclick = () => {
   if (tick !== null) return select(data.first + index);
   el("play").textContent = "Pause";
   const start = performance.now(), initial = index;
+  // The range includes overlapping phases for inspecting contact edges.
+  // Repeat one period containing the selected image, without doubling it.
+  const first = Math.min(initial, data.keys.length - data.period);
   function step(now) {
     const delta = Math.floor(Math.max(0, now - start) * data.period / 3000);
-    const next = (initial + delta) % data.keys.length;
+    const next = first + (initial - first + delta) % data.period;
     if (next !== index) show(data.first + next);
     tick = requestAnimationFrame(step);
   }

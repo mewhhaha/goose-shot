@@ -141,6 +141,8 @@ The review renders a full stride without shutter blur on the observed
 lead. Repeated poses are expected. The nearest 60 Hz key can stay on
 screen across several images of slow-motion footage. A landing can fall
 between keys, so compare the feet just before and after each event.
+**Play** repeats one stride containing the selected image. Use the
+arrow keys to inspect every image, including the repeated endpoint.
 The playback speed of the report does not measure the animal's speed.
 
 ## Compare observed and exported motion
@@ -230,7 +232,7 @@ by about 24 pixels, judging by the adjacent planted frames. A projected
 withers height around 250–265 pixels gives roughly 0.53 H of spread and
 0.10 H of clearance. The saddle and crop make both estimates approximate.
 The two recordings use different clocks. Jockey frame 447 maps to
-key 23, where the model spans 0.473 H and clears 0.128 H. Historical
+key 23, where the model spans 0.4727 H and clears 0.1275 H. Historical
 image 0 maps to key 22, where the 0.098 H clearance falls well below
 the historical 0.22 H.
 
