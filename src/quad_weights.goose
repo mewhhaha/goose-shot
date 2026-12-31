@@ -1,0 +1,328 @@
+// Model-space projections for measured animals with four articulated legs.
+namespace weights;
+import .body_weights;
+import .quad;
+
+fn animal_envelopes(out: Envelope[>..]&, p: const double3[:], ids: quad::Ids,
+                    shape: const quad::Shape&, blend: f64) {
+    let h: f64 = shape.fore.height;
+    let centre = rig::pin_vector(shape.origin);
+    let hips = p[ids.pelvis];
+    let chest = p[ids.chest];
+    let a = (hips+p[ids.spine])*0.5;
+    let b = (chest+p[ids.spine])*0.5;
+    let neck = p[ids.neck];
+    let head = p[ids.head];
+    let torso = blend*min(h*0.48,(shape.length as f64)*0.45);
+    out.push(Envelope { ids.pelvis,hips,a,torso,0,0,p[ids.legs[2].root],p[ids.legs[3].root] });
+    out.push(Envelope { ids.spine,a,b,torso });
+    out.push(Envelope { ids.chest,b,neck,torso,0,0,p[ids.legs[0].root],p[ids.legs[1].root] });
+
+    // Finish the neck behind the head pivot. A second head segment follows
+    // the muzzle so forward points, including a low jaw, move with the face.
+    let reach = length(head-neck);
+    let split = head-(head-neck)*min(0.55,h*0.15/reach);
+    let width = blend*min(h*0.30,reach*0.60);
+    let nose = head+double3 { 0,if shape.hoof { -0.22 } else { -0.08 },0.32 }*h;
+    out.push(Envelope { ids.neck,neck,split,width });
+    out.push(Envelope { ids.head,split,head,width,0,0,head,nose });
+
+    // Extrapolate the last two tangents for the brush beyond the tail tip.
+    for id,i in ids.tail {
+        let start = p[id];
+        var end: double3 = double3_0;
+        if i < 3 { end = p[ids.tail[i+1]]; }
+        else {
+            let last = start-p[ids.tail[2]];
+            let prev = p[ids.tail[2]]-p[ids.tail[1]];
+            let dir = normalize(normalize(last)*1.6-normalize(prev)*0.6);
+            end = start+dir*min(length(last)*0.65,h*0.22);
+        }
+        let radius = blend*min(h*0.38,length(end-start));
+        out.push(Envelope { id,start,end,radius });
+    }
+
+    for limb,i in ids.legs {
+        let side: i32 = if i%2 == 0 { -1 } else { 1 };
+        let front: i32 = if i < 2 { 1 } else { -1 };
+        let leg = if i < 2 { shape.fore } else { shape.hind };
+        let bend = blend*min(leg.upper,leg.lower);
+        let ankle = blend*min(leg.lower,leg.distal);
+        let sole: f64 = leg.sole;
+        let foot = p[limb.foot];
+        let length = if shape.hoof { 0.075 } else { 0.16 };
+        let toe = foot+double3 { 0,-0.5*sole,length*leg.height };
+        for j,k in [limb.root,limb.bend,limb.ankle,limb.foot] {
+            let end = if k == 3 { toe } else { p[j+1] };
+            let radius = [bend,bend,ankle,ankle*0.65][k];
+            var bone = Envelope { j,p[j],end,radius,side,centre.x };
+            bone.front = front;
+            bone.mid_z = centre.z;
+            out.push(bone);
+        }
+    }
+}
+
+// Keep all automatic influences through smoothing and reduce to four
+// only at the end. Each point can belong to at most one limb quadrant.
+struct Field { value: f64[25] = [0;25] }
+
+fn ease_band(x: f64, start: f64, end: f64) -> f64 {
+    let t = clamp((x-start)/(end-start),0.0,1.0);
+    t*t*(3-2*t)
+}
+
+fn bend_band(x: double3, a: double3, b: double3, c: double3, width: f64) -> f64 {
+    // Bisect the two links instead of classifying a point by its nearest
+    // bone. This puts a single smooth transition across the entire joint.
+    let upper = normalize(a-b);
+    let sum = upper+normalize(b-c);
+    let tangent = if length_sq(sum) > 0 { normalize(sum) } else { upper };
+    ease_band(dot(x-b,tangent),-width,width)
+}
+
+fn quadrant(p: double3) -> i64 {
+    if p.x == 0 || p.z == 0 { return -1; }
+    (if p.z > 0 { 0 } else { 2 })+(if p.x < 0 { 0 } else { 1 })
+}
+
+fn taper(dst: Field&, p: double3, j: const double3[:], shape: const quad::Shape&,
+         blend: f64, mask: const bool[:], nearby: const Blend&) {
+    let ids = quad::Ids {};
+    let x = p-rig::pin_vector(shape.origin);
+    let extent = abs(x.z)/shape.length;
+    let trunk = ease_band(extent,0.048,0.43);
+    let direction = j[ids.head]-j[ids.neck];
+    let u = dot(p-j[ids.neck],direction)/length_sq(direction);
+    var neck = ease_band(u,-0.57,0.32);
+    var head = ease_band(u,0.28,0.8);
+    // Let the muzzle droop without pulling the lip back towards the neck.
+    let forward = (p.z-j[ids.head].z)/shape.fore.height;
+    neck = max(neck,ease_band(forward,-0.15,-0.04));
+    head = max(head,ease_band(forward,-0.11,0.06));
+    neck *= ease_band(x.z/shape.length,0.03,0.41);
+    dst.value[if x.z > 0 { ids.chest } else { ids.pelvis }] = trunk*(1-neck);
+    dst.value[ids.spine] = (1-trunk)*(1-neck);
+    dst.value[ids.neck] = neck*(1-head);
+    dst.value[ids.head] = neck*head;
+
+    let index = quadrant(x);
+    if index >= 0 {
+        let leg = if index < 2 { shape.fore } else { shape.hind };
+        let limb = ids.legs[index];
+        let a = j[limb.root];
+        let b = j[limb.bend];
+        let c = j[limb.ankle];
+        let d = j[limb.foot];
+        let h: f64 = leg.height;
+        let hi = bend_band(p,a,b,c,blend*min(0.48*h,1.4*min(leg.upper,leg.lower)));
+        let mid = bend_band(p,b,c,d,blend*min(0.32*h,1.3*min(leg.lower,leg.distal)));
+        let sole = if leg.sole > 0 { leg.sole } else { 0.04*h };
+        let low = ease_band(x.y,1.1*leg.sole,leg.sole+sole);
+        // Keep the ribcage still at the midline. Raise the transition
+        // towards the shoulder or hip as the surface curves outwards.
+        let outer = ease_band(abs(x.x)/leg.width,0.05,1.25);
+        let along = ease_band(extent,0.03,0.30);
+        let start = max(0.365,1.1*(leg.sole/h));
+        let end = max(start+0.1,0.644+outer*along*0.407);
+        var influence = 1-ease_band(x.y/h,start,end);
+        // Keep some ribcage support at the foreleg as a loaded shoulder
+        // folds back over the elbow. Do not soften the planted sole.
+        if index < 2 { influence *= 1-0.38*low*ease_band(x.y/h,0.28,0.625); }
+        for k in 5 { dst.value[k] *= 1-influence; }
+        dst.value[limb.root] = hi*mid*low*influence;
+        dst.value[limb.bend] = (1-hi)*mid*low*influence;
+        dst.value[limb.ankle] = (1-mid)*low*influence;
+        dst.value[limb.foot] = (1-low)*influence;
+    }
+
+    // The tail can point in any direction, including down beside the
+    // hooves. Use its four model-space segments for that chain.
+    var total: f64 = 0;
+    var tail: f64 = 0;
+    for s in nearby.shares {
+        total += s.weight;
+        if s.joint >= 5 && s.joint <= 8 { tail += s.weight; }
+    }
+    for &w in dst.value { w *= total-tail; }
+    for s in nearby.shares {
+        if s.joint >= 5 && s.joint <= 8 { dst.value[s.joint] = s.weight; }
+    }
+    var kept: f64 = 0;
+    for &w,i in dst.value {
+        if !mask[i] { w = 0; }
+        kept += w;
+    }
+    // A garment may allow only one distant link. Fall back to the nearest
+    // permitted segments when none of the local joints is selected.
+    if kept == 0 {
+        for s in nearby.shares { dst.value[s.joint] = s.weight; }
+        kept = total;
+    }
+    for &w in dst.value { w /= kept; }
+}
+
+struct StencilEdge { a: i64, b: i64, weight: f64 }
+
+// Weld only the smoothing graph, never the input mesh. Attribute splits at
+// an exact rest position share one stencil even with different neighbours.
+fn relax(fields: Field[>..]&, reports: const Report[:], rest: const Mesh&,
+         shape: const quad::Shape&, passes: i64, degenerate: i64&) -> const u8[:] {
+    if rest.faces.len == 0 || passes == 0 { return ""; }
+    var seen = dictionary<shell::Position,i64> {};
+    var index: i64[>..] = [];
+    var rates: f64[>..] = [];
+    var slots: i64[>..] = [];
+    let origin = rig::pin_vector(shape.origin);
+    let scale: f64 = shape.fore.height;
+    for p,i in rest.positions {
+        let key = shell::Position { p };
+        let existing = seen.get(key);
+        if existing { index.push(existing); }
+        else { seen.insert(key,i); index.push(i); }
+        let x = rig::pin_vector(p)-origin;
+        let leg = if x.z > 0 { shape.fore } else { shape.hind };
+        let floor = max(0.11,1.1*(leg.sole/scale));
+        rates.push(0.76*ease_band(x.y/scale,floor,floor+0.15));
+        slots.push(quadrant(x));
+    }
+    var edges: StencilEdge[>..] = [];
+    var sums: f64[>..] = [];
+    sums.resize(fields.len,0);
+    for f in rest.faces {
+        for id in [f.x,f.y,f.z] {
+            if id < 0 || id >= fields.len { return "invalid quadruped rest face index"; }
+        }
+        let point = rig::pin_vector(rest.positions[f.x]);
+        let ab = rig::pin_vector(rest.positions[f.y])-point;
+        let ac = rig::pin_vector(rest.positions[f.z])-point;
+        if length_sq(cross(ab,ac)) == 0 { degenerate++; continue; }
+        let ids = [index[f.x],index[f.y],index[f.z]];
+        for a,k in ids {
+            let b = ids[(k+1)%3];
+            if a == b || reports[a].status != Status.Projected || reports[b].status != Status.Projected { continue; }
+            let delta = rig::pin_vector(rest.positions[a])-rig::pin_vector(rest.positions[b]);
+            let span = max(length(delta)/scale,0.007);
+            let weight = 1/(span*sqrt(span));
+            edges.push(StencilEdge { a,b,weight });
+            sums[a] += weight;
+            sums[b] += weight;
+        }
+    }
+
+    var next: Field[>..] = [];
+    for step in passes {
+        next.clear();
+        next.resize(fields.len,Field {});
+        for e in edges {
+            for j in 25 {
+                next[e.a].value[j] += fields[e.b].value[j]*e.weight;
+                next[e.b].value[j] += fields[e.a].value[j]*e.weight;
+            }
+        }
+        for &field,i in fields {
+            if sums[i] == 0 || rates[i] == 0 { continue; }
+            var sum: f64 = 0;
+            for &w,j in field.value {
+                if j >= 9 && (j-9)/4 != slots[i] { continue; }
+                w += (next[i].value[j]/sums[i]-w)*rates[i];
+                sum += w;
+            }
+            for &w in field.value { w /= sum; }
+        }
+    }
+    for id,i in index { if i != id { fields[i] = fields[id]; } }
+    ""
+}
+
+// Ease the smallest surviving weight to zero when its rank changes, so
+// crossing a four-influence boundary does not create a crease on a seam.
+fn compact_field(mix: Blend&, field: const Field&, limit: i64) -> f64 {
+    var top: f64[5] = [0;5];
+    var total: f64 = 0;
+    for w in field.value {
+        total += w;
+        var candidate = w;
+        for &rank in top { if rank < candidate { swap(rank,candidate); } }
+    }
+    let cut = if top[0] > top[4] { top[4] } else { 0 };
+    // Drop negligible tails before converting the remaining shares to f32.
+    for w,id in field.value {
+        if w-cut > 1e-38 { mix.shares.push(Share { id as i32,w-cut }); }
+    }
+    var retained: f64 = 0;
+    for i in limit { retained += top[i]; }
+    if top[limit] == 0 { 0 } else { max(0.0,1-retained/total) }
+}
+
+// Scale the default warning distance with the animal, from kitten to horse.
+fn quadruped(dst: Binding&, actor: const rig::Skeleton&, ids: quad::Ids, shape: quad::Shape,
+             rest: const Mesh&) -> const u8[:] {
+    let limits = Settings { warn_distance:0.4*shape.fore.height };
+    quadruped(dst,actor,ids,shape,rest,limits)
+}
+
+// Fit rest vertices once. IDs and bind transforms come from quad::build.
+// A mask restricts the automatic fit. Edits can use appended helper joints.
+fn quadruped(dst: Binding&, actor: const rig::Skeleton&, ids: quad::Ids, shape: quad::Shape,
+             rest: const Mesh&, settings: Settings,
+             allow_joints: const i32[:] = [], corrections: const Correction[:] = [],
+             blend: f32 = 0.35, passes: i64 = 12) -> const u8[:] {
+    let count = actor.joints.len;
+    if count < 25 || count > 65536 || rest.positions.len == 0 { return "expected a quadruped and rest vertices"; }
+    if passes < 0 || passes > 64 { return "quadruped smoothing passes must lie between 0 and 64"; }
+    if !valid_settings(settings,count) || !(blend > 0 && blend <= 0.5) {
+        return "invalid quadruped weighting limits, inspection joint or blend width";
+    }
+    // Rebuild the measured bind independently of any animation or cached
+    // world transforms. Check rotation as well as length on the bent legs.
+    var bind = rig::Skeleton {};
+    let expected,issue = quad::build(bind,shape);
+    if issue != "" { return issue; }
+    if expected != ids || !quad::matches(actor,shape) { return "quadruped IDs or hierarchy do not match bind"; }
+    var points: double3[25] = [double3_0;25];
+    for &j,i in bind.joints {
+        let q = actor.joints[i].bind.rotation;
+        if q != j.bind.rotation && q != -j.bind.rotation { return "quadruped bind rotations do not match measurements"; }
+        points[i] = rig::pin_vector(j.world.translation);
+    }
+    var bones: Envelope[>..] = [];
+    animal_envelopes(bones,points,ids,shape,blend);
+    var fixes = dictionary<shell::Position,i64> {};
+    let error = prepare_envelopes(bones,fixes,count,rest,allow_joints,corrections);
+    if error != "" { return error; }
+    var mask: bool[25] = [false;25];
+    for bone in bones { mask[bone.joint] = true; }
+    var profiles: Field[>..] = [];
+    var reports: Report[>..] = [];
+    for p in rest.positions {
+        var record = Report {};
+        var nearby = Blend {};
+        let x = rig::pin_vector(p);
+        project_envelopes(nearby,record,bones[..],x,settings);
+        var field = Field {};
+        if record.status == Status.Projected { taper(field,x,points,shape,blend,mask,nearby); }
+        profiles.push(field);
+        reports.push(record);
+    }
+    var degenerate: i64 = 0;
+    let problem = relax(profiles,reports,rest,shape,passes,degenerate);
+    if problem != "" { return problem; }
+    clear_binding(dst);
+    dst.degenerate_faces = degenerate;
+    for p,i in rest.positions {
+        var record = reports[i];
+        var mix = Blend {};
+        let fix = fixes.get(shell::Position { p });
+        if fix {
+            record = Report { status:Status.Corrected };
+            accumulate(mix,corrections[fix].value,1.0);
+            add_sample(dst,record,mix,settings);
+        } else {
+            let discarded = compact_field(mix,profiles[i],settings.max_influences);
+            add_sample(dst,record,mix,settings);
+            dst.reports[i].dropped = discarded;
+        }
+    }
+    ""
+}

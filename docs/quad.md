@@ -79,10 +79,10 @@ Rebuild the rig and refit the mesh after editing dimensions.
 
 Use `ids.legs[i].root`, `.bend`, `.ankle` and `.foot` for these columns.
 The links point down local −Y. The standing bends are in the bind
-rotations. Fit a [weighted surface](rigging.md#animate-weighted-surfaces-and-rigid-props)
-to these world positions before applying any motion. A rigid claw or
-shoe can follow the same foot node. The solver leaves appended child
-joints in place and updates their world transforms.
+rotations. Fit the mesh to these world positions and
+[generate its skin weights](quad_weights.md) before applying any motion.
+A rigid claw or shoe can follow the same foot node. The solver leaves
+appended child joints in place and updates their world transforms.
 
 ## Place a contact
 

@@ -111,6 +111,7 @@ MODULES = {
     "scene_nodes": ("interchange", "add_node node_name node_extras find_node"),
     "weights": ("rigging", "Correction Settings Status Report Binding transfer"),
     "body_weights": ("body_weights", "biped"),
+    "quad_weights": ("quad_weights", "quadruped"),
     "skin_bind": ("skin", "Paint Settings Status Report Basis Pin Binding bind bytes"),
     "skin": ("skin", "Driver Change Target response sculpt deform"),
     "gait": ("gait", "Motion Foot Report walk trot pose transition"),
@@ -212,6 +213,8 @@ HINTS = {
                    "Pin the world orientation and check residual distance for unreachable goals.",
     "body::sample": "Seek a joint motor from rest at the first key. See rig/catch for muscle effort, velocity and torque "
                     "after an impact under load. The 240 Hz solve splits steps at keys, impulses and the requested time.",
+    "weights::quadruped": "Generate automatic skin weights for a cat, dog, horse or custom quadruped. "
+                          "Keep paws or hooves planted, smooth the torso, select joints and correct seam copies.",
     "weights::biped": "Generate automatic skin weights for a measured biped from rest positions. "
                       "Limit a garment to selected joints, correct seam copies together and inspect distant vertices.",
     "rig::attach": "Add a skinned mesh to existing logical joint nodes. Supply the rest mesh in model space, skin weights "

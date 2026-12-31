@@ -116,7 +116,9 @@ fn nearest(src: const Mesh&, tree: const Tree&, faces: const Facet[:],
 }
 
 struct Share { joint: i32, weight: f64 }
-struct Blend { shares: Share[..12] = [] }
+// One triangle contributes up to twelve joints. A quadruped can reach
+// nine central joints plus the four links in its own limb quadrant.
+struct Blend { shares: Share[..13] = [] }
 
 // The skinner accepts arbitrary positive totals. Normalize each source
 // record first so that a corner with larger raw values has no extra vote.

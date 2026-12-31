@@ -39,6 +39,7 @@ import .action;
 import .bvh;
 import .weights;
 import .body_weights;
+import .quad_weights;
 import .normal_bake;
 import .skin;
 import .gait;

@@ -5,12 +5,13 @@ import .weights;
 import .scene_skin;
 import dictionary;
 
-// Each envelope is owned by the joint rotating that link. The torso
-// also has crossbars between the hips and shoulders.
+// Both measured rigs project against the links in their bind poses.
+// Side and front select a limb quadrant. Torso joints can have crossbars.
 struct Envelope {
     joint: i32, a: double3, b: double3, radius: f64,
     side: i32 = 0, mid: f64 = 0,
     bar_l: double3 = double3_0, bar_r: double3 = double3_0,
+    front: i32 = 0, mid_z: f64 = 0,
 }
 
 fn segment2(p: double3, a: double3, b: double3) -> f64 {
@@ -88,13 +89,14 @@ fn envelopes(out: Envelope[>..]&, s: const rig::Skeleton&, ids: body::Ids, blend
     ""
 }
 
-fn project_biped(mix: Blend&, report: Report&, bones: const Envelope[:],
-                 p: double3, settings: const Settings&) {
+fn project_envelopes(mix: Blend&, report: Report&, bones: const Envelope[:],
+                     p: double3, settings: const Settings&) {
     var nearest: f64 = 1e100;
-    var squared: f64[17] = [1e100;17];
+    var squared: f64[25] = [1e100;25];
     for &bone,i in bones {
         // Keep the opposite leg or arm out even at a narrow trouser seam.
         if bone.side != 0 && (p.x-bone.mid)*bone.side <= 0 { continue; }
+        if bone.front != 0 && (p.z-bone.mid_z)*bone.front <= 0 { continue; }
         var d = segment2(p,bone.a,bone.b);
         if bone.bar_l != bone.bar_r { d = min(d,segment2(p,bone.bar_l,bone.bar_r)); }
         squared[i] = d;
@@ -107,7 +109,6 @@ fn project_biped(mix: Blend&, report: Report&, bones: const Envelope[:],
     report.status = Status.Projected;
     // Subtract the nearest squared distance. At a straight elbow this
     // cancels the sleeve radius and blends by distance along the arm.
-    // Up to five central joints and one arm and leg (three links each).
     for &bone,i in bones {
         let u = sqrt(squared[i]-nearest)/bone.radius;
         if u >= 1 { continue; }
@@ -131,35 +132,10 @@ fn biped(dst: Binding&, actor: const rig::Skeleton&, ids: body::Ids, rest: const
     var bones: Envelope[>..] = [];
     let problem = envelopes(bones,actor,ids,blend);
     if problem != "" { return problem; }
-    if allow_joints.len > 0 {
-        var selected: Envelope[>..] = [];
-        for id in allow_joints {
-            let before = selected.len;
-            for e in selected { if id == e.joint { return "duplicate allowed biped joint"; } }
-            for e in bones { if id == e.joint { selected.push(e); } }
-            if selected.len == before { return "unknown allowed biped joint"; }
-        }
-        bones.clear();
-        bones.append(selected);
-    }
-    for p in rest.positions { if !mesh_finite(p) { return "invalid biped rest position"; } }
     var fixes = dictionary<shell::Position,i64> {};
-    for &fix,i in corrections {
-        if fix.vertex < 0 || fix.vertex >= rest.positions.len || !valid(fix.value,count) {
-            return "invalid biped correction";
-        }
-        var normalized = rig::Weights {};
-        let issue = rig::bind_vertex(fix.value,count,normalized);
-        if issue != "" { return issue; }
-        if !fixes.insert(shell::Position { rest.positions[fix.vertex] },i) {
-            return "duplicate correction at the same rest position";
-        }
-    }
-    dst.weights.clear();
-    dst.reports.clear();
-    dst.warnings = 0;
-    dst.unmapped = 0;
-    dst.degenerate_faces = 0;
+    let issue = prepare_envelopes(bones,fixes,count,rest,allow_joints,corrections);
+    if issue != "" { return issue; }
+    clear_binding(dst);
     for p in rest.positions {
         var record = Report {};
         var mix = Blend {};
@@ -168,9 +144,47 @@ fn biped(dst: Binding&, actor: const rig::Skeleton&, ids: body::Ids, rest: const
             record.status = Status.Corrected;
             accumulate(mix,corrections[fix].value,1.0);
         } else {
-            project_biped(mix,record,bones[..],rig::pin_vector(p),settings);
+            project_envelopes(mix,record,bones[..],rig::pin_vector(p),settings);
         }
         add_sample(dst,record,mix,settings);
     }
     ""
+}
+
+// Prepare the entire selection and all manual edits before replacing a
+// previous binding. A single edit covers every copy of a split vertex.
+fn prepare_envelopes(bones: Envelope[>..]&, fixes: dictionary<shell::Position,i64>&, count: i64,
+                     rest: const Mesh&, allow_joints: const i32[:], corrections: const Correction[:]) -> const u8[:] {
+    if allow_joints.len > 0 {
+        var selected: Envelope[>..] = [];
+        for id in allow_joints {
+            let before = selected.len;
+            for e in selected { if id == e.joint { return "duplicate allowed joint"; } }
+            for e in bones { if id == e.joint { selected.push(e); } }
+            if selected.len == before { return "unknown allowed joint"; }
+        }
+        bones.clear();
+        bones.append(selected);
+    }
+    for p in rest.positions { if !mesh_finite(p) { return "invalid rest position"; } }
+    for &fix,i in corrections {
+        if fix.vertex < 0 || fix.vertex >= rest.positions.len || !valid(fix.value,count) {
+            return "invalid skin correction";
+        }
+        var normalized = rig::Weights {};
+        let issue = rig::bind_vertex(fix.value,count,normalized);
+        if issue != "" { return issue; }
+        if !fixes.insert(shell::Position { rest.positions[fix.vertex] },i) {
+            return "duplicate correction at the same rest position";
+        }
+    }
+    ""
+}
+
+fn clear_binding(dst: Binding&) {
+    dst.weights.clear();
+    dst.reports.clear();
+    dst.warnings = 0;
+    dst.unmapped = 0;
+    dst.degenerate_faces = 0;
 }
