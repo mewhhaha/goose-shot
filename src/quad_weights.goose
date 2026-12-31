@@ -105,7 +105,7 @@ fn valid_fit(f: const StrideFit&) -> bool {
     for band in [f.foot_band,f.trunk_band,f.inner_band] {
         if !(band.x >= 0 && band.y > band.x && is_finite(band.y)) { return false; }
     }
-    f.crease_height >= 0 && is_finite(f.crease_height) &&
+    f.crease_height >= 0 && is_finite(f.crease_height*f.crease_height) &&
     f.inner_width >= 0 && is_finite(f.inner_width) && is_finite(f.taper_offset)
 }
 
@@ -163,7 +163,9 @@ fn taper(dst: Field&, p: double3, j: const double3[:], shape: const quad::Shape&
             let width = blend/0.35;
             hi = bend_band(p,a,b,c,width*fit.bend_width*height);
             mid = bend_band(p,b,c,d,width*min(fit.ankle_width*height,1.08*leg.distal));
-            low = ease_band(x.y/height,fit.foot_band.x,fit.foot_band.y);
+            let custom = fit != (StrideFit {});
+            low = if custom { ease_band(x.y/height,fit.foot_band.x,fit.foot_band.y) }
+                  else { ease_band(x.y,0.033*height,0.215*height) };
             let fold = if fit.crease_height > 0 { fit.crease_height }
                        else if shape.hoof { 0.783 } else { 0.868 };
             let gap = max(0.0,fold-x.y/h);
@@ -173,15 +175,19 @@ fn taper(dst: Field&, p: double3, j: const double3[:], shape: const quad::Shape&
                 let fade = ease_band(x.y/h,fit.inner_band.x,fit.inner_band.y);
                 inside *= 1-fade*(1-ease_band(abs(side),0.0,fit.inner_width));
             }
-            let support = long_taper((x.y/h-fit.taper_offset)/fit.taper_scale);
+            let support = if custom { long_taper((x.y/h-fit.taper_offset)/fit.taper_scale) }
+                          else { long_taper(x.y/h) };
             influence = min(inside,support)*ease_band(abs(x.z)/height,fit.trunk_band.x,fit.trunk_band.y);
             // A low muzzle can sit over an elbow in the standing bind.
             // Keep the face and its rigid details together during a stride.
             influence *= 1-neck*head;
-            // Keep a shallow crease or a narrow trunk band from pulling
-            // a planted sole off its own foot.
-            let release = ease_band(x.y/height,0,min(0.033,fit.foot_band.y));
-            influence = 1-release*(1-influence);
+            // A custom crease or trunk band must not pull a planted
+            // sole off its foot. Preserve the old mid-body falloff on
+            // low vertices when no profile was supplied.
+            if custom && x.y < height*0.033 {
+                let release = ease_band(x.y/height,0,min(0.033,fit.foot_band.y));
+                influence = 1-release*(1-influence);
+            }
         } else {
             hi = bend_band(p,a,b,c,blend*min(0.48*h,1.4*min(leg.upper,leg.lower)));
             mid = bend_band(p,b,c,d,blend*min(0.32*h,1.3*min(leg.lower,leg.distal)));

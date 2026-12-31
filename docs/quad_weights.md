@@ -59,7 +59,9 @@ fn main() {
 ```
 
 With explicit settings, append `fit` after `true`. A custom fit requires
-`long_stride`. The two overloads accept the same values. Specify bands
+`long_stride`. Omitting the profile or passing `weights::StrideFit {}`
+preserves the original binding. A custom fit keeps each contact patch
+on its own foot, even with a wider trunk band. Specify bands
 as `double2 { start,end }` with a nonnegative start and a larger end.
 
 | Field | Default | What it controls |
@@ -72,7 +74,9 @@ as `double2 { start,end }` with a nonnegative start and a larger end.
 | `taper_offset`, `taper_scale` | 0, 1 | Shift and scale the transition up the leg. An offset of 0.1 moves it up one tenth of the leg height. A smaller scale shortens the transition. |
 
 Widths, gain and scale must be positive, except for the optional inner
-width. Use finite values. Invalid input leaves the old binding intact.
+width. Use finite values. The bend widths, gain, taper scale and crease
+height must also have finite squares. Invalid input leaves the old
+binding intact.
 
 ## Bend a boot with the front paw
 
