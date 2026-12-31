@@ -86,6 +86,29 @@ fn quadrant(p: double3) -> i64 {
     (if p.z > 0 { 0 } else { 2 })+(if p.x > 0 { 0 } else { 1 })
 }
 
+// Tune a long-stride skin in rest space. Lengths are fractions of
+// shoulder height, except the vertical taper and crease heights which
+// follow each limb's own height. Zero crease height selects the preset.
+struct StrideFit {
+    bend_width: f64 = 0.29, ankle_width: f64 = 0.245,
+    foot_band: double2 = double2 { 0.033,0.215 },
+    trunk_band: double2 = double2 { 0.016,0.40 },
+    crease_height: f64 = 0, crease_gain: f64 = 1.825,
+    inner_width: f64 = 0, inner_band: double2 = double2 { 0.38,0.64 },
+    taper_offset: f64 = 0, taper_scale: f64 = 1,
+}
+
+fn valid_fit(f: const StrideFit&) -> bool {
+    for width in [f.bend_width,f.ankle_width,f.crease_gain,f.taper_scale] {
+        if !(width > 0 && width*width > 0 && is_finite(width*width)) { return false; }
+    }
+    for band in [f.foot_band,f.trunk_band,f.inner_band] {
+        if !(band.x >= 0 && band.y > band.x && is_finite(band.y)) { return false; }
+    }
+    f.crease_height >= 0 && is_finite(f.crease_height) &&
+    f.inner_width >= 0 && is_finite(f.inner_width) && is_finite(f.taper_offset)
+}
+
 // A constant middle gradient with a gentle start and end. A cubic
 // smoothstep concentrates too much stretch at the middle of a long leg.
 fn long_taper(t: f64) -> f64 {
@@ -97,7 +120,8 @@ fn long_taper(t: f64) -> f64 {
 }
 
 fn taper(dst: Field&, p: double3, j: const double3[:], shape: const quad::Shape&,
-         blend: f64, mask: const bool[:], nearby: const Blend&, long_stride: bool) {
+         blend: f64, mask: const bool[:], nearby: const Blend&, long_stride: bool,
+         fit: const StrideFit&) {
     let ids = quad::Ids {};
     let x = p-rig::pin_vector(shape.origin);
     let extent = abs(x.z)/shape.length;
@@ -137,17 +161,27 @@ fn taper(dst: Field&, p: double3, j: const double3[:], shape: const quad::Shape&
             // Spread rotation along its length. Fade to torso support
             // at the inner crease without leaking into the opposite leg.
             let width = blend/0.35;
-            hi = bend_band(p,a,b,c,width*0.29*height);
-            mid = bend_band(p,b,c,d,width*min(0.245*height,1.08*leg.distal));
-            low = ease_band(x.y,0.033*height,0.215*height);
-            let fold = if shape.hoof { 0.783 } else { 0.868 };
+            hi = bend_band(p,a,b,c,width*fit.bend_width*height);
+            mid = bend_band(p,b,c,d,width*min(fit.ankle_width*height,1.08*leg.distal));
+            low = ease_band(x.y/height,fit.foot_band.x,fit.foot_band.y);
+            let fold = if fit.crease_height > 0 { fit.crease_height }
+                       else if shape.hoof { 0.783 } else { 0.868 };
             let gap = max(0.0,fold-x.y/h);
             let side = x.x/height;
-            let inside = 1.825*sqrt(side*side+gap*gap);
-            influence = min(inside,long_taper(x.y/h))*ease_band(abs(x.z)/height,0.016,0.40);
+            var inside = fit.crease_gain*sqrt(side*side+gap*gap);
+            if fit.inner_width > 0 {
+                let fade = ease_band(x.y/h,fit.inner_band.x,fit.inner_band.y);
+                inside *= 1-fade*(1-ease_band(abs(side),0.0,fit.inner_width));
+            }
+            let support = long_taper((x.y/h-fit.taper_offset)/fit.taper_scale);
+            influence = min(inside,support)*ease_band(abs(x.z)/height,fit.trunk_band.x,fit.trunk_band.y);
             // A low muzzle can sit over an elbow in the standing bind.
             // Keep the face and its rigid details together during a stride.
             influence *= 1-neck*head;
+            // Keep a shallow crease or a narrow trunk band from pulling
+            // a planted sole off its own foot.
+            let release = ease_band(x.y/height,0,min(0.033,fit.foot_band.y));
+            influence = 1-release*(1-influence);
         } else {
             hi = bend_band(p,a,b,c,blend*min(0.48*h,1.4*min(leg.upper,leg.lower)));
             mid = bend_band(p,b,c,d,blend*min(0.32*h,1.3*min(leg.lower,leg.distal)));
@@ -300,9 +334,10 @@ fn compact_field(mix: Blend&, field: const Field&, limit: i64) -> f64 {
 
 // Scale the default warning distance with the animal, from kitten to horse.
 fn quadruped(dst: Binding&, actor: const rig::Skeleton&, ids: quad::Ids, shape: quad::Shape,
-             rest: const Mesh&, long_stride: bool = false) -> const u8[:] {
+             rest: const Mesh&, long_stride: bool = false,
+             fit: StrideFit = StrideFit {}) -> const u8[:] {
     let limits = Settings { warn_distance:0.4*shape.fore.height };
-    quadruped(dst,actor,ids,shape,rest,limits,[],[],0.35,if long_stride { 16 } else { 12 },long_stride)
+    quadruped(dst,actor,ids,shape,rest,limits,[],[],0.35,if long_stride { 16 } else { 12 },long_stride,fit)
 }
 
 // Fit rest vertices once. IDs and bind transforms come from quad::build.
@@ -310,10 +345,14 @@ fn quadruped(dst: Binding&, actor: const rig::Skeleton&, ids: quad::Ids, shape: 
 fn quadruped(dst: Binding&, actor: const rig::Skeleton&, ids: quad::Ids, shape: quad::Shape,
              rest: const Mesh&, settings: Settings,
              allow_joints: const i32[:] = [], corrections: const Correction[:] = [],
-             blend: f32 = 0.35, passes: i64 = 12, long_stride: bool = false) -> const u8[:] {
+             blend: f32 = 0.35, passes: i64 = 12, long_stride: bool = false,
+             fit: StrideFit = StrideFit {}) -> const u8[:] {
     let count = actor.joints.len;
     if count < 25 || count > 65536 || rest.positions.len == 0 { return "expected a quadruped and rest vertices"; }
     if passes < 0 || passes > 64 { return "quadruped smoothing passes must lie between 0 and 64"; }
+    if !valid_fit(fit) || (!long_stride && fit != (StrideFit {})) {
+        return "expected a valid leg profile with long_stride enabled";
+    }
     if !valid_settings(settings,count) || !(blend > 0 && blend <= 0.5) {
         return "invalid quadruped weighting limits, inspection joint or blend width";
     }
@@ -344,7 +383,7 @@ fn quadruped(dst: Binding&, actor: const rig::Skeleton&, ids: quad::Ids, shape: 
         let x = rig::pin_vector(p);
         project_envelopes(nearby,record,bones[..],x,settings);
         var field = Field {};
-        if record.status == Status.Projected { taper(field,x,points,shape,blend,mask,nearby,long_stride); }
+        if record.status == Status.Projected { taper(field,x,points,shape,blend,mask,nearby,long_stride,fit); }
         profiles.push(field);
         reports.push(record);
     }

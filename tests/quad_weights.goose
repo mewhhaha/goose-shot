@@ -65,6 +65,18 @@ fn sample(shape: quad::Shape) {
     assert(share(data.weights[22],ids.pelvis) > 0.9);
     for id,i in ids.tail { assert(share(data.weights[23+i],id) > 0.8); }
 
+    // The leg widths, origin and scale differ across the four samples.
+    // Even a weak inner crease must keep each contact patch rigid.
+    var fitted = weights::Binding {};
+    let fit = weights::StrideFit { bend_width:0.21,ankle_width:0.13,
+        crease_gain:0.63,inner_width:0.124,taper_offset:0.324,taper_scale:0.673 };
+    assert(weights::quadruped(fitted,actor,ids,shape,mesh,true,fit) == "");
+    assert(fitted.unmapped == 0);
+    for w,i in fitted.weights { check(w,mesh.positions[i]-shape.origin); }
+    for limb,i in ids.legs {
+        assert(share(fitted.weights[i*5+1],limb.foot) == 1);
+        for link in fitted.weights[i*5+4].links { assert(link.joint < 9 || link.weight < 0.002); }
+    }
     let result = quad::plant(actor,ids,shape,0,quad::neutral(shape,0)+v(0,0.08,0.13)*h);
     assert(result.message == "");
     actor.joints[ids.head].delta.rotation = spin(v(0,1,0),0.7);
@@ -103,6 +115,12 @@ fn seams() {
     assert(fast.weights == explicit.weights && fast.weights != data.weights);
     assert(fast.weights[0] == fast.weights[3] && fast.reports[0] == fast.reports[3]);
     for w,i in fast.weights { check(w,m.positions[i]); }
+    let slim = weights::StrideFit { inner_width:0.19,trunk_band:double2 { 0.046,0.41 } };
+    var tuned = weights::Binding {};
+    assert(weights::quadruped(tuned,actor,ids,shape,m,true,slim) == "");
+    assert(weights::quadruped(explicit,actor,ids,shape,m,settings,[],[],0.35,16,true,slim) == "");
+    assert(explicit.weights == tuned.weights && tuned.weights != fast.weights);
+    assert(tuned.weights[0] == tuned.weights[3] && tuned.reports[0] == tuned.reports[3]);
     m.faces.push(int3 { 0,3,6 });
     var flat = weights::Binding {};
     assert(weights::quadruped(flat,actor,ids,shape,m,settings) == "");
@@ -129,6 +147,15 @@ fn seams() {
     let old = data.weights[0];
     let saved = data.reports[4];
     let nan = binary::f32_of_bits(0x7fc00000);
+    assert(weights::quadruped(data,actor,ids,shape,m,false,slim) != "");
+    for bad in [weights::StrideFit { bend_width:0 },weights::StrideFit { ankle_width:-0.01 },
+                weights::StrideFit { crease_gain:nan },weights::StrideFit { crease_height:-1 },
+                weights::StrideFit { inner_width:-0.1 },weights::StrideFit { taper_scale:0 },
+                weights::StrideFit { taper_offset:nan },weights::StrideFit { foot_band:double2 { 0.1,0.1 } },
+                weights::StrideFit { inner_band:double2 { 0.6,0.2 } },
+                weights::StrideFit { trunk_band:double2 { 0,nan } }] {
+        assert(weights::quadruped(data,actor,ids,shape,m,true,bad) != "");
+    }
     for bad in [weights::Settings { inspect_joint:26 },weights::Settings { max_influences:0 },
                 weights::Settings { max_distance:-1 },weights::Settings { warn_distance:nan }] {
         assert(weights::quadruped(data,actor,ids,shape,m,bad) != "");
