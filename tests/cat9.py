@@ -32,7 +32,8 @@ def compare(report):
             width = s["withers_x"] - s["rump_x"]
             length = math.hypot(width, s["withers_y"]-s["rump_y"])
             rise = .5*(s["withers_y"]+s["rump_y"]) - s["mid_y"]
-            target.update(arch=rise*width/length/h, span=(s["toe_right"]-s["toe_left"])/h)
+            target.update(arch=rise*width/length/h, span=(s["toe_right"]-s["toe_left"])/h,
+                          rump_rise=(s["withers_y"]-s["rump_y"])/h)
         for field, value in target.items():
             rows.append(dict(image=image, key=pose["key"], field=field, source_h=round(value, 4),
                              skin_h=pose[field], delta_h=round(pose[field]-value, 4)))
@@ -40,7 +41,7 @@ def compare(report):
 
 
 def summary(rows):
-    for field in ("tail_drop", "tail_reach", "arch", "span"):
+    for field in ("tail_drop", "tail_reach", "arch", "span", "rump_rise"):
         errors = [abs(row["delta_h"]) for row in rows if row["field"] == field]
         yield field, len(errors), statistics.mean(errors), max(errors)
 
