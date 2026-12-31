@@ -5,20 +5,32 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 dest=build/footfall-clips
 case "${1:-}" in
-    dog) animal=0; poster=45 ;;
-    cat) animal=1; poster=43 ;;
-    horse) animal=2; poster=173 ;;
-    *) echo "Usage: ./scripts/footfall-clips {dog|cat|horse} [--poster]" >&2; exit 2 ;;
+    dog) animal=0; poster=45; reach=8 ;;
+    cat) animal=1; poster=43; reach=9 ;;
+    horse) animal=2; poster=173; reach=11 ;;
+    *) echo "Usage: ./scripts/footfall-clips {dog|cat|horse} [--gallop] [--poster]" >&2; exit 2 ;;
 esac
 mkdir -p "$dest"
+name=footfall-$1
+shift
+mode=()
+shutter=145
+if [[ ${1:-} == --gallop ]]; then
+    shift
+    name+=-gallop
+    mode=(--set gait=3 --set view=0)
+    if (( animal == 1 )); then mode+=(--set lead_left=1); fi
+    poster=$reach
+    shutter=72
+fi
 still=0
-if [[ $# == 2 && $2 == --poster ]]; then
-    output=$dest/footfall-$1.png
+if [[ $# == 1 && $1 == --poster ]]; then
+    output=$dest/$name.png
     still=1
-elif [[ $# == 1 ]]; then
-    output=$dest/footfall-$1.mp4
+elif [[ $# == 0 ]]; then
+    output=$dest/$name.mp4
 else
-    echo "Expected a model name and optional --poster" >&2
+    echo "Expected an animal followed by optional --gallop and --poster" >&2
     exit 2
 fi
 if [[ -e "$output" ]]; then
@@ -28,8 +40,8 @@ fi
 stage=$(mktemp -d "$dest/.render.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 ./scripts/build examples/rig/footfall.goose "$stage/film"
-render=("$stage/film" --allow-files . --allow-fork -- --set "animal=$animal" --size 896x504
-        --bounces 1 --spp 5 --temporal 2 --shutter 145 --jobs "${SHOT_JOBS:-4}")
+render=("$stage/film" --allow-files . --allow-fork -- --set "animal=$animal" "${mode[@]}" --size 896x504
+        --bounces 1 --spp 5 --temporal 2 --shutter "$shutter" --jobs "${SHOT_JOBS:-4}")
 if (( still )); then
     "${render[@]}" --at "f$poster" --still "$stage/poster.png"
     ln "$stage/poster.png" "$output"

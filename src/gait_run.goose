@@ -45,14 +45,14 @@ fn stroke(fore: bool, hoof: bool, u: f32, half: f32, speed: f32) -> float3 {
         [start,v(0.71,0.238,-0.58),v(1.05,0.238,-0.44),v(1.07,0.244,-0.309),
          v(0.89,0.286,-0.081),v(0.63,0.288,0.212),v(0.33,0.226,0.516),v(-0.02,0.123,0.656),end]
     } else if fore {
-        [start,v(0.78,0.302,-0.936),v(1.15,0.385,-1.007),v(1.17,0.352,-0.600),
+        [start,v(0.78,0.32,-0.992),v(1.15,0.406,-1.102),v(1.17,0.353,-0.712),
          v(0.79,0.299,0.104),v(0.26,0.324,0.62),v(0.086,0.328,0.956),v(-0.09,0.216,0.889),end]
     } else if hoof {
         [start,v(0.58,0.169,-0.646),v(0.80,0.270,-0.613),v(0.72,0.270,-0.345),
          v(0.52,0.245,0.016),v(0.274,0.244,0.313),v(0.02,0.269,0.499),v(-0.109,0.163,0.575),end]
     } else {
         [start,v(0.73,0.265,-0.845),v(1.04,0.381,-0.928),v(0.71,0.326,-0.721),
-         v(0.54,0.311,-0.243),v(0.19,0.279,0.37),v(-0.08,0.311,0.920),v(-0.214,0.341,0.974),end]
+         v(0.54,0.311,-0.243),v(0.19,0.287,0.431),v(-0.08,0.325,0.934),v(-0.214,0.350,0.981),end]
     };
     // Match the exact backwards velocity relative to the body at each
     // boundary. A stationary foot leaves the ground with zero world speed.
@@ -100,7 +100,7 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
         stroke.z *= 1-arc*arc*(3-2*arc)*(0.106+0.099*close*close*(3-2*close));
     }
     let reach = if fore { -stroke.z } else { stroke.z };
-    let across = clamp((reach-(if dog { -0.20 } else { 0.18 }))*3,0,1);
+    let across = clamp((reach-(if dog { -0.20 } else { 0.038 }))*3,0,1);
     let clear = across*across*(3-2*across);
     let angle = trig::sin(PI*u);
     let width: f32 = if dog { if fore { -0.007 } else { 0.069 } }
@@ -110,7 +110,7 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     // Draw the last recovering paw in under the sternum as the hock
     // sweeps past it. The opposite paw has already swung forwards.
     if dog && fore && leading {
-        let tuck = clamp(1-abs(u-0.205)/0.139,0,1);
+        let tuck = clamp(min((u-0.115)/0.086,(0.356-u)/0.093),0,1);
         out -= side*0.064*tuck*tuck*(3-2*tuck);
     }
     let turn = quad::pitch(stroke.x);

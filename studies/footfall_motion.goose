@@ -43,15 +43,20 @@ fn expression(take: Take&, kind: i64, t: f32) {
 // animal notice the camera and turn back to the trail. The look affects
 // only the head and the tail, leaving the planted chains untouched.
 fn perform(actor: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, kind: i64,
-           mode: i64, t: f32, effort: gait::Effort) -> Take {
+           mode: i64, t: f32, effort: gait::Effort, lead_left: bool = false) -> Take {
     let walk = gait::walk(shape);
     let trot = gait::trot(shape);
-    let report = if mode == 0 { gait::transition(actor,ids,shape,t,walk,trot,1.3,1.25) }
+    let report = if mode == 3 { gait::run(actor,ids,shape,t,gait::gallop(shape,lead_left)) }
+                 else if mode == 0 { gait::transition(actor,ids,shape,t,walk,trot,1.3,1.25) }
                  else { gait::pose(actor,ids,shape,t,if mode == 1 { walk } else { trot }) };
     if report.message != "" { return Take { report,gait::Reaction { report.message } }; }
     let hit = gait::absorb(actor,ids,shape,report,t,effort);
     var take = Take { report,hit };
     if hit.message != "" { return take; }
+    if mode == 3 {
+        expression(take,kind,t);
+        return take;
+    }
     let look = fade(t,0.12,0.69)*fade(t,1.56,0.97);
     let extent = if kind == HORSE { 0.162 } else if kind == DOG { 0.391 } else { 0.329 };
     let glance = mul(yaw(-extent*look),roll(0.112*look));

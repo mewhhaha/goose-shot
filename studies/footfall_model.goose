@@ -210,17 +210,27 @@ fn whiskers(s: Scene&, head: i64, c: Palette) {
 }
 
 fn mane(s: Scene&, head: i64, neck: i32, h: f32, c: Palette, take: const Take&) {
-    // Layer short, curved locks along the crest, rooted in neck space.
+    // Keep an unbroken crest under the swept locks even when the neck
+    // reaches forward and the head counter-rotates.
     var hair = Mesh {};
-    for j in 9 {
-        let f: f32 = j/8.0;
-        let root0 = lerp(v(0,0.518,0.259),v(0,0.097,-0.134),f);
+    var crest: SweepPoint[>..] = [];
+    for i in 17 {
+        let t: f32 = i/16.0;
+        let root0 = lerp(v(0,0.489,0.288),v(0,0.05,-0.091),t);
+        crest.push(SweepPoint { root0,0.07+0.038*trig::sin(PI*t) });
+    }
+    sweep(hair,crest,20,true);
+    for j in 10 {
+        let f: f32 = j/9.0;
+        let root0 = lerp(v(0,0.514,0.254),v(0,0.097,-0.134),f);
+        let variation = trig::sin(2.35*(j as f32));
         var points: SweepPoint[>..] = [];
         for i in 14 {
             let t: f32 = i/13.0;
-            let x = -0.179*sq(t);
-            let p = root0+v(x,0.103*trig::sin(t*3.21)-0.113*t*t,-0.208*t+0.095*t*t);
-            points.push(SweepPoint { p,(0.068-0.057*t*t)*(1-0.23*f) });
+            let x = -(0.176+0.011*variation)*sq(t);
+            let lift = (0.104+0.009*variation)*trig::sin(t*3.21)-(0.12+0.026*variation)*t*t;
+            let p = root0+v(x,lift,-0.217*t+(0.076+0.017*variation)*t*t);
+            points.push(SweepPoint { p,(0.069-0.065*t*t)*(1-0.21*f) });
         }
         sweep(hair,points,12,true);
     }

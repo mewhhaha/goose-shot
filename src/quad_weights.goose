@@ -86,8 +86,18 @@ fn quadrant(p: double3) -> i64 {
     (if p.z > 0 { 0 } else { 2 })+(if p.x < 0 { 0 } else { 1 })
 }
 
+// A constant middle gradient with a gentle start and end. A cubic
+// smoothstep concentrates too much stretch at the middle of a long leg.
+fn long_taper(t: f64) -> f64 {
+    let c = 0.32;
+    let u = clamp((t-0.035)/(1.26-0.035),0.0,1.0);
+    if u < c { return 1-u*u/(2*c*(1-c)); }
+    if u > 1-c { return (1-u)*(1-u)/(2*c*(1-c)); }
+    (1-u-0.5*c)/(1-c)
+}
+
 fn taper(dst: Field&, p: double3, j: const double3[:], shape: const quad::Shape&,
-         blend: f64, mask: const bool[:], nearby: const Blend&) {
+         blend: f64, mask: const bool[:], nearby: const Blend&, long_stride: bool) {
     let ids = quad::Ids {};
     let x = p-rig::pin_vector(shape.origin);
     let extent = abs(x.z)/shape.length;
@@ -98,8 +108,11 @@ fn taper(dst: Field&, p: double3, j: const double3[:], shape: const quad::Shape&
     var head = ease_band(u,0.28,0.8);
     // Let the muzzle droop without pulling the lip back towards the neck.
     let forward = (p.z-j[ids.head].z)/shape.fore.height;
-    neck = max(neck,ease_band(forward,-0.15,-0.04));
-    head = max(head,ease_band(forward,-0.11,0.06));
+    let height: f64 = shape.fore.height;
+    let chin = if long_stride { ease_band(x.y/height,0.77,0.94) } else { 1.0 };
+    let throat = if !long_stride { 0.0 } else if shape.hoof { 0.18 } else { 0.085 };
+    neck = max(neck,chin*ease_band(forward,-0.15-throat,-0.04+throat));
+    head = max(head,chin*ease_band(forward,-0.11-throat,0.06+throat));
     neck *= ease_band(x.z/shape.length,0.03,0.41);
     dst.value[if x.z > 0 { ids.chest } else { ids.pelvis }] = trunk*(1-neck);
     dst.value[ids.spine] = (1-trunk)*(1-neck);
@@ -115,20 +128,42 @@ fn taper(dst: Field&, p: double3, j: const double3[:], shape: const quad::Shape&
         let c = j[limb.ankle];
         let d = j[limb.foot];
         let h: f64 = leg.height;
-        let hi = bend_band(p,a,b,c,blend*min(0.48*h,1.4*min(leg.upper,leg.lower)));
-        let mid = bend_band(p,b,c,d,blend*min(0.32*h,1.3*min(leg.lower,leg.distal)));
-        let sole = if leg.sole > 0 { leg.sole } else { 0.04*h };
-        let low = ease_band(x.y,1.1*leg.sole,leg.sole+sole);
-        // Keep the ribcage still at the midline. Raise the transition
-        // towards the shoulder or hip as the surface curves outwards.
-        let outer = ease_band(abs(x.x)/leg.width,0.05,1.25);
-        let along = ease_band(extent,0.03,0.30);
-        let start = max(0.365,1.1*(leg.sole/h));
-        let end = max(start+0.1,0.644+outer*along*0.407);
-        var influence = 1-ease_band(x.y/h,start,end);
-        // Keep some ribcage support at the foreleg as a loaded shoulder
-        // folds back over the elbow. Do not soften the planted sole.
-        if index < 2 { influence *= 1-0.38*low*ease_band(x.y/h,0.28,0.625); }
+        var hi: f64 = 0;
+        var mid: f64 = 0;
+        var low: f64 = 0;
+        var influence: f64 = 0;
+        if long_stride {
+            // A limb can pass almost horizontally under the chest.
+            // Spread rotation along its length. Fade to torso support
+            // at the inner crease without leaking into the opposite leg.
+            let width = blend/0.35;
+            hi = bend_band(p,a,b,c,width*0.29*height);
+            mid = bend_band(p,b,c,d,width*min(0.245*height,1.08*leg.distal));
+            low = ease_band(x.y,0.033*height,0.215*height);
+            let fold = if shape.hoof { 0.783 } else { 0.868 };
+            let gap = max(0.0,fold-x.y/h);
+            let side = x.x/height;
+            let inside = 1.825*sqrt(side*side+gap*gap);
+            influence = min(inside,long_taper(x.y/h))*ease_band(abs(x.z)/height,0.016,0.40);
+            // A low muzzle can sit over an elbow in the standing bind.
+            // Keep the face and its rigid details together during a stride.
+            influence *= 1-neck*head;
+        } else {
+            hi = bend_band(p,a,b,c,blend*min(0.48*h,1.4*min(leg.upper,leg.lower)));
+            mid = bend_band(p,b,c,d,blend*min(0.32*h,1.3*min(leg.lower,leg.distal)));
+            let sole = if leg.sole > 0 { leg.sole } else { 0.04*h };
+            low = ease_band(x.y,1.1*leg.sole,leg.sole+sole);
+            // Keep the ribcage still at the midline. Raise the transition
+            // towards the shoulder or hip as the surface curves outwards.
+            let outer = ease_band(abs(x.x)/leg.width,0.05,1.25);
+            let along = ease_band(extent,0.03,0.30);
+            let start = max(0.365,1.1*(leg.sole/h));
+            let end = max(start+0.1,0.644+outer*along*0.407);
+            influence = 1-ease_band(x.y/h,start,end);
+            // Keep some ribcage support at the foreleg as a loaded shoulder
+            // folds back over the elbow. Do not soften the planted sole.
+            if index < 2 { influence *= 1-0.38*low*ease_band(x.y/h,0.28,0.625); }
+        }
         for k in 5 { dst.value[k] *= 1-influence; }
         dst.value[limb.root] = hi*mid*low*influence;
         dst.value[limb.bend] = (1-hi)*mid*low*influence;
@@ -144,9 +179,17 @@ fn taper(dst: Field&, p: double3, j: const double3[:], shape: const quad::Shape&
         total += s.weight;
         if s.joint >= 5 && s.joint <= 8 { tail += s.weight; }
     }
-    for &w in dst.value { w *= total-tail; }
+    var gate: f64 = 1;
+    if long_stride {
+        // Separate low tails from nearby haunches. A high tail can
+        // curve forward above the rump.
+        let back = (j[ids.pelvis].z-p.z)/height;
+        gate = if shape.hoof { ease_band(back,0.185,0.335) } else { ease_band(back,0.16,0.37) };
+        gate = max(gate,ease_band(x.y/height,1.14,1.28));
+    }
+    for &w in dst.value { w *= total-tail*gate; }
     for s in nearby.shares {
-        if s.joint >= 5 && s.joint <= 8 { dst.value[s.joint] = s.weight; }
+        if s.joint >= 5 && s.joint <= 8 { dst.value[s.joint] = s.weight*gate; }
     }
     var kept: f64 = 0;
     for &w,i in dst.value {
@@ -257,9 +300,9 @@ fn compact_field(mix: Blend&, field: const Field&, limit: i64) -> f64 {
 
 // Scale the default warning distance with the animal, from kitten to horse.
 fn quadruped(dst: Binding&, actor: const rig::Skeleton&, ids: quad::Ids, shape: quad::Shape,
-             rest: const Mesh&) -> const u8[:] {
+             rest: const Mesh&, long_stride: bool = false) -> const u8[:] {
     let limits = Settings { warn_distance:0.4*shape.fore.height };
-    quadruped(dst,actor,ids,shape,rest,limits)
+    quadruped(dst,actor,ids,shape,rest,limits,[],[],0.35,if long_stride { 16 } else { 12 },long_stride)
 }
 
 // Fit rest vertices once. IDs and bind transforms come from quad::build.
@@ -267,7 +310,7 @@ fn quadruped(dst: Binding&, actor: const rig::Skeleton&, ids: quad::Ids, shape: 
 fn quadruped(dst: Binding&, actor: const rig::Skeleton&, ids: quad::Ids, shape: quad::Shape,
              rest: const Mesh&, settings: Settings,
              allow_joints: const i32[:] = [], corrections: const Correction[:] = [],
-             blend: f32 = 0.35, passes: i64 = 12) -> const u8[:] {
+             blend: f32 = 0.35, passes: i64 = 12, long_stride: bool = false) -> const u8[:] {
     let count = actor.joints.len;
     if count < 25 || count > 65536 || rest.positions.len == 0 { return "expected a quadruped and rest vertices"; }
     if passes < 0 || passes > 64 { return "quadruped smoothing passes must lie between 0 and 64"; }
@@ -301,7 +344,7 @@ fn quadruped(dst: Binding&, actor: const rig::Skeleton&, ids: quad::Ids, shape: 
         let x = rig::pin_vector(p);
         project_envelopes(nearby,record,bones[..],x,settings);
         var field = Field {};
-        if record.status == Status.Projected { taper(field,x,points,shape,blend,mask,nearby); }
+        if record.status == Status.Projected { taper(field,x,points,shape,blend,mask,nearby,long_stride); }
         profiles.push(field);
         reports.push(record);
     }

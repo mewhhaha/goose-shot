@@ -101,8 +101,8 @@ muscle geometry and a way to sample the motion without rendering.
 
 Use `./goose-shot recipes animate-quadruped --json` to create
 [Footfall](footfall.md) in a fresh project. The commands make a cat
-contact sheet, check the horse's framing and export a four-second
-animation in metres with one 25-joint skin. In the last command, check
+contact sheet, check the horse at three points in a gallop and export
+a four-second left-lead run in metres with one 25-joint skin. In the last command, check
 the default dog's `Nose` from frame 90 to frame 98. With `strength=0.4`
 and `impact=0.8`, the dip exceeds 10 draft pixels. Change only the
 impact to 0 or the strength to 1.8. Both controls should now move less
@@ -110,7 +110,9 @@ than 3 px and fail that threshold with exit 3.
 
 For a custom animal, edit [measurements](quad.md) in the standing
 bind, generate [starter weights](quad_weights.md) once and check
-[`gait::transition`](gait.md) at footfall boundaries. Use
+[`gait::transition`](gait.md) or [`gait::run`](gallop.md) at footfall
+boundaries. On the running horse, compare the support at frame 11
+with the gathered flight at frame 22. Use
 `Reaction.feet[i].residual` after a hit to check the actual contact.
 
 ## Set up the project

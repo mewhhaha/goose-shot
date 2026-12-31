@@ -252,7 +252,20 @@ fn smooth(m: Mesh&) {
             if pin { p.y = 0; }
         }
     }
-    recompute_normals(m);
+}
+
+// Raise the folds under the shoulder blade and haunch to expose more
+// of the upper limb. Leave the soles, head and brush where they were.
+fn tuck(p: float3, kind: i64) -> float3 {
+    let up = min((p.y-0.07)/0.55,(1.18-p.y)/0.56);
+    let inside = 1-fade(abs(p.x),0.045,0.47);
+    let end = if p.z < 0 { 0.68 } else { 0.5 };
+    let body = 1-fade(abs(p.z),end,0.98);
+    let ribs = if kind == DOG { 0.71 } else { 0.58 };
+    let span = if kind == DOG { 0.315 } else { 0.49 };
+    let hold = ribs+(1-ribs)*fade(abs(p.z),0,span);
+    let rise = if kind == HORSE { 0.16 } else { 0.213 };
+    p+v(0,rise*clamp(up,0,1)*inside*body*hold,0)
 }
 
 fn sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&, shape: quad::Shape, ids: quad::Ids, kind: i64) {
@@ -263,9 +276,10 @@ fn sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&, sha
     for &p in m.positions {
         let c = coat(p,a);
         m.colors.push(float4 { c.x,c.y,c.z,1 });
-        p = shape.origin+p*shape.fore.height;
+        p = shape.origin+tuck(p,kind)*shape.fore.height;
     }
-    let problem = weights::quadruped(binding,actor,ids,shape,m);
+    recompute_normals(m);
+    let problem = weights::quadruped(binding,actor,ids,shape,m,true);
     if problem != "" { fail(problem); }
     assert(binding.unmapped == 0);
 }

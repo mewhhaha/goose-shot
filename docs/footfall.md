@@ -1,7 +1,8 @@
 # Footfall
 
 A dog, a cat and a horse take four seconds to walk, glance over and break
-into a trot. All three use the same 25 joint names. The legs have different
+into a trot. Set `gait=3` for a [gallop on either lead](gallop.md).
+All three use the same 25 joint names. The legs have different
 lengths, bending limits and timing. Try a new animal by starting with the
 nearest skeleton and changing its measurements.
 
@@ -16,6 +17,8 @@ nearest skeleton and changing its measurements.
 ```sh
 ./goose-shot rig/footfall --set animal=1 --at f43 --still build/tabby.png
 ./goose-shot rig/footfall --set animal=2 --set stage=0 --export-animation build/horse.glb
+./goose-shot rig/footfall --set animal=2 --set gait=3 --set lead_left=1 --set stage=0 --export-animation build/horse-run.glb
+./goose-shot rig/footfall --set gait=3 --set view=0 --at f0,f4,f8,f12,f16 --draft --atlas build/dog-run.png --columns 5
 ./goose-shot rig/footfall --set gait=2 --set impact=0.8 --set strength=0.4 --at f90,f94,f98,f110 --draft --atlas build/dip.png --columns 4
 ```
 
@@ -31,7 +34,8 @@ code. Applying both motions will double the forward travel.
 | Control | Default | Effect |
 | --- | ---: | --- |
 | `animal` | 0 | Choose 0 for dog, 1 for cat or 2 for horse. |
-| `gait` | 0 | Choose 0 to change from walk to trot between 1.30 and 2.55 s, 1 to walk or 2 to trot. |
+| `gait` | 0 | Choose 0 to change from walk to trot between 1.30 and 2.55 s, 1 to walk, 2 to trot or 3 to gallop. |
+| `lead_left` | 0 | Choose 1 to land last on the left forefoot in a gallop. |
 | `strength` | 1 | Scale motor strength from 0.2 to 2. |
 | `brace` | 0.4 | Add support and damping from 0 to 1. |
 | `impact` | 0 | Apply a vertical impulse. Positive pushes down, negative pushes up. Range −1 to 1. |
@@ -44,8 +48,27 @@ gait stays the same. `impact` is a fraction of a reference impulse derived
 from body mass and shoulder height. Read the resulting N·s, N·m and
 activation from [the reaction](gait.md#absorb-a-timed-impact). The
 controller solves a bounded spine motor and pins all four feet to the
-walking targets. Its support weights describe timing. They don't estimate
+moving targets. Its support weights describe timing. They don't estimate
 ground force, injury or biological muscle strength.
+
+## Examine a stride
+
+| Dog | Cat | Horse |
+| --- | --- | --- |
+| [![Dog extending its paws](gallery/footfall-dog-gallop.png)](gallery/footfall-dog-gallop.png) | [![Tabby reaching on a left lead](gallery/footfall-cat-gallop.png)](gallery/footfall-cat-gallop.png) | [![Horse supporting its weight on the trailing foreleg](gallery/footfall-horse-gallop.png)](gallery/footfall-horse-gallop.png) |
+
+Turn the camera to `view=0` for a side profile. With `gait=3` the dog
+and cat take 18 frames per stride and the horse takes 27. The pelvis
+advances one stride per cycle. For a running dog, compare frames 8
+and 16 to see the back flex and the hind paws sweep past the front.
+For a horse, compare frames 11 and 22 to see the hooves gather with
+much less bend in the back. The cat poster uses `lead_left=1` to match
+the [filmed cat](gallop.md#cat).
+
+The default GLB has 241 keys. Planted feet stay fixed at those samples.
+Between keys, a viewer interpolates the local transforms on each bone.
+In slow motion the sole can dip a few millimetres below the floor.
+Evaluate the rig directly for exact contact at arbitrary times.
 
 ## Change the body plan
 
@@ -97,7 +120,8 @@ all sampled frames.
 
 1. [Build the skeleton](quad.md) in metres with +Y up, +Z forward and
    the right legs on +X. Align the rest mesh to the pre-bent joints.
-2. Run [`weights::quadruped`](quad_weights.md) once. Inspect unmapped
+2. Run [`weights::quadruped`](quad_weights.md#fit-a-running-animal) once.
+   Footfall uses the long-stride profile for all gaits. Inspect unmapped
    points, apply a mask or corrections, and check the shoulders, soles
    and tail at full stride.
 3. [Pose the gait](gait.md) at a time in seconds. Check `message`,
@@ -125,7 +149,7 @@ Keep the timing and camera unchanged. Set `impact=0` or `strength=1.8`
 and the same points move less than 3 pixels.
 
 [The surface test](../tests/footfall.goose) checks every key of each
-default clip for a connected closed skin, consistent face orientation,
+transition and gallop for a connected closed skin, consistent face orientation,
 edge stretch and contact at the actual sole vertices. It also checks
 upward and downward impulses during each steady gait. To repeat it or
 rebuild the [gallery](gallery/) media, use the commands below. The MP4
@@ -137,4 +161,6 @@ endpoint for the exported animation.
 build/check-footfall --allow-files . --
 ./scripts/footfall-clips dog --poster
 ./scripts/footfall-clips dog
+./scripts/footfall-clips dog --gallop --poster
+./scripts/footfall-clips dog --gallop
 ```

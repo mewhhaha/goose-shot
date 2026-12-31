@@ -66,7 +66,7 @@ def discovery(tmp):
                        ("automatic skin weights", "pose-biped"),
                        ("muscle strength", "catch-impact"), ("arm impulse", "catch-impact"),
                        ("quadruped", "animate-quadruped"), ("four legged", "animate-quadruped"),
-                       ("horse trot", "animate-quadruped")]:
+                       ("horse trot", "animate-quadruped"), ("dog gallop", "animate-quadruped")]:
         assert json.loads(run(tmp, "recipes", query, "--json"))[0] == tasks[key]
     for query, key in [("biped", "body::build"), ("foot lock", "body::reach"),
                        ("automatic skin weights", "weights::biped"),
@@ -212,6 +212,20 @@ def quadruped(tmp, tasks):
     assert all(doc["accessors"][s["input"]]["count"] == 241 for s in clip["samplers"])
     assert "Coat" in {node.get("name") for node in doc["nodes"] if node.get("skin") == 0}
     assert abs(doc["nodes"][0]["translation"][1] - 1.4) < 0.12
+
+    def translation_z(name, frame):
+        node, = (i for i in skin["joints"] if doc["nodes"][i]["name"] == "Skin_0_" + name)
+        channel, = (c for c in clip["channels"] if c["target"] == {"node": node, "path": "translation"})
+        output = doc["accessors"][clip["samplers"][channel["sampler"]]["output"]]
+        view = doc["bufferViews"][output["bufferView"]]
+        start = 28 + struct.unpack_from("<I", raw, 12)[0] + view.get("byteOffset", 0) + output.get("byteOffset", 0)
+        return struct.unpack_from("<f", raw, start + frame * view.get("byteStride", 12) + 8)[0]
+
+    assert abs(translation_z("Pelvis", 27) - translation_z("Pelvis", 0) - 1.4 * 4.1) < 1e-4
+    # In a left lead, the left shoulder reaches forward as the right
+    # retracts just before the last forefoot lands. Check the actual skin.
+    assert translation_z("ShoulderL", 13) > 0 > translation_z("ShoulderR", 13)
+    assert translation_z("ShoulderL", 0) < 0 < translation_z("ShoulderR", 0)
 
 
 def all_recipes(tmp, tasks, godot):

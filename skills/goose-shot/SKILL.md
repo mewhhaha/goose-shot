@@ -62,9 +62,10 @@ and read the closest working example.
 
 - For a [quadruped](../../docs/footfall.md), run `recipes animate-quadruped`.
   For a [gallop](../../docs/gallop.md) set the lead with `gait::gallop` and
-  seek with `gait::run`. Fit the standing mesh with `weights::quadruped`, apply the gait, then
-  call `gait::absorb` once. Check all four contact residuals and inspect
-  the armature and skin in an export with `stage=0`.
+  seek with `gait::run`. Fit the standing mesh with `weights::quadruped`,
+  apply the gait, then call `gait::absorb` once. In Footfall use `gait=3`
+  and `lead_left=1` for the left lead. Check all four contact residuals
+  and inspect the armature and skin in an export with `stage=0`.
 
 ## Inspect a change
 

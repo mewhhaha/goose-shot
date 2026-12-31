@@ -19,13 +19,13 @@ fn bank(z: f32, side: f32) -> f32 {
     0.62+0.057*trig::sin(3.47*z+side)+0.041*trig::sin(7.85*z+3*side)
 }
 
-fn road(s: Scene&, h: f32) {
+fn road(s: Scene&, h: f32, extra: i64) {
     var m = Mesh {};
     let moss = v(0.269,0.462,0.161);
     let trail = v(0.824,0.586,0.361);
     let border = v(0.619,0.561,0.234);
-    for row in 161 {
-        let z: f32 = 18-row*0.15;
+    for row in (161+20*extra) {
+        let z: f32 = 18+3*extra-row*0.15;
         let a = bank(z,-1);
         let b = bank(z,1);
         let offset = m.positions.len;
@@ -40,10 +40,10 @@ fn road(s: Scene&, h: f32) {
 }
 
 // A few broad layers keep the fast-moving background quiet.
-fn hills(s: Scene&, h: f32) {
+fn hills(s: Scene&, h: f32, extra: i64) {
     let up = v(0,1,0);
     var sky = Mesh {};
-    rectangle(sky,v(8,1,4)*h,v(0,0,50)*h,up*11*h);
+    rectangle(sky,v(8,1,4+1.5*extra)*h,v(0,0,50+3*extra)*h,up*11*h);
     instance(s,add_mesh(s,sky),Transform {},Material {
         albedo:v(0.254,0.539,0.742),emission:v(0.111,0.247,0.387),roughness:1 });
     var back = Mesh {};
@@ -53,7 +53,7 @@ fn hills(s: Scene&, h: f32) {
         let shade = if lane == 0 { v(0.101,0.369,0.303) } else { v(0.083,0.287,0.263) };
         let light = if lane == 0 { v(0.124,0.224,0.195) } else { v(0.055,0.141,0.123) };
         let green = add_material(s,Material { albedo:shade,emission:light,roughness:1 });
-        for i in 12 {
+        for i in (12+extra) {
             let t: f32 = 6.42*i+7*lane;
             let x: f32 = if lane == 0 { 5.732 } else { 4.017 };
             let center = v(x,-0.142,3*i+lane-13);
@@ -63,7 +63,7 @@ fn hills(s: Scene&, h: f32) {
     }
 }
 
-fn hedge(s: Scene&, h: f32) {
+fn hedge(s: Scene&, h: f32, extra: i64) {
     // All the blades on a clump share one stable seed. Reuse an entire
     // family of flowers and pebbles along each side of the road.
     var stones = Mesh {};
@@ -93,7 +93,7 @@ fn hedge(s: Scene&, h: f32) {
         }
         let flowers = if patch > 0 { add_mesh(s,petals) } else { -1 };
         for side in [-1,1] {
-            for j in 17 {
+            for j in (17+extra*5/2) {
                 let t: f32 = -4+1.26*j+next_random(seed)*0.97;
                 let x = bank(t,side)+0.097+0.29*next_random(seed);
                 let scale = (0.53+0.68*next_random(seed))*h;
@@ -108,7 +108,7 @@ fn hedge(s: Scene&, h: f32) {
     }
 }
 
-fn orchard(s: Scene&, h: f32) {
+fn orchard(s: Scene&, h: f32, extra: i64) {
     var seed: u32 = 561;
     let bark = add_material(s,Material { albedo:v(0.177,0.144,0.086),emission:v(0.094,0.137,0.097) });
     for lane in 2 {
@@ -121,7 +121,7 @@ fn orchard(s: Scene&, h: f32) {
         let crown = add_mesh(s,leaves);
         let color = if lane == 0 { v(0.129,0.316,0.153) } else { v(0.157,0.389,0.143) };
         let sap = add_material(s,Material { albedo:color,emission:v(0.092,0.184,0.134),roughness:0.99 });
-        for i in 8 {
+        for i in (8+extra) {
             let z: f32 = -7+3.26*i+lane*0.45+0.57*next_random(seed);
             let scale = h*(0.522+0.259*next_random(seed));
             let x = 1.641+0.375*next_random(seed);
@@ -132,11 +132,12 @@ fn orchard(s: Scene&, h: f32) {
     }
 }
 
-fn meadow(s: Scene&, h: f32, angle: f32) {
-    road(s,h);
-    hedge(s,h);
+fn meadow(s: Scene&, h: f32, angle: f32, running: bool) {
+    let extra: i64 = if running { 20 } else { 0 };
+    road(s,h,extra);
+    hedge(s,h,extra);
     if abs(angle) < 0.9 {
-        hills(s,h);
-        orchard(s,h);
+        hills(s,h,extra);
+        orchard(s,h,extra);
     }
 }
