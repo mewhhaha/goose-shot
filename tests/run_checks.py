@@ -1,0 +1,96 @@
+"""Regression cases for the independent Footfall GLB checker."""
+
+import json
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+
+from cli import run
+from export_animation import unpack
+from run_export import measure
+
+
+def export(path, animal, gait=3, lead=0):
+    run("--set", "stage=0", "--set", f"animal={animal}", "--set", f"gait={gait}",
+        "--set", f"lead_left={lead}", "--export-animation", path,
+        film="examples/rig/footfall")
+
+
+def displaced(path, out, *, sole):
+    """Raise one foot in the bind palette, or slide the root for one key."""
+    doc, data = unpack(path)
+    buf = bytearray(path.read_bytes())
+
+    def shift(index, k, row_size, component):
+        acc = doc["accessors"][index]
+        view = doc["bufferViews"][acc["bufferView"]]
+        base = len(buf) - len(data) + view.get("byteOffset", 0) + acc.get("byteOffset", 0)
+        pos = base + k*view.get("byteStride", row_size) + 4*component
+        value, = struct.unpack_from("<f", buf, pos)
+        struct.pack_into("<f", buf, pos, value + .01)
+
+    if sole:
+        # Keep every motion key intact. Only a checker evaluating skin
+        # positions will see that the left forefoot never reaches the floor.
+        skin, = doc["skins"]
+        joints = [doc["nodes"][i]["name"] for i in skin["joints"]]
+        shift(skin["inverseBindMatrices"], joints.index("Skin_0_ForeL"), 64, 13)
+    else:
+        clip, = doc["animations"]
+        outputs = set()
+        for channel in clip["channels"]:
+            target = channel["target"]
+            name = doc["nodes"][target["node"]]["name"]
+            if name in ("Pelvis", "Skin_0_Pelvis") and target["path"] == "translation":
+                outputs.add(clip["samplers"][channel["sampler"]]["output"])
+        assert outputs
+        for index in outputs:
+            shift(index, 2, 12, 0)
+    out.write_bytes(buf)
+
+
+def check(tmp):
+    dog = tmp / "dog.glb"
+    for i, animal in enumerate(("dog", "cat", "horse")):
+        path = tmp / f"{animal}.glb"
+        export(path, i)
+        result = measure(path, animal)
+        assert result["key_count"] == 241
+        assert result["reach"]["span"] > 2 * result["tuck"]["span"]
+        if animal != "horse":
+            assert result["max_crossover"]["crossover"] > 0
+            assert result["tuck"]["arch"] > result["reach"]["arch"]
+        windows = {w["kind"] for w in result["flights"]}
+        assert "gathered" in windows
+        if animal == "dog":
+            assert "extended" in windows
+
+    path = tmp / "left.glb"
+    export(path, 1, lead=1)
+    cmd = [sys.executable, "tests/run_export.py", "cat", path, "--json"]
+    report = json.loads(subprocess.check_output([*cmd, "--lead-left"]))
+    assert report["feet"]["HindL"]["land"]["key"] == 0
+    assert report["comparison"] and report["period_frames"] == len(report["cycle"]) == 18
+    wrong = subprocess.run(cmd, capture_output=True, text=True)
+    assert wrong.returncode == 1 and "differs by" in wrong.stderr and not wrong.stdout
+
+    changed = tmp / "edited.glb"
+    for label, message in (("trot", "repeat"), ("floating", "never"), ("sliding", "slipped")):
+        if label == "trot":
+            export(changed, 0, gait=2)
+        else:
+            displaced(dog, changed, sole=label == "floating")
+        try:
+            measure(changed, "dog")
+        except ValueError as exc:
+            assert message in str(exc), (label, exc)
+        else:
+            raise AssertionError(f"accepted a {label} clip")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(dir="build") as directory:
+        check(Path(directory).resolve().relative_to(Path.cwd()))
+    print("Footfall GLB running checks passed")
