@@ -14,6 +14,7 @@ ROOT = HERE.parents[1]
 GALLERY = ROOT / "docs/gallery"
 GODOT = os.environ.get("GODOT", "godot")
 sys.path.insert(0, str(ROOT / "scripts"))
+from footfall_game import gallop_clip
 from godot_zip import write_project
 
 
@@ -62,7 +63,7 @@ def unpack(name, builder, folder):
     with zipfile.ZipFile(published) as project:
         entries = project.namelist()
         assert entries[0] == "project.godot" and len(set(entries)) == len(entries)
-        assert len(entries) == {"alder-ford": 44, "postmark": 8, "footfall": 10}[name]
+        assert len(entries) == {"alder-ford": 44, "postmark": 8, "footfall": 13}[name]
         assert project.read("LICENSE") == (ROOT / "LICENSE").read_bytes()
         assert b"F5" in project.read("README.txt")
         assert not {"profile.gd", "walk.gd", "compare.gd", "data/path-mask.png", "proof.gd"}.intersection(entries)
@@ -74,11 +75,27 @@ def unpack(name, builder, folder):
     return target
 
 
+def check_shared_mesh(game):
+    # A gallop can reuse only its own animal's geometry and bind data.
+    target = game / "wrong.gltf"
+    try:
+        gallop_clip(game / "cat.glb", game / "dog.glb", target)
+    except ValueError as exc:
+        assert "changed the shared data" in str(exc) and not target.exists()
+    else:
+        raise AssertionError("Shared a different animal's mesh")
+    only = subprocess.run(["node", HERE / "validate.cjs", VALIDATOR, game / "dog-gallop.gltf"],
+                          cwd=ROOT, capture_output=True, text=True)
+    assert only.returncode and "Undeclared buffer dog.glb" in only.stderr
+
+
 def check_game(name, builder, scene, options):
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as temp:
         game = unpack(name, builder, Path(temp))
-        subprocess.run(["node", HERE / "validate.cjs", VALIDATOR, *sorted(game.rglob("*.glb"))],
-                       cwd=ROOT, check=True)
+        if name == "footfall":
+            check_shared_mesh(game)
+        models = sorted(game.rglob("*.glb")) + sorted(game.rglob("*.gltf"))
+        subprocess.run(["node", HERE / "validate.cjs", VALIDATOR, *models], cwd=ROOT, check=True)
         # Start directly from the extracted tree before Godot has generated any local state.
         godot(game, "--fixed-fps", "60", "--quit-after", "12")
         godot(game, "--editor", "--import", scene)

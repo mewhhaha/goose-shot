@@ -1,5 +1,6 @@
-"""Play the gallery's three Footfall animals and a shorter custom take in Godot 4."""
+"""Check all six packaged Footfall clips and two custom performances in Godot 4."""
 import argparse
+import base64
 import json
 import os
 from pathlib import Path
@@ -16,9 +17,20 @@ ANIMALS = ("dog", "cat", "horse")
 
 def check_clip(path, seconds):
     data = path.read_bytes()
-    end = 20 + struct.unpack_from("<I", data, 12)[0]
-    doc = json.loads(data[20:end])
-    binary = memoryview(data)[end + 8:]
+    if path.suffix == ".gltf":
+        doc = json.loads(data)
+        geometry, motion = doc["buffers"]
+        sibling = path.with_name(path.name.replace("-gallop.gltf", ".glb"))
+        assert geometry == {"uri": sibling.name, "byteLength": sibling.stat().st_size}
+        encoding, b64 = motion["uri"].split(",", 1)
+        assert encoding == "data:application/octet-stream;base64"
+        track = base64.b64decode(b64, validate=True)
+        assert len(track) == motion["byteLength"]
+        buffers = memoryview(sibling.read_bytes()), memoryview(track)
+    else:
+        end = 20 + struct.unpack_from("<I", data, 12)[0]
+        doc = json.loads(data[20:end])
+        buffers = (memoryview(data)[end + 8:],)
 
     def values(index):
         accessor = doc["accessors"][index]
@@ -26,7 +38,8 @@ def check_clip(path, seconds):
         start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
         width = 4 * {"SCALAR": 1, "VEC3": 3, "VEC4": 4}[accessor["type"]]
         assert accessor["componentType"] == 5126 and view.get("byteStride", width) == width
-        return binary[start:start + width * accessor["count"]]
+        assert view["buffer"] == len(buffers) - 1
+        return buffers[view["buffer"]][start:start + width * accessor["count"]]
 
     names = [node["name"] for node in doc["nodes"]]
     assert len(set(names)) == len(names)
@@ -37,6 +50,8 @@ def check_clip(path, seconds):
     assert coat["name"] == "Coat" and coat["skin"] == 0
     surface, = doc["meshes"][coat["mesh"]]["primitives"]
     assert {"POSITION", "COLOR_0", "JOINTS_0", "WEIGHTS_0"} <= surface["attributes"].keys()
+    for index in (*surface["attributes"].values(), surface["indices"], skin["inverseBindMatrices"]):
+        assert doc["bufferViews"][doc["accessors"][index]["bufferView"]]["buffer"] == 0
     clip, = doc["animations"]
     targets = {}
     for channel in clip["channels"]:
@@ -67,13 +82,15 @@ def check(render):
         with zipfile.ZipFile("docs/gallery/footfall-godot.zip") as archive:
             archive.extractall(project)
         models = [project / (name + ".glb") for name in ANIMALS]
-        custom = project / "dip.glb"
-        sp.run([film, "--allow-files", ".", "--", "--set", "stage=0", "--set", "animal=0",
-                "--set", "strength=0.4", "--set", "impact=0.8", "--range", "0:120",
-                "--export-animation", custom], check=True)
-        sp.run(["node", HERE / "validate.cjs", VALIDATOR, *models, custom], check=True)
+        gallops = [project / (name + "-gallop.gltf") for name in ANIMALS]
+        custom, left = project / "dip.glb", project / "left.glb"
+        args = [film, "--allow-files", ".", "--", "--set", "stage=0", "--set", "animal=0", "--range", "0:120"]
+        sp.run([*args, "--set", "strength=0.4", "--set", "impact=0.8", "--export-animation", custom], check=True)
+        sp.run([*args, "--set", "gait=3", "--set", "lead_left=1", "--export-animation", left], check=True)
+        sp.run(["node", HERE / "validate.cjs", VALIDATOR, *models, *gallops, custom, left], check=True)
         joints = check_clip(custom, 2)
-        for path in models:
+        assert check_clip(left, 2) == joints
+        for path in models + gallops:
             assert check_clip(path, 4) == joints
         shutil.copyfile(HERE / "footfall.gd", project / "proof.gd")
         mode = ["--audio-driver", "Dummy"] if render else ["--headless"]
@@ -87,8 +104,8 @@ def check(render):
         if "ERROR:" in run.stdout or "Played Footfall and the custom take" not in run.stdout.splitlines():
             raise SystemExit("Godot did not finish Footfall cleanly")
         if render:
-            for animal in ANIMALS:
-                image = project / f"footfall-{animal}.png"
+            for path in models + gallops:
+                image = project / f"footfall-{path.stem}.png"
                 shutil.copyfile(image, base / image.name)
 
 

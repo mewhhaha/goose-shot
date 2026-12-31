@@ -38,7 +38,7 @@ func landscape() -> void:
     for i in tints.size():
         var x0: float = strips[i]
         var x1: float = strips[i + 1]
-        for j in range(-48, 80):
+        for j in range(-48, 224):
             var z := j * 0.5
             var a := edge(x0, z)
             var b := edge(x1, z)
@@ -48,13 +48,13 @@ func landscape() -> void:
             triangle(a, b, c, color)
             triangle(a, c, d, color)
     # Distant overlapping ridges and a belt of conifers.
-    for j in range(-8, 11):
+    for j in range(-8, 26):
         var z := 4.7 * j
         spire(Vector3(29, -1, z), 10, rng.randf_range(3.9, 6.4), Color("86abad"))
         spire(Vector3(16, -1, z), 7, rng.randf_range(2.4, 3.1), Color("659291"))
         spire(Vector3(z, -1, -24), 9, rng.randf_range(3.5, 6), Color("86abad"))
-    for j in 52:
-        var base := Vector3(rng.randf_range(5.3, 13), 0, rng.randf_range(-18, 35))
+    for j in 120:
+        var base := Vector3(rng.randf_range(5.3, 13), 0, rng.randf_range(-18, 96))
         var h := rng.randf_range(0.65, 1.94)
         var shade := Color("336c60").lerp(Color("71a18a"), base.x / 16)
         spire(base, h * 0.065, h * 0.56, Color("714f38"), 6)
@@ -64,8 +64,8 @@ func landscape() -> void:
 
 
 func wildflowers() -> void:
-    for i in 1150:
-        var z := rng.randf_range(-7, 26)
+    for i in 3000:
+        var z := rng.randf_range(-7, 81)
         var sign_x := -1.0 if i % 2 == 0 else 1.0
         var x := sign_x * rng.randf_range(0.72, 3.5)
         var base := edge(x, z)
@@ -79,11 +79,11 @@ func wildflowers() -> void:
             var flower := base + Vector3.UP * size * 0.9
             spire(flower, 0.039, 0.025, hue, 5)
             spire(flower, 0.038, -0.022, hue, 5)
-    for i in 410:
+    for i in 1120:
         var width := rng.randf_range(0.012, 0.044)
         var x := rng.randf_range(0.4, 0.65) * (-1 if i % 2 == 0 else 1)
         var pebble := Color("bc8d57").lerp(Color("ffe4a8"), rng.randf())
-        spire(Vector3(x, 0.0004, rng.randf_range(-6, 24)), width, 0.009, pebble, 5)
+        spire(Vector3(x, 0.0004, rng.randf_range(-6, 81)), width, 0.009, pebble, 5)
 
 
 func lighting() -> void:

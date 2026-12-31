@@ -8,6 +8,7 @@ const VIEWS := ["Trail view", "Side view", "Front view"]
 const RATES := ["1×", "½×", "¼×"]
 
 var tabs: Array[Button] = []
+var gaits: Array[Button] = []
 var toggle := Button.new()
 var restart := Button.new()
 var slider := HSlider.new()
@@ -70,6 +71,13 @@ func _ready() -> void:
     title.add_theme_color_override("font_color", INK)
     title.position = Vector2(88, 23)
     add_child(title)
+    var motion := row(7)
+    for caption in ["Walk + trot", "Gallop"]:
+        var option := Button.new()
+        button(motion, option, caption, "Change gait  [G]")
+        option.toggle_mode = true
+        option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        gaits.append(option)
     var animals := row(7)
     for caption in ["Dog", "Cat", "Horse"]:
         var choice := Button.new()
@@ -119,17 +127,21 @@ func resize() -> void:
     # the timeline, leaving the animal and the three tabs unobstructed.
     var size := get_window().size
     if size.x < 900 or size.y < 560:
+        place(gaits[0].get_parent(), Rect2(326, 14, 356, 78), 23, [166, 124])
         place(tabs[0].get_parent(), Rect2(726, 14, 410, 78), 23, [120, 120, 120])
         place(toggle.get_parent(), Rect2(16, 614, 1120, 92), 22, [116, 100, 0, 132, 72, 144, 128])
     else:
+        place(gaits[0].get_parent(), Rect2(446, 22, 260, 58), 17, [122, 102])
         place(tabs[0].get_parent(), Rect2(828, 22, 300, 58), 17, [90, 90, 90])
         place(toggle.get_parent(), Rect2(24, 624, 1104, 72), 17, [96, 84, 0, 100, 60, 118, 108])
 
 
-func update_state(index: int, tick: int, last: int, running: bool,
+func update_state(index: int, gallop: bool, tick: int, last: int, running: bool,
                   camera: int, rate: int, markers: bool) -> void:
     for i in tabs.size():
         tabs[i].set_pressed_no_signal(i == index)
+    gaits[0].set_pressed_no_signal(not gallop)
+    gaits[1].set_pressed_no_signal(gallop)
     toggle.text = "Pause" if running else "Play"
     frame.text = "%03d / %03d" % [tick, last]
     # Switching to a shorter clip must not emit a scrub through max_value.

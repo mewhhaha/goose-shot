@@ -32,7 +32,8 @@ def archive_paths():
     cases = {
         "scripts/cascade_game.py": ["examples/game/cascade/project.godot", "build/cascade-game/cascade.glb"],
         "scripts/postmark_game.py": ["examples/rig/postmark.cues", "build/postmark-game/tall.glb"],
-        "scripts/footfall_game.py": ["examples/game/footfall/project.godot", "build/footfall-game/dog.glb"],
+        "scripts/footfall_game.py": ["examples/game/footfall/project.godot", "build/footfall-game/dog.glb",
+                                     "build/footfall-game/dog-gallop.gltf"],
         "scripts/breakwater_game.py": ["engine/godot/goose_vat.gd", "build/rescue/game/foam.r8"],
         "bench/valley.py": ["engine/godot/goose_chunks.gd", "build/valley/game/valley.tscn"],
     }
