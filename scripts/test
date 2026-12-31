@@ -92,6 +92,7 @@ if (( ${#selection[@]} == 0 )); then
     python3 tests/site.py build/tests
     if command -v node > /dev/null; then
         python3 tests/postmark_web.py
+        python3 tests/footfall_web.py
     else
         echo "Skipping browser animation parity (Node.js unavailable)"
     fi
