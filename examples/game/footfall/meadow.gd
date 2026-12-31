@@ -140,10 +140,10 @@ func shadow(size: Vector2) -> MeshInstance3D:
     return spot
 
 
-func mark(feet: Array[Vector3], sole: float, show_support: bool) -> void:
+func mark(feet: Array[Vector3], show_support: bool) -> void:
     var center := Vector3.ZERO
     for i in feet.size():
-        var height := (feet[i].y - sole) / scale.y
+        var height := feet[i].y / scale.y
         var point := feet[i] / scale.y
         point.y = 0.003
         center += point

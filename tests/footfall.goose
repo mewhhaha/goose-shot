@@ -25,6 +25,7 @@ fn check_pose(limits: Limits&, m: const Mesh&, w: const weights::Binding&,
     var points: float3[>..] = [];
     var rotations: float3x3[>..] = [];
     var touching: i64[4] = [0;4];
+    var clearance: f32[4] = [1;4];
     for p,i in m.positions {
         let weights = w.weights[i];
         let mix,ok = rig::blended(weights,palette);
@@ -43,12 +44,19 @@ fn check_pose(limits: Limits&, m: const Mesh&, w: const weights::Binding&,
             let goal = take.hit.feet[foot];
             if goal.planted {
                 let bind = quad::neutral(shape,foot);
-                let actual = q-v(p.x-bind.x,0,p.z-bind.z);
+                // Remove only the rotation about the reported contact.
+                // A pitched sole must still touch the floor at its edge.
+                let offset = v(p.x-bind.x,0,p.z-bind.z-goal.toe);
+                let actual = q-(if goal.toe > 0 { rotate(goal.rotation,offset) } else { offset });
+                clearance[foot] = min(clearance[foot],abs(q.y)/h);
                 limits.slip = max(limits.slip,distance(actual,goal.ground)/h);
             }
         }
     }
-    for count in touching { assert(count >= 5); }
+    for count,i in touching {
+        assert(count >= 5);
+        if take.hit.feet[i].planted { assert(clearance[i] < 1e-5); }
+    }
     if gathering {
         // A side profile hides a toe passing through the other paw or
         // the hock. Sample distances between the actual skinned vertices
@@ -98,6 +106,19 @@ fn animal(kind: i64) {
     assert(soft::topology(hull,mesh) && hull.particles.len == mesh.positions.len);
     assert(mesh.faces.len == 2*mesh.positions.len-4 && mesh.colors.len == mesh.positions.len);
     assert(w.unmapped == 0 && w.degenerate_faces == 0 && w.weights.len == mesh.positions.len);
+    // Cross-check the study's cached lever lengths against this coat.
+    if shape.hoof {
+        let take = footfall::perform(actor,ids,shape,kind,3,0,gait::Effort {});
+        for foot,i in take.report.feet {
+            var patch: float3[>..] = [];
+            for p,k in mesh.positions {
+                let links = w.weights[k].links;
+                if links.len == 1 && links[0].joint == ids.legs[i].foot { patch.push(p); }
+            }
+            let edge = gait::toe_edge(shape,i,patch);
+            assert(edge > 0 && abs(edge-foot.toe) <= 3e-6*shape.fore.height);
+        }
+    }
     var limits = Limits {};
     for frame in footfall::LAST+1 {
         let t: f32 = frame/60.0;

@@ -1,4 +1,4 @@
-import {feet, fps, last, samples} from "./footfall-model.js?v=5";
+import {feet, fps, last, samples} from "./footfall-model.js?v=6";
 
 const el = id => document.getElementById(id);
 const studies = [
@@ -23,7 +23,7 @@ const studies = [
   {
     title: "A racehorse in profile",
     timing: "In UVG’s Jockey sequence the same hind hoof lands ten strides apart at frames 25 and 563. At 120 frames per second, that’s 0.448 s per cycle. Our horse takes 0.450 s, with a single flight after the leading fore hoof lifts.",
-    shape: "The video crops part of the longest reach. The table uses Muybridge’s full side view. At key 11 the rig spans 2.09 shoulder heights, compared with about 2.20 in that sequence. Watch the front leg fold after liftoff and unfold before the next landing.",
+    shape: "The video crops part of the longest reach. The table uses Muybridge’s full side view. At key 11 the rig spans 2.11 shoulder heights, compared with about 2.20 in that sequence. Watch the heel rise over a planted toe before the front leg folds.",
     label: "UVG · Jockey",
     link: "https://ultravideo.fi/dataset.html",
     second: "Muybridge · racehorse",
@@ -37,7 +37,7 @@ export const fields = {
 const live = [...document.querySelectorAll(".feet span")];
 
 export async function references() {
-  const request = await fetch(new URL("./footfall-reference.json?v=5", import.meta.url));
+  const request = await fetch(new URL("./footfall-reference.json?v=6", import.meta.url));
   if (!request.ok) throw Error("Missing comparisons");
   return request.json();
 }

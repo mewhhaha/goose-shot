@@ -21,7 +21,7 @@ def export(path, animal, gait=3, lead=0):
         film="examples/rig/footfall")
 
 
-def displaced(path, out, *, sole):
+def displaced(path, out, *, sole, key=2):
     """Raise one foot in the bind palette, or slide the root for one key."""
     doc, data = unpack(path)
     buf = bytearray(path.read_bytes())
@@ -50,7 +50,7 @@ def displaced(path, out, *, sole):
                 outputs.add(clip["samplers"][channel["sampler"]]["output"])
         assert outputs
         for index in outputs:
-            shift(index, 2, 12, 0)
+            shift(index, key, 12, 0)
     out.write_bytes(buf)
 
 
@@ -84,6 +84,11 @@ def check(tmp):
             for stage, count, mean, largest in jockey.summary(rows):
                 n, threshold = limits[stage]
                 assert count == n and mean < threshold, (stage, count, mean, largest)
+            shoes = jockey.compare(path, shoes=True)
+            assert len(shoes) == 26 and len({r["image"] for r in shoes}) == 11
+            front, hind = jockey.summary(shoes)
+            assert front[:2] == ("fore_shoe", 15) and front[2] < 32, front
+            assert hind[:2] == ("hind_shoe", 11) and hind[2] < 47, hind
 
     path = tmp / "left.glb"
     export(path, 1, lead=1)
@@ -105,13 +110,19 @@ def check(tmp):
     assert wrong.returncode == 1 and "differs by" in wrong.stderr and not wrong.stdout
 
     changed = tmp / "edited.glb"
-    for label, message in (("trot", "repeat"), ("floating", "never"), ("sliding", "slipped")):
-        if label == "trot":
+    for label, message in (("trot", "repeat"), ("floating", "never"), ("sliding", "slipped"),
+                           ("rolling", "slipped")):
+        animal = "horse" if label == "rolling" else "dog"
+        if label == "rolling":
+            # Only the leading forefoot holds at f20. Moving the root
+            # here must be caught even as the heel rises off the floor.
+            displaced(tmp / "horse.glb", changed, sole=False, key=20)
+        elif label == "trot":
             export(changed, 0, gait=2)
         else:
             displaced(dog, changed, sole=label == "floating")
         try:
-            measure(changed, "dog")
+            measure(changed, animal)
         except ValueError as exc:
             assert message in str(exc), (label, exc)
         else:

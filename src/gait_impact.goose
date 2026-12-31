@@ -123,10 +123,22 @@ fn absorb(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, pose: Report,
         let leg = if i < 2 { shape.fore } else { shape.hind };
         f.residual = distance(joint.translation,f.target);
         if f.limited || !(f.load >= 0 && f.load <= 1 && f.fold >= 0 && f.fold <= 1 &&
-           f.cushion >= 0 && f.cushion <= 1) || !mesh_finite(f.ground) ||
+           f.cushion >= 0 && f.cushion <= 1 && f.toe >= 0 && is_finite(f.toe)) ||
+           (!shape.hoof && f.toe != 0) || !mesh_finite(f.ground) ||
            !(f.phase >= 0 && f.phase < 1 && f.residual <= 1e-5*leg.height) ||
            !(min(length(joint.rotation-f.rotation),length(joint.rotation+f.rotation)) <= 1e-5) {
             return Reaction { "gait targets do not match this pose" };
+        }
+        if shape.hoof && f.planted {
+            // A stale toe length can leave the ankle and its rotation
+            // unchanged while reporting a different point of support.
+            let target = f.ground+rotate(f.rotation,v(0,leg.sole,-f.toe));
+            // Adding the toe offset and subtracting it again on a flat
+            // hoof may round by one float step far down the trail.
+            let tolerance = max(1e-5*leg.height,1.2e-7*abs(f.ground.z));
+            if !(distance(f.target,target) <= tolerance) {
+                return Reaction { "hoof contact does not match this pose" };
+            }
         }
         r.residual = max(r.residual,f.residual);
     }

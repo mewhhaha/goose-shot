@@ -115,7 +115,7 @@ MODULES = {
     "skin_bind": ("skin", "Paint Settings Status Report Basis Pin Binding bind bytes"),
     "skin": ("skin", "Driver Change Target response sculpt deform"),
     "gait": ("gait", "Motion Foot Report walk trot pose transition swing_leg"),
-    "gait_run": ("gallop", "Run gallop run"),
+    "gait_run": ("gallop", "Run gallop run toe_edge"),
     "gait_impact": ("gait", "Effort Reaction absorb"),
     "arm_limb": ("skin", "Layout elbow_v limb crease padding cover"),
     "viseme": ("dialogue", "Diagnostic Cue Track Rule Timing Performance parse load bind sample drive"),
@@ -210,6 +210,7 @@ HINTS = {
                    "Solve three fixed links with coupled elbow/carpus or stifle/hock limits.",
     "quad::plant_coupled": "Override the ankle coupling ratio for a single IK solve. "
                            "Ratios up to 2 allow the carpus to fold further than the elbow.",
+    "gait::toe_edge": "Measure one rigid hoof in the bind pose to set the toe pivot for gallop breakover.",
     "gait::swing_leg": "Read the carpus or hock coupling for a foot during gallop recovery. "
                        "Pass its ratio to quad::plant_coupled after moving the body.",
     "body::adult": "Start a humanoid biped from standing height in metres. The origin lies on the floor between the heels.",

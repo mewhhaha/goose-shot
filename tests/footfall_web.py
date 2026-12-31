@@ -73,7 +73,10 @@ def feedback(frame, row, params, parents):
     for leg, (planted, load, x, y, z, residual) in enumerate(row["contacts"]):
         assert planted in (0, 1) and 0 <= load <= int(planted)
         assert y == 0 and 0 <= residual <= 0.00001 * height
-        point = (0, -sole, 0)
+        toe = 0.0
+        if animal == 2 and params["gait"] == 3:
+            toe = height * (0.05730 if leg < 2 else 0.05168)
+        point = (0, -sole, toe)
         joint = 12 + leg * 4
         while joint is not None:
             local = row["bones"][joint]

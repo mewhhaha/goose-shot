@@ -52,6 +52,7 @@ func verify(game: Node, clip: int, seconds: int, left_lead := false) -> String:
         return "Missing logical joints"
     var h: float = [0.55, 0.25, 1.40][species]
     var sole: float = h * [0.075, 0.08, 0.085][species]
+    var lifted := [0.0, 0.0, 0.0, 0.0]
     var anchors := {}
     var steps := [0, 0, 0, 0]
     var peak := [0.0, 0.0]
@@ -84,7 +85,13 @@ func verify(game: Node, clip: int, seconds: int, left_lead := false) -> String:
         var clearance := h
         for leg in 4:
             var foot: Node3D = game.feet[clip][leg]
-            var point := foot.to_global(Vector3(0, -sole, 0))
+            # Measure the exported toe itself, independently of the player's
+            # contact helper and regardless of the raised ankle height.
+            var toe := (0.05730 if leg < 2 else 0.05168) * h if clip == 5 else 0.0
+            var point := foot.to_global(Vector3(0, -sole, toe))
+            var ring: Vector3 = game.meadow.markers[leg].global_position
+            if Vector2(point.x - ring.x, point.z - ring.z).length() > 0.00002:
+                return "Foot marker detached at %.4f seconds on leg %d" % [t, leg]
             low = minf(low, point.y)
             clearance = minf(clearance, point.y)
             # At quarter speed, both bracketing keys must be planted.
@@ -92,6 +99,8 @@ func verify(game: Node, clip: int, seconds: int, left_lead := false) -> String:
                 or not planted(clip, h, leg, ceilf(tick / 4.0) / 60.0, left_lead)):
                 anchors.erase(leg)
                 continue
+            if clip == 5 and not subframe:
+                lifted[leg] = maxf(lifted[leg], foot.to_global(Vector3(0, -sole, 0)).y)
             if not anchors.has(leg):
                 anchors[leg] = Vector3(point.x, 0, point.z)
                 steps[leg] += 1
@@ -108,6 +117,10 @@ func verify(game: Node, clip: int, seconds: int, left_lead := false) -> String:
                 return "Foot pose depended on seek order"
     print(label(clip), " ", seconds, "s, contacts ", steps, ", max slip (key, interpolated) ",
           peak, " m, lowest point ", low, " m, max socket error ", joint_error, " m")
+    if clip == 5:
+        print("Horse sole centres at push-off (m) ", lifted)
+        if lifted.min() < h * 0.002:
+            return "Expected each hoof to roll over a fixed toe"
     if steps.min() < seconds or travel < h * seconds:
         return "Insufficient strides or forward motion"
     if clip >= 3 and airborne < seconds:
@@ -123,7 +136,6 @@ func label(clip: int) -> String:
 
 
 func framing(game: Node, clip: int) -> String:
-    var species := clip % 3
     # Test the screen position of all four contact points through every
     # camera, including the more foreshortened front view.
     var size := root.get_visible_rect().size
@@ -131,9 +143,8 @@ func framing(game: Node, clip: int) -> String:
         game.view = view
         for frame in (roundi(game.durations[clip] * 60) + 1):
             game.sample_at(frame / 60.0)
-            for foot in game.feet[clip]:
-                var sole: float = game.HEIGHTS[species] * game.SOLES[species]
-                var p: Vector2 = game.camera.unproject_position(foot.to_global(Vector3(0, -sole, 0))) / size
+            for point in game.foot_positions(true):
+                var p: Vector2 = game.camera.unproject_position(point) / size
                 if p.x < 0.05 or p.x > 0.95 or p.y < 0.12 or p.y > 0.85:
                     return "Foot behind controls at view %d frame %d: %s" % [view, frame, p]
     game.view = 0

@@ -80,6 +80,27 @@ function check(data, model, params, step, frames) {
   }
 }
 
+function checkToeContacts(rig, params, frames) {
+  // Relate the CSV's world-space targets to the toe at the front of
+  // each sole. Check both leads and the response to a timed impact.
+  const raised = new Set();
+  for (const [k, row] of frames.entries()) {
+    const {model} = rig.seek(k/60, params);
+    for (let leg = 0; leg < 4; leg++) {
+      const field = 11 + leg*6;
+      if (!row[field]) continue;
+      const m = model.bones[12 + leg*4].world;
+      const sole = 1.4*.085, toe = 1.4*(leg < 2 ? .05730 : .05168);
+      for (let axis = 0; axis < 3; axis++) {
+        const point = m[12+axis] - sole*m[4+axis] + toe*m[8+axis];
+        assert(Math.abs(point-row[field+2+axis]) < .00002, "toe " + leg + " at " + k);
+      }
+      if (m[13]-sole*m[5] > .002) raised.add(leg);
+    }
+  }
+  assert.equal(raised.size, 4);
+}
+
 async function main() {
   const api = await import(pathToFileURL(file("footfall-model.js")).href);
   const {animals, defaults, samples, csv, bindRig, command, clipName} = api;
@@ -113,6 +134,7 @@ async function main() {
     assert.equal(rows.shift().split(",").length,35);
     const frames = rows.map(row => row.split(",").map(Number));
     assert.equal(frames.length,241);
+    if (params.animal === 2 && params.gait === 3) checkToeContacts(rig, params, frames);
     const model = rig.models[params.animal];
     for (const key of [240, 191.5, 98, 53, 0]) {
       const live = rig.seek(key/60, params);

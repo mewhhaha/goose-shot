@@ -8,6 +8,22 @@ struct Run {
     phases: f32[4], // touchdown times in cycles, ForeL ForeR HindL HindR
     duty: f32[4], // contact times in cycles, same order
     flex: f32, // extra lumbar pitch at gathering, radians per segment
+    toe: float2 = float2_0, // fore and hind distances to flat toe edges, metres
+}
+
+// Supply bind positions from one rigid hoof. Scan only its flat contact
+// patch. The rounded hoof wall can project further than the toe itself.
+// Zero keeps the flat-foot profile when no forward edge can be measured.
+fn toe_edge(shape: quad::Shape, i: i64, positions: const float3[:]) -> f32 {
+    if !shape.hoof || i < 0 || i >= 4 || !quad::valid_shape(shape) { return 0; }
+    let pivot = quad::neutral(shape,i);
+    var edge: f32 = 0;
+    for p in positions {
+        if mesh_finite(p) && abs(p.y-shape.origin.y) <= 1e-6*shape.fore.height {
+            edge = max(edge,p.z-pivot.z);
+        }
+    }
+    edge
 }
 
 // The leading forefoot lands last. Fast dogs and cats use opposite
@@ -98,6 +114,15 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     let support = if !dog { 0.0 } else if fore { -0.12 } else { 0.04 };
     let base = quad::neutral(shape,i)+v(h*side*track,-leg.sole,h*(bias+support));
     let u = clamp(((phase-duty)/(1-duty)) as f32,0,1);
+    let toe = if fore { r.toe.x } else { r.toe.y };
+    var roll: f32 = 0;
+    if toe > 0 {
+        // Start late in support and keep the angular velocity continuous
+        // through release. Limit the lead-in for very short duty cycles.
+        let start = min(0.33*duty,(if fore { 0.115 } else { 0.095 })*(1-duty));
+        let p = ((phase-duty+start)/(start+0.23*(1-duty))) as f32;
+        roll = (if fore { 2.4 } else { 1.60 })*hoof_ease(p);
+    }
     var cushion: f32 = 0;
     if shape.hoof {
         let p = (min(phase,duty as f64)/duty) as f32;
@@ -106,8 +131,8 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
             // the toe remains on its anchor. Ease the same curve through
             // release so the wrist keeps moving at breakover.
             let before = min(0.1*(1-duty),0.40*duty);
-            let roll = ((phase-duty+before)/(before+0.05*(1-duty))) as f32;
-            let load = 0.2*hoof_ease(p/0.32)+0.5*hoof_ease(roll);
+            let bend = ((phase-duty+before)/(before+0.05*(1-duty))) as f32;
+            let load = 0.2*hoof_ease(p/0.32)+(if toe > 0 { 0.42 } else { 0.5 })*hoof_ease(bend);
             cushion = load*hoof_ease((0.22-u)/0.17);
         } else {
             // Bring the hock forward before landing. Extend it as the
@@ -116,12 +141,20 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
                       else { hoof_ease((u-0.85)/0.15) };
         }
     }
-    // At lift the sole is still on its anchor, with support switched off.
+    // At lift the contact point is still anchored, with support switched off.
     // Reconstructing it from the rounded seek time can move it on long runs.
     if phase <= duty {
         let wave = if plant { trig::sin(PI*phase/duty) } else { 0.0 };
         let point = base+v(0,0,(mid*r.stride) as f32);
         var f = Foot { phase as f32,plant,(wave*wave) as f32,point,point+v(0,leg.sole,0) };
+        if toe > 0 {
+            f.toe = toe;
+            f.ground.z += toe;
+            if roll > 0 {
+                f.rotation = quad::pitch(roll);
+                f.target = f.ground+rotate(f.rotation,v(0,leg.sole,-toe));
+            }
+        }
         f.cushion = cushion;
         return f;
     }
@@ -147,10 +180,12 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
         stroke += offset*tuck;
         // The shoe turns upward as the cannon folds back. Roll smoothly
         // from the flat sole, then blend back onto the long reach.
-        let roll = hoof_ease(u/0.30);
+        let lift = hoof_ease(u/0.30);
         let hold = hoof_ease((0.64-u)/0.32);
-        stroke.x = lerp(stroke.x,2*roll,hold);
-        stroke.y += 0.075*roll*hold;
+        stroke.x = lerp(stroke.x,if toe > 0 { roll } else { 2*lift },hold);
+        stroke.y += 0.075*lift*hold;
+    } else if toe > 0 {
+        stroke.x = lerp(stroke.x,roll,hoof_ease((0.60-u)/0.37));
     }
     let reach = if fore { -stroke.z } else { stroke.z };
     let across = clamp((reach-(if dog { -0.20 } else { 0.038 }))*3,0,1);
@@ -168,8 +203,11 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
         out -= side*0.064*tuck*tuck*(3-2*tuck);
     }
     let turn = quad::pitch(stroke.x);
-    let ground = base+v(h*out,0,(cycle*r.stride) as f32+h*stroke.z);
-    let target = ground+v(0,h*stroke.y,0)+rotate(turn,v(0,leg.sole,0));
+    var ground = base+v(h*out,0,(cycle*r.stride) as f32+h*stroke.z);
+    // Shift the centre of rotation off the toe as the foot rises. The
+    // blend starts flat so the departing toe has zero world velocity.
+    let pivot = toe*hoof_ease((0.16-u)/0.16);
+    let target = ground+v(0,h*stroke.y,pivot)+rotate(turn,v(0,leg.sole,-pivot));
     var fold = if fore { angle*angle*open*open*(3-2*open) } else { 0.0 };
     if shape.hoof && fore {
         // Fold the carpus early after breakover, then return to the
@@ -183,7 +221,9 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
         let w = clamp(min((u-delay)/0.31,(1-u)/0.12),0,1);
         fold = 0.85*w*w*(3-2*w);
     }
-    Foot { phase as f32,false,0,ground,target,turn,0,false,fold,cushion }
+    // Report the same landmark throughout the cycle, including swing.
+    if toe > 0 { ground.z = target.z+rotate(turn,v(0,-leg.sole,toe)).z; }
+    Foot { phase as f32,false,0,ground,target,turn,0,false,fold,cushion,toe }
 }
 fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, report: Report) {
     let h = shape.fore.height;
@@ -254,6 +294,10 @@ fn run(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, time: f32, r: Run)
     if !(time >= 0 && is_finite(time) && mesh_positive(r.period) && mesh_positive(r.stride) &&
          is_finite(r.stride/r.period) && r.flex >= 0 && r.flex < PI*0.5) {
         return Report { "invalid gallop time or profile" };
+    }
+    if !(r.toe.x >= 0 && r.toe.y >= 0 && is_finite(r.toe.x) && is_finite(r.toe.y)) ||
+       (!shape.hoof && r.toe != float2_0) {
+        return Report { "invalid gallop toe pivot" };
     }
     for i in 4 {
         if !(r.duty[i] > 0 && r.duty[i] < 1 && r.phases[i] >= 0 && r.phases[i] < 1) {

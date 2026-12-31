@@ -39,30 +39,39 @@ def soles(coat, rig, height):
             raise ValueError(f"{foot} on wrong side of bind")
         if any(side * (coat.matrix_world @ coat.data.vertices[i].co).x <= 0 for i in indices):
             raise ValueError(f"{foot} on wrong side of rest mesh")
+        # Forward in the glTF bind (+Z) becomes −Y in Blender. Keep
+        # the same forwardmost vertex for the entire contact episode.
+        indices.sort(key=lambda i: (coat.matrix_world @ coat.data.vertices[i].co).y)
     return list(groups.values())
 
 
-def measure_hold(foot, positions, step, height):
-    # A hold spans adjacent stored keys with the entire sole on the ground.
-    # Measure each vertex from its first position in this hold. Interior
-    # samples never determine contact, so interpolation errors stay visible.
-    flat = np.abs(positions[::step, :, 2]).max(axis=1) <= 1e-5 * height
-    land = np.flatnonzero(~flat[:-1] & flat[1:]) + 1
-    if flat[0] != flat[-1] or len(land) != 1:
+def measure_hold(foot, positions, step, height, rolling=False):
+    # Contact is determined only at stored keys, leaving interpolation
+    # errors visible. A horse may roll onto the front edge after landing.
+    z = np.abs(positions[::step, :, 2])
+    flat = z.max(axis=1) <= 1e-5 * height
+    down = z.min(axis=1) <= 1e-5 * height if rolling else flat
+    if rolling and np.any(down & (z[:, 0] > 1e-5 * height)):
+        raise ValueError(f"{foot} lost the toe during support")
+    land = np.flatnonzero(~down[:-1] & down[1:]) + 1
+    if down[0] != down[-1] or len(land) != 1 or not flat[land[0]]:
         raise ValueError(f"{foot} does not complete one contact cycle")
-    held = np.flatnonzero(flat[:-1] & flat[1:])
+    held = np.flatnonzero(down[:-1] & down[1:])
     if not len(held):
         raise ValueError(f"{foot} never holds the ground")
     at_keys = between = 0.0
     for i in held:
         start = i * step
-        if i == 0 or not flat[i - 1]:
+        if i == 0 or not down[i - 1]:
             anchor = positions[start, :, :2]
-        offset = positions[start:start + step + 1, :, :2] - anchor
+        # Check the whole plate while flat and its front edge through
+        # breakover. The anchor stays at its original landing position.
+        count = len(anchor) if flat[i] and flat[i+1] else 1
+        offset = positions[start:start + step + 1, :count, :2] - anchor[:count]
         distance = np.linalg.norm(offset, axis=2)
         at_keys = max(at_keys, distance[-1].max())
         between = max(between, distance[1:-1].max())
-    return at_keys, between, 0 if flat[0] else land[0]
+    return at_keys, between, 0 if down[0] else land[0]
 
 
 def measure(path):
@@ -106,7 +115,7 @@ def measure(path):
         for track, indices in zip(tracks, patches):
             track.append(xyz[indices] @ world[:3, :3].T + world[:3, 3])
 
-    measurements = [measure_hold(foot, np.array(track), step, height)
+    measurements = [measure_hold(foot, np.array(track), step, height, animal == "horse")
                     for foot, track in zip(FEET, tracks)]
     key_slide, interior_slide, landings = zip(*measurements)
     fore = sorted(landings[:2])

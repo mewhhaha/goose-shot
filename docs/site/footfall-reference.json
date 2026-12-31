@@ -446,24 +446,24 @@
         "key": 11,
         "field": "span",
         "source_h": 2.2,
-        "skin_h": 2.0904,
-        "delta_h": -0.1096
+        "skin_h": 2.1146,
+        "delta_h": -0.0854
       },
       {
         "source_frame": 0,
         "key": 22,
         "field": "span",
         "source_h": 0.56,
-        "skin_h": 0.5036,
-        "delta_h": -0.0564
+        "skin_h": 0.4877,
+        "delta_h": -0.0723
       },
       {
         "source_frame": 0,
         "key": 22,
         "field": "clearance",
         "source_h": 0.22,
-        "skin_h": 0.1673,
-        "delta_h": -0.0527
+        "skin_h": 0.1534,
+        "delta_h": -0.0666
       }
     ],
     "source_origin": 402,
