@@ -22,6 +22,7 @@ struct Take {
     hit: gait::Reaction,
     ears: floatq[2] = [floatq_identity;2],
     fringe: floatq = floatq_identity,
+    mane: floatq[3] = [floatq_identity;3],
 }
 
 fn expression(take: Take&, kind: i64, t: f32) {
@@ -37,6 +38,18 @@ fn expression(take: Take&, kind: i64, t: f32) {
         }
     }
     take.fringe = pitch(0.025*trig::sin(2*angle-0.45));
+    if kind == HORSE {
+        // The forelock leads a travelling wave down the crest. The
+        // longest locks trail farther when the neck is low at speed.
+        let wind = fade(take.report.speed,1.0,12.0);
+        for &turn,i in take.mane {
+            let phase = angle-0.64*i;
+            let bob = trig::sin(phase-0.81)+0.31*trig::sin(2*phase+0.35);
+            let tilt: f32 = if i == 0 { -0.28 } else if i == 1 { -0.141 } else { -0.21 };
+            let bend = -0.044+(0.09+tilt)*wind+(0.028+0.027*wind)*bob;
+            turn = mul(pitch(bend),yaw(0.036*trig::cos(phase-0.74)));
+        }
+    }
 }
 
 // First establish the targets. Respond to a signed blow, then let the

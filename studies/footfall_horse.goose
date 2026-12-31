@@ -182,6 +182,14 @@ fn horse_paint(p: float3, a: const Pattern&, line: f32) -> float3 {
     let belly = fade(0.773-y-0.037*z-x,0,0.178);
     c = lerp(c,v(0.374,0.156,0.076),belly*0.52);
     c = lerp(c,horse_umber,0.30*fade(y+0.076-x,1.16,1.305));
+    // Dark guard hair along the crest meets the longer locks. The root
+    // colour stays on the skin when the wind separates the strands.
+    let along = clamp(((y-0.974)*0.834+(z-0.492)*0.552)/0.69,0,1);
+    let deep = (y-0.974)*0.552-(z-0.492)*0.834;
+    let edge = 0.228-0.141*along+0.101*4*along*(1-along);
+    let width = 0.044+0.42*wave+0.013*trig::sin(51*along);
+    let dark = fade(deep-edge,-0.078,-0.019)*fade(z,0.225,0.302);
+    c = lerp(c,horse_black,0.94*dark*(1-fade(x,width*0.41,width)));
     let dapples = trig::sin(51*z+15*y)*trig::cos(47*y-27*x);
     c *= 0.990+0.031*dapples;
     // Dark points and a single uneven hind stocking.
@@ -441,44 +449,50 @@ fn horse_lock(m: Mesh&, path: const SweepPoint[:], ratio: f32, tone: f32) {
     for i in count..m.positions.len { m.colors[i] = m.colors[start]; }
 }
 
+// The root line follows the nuchal crest in the same frame as horse_neck.
+// Sink the roots into the coat where it rolls under the poll in extension.
+fn horse_crest(t: f32, recess: f32) -> float3 {
+    let arc = 4*t*(1-t);
+    let depth = 0.228-0.141*t+0.099*arc-recess;
+    v(0,0.689*t*0.834+depth*0.552-0.166,0.689*t*0.552-depth*0.834-0.088)
+}
+
 fn horse_hair(s: Scene&, head: i64, ids: quad::Ids, h: f32, take: const Take&) {
     let hair = finish(s,"Bay mane",float3_1,0.62);
-    var mane = Mesh {};
-    // Short, wind-lifted growth along the crest. Longer locks fall to
-    // the left and cross at irregular intervals along the neck.
-    var spine: SweepPoint[>..] = [];
-    for i in 23 {
-        let t: f32 = 0.249+0.79*i/22.0;
-        let depth = 0.228-0.141*t+0.096*4*t*(1-t)-0.055;
-        let p = v(0,0.689*t*0.834+depth*0.552-0.166,0.689*t*0.552-depth*0.834-0.088);
-        spine.push(SweepPoint { p,0.046+0.026*trig::sin(PI*t) });
-    }
-    horse_lock(mane,spine,0.68,0.13);
-    for j in 81 {
-        let f: f32 = j/80.0;
-        let v0 = trig::sin(5.129*(j as f32));
-        let v1 = trig::cos(2.396*(j as f32));
-        let t = 0.220+0.805*f;
-        let arc = 4*t*(1-t);
-        let relief = 0.228-0.141*t+0.099*arc-0.039-0.033*f;
-        let y = 0.689*t*0.834+relief*0.552-0.166;
-        let z = 0.689*t*0.552-relief*0.834-0.088;
-        let side: f32 = if j%5 == 2 { 1 } else { -1 };
-        let long = (if j%3 == 0 { 0.58 } else { 1.0 })*(0.89+0.23*v0);
-        let span = 0.114+0.058*long+0.034*v1;
-        var path: SweepPoint[>..] = [];
-        for k in 13 {
-            let u: f32 = k/12.0;
-            let x = side*(0.011+u*(0.101+0.034*long-0.029*f)+0.009*trig::sin(6*u+v0));
-            let root = (0.020+0.057*fade(f,0.36,0.56))*(1-fade(u,0,0.45));
-            let lift = (0.051+0.016*v1)*trig::sin(PI*u)-long*0.172*u*u-0.552*root;
-            let trail = -span*u-0.017*trig::sin(3.21*u+v0)+0.834*root;
-            let radius = (0.018+0.004*v1)*(1-0.979*u*u);
-            path.push(SweepPoint { v(x,y+lift,z+trail),radius });
+    // Each group swings around its roots. Overlapping the comb at the
+    // boundaries keeps the silhouette intact when the groups separate.
+    for section in 3 {
+        var mane = Mesh {};
+        let mid: f32 = 0.887-0.255*section;
+        let pivot = horse_crest(if section == 0 { 0.991 } else if section == 1 { 0.925 } else { mid },0.027);
+        for j in 35 {
+            let strand = (section*35+j) as f32;
+            let v0 = trig::sin(5.129*strand);
+            let v1 = trig::cos(2.396*strand);
+            let v2 = trig::cos(0.713*strand);
+            let t = mid+0.280*(j/34.0-0.5)+0.006*v0;
+            let nape = fade(t,0.47,0.72)*(1-fade(t,0.87,1.04));
+            let part = 0.37+0.36*v2+0.22*v0;
+            let length = (0.174+0.038*v0+0.027*v1)*(1-0.27*fade(t,0.88,1.0));
+            let lay = if j%9 == 3 { -0.42 } else { 0.892+0.23*v2 };
+            let fall = (0.122+0.021*v0+0.034*part)*lay;
+            var path: SweepPoint[>..] = [];
+            for k in 13 {
+                let u: f32 = k/12.0;
+                let wave = trig::sin(PI*u);
+                let root = (0.038+0.053*nape)*(1-fade(u,0.0,0.43));
+                let depth = root-0.014+0.037*nape;
+                let x = -fall*u*(1+0.37*wave)-0.011*v1-0.007*wave*trig::sin(1.7*u+v2);
+                let lift = (0.017+0.007*v1+0.009*v2)*wave-length*(0.40*u+0.45*u*u);
+                let trail = -length*u*0.84-0.012*wave*v1;
+                let radius = (0.011+0.0048*part)*(1-0.983*u*u);
+                path.push(SweepPoint { horse_crest(t,depth)+v(x,lift,trail)-pivot,radius });
+            }
+            horse_lock(mane,path,0.54,0.36+0.24*v0-0.08*v1);
         }
-        horse_lock(mane,path,0.33,0.30+0.22*v0-0.05*v1);
+        let name = if section == 0 { "ManePoll" } else if section == 1 { "Mane" } else { "ManeWithers" };
+        mount(s,ids.neck,name,add_mesh(s,mane),hair,pivot*h,take.mane[section],rgb(h));
     }
-    mount(s,ids.neck,"Mane",add_mesh(s,mane),hair,float3_0,floatq_identity,rgb(h));
     var fringe = Mesh {};
     for j in 13 {
         let v0 = trig::sin(2.731*(j as f32));
