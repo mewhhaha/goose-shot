@@ -95,6 +95,7 @@ function skeleton(canvas, model, view, contacts, activation) {
 export function viewport(canvas, overlay, models) {
   const render = stage(canvas, overlay, models, meadow);
   const toolbar = canvas.parentElement.querySelector(".scene-top");
+  const controls = canvas.parentElement.querySelector(".scene-bottom");
   return function draw({model, contacts, travel, activation}, {yaw, pitch, rig, portrait}, gait) {
     const animal = models.indexOf(model);
     const h = heights[animal], units = size/h;
@@ -121,12 +122,21 @@ export function viewport(canvas, overlay, models) {
       // The poll is behind the face. Follow a fixed local point between
       // the eyes and muzzle, with room for both the ears and the nose.
       const m = model.bones[4].world;
-      const [up, forward, framing] = [
-        [-.015, .18, .56], [.035, .12, .91], [-.10, .121, .81],
+      const [up, forward, framing, rise, reach] = [
+        [-.015, .18, .56, .154, .30],
+        [.035, .12, .91, .27, .35],
+        [-.10, .121, .81, .266, .18],
       ][animal];
       y = m[13] + h*(up*m[5] + forward*m[9]);
       z = m[14] + h*(up*m[6] + forward*m[10]);
-      span = framing * (canvas.clientHeight < 320 ? 1.16 : 1);
+      // Looking down projects the muzzle toward the bottom buttons.
+      // Bound the ears, whiskers and nose in shoulder heights across
+      // the stride, so neither the head turn nor a blink changes zoom.
+      const extent = rise*Math.cos(pitch) + reach*Math.sin(pitch);
+      const inset = Math.max(toolbar.offsetTop + toolbar.offsetHeight,
+                             canvas.clientHeight - controls.offsetTop) + 3;
+      const available = Math.max(.28, .5 - inset/canvas.clientHeight);
+      span = Math.max(framing * (canvas.clientHeight < 320 ? 1.16 : 1), extent/available);
       width = size*framing*1.32;
     }
     const height = size*span;

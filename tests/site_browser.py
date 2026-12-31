@@ -334,6 +334,26 @@ def footfall(browser, url):
     surface.press("Home")
     assert page.get_attribute("#portrait", "aria-pressed") == "false"
     assert pose_image() == initial
+
+    # At f7 the greyhound's lower lip projects 0.146 m below the aim
+    # when looking down toward the face. Keep it above the Head button.
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.click("#prev")
+    assert page.inner_text("#key") == "f7"
+    surface.press("f")
+    for key in ["ArrowLeft"] * 4 + ["ArrowUp"] * 8:
+        surface.press(key)
+    assert surface.evaluate("""canvas => {
+        const gl = canvas.getContext("webgl2");
+        const program = gl.getParameter(gl.CURRENT_PROGRAM);
+        const uniform = key => gl.getUniform(program, gl.getUniformLocation(program, key));
+        const scale = uniform("projection")[1] * uniform("units");
+        const lip = canvas.clientHeight * (1 + .146 * scale) / 2;
+        return lip < document.querySelector(".scene-bottom").offsetTop;
+    }""")
+    surface.press("Home")
+    page.click("#next")
+    page.set_viewport_size({"width": 1440, "height": 960})
     page.click("#skeleton")
     assert page.is_visible("#bones")
     page.click("[data-take=yield]")
