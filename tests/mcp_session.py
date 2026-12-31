@@ -177,7 +177,7 @@ def workflow(tmp):
         assert c.call("match", film=film, reference=image, vary=["glow=0:1:2"])["status"] == "pass"
         asked = c.call("carve", prompt="a red fox")
         assert "a red fox" in asked["prompt"] and "8. turned" in asked["prompt"]
-        shutil.copyfile(ROOT / "docs/gallery/carve-sheet.png", tmp / "cat.png")
+        shutil.copyfile(ROOT / "docs/gallery/carve-sheet.jpg", tmp / "cat.png")
         carved = c.call("carve", drawings=["cat.png"], output="out/cat.glb", height=0.38, triangles=4000)
         assert carved["status"] == "pass" and len(carved["views"]) == 8
         assert (tmp / "out/cat.glb").read_bytes().startswith(b"glTF")

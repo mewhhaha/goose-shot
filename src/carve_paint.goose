@@ -160,7 +160,10 @@ fn tint(s: const Sight&, d: const Drawings&, f: const Form&, p: float3, n: float
         let rim = s.front[cell] > depth+slack+s.step*RIM*(1.5+1.5*min(6.0,slope));
         // The view that faces a spot decides its colour. Its neighbours
         // only blend in where two of them face it about equally.
-        let q = facing*facing;
+        // The front drawing carries the face, so let it reach round to the
+        // cheeks. A second drawing there would add another pair of eyes.
+        let front = view.yaw-360*floor(view.yaw/360+0.5);
+        let q = facing*facing*(if abs(front) < 1 { 1.7 } else { 1.0 });
         let q4 = q*q*q*q;
         let weight = q4*q4*(if rim { 0.0001 } else { 1.0 });
         let at = pixel(d,f,k,p);
@@ -183,40 +186,49 @@ fn paint_at(d: const Drawings&, view: const View&, p: float2) -> float3 {
     (c[at]*(1-fx)+c[at+1]*fx)*(1-fy)+(c[at+view.width]*(1-fx)+c[at+view.width+1]*fx)*fy
 }
 
-// Spread colours over the surface into the places no drawing shows.
+// Continue the closest painted spot over the places no drawing shows.
+// Stripes then run on over a back, where an average would smear them.
 fn spread(colors: float3[:], known: u8[:], m: const Mesh&) {
-    var sum: float3[>..] = [];
-    var count: f32[>..] = [];
-    sum.resize(colors.len,float3_0);
-    count.resize(colors.len,0);
-    var filled: u8[>..] = [];
-    filled.append(known);
+    var far: f32[>..] = [];
+    for k in known { far.push(if k == 1 { 0.0 } else { 1e9 }); }
     for round in 400 {
-        for &q in sum { q = float3_0; }
-        for &c in count { c = 0; }
+        var moved = false;
         for t in m.faces {
             let ids = [t.x,t.y,t.z];
-            for id,k in ids {
-                let other = ids[(k+1)%3];
-                if filled[other] == 1 { sum[id] += colors[other]; count[id] += 1; }
-                if filled[id] == 1 { sum[other] += colors[id]; count[other] += 1; }
+            for a,k in ids {
+                let b = ids[(k+1)%3];
+                let step = length(m.positions[a]-m.positions[b]);
+                if far[a]+step < far[b] { far[b] = far[a]+step; colors[b] = colors[a]; moved = true; }
+                if far[b]+step < far[a] { far[a] = far[b]+step; colors[a] = colors[b]; moved = true; }
             }
         }
-        var change: f32 = 0;
-        for &c,i in colors {
-            if known[i] == 1 || count[i] == 0 { continue; }
-            let next = sum[i]/count[i];
-            change = max(change,if filled[i] == 1 { peak(v(abs(next.x-c.x),abs(next.y-c.y),abs(next.z-c.z))) } else { 1.0 });
-            c = next;
-            filled[i] = 1;
-        }
-        if change < 0.002 { break; }
+        if !moved { break; }
     }
-    // A piece no drawing shows at all takes the average colour.
+    // Soften the seam where two sides meet. A piece no drawing shows at
+    // all takes the average colour.
     var mean = float3_0;
     var n: f32 = 0;
     for c,i in colors { if known[i] == 1 { mean += c; n += 1; } }
-    for &c,i in colors { if filled[i] == 0 { c = mean/max(1.0,n); } }
+    for &c,i in colors { if far[i] >= 1e9 { c = mean/max(1.0,n); } }
+    var sum: float3[>..] = [];
+    var count: f32[>..] = [];
+    for round in 2 {
+        sum.clear();
+        count.clear();
+        sum.append(colors);
+        count.resize(colors.len,1);
+        for t in m.faces {
+            let ids = [t.x,t.y,t.z];
+            for a,k in ids {
+                let b = ids[(k+1)%3];
+                sum[a] += 0.25*colors[b];
+                sum[b] += 0.25*colors[a];
+                count[a] += 0.25;
+                count[b] += 0.25;
+            }
+        }
+        for &c,i in colors { if known[i] == 0 { c = sum[i]/count[i]; } }
+    }
 }
 
 struct Patch { first: i64, count: i64, side: i64, lo: int2, size: int2, at: int2 = int2_0 }
@@ -456,7 +468,7 @@ fn build(s: Scene&, d: Drawings&, r: Report&, cfg: Settings = Settings {}, paint
     for p,i in m.positions {
         let q = tint(sight,d,f,p,m.normals[i]);
         colors.push(q.color);
-        known.push(if q.weight > 0.2 { 1 } else { 0 });
+        known.push(if q.weight > 0.35 { 1 } else { 0 });
     }
     spread(colors[..],known[..],m);
 

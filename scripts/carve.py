@@ -28,7 +28,12 @@ def prompt(subject, yaws, columns):
         *names,
         "Level camera at the middle of the body, orthographic, no perspective. Every drawing has the same height, "
         "with the feet on the same line in its row and empty space on all sides. No two drawings touch.",
-        "Stand square on straight legs. Keep arms, legs and tail apart from the body and from each other.",
+        "Stand square and symmetric, like a reference for a 3D modeller. Left and right limbs are exactly side by side, "
+        "so the near ones hide the far ones in a side view, and an animal's forelegs hide its hind legs from the front. "
+        "The head looks straight ahead along the body and a tail stays in its middle plane. Keep arms, legs and tail "
+        "apart from the body.",
+        *(["Halfway means exactly 45 degrees. All of those drawings are equally wide, and clearly wider than the front."]
+          if any(yaw % 90 == 45 for yaw in yaws) else []),
         f"Plain flat pure {'magenta' if 'green' in subject.casefold() else 'green'} background in one color that appears nowhere on the subject. No floor, shadow, frame, "
         "text or labels. Even, soft light with no cast shadows or highlights.",
     ])
@@ -63,9 +68,9 @@ def carve():
     p.add_argument("--triangles", type=int, default=16000)
     p.add_argument("--texture", type=int, default=1024, help="atlas size in pixels")
     p.add_argument("--detail", type=int, default=160, help="cells along the longest side, 32 to 320")
-    p.add_argument("--roundness", type=float, default=1, help="1 for bodies, 0 for boxes and buildings")
+    p.add_argument("--roundness", type=float, default=0.6, help="1 for bodies, 0 for boxes and buildings")
     p.add_argument("--tolerance", type=float, default=40, help="largest RGB byte difference read as backdrop")
-    p.add_argument("--no-align", action="store_true", help="trust the position and size of every drawing")
+    p.add_argument("--no-align", action="store_true", help="trust the position, size and angle of every drawing")
     p.add_argument("--max-mismatch", type=float, default=0.2, help="fail above this outline error in any view")
     p.add_argument("--force", action="store_true", help="replace existing outputs")
     p.add_argument("--prompt", metavar="SUBJECT", help="print a request for an image maker and stop")

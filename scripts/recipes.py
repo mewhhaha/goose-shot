@@ -152,13 +152,13 @@ RECIPES = [
     recipe("carve-drawings", "Carve a textured model from drawings of every side",
            "image to model picture concept art turnaround sheet eight views silhouette hull character creature prop 3D", [
                'carve --prompt "a tabby cat with white legs"',
-               "carve docs/gallery/carve-sheet.png --height 0.38 --out build/carved.glb --proof build/carved.png",
+               "carve docs/gallery/carve-sheet.jpg --height 0.38 --out build/carved.glb --proof build/carved.png",
                "orbit --input build/carved.glb --fit --at f12 --size 480x320 --draft --still build/carved-turn.png",
            ],
            "Look for a prompt with eight numbered views, a mismatch below 0.06 in every view and a tabby in both pictures.",
            "Give the prompt and one picture to any image maker. If a view fails, look at its column in the proof "
            "and draw that view again. Choose new outputs or add --force.",
-           ["docs/carve.md", "docs/gallery/carve-sheet.png", "docs/unwrap.md"], "checkout"),
+           ["docs/carve.md", "docs/gallery/carve-sheet.jpg", "docs/unwrap.md"], "checkout"),
     recipe("animate-quadruped", "Rig a dog, cat or horse and verify its response to a hit",
            "footfall quadruped animal four legged walk trot transition gallop rotary transverse run lead front hind foot placement "
            "feline canine paw profile hooves carpus hock coupling recovery Jockey model automatic skin weights "

@@ -7,7 +7,7 @@ the colours.
 ![A sheet with eight views of a tabby cat, the carved model from above and the same model in clay](gallery/carve-cat.png)
 
 ```sh
-./goose-shot carve docs/gallery/carve-sheet.png --height 0.38 --out build/carved.glb --proof build/carved.png
+./goose-shot carve docs/gallery/carve-sheet.jpg --height 0.38 --out build/carved.glb --proof build/carved.png
 ```
 
 This takes about ten seconds of CPU time. Open the proof first. Its top
@@ -29,13 +29,24 @@ JPEG work. The default is eight views, four per row, each turned 45° from
 the last: front, facing left, back, facing right.
 
 - Keep one frozen pose, the same size and a level camera without
-  perspective. Bent or crossed legs hide each other.
+  perspective.
+- Stand the subject square, with left and right legs side by side. A side
+  view then shows two legs of a cat and a halfway view all four. In a
+  walking pose every view shows the legs in other places, and the
+  outlines cut them to pieces.
 - Leave space between the drawings, and between limbs and body.
 - Use a transparent background, or one flat colour that the subject
   doesn't have. Floor shadows count as part of the subject.
 
+An image maker may keep the subject steadier when you ask for the front,
+left, back and right views first and give it those as the reference for
+the four halfway views. The cat above was drawn that way.
+
 Drawings that are off centre or a few percent too large are corrected.
-Pass `--no-align` when their positions are exact.
+So are halfway views turned by the wrong angle, up to 26°, as long as
+there is a front or back view and a side view to compare them with.
+`drawn` in the report is the angle the carver found. Pass `--no-align`
+when positions and angles are exact.
 
 For other angles, list them in reading order. An angle is how far the
 subject turned towards the left edge: 0 faces you, 90 faces left and 180
@@ -55,12 +66,12 @@ problem in the proof. The usual cause is a drawing that
 faces the wrong way or changes the pose.
 
 `unseen` is the share of the texture that no drawing shows, such as a
-belly. The carver spreads the nearest colours into it.
+belly. The carver continues the nearest colours into it.
 
 | Option | Use |
 | --- | --- |
 | `--height` | Metres from the ground to the highest point, ears and tail included. |
-| `--roundness` | 1 rounds bodies and limbs between the views. Use 0 for boxes and buildings. |
+| `--roundness` | How far to round bodies and limbs between the views, 0.6 by default. 1 suits smooth, separate parts but can pinch a leg where it meets the body. Use 0 for boxes and buildings. |
 | `--triangles`, `--texture` | Budget, 16,000 triangles and 1,024 pixels by default. |
 | `--detail` | Cells along the longest side, 160 by default. Raise it for thin legs. |
 | `--tolerance` | Backdrop colour range. Raise it for a noisy backdrop, lower it for similar colours. |
@@ -76,15 +87,20 @@ the distance between the surfaces, in percent of the subject's height.
 
 | Subject | Average | 95% of the surface |
 | --- | --- | --- |
-| Mannequin | 0.4 | 1.7 |
-| Cat | 1.1 | 4.7 |
-| Horse | 2.0 | 4.2 |
-| Greyhound | 1.9 | 7.4 |
+| Mannequin | 0.6 | 2.3 |
+| Cat | 1.3 | 5.4 |
+| Horse | 1.6 | 4.3 |
+| Greyhound | 2.2 | 8.2 |
 
 With the cat's drawings shifted by up to 3% and resized by up to 4%, the
-average stays at 1.1. Without alignment it grows to 4.8 and the tail
-shrinks away. The horse's thin ears are lost. These drawings come from a renderer and agree with each
-other. Drawings from an image maker don't, and we haven't measured those.
+average stays at 1.3. Without alignment it grows to 5.0. The horse's thin
+ears are lost.
+
+These drawings come from a renderer and agree with each other. The tabby
+at the top was drawn by an image maker, so there is no true shape to
+compare it with. Its views disagree with the model on 3 to 5% of their
+area. An earlier sheet of the same cat, walking and with halfway views
+that were off by up to 22°, reached 30% and failed.
 
 Repeat it with your own model:
 
@@ -115,7 +131,7 @@ import shot from "../src";
 fn main() {
     var pixels: u8[>..] = [];
     var rgba: u8[>..] = [];
-    let w,h,error = load_rgb("docs/gallery/carve-sheet.png",pixels);
+    let w,h,error = load_rgb("docs/gallery/carve-sheet.jpg",pixels);
     if error != "" { fail(error); }
     for i in w*h { rgba.append([pixels[3*i],pixels[3*i+1],pixels[3*i+2],255]); }
 

@@ -105,7 +105,7 @@ def check(tmp):
     run("trace-mesh0")
     # The carving guide reads the sheet that ships with the gallery.
     (tmp / "docs/gallery").mkdir(parents=True)
-    shutil.copyfile("docs/gallery/carve-sheet.png", tmp / "docs/gallery/carve-sheet.png")
+    shutil.copyfile("docs/gallery/carve-sheet.jpg", tmp / "docs/gallery/carve-sheet.jpg")
     run("carve0")
     assert (tmp / "build/carved-cat.glb").read_bytes()[:4] == b"glTF"
     # Each remaining program lints one frame in its own process.

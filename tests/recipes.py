@@ -278,7 +278,7 @@ def all_recipes(tmp, tasks, godot):
             (directory / sample.parent).mkdir(parents=True)
             shutil.copyfile(ROOT / sample, directory / sample)
         if key == "carve-drawings":
-            sample = Path("docs/gallery/carve-sheet.png")
+            sample = Path("docs/gallery/carve-sheet.jpg")
             (directory / sample.parent).mkdir(parents=True)
             shutil.copyfile(ROOT / sample, directory / sample)
         if key == "run-untrusted":

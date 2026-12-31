@@ -124,7 +124,7 @@ fn main() {
           ",\"dropped\":",r.dropped,",\"texels_per_metre\":",r.density,",\"unseen\":",r.unseen,",\"views\":[");
     for view,k in d.views {
         if k > 0 { print(","); }
-        print("{\"yaw\":",view.yaw,",\"mismatch\":",r.disagreement[k],"}");
+        print("{\"yaw\":",view.yaw-view.turned,",\"drawn\":",view.yaw,",\"mismatch\":",r.disagreement[k],"}");
     }
     print("]}");
 }

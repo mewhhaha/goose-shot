@@ -9,7 +9,7 @@ import tempfile
 from png_reader import read_png
 
 ROOT = Path(__file__).resolve().parent.parent
-SHEET = ROOT / "docs/gallery/carve-sheet.png"
+SHEET = ROOT / "docs/gallery/carve-sheet.jpg"
 
 
 def run(*args, expected=0):

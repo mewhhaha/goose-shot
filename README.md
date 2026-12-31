@@ -24,7 +24,7 @@ Give the carver one sheet with a subject drawn from eight sides. It cuts the sha
 [![Eight drawings of a tabby and the model carved from them](docs/gallery/carve-cat.png)](docs/carve.md)
 
 ```sh
-./goose-shot carve docs/gallery/carve-sheet.png --out build/carved.glb --proof build/carved.png
+./goose-shot carve docs/gallery/carve-sheet.jpg --out build/carved.glb --proof build/carved.png
 ```
 
 ## First frame

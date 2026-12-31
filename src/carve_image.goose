@@ -13,6 +13,7 @@ struct View {
     area: f32,             // covered pixels
     // Map metres to pixels. The ground line is Y = 0.
     scale: f32 = 1, center: f32 = 0, ground: f32 = 0,
+    turned: f32 = 0, // degrees the carver moved yaw from the angle asked for
 }
 
 root struct Drawings {
@@ -94,9 +95,10 @@ fn median(bins: const i64[:], count: i64) -> i64 {
 
 // Use alpha when the picture has a cut-out backdrop. Otherwise key the
 // most common border colour. Return an empty string on success.
-fn key(cover: f32[>..]&, rgba: const u8[:], w: i64, h: i64, cfg: Key) -> const u8[:] {
+fn key(cover: f32[>..]&, tint: float3&, rgba: const u8[:], w: i64, h: i64, cfg: Key) -> const u8[:] {
     cover.clear();
     cover.resize(w*h,0);
+    tint = float3_0;
     var border: i64 = 0;
     var clear: i64 = 0;
     var bins: i64[>..] = [];
@@ -115,6 +117,10 @@ fn key(cover: f32[>..]&, rgba: const u8[:], w: i64, h: i64, cfg: Key) -> const u
         return "";
     }
     let back = [median(bins[..256],border),median(bins[256..512],border),median(bins[512..768],border)];
+    // A grey or white page has no colour to spill onto the subject.
+    let grey = (back[0]+back[1]+back[2])/3.0;
+    let hue = v(back[0]-grey,back[1]-grey,back[2]-grey);
+    if length(hue) > 60 { tint = hue/length_sq(hue); }
     var plain: i64 = 0;
     var open: i32[>..] = [];
     // Follow the backdrop in from the border. A white belly on a white page
@@ -193,7 +199,7 @@ fn pieces(ids: i32[>..]&, list: Piece[>..]&, cover: const f32[:], w: i64, h: i64
 
 // Colours next to the outline mix with the backdrop. Replace them, and
 // everything outside, with the closest clean pixel.
-fn clean(d: Drawings&, view: const View&, rgb: const float3[:]) {
+fn clean(d: Drawings&, view: const View&, rgb: const float3[:], stains: const u8[:]) {
     let n = view.width*view.height;
     let cover = d.cover[view.first..view.first+n];
     var marks: u8[>..] = [];
@@ -204,11 +210,11 @@ fn clean(d: Drawings&, view: const View&, rgb: const float3[:]) {
     nearest(near[..],marks[..],view.width,view.height);
     var depth: f32[>..] = [];
     for j,i in near { depth.push(if j < 0 { 1e9 } else { reach(i,j,view.width) }); }
-    for &m,i in marks { m = if cover[i] >= 0.5 && depth[i] > 2.5 { 1 } else { 0 }; }
-    nearest(near[..],marks[..],view.width,view.height);
     let limit = 0.04*(view.hi.y-view.lo.y);
+    for &m,i in marks { m = if cover[i] >= 0.5 && depth[i] > 2.5 && (stains[i] == 0 || depth[i] > limit) { 1 } else { 0 }; }
+    nearest(near[..],marks[..],view.width,view.height);
     for &m,i in marks {
-        if m == 1 || cover[i] < 0.5 { continue; }
+        if m == 1 || cover[i] < 0.5 || stains[i] == 1 { continue; }
         // Strands of hair borrow from the coat beside them. Farther out,
         // the middle of a thin part is the best colour there is.
         if near[i] >= 0 && reach(i,near[i],view.width) < limit { continue; }
@@ -234,7 +240,8 @@ fn add(d: Drawings&, rgba: const u8[:], w: i64, h: i64, yaws: const f32[:],
     let rows = (yaws.len+columns-1)/columns;
     if w < 16*columns || h < 16*rows { return "a view needs at least 16 pixels"; }
     var cover: f32[>..] = [];
-    let error = key(cover,rgba,w,h,cfg);
+    var tint = float3_0;
+    let error = key(cover,tint,rgba,w,h,cfg);
     if error != "" { return error; }
     var ids: i32[>..] = [];
     var list: Piece[>..] = [];
@@ -266,6 +273,7 @@ fn add(d: Drawings&, rgba: const u8[:], w: i64, h: i64, yaws: const f32[:],
     }
     var rgb: float3[>..] = [];
     var staged: float3[>..] = [];
+    var stains: u8[>..] = [];
     for i in w*h { rgb.push(v(curve[rgba[4*i]],curve[rgba[4*i+1]],curve[rgba[4*i+2]])); }
     let views = d.views.len;
     let pool = d.cover.len;
@@ -293,24 +301,30 @@ fn add(d: Drawings&, rgba: const u8[:], w: i64, h: i64, yaws: const f32[:],
         let view = View { yaw,vw,vh,d.cover.len,
                           float2 { 3,3 },float2 { vw-3,vh-3 },box.area };
         staged.clear();
+        stains.clear();
         for y in y0..y0+vh {
             for x in x0..x0+vw {
                 var c: f32 = 0;
                 var q = float3_0;
+                var stain: u8 = 0;
                 if x >= 0 && x < w && y >= 0 && y < h {
                     let i = y*w+x;
                     let id = ids[i];
                     // Partly covered pixels belong to the piece they border.
                     if id < 0 { c = cover[i]; } else if list[id].cell == cell { c = cover[i]; }
                     q = rgb[i];
+                    // Fur lets the page shine through. That share of its
+                    // colour shows along the hue of the page.
+                    if dot(v(rgba[4*i],rgba[4*i+1],rgba[4*i+2]),tint) > 0.07 { stain = 1; }
                 }
                 d.cover.push(c);
                 d.color.push(q);
                 staged.push(q);
+                stains.push(stain);
             }
         }
         d.views.push(view);
-        clean(d,view,staged[..]);
+        clean(d,view,staged[..],stains[..]);
     }
     ""
 }

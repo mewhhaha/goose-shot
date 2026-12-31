@@ -4,6 +4,7 @@
 // with rounded corners.
 namespace carve;
 import .carve_image;
+import .carve_turn;
 import .sdf;
 import .trig;
 import .unwrap;
@@ -13,9 +14,10 @@ import dictionary;
 struct Settings {
     height: f32 = 1,       // metres from the ground line to the top
     detail: i64 = 160,     // cells along the longest side
-    roundness: f32 = 1,    // 0 keeps the hard corners where outlines cross
+    roundness: f32 = 0.6,  // 0 keeps the hard corners where outlines cross
     thin: f32 = 0.007,     // drop strokes with a smaller half width, as a share of the height
     align: bool = true,    // correct drawings that sit off centre or differ in size
+    turn: bool = true,     // find the real angle of the views between front and side
 }
 
 const ROWS: i64 = 288; // outline cells along the height
@@ -360,6 +362,7 @@ fn prepare(f: Form&, d: Drawings&, cfg: Settings) -> const u8[:] {
         wide = max(wide,(view.hi.x-view.lo.x)/view.scale);
     }
     if wide > 6*cfg.height { return "a view is more than six times wider than tall"; }
+    if cfg.align && cfg.turn { turn(d,cfg.height,wide); }
     let margin = 0.08*cfg.height;
     f.lo = float2 { -0.62*wide-margin,-margin };
     f.w = ceil(-2*f.lo.x/f.cell) as i64+1;

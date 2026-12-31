@@ -56,19 +56,22 @@ fn gap(s: const Scene&, base: float3) -> f64 {
     sum/s.positions.len
 }
 
-struct Score { mean: f64, p95: f32, colors: f32, worst_view: f32 }
+struct Score { mean: f64, p95: f32, colors: f32, worst_view: f32, off: f32 }
 
-fn judge(slips: const Slip[:], align: bool) -> Score {
+fn judge(slips: const Slip[:], align: bool, yaws: const f32[:]) -> Score {
     var pixels: u8[>..] = [];
     sheet(pixels,slips,4);
     var d = carve::Drawings {};
-    assert(carve::add(d,pixels[..],4*N,2*N,turns()[..],4) == "" && d.views.len == 8);
+    assert(carve::add(d,pixels[..],4*N,2*N,yaws,4) == "" && d.views.len == 8);
     var s = Scene {};
     var r = carve::Report {};
-    let id,material,error = carve::build(s,d,r,carve::Settings { height: 0.95,detail: 72,align: align },
+    let id,material,error = carve::build(s,d,r,carve::Settings { height: 0.95,detail: 72,roundness: 1,align: align },
                                          carve::Paint { triangles: 6000,texture: 256 });
     if error != "" { fail(error); }
     assert(id == 0 && s.meshes.len == 1 && r.triangles <= 6000 && r.triangles > 4000);
+    let truth = turns();
+    var off: f32 = 0;
+    for view,k in d.views { off = max(off,abs(view.yaw-truth[k])); }
     let texture = material.texture;
     // Every edge joins two faces with opposite winding. Patches split
     // vertices, so match them by position.
@@ -127,7 +130,7 @@ fn judge(slips: const Slip[:], align: bool) -> Score {
         tried++;
         if (c.x > c.z) == (z > 0) { right++; }
     }
-    Score { gap(s,base),all[all.len*95/100],(right as f32)/tried,worst }
+    Score { gap(s,base),all[all.len*95/100],(right as f32)/tried,worst,off }
 }
 
 fn expect(problem: const u8[:], want: const u8[:]) {
@@ -200,20 +203,25 @@ fn main() {
     reject();
     cutout();
     var plain: Slip[8] = [Slip {};8];
-    let a = judge(plain[..],true);
+    let a = judge(plain[..],true,turns()[..]);
     print("exact drawings: ",a.mean," m mean, ",a.p95," m p95, ",a.colors," colours, ",a.worst_view," mismatch");
-    assert(a.mean < 0.02 && a.p95 < 0.07 && a.colors > 0.95 && a.worst_view < 0.08);
+    assert(a.mean < 0.02 && a.p95 < 0.07 && a.colors > 0.95 && a.worst_view < 0.08 && a.off == 0);
     // Move and resize the drawings. The carver has to find that again.
     var loose = plain;
     let dx: f32[8] = [0,0.03,-0.03,0.02,0.02,-0.02,0.03,-0.03];
     for &q,k in loose { q.x = dx[k]; q.y = dx[(k+3)%8]*0.7; q.size = 1+dx[(k+5)%8]; }
-    let b = judge(loose[..],true);
+    let b = judge(loose[..],true,turns()[..]);
     print("loose drawings: ",b.mean," m mean, ",b.p95," m p95, ",b.colors," colours, ",b.worst_view," mismatch");
     assert(b.mean < 0.02 && b.p95 < 0.07 && b.colors > 0.95 && b.worst_view < 0.08);
+    // Name the wrong angle for every halfway view. The outlines tell.
+    let guess: f32[8] = [0,25,90,152,180,243,270,300];
+    let e = judge(plain[..],true,guess[..]);
+    print("wrong angles: ",e.mean," m mean, ",e.worst_view," mismatch, ",e.off," degrees off");
+    assert(e.mean < 0.025 && e.worst_view < 0.1 && e.off <= 8);
     // One drawing that faces the wrong way has to stand out.
     var wrong = plain;
     wrong[1].mirror = true;
-    let c = judge(wrong[..],true);
+    let c = judge(wrong[..],true,turns()[..]);
     print("mirrored drawing: ",c.worst_view," mismatch");
     assert(c.worst_view > 0.2);
 }
