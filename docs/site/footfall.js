@@ -16,7 +16,7 @@ const takes = {
   brace: {strength: 1.6, brace: .85, impact: .8, hit_time: 1.5},
 };
 let rig, draw, reports, pointer, copied, tick;
-let frame = 8, looping = false, saving = false;
+let frame = 8, chartStart = 0, looping = false, saving = false;
 const substeps = () => el("dense").checked ? 8 : 1;
 const gallop = () => settings.gait === 3;
 const study = () => reports[settings.animal];
@@ -42,7 +42,13 @@ function render() {
   el("time").textContent = time.toFixed(2)+" s";
   el("prev").disabled = frame <= 0;
   el("next").disabled = frame >= end();
-  contactState(frame, state.contacts);
+  // A stride boundary can be either end of the plot. Keep the active
+  // stride while the user drags to Home or End, then moves back inside it.
+  const length = +el("phase").max;
+  if (looping) chartStart = 0;
+  else if (chartStart % length || frame < chartStart || frame > chartStart + length)
+    chartStart = Math.floor(frame / length) * length;
+  contactState(frame - chartStart, state.contacts);
   el("impact-out").textContent = state.impulse.toFixed(2)+" N·s";
   el("torque").textContent = state.capacity.toFixed(state.capacity > 100 ? 0 : 1)+" N·m";
   el("effort").textContent = Math.round(state.activation * 100)+"%";
@@ -68,7 +74,7 @@ function jump(key) {
   frame = Math.min(end(), Math.max(0, key));
   render();
 }
-function play(from, until = end()) {
+function play(from, until) {
   pause();
   el("play").setAttribute("aria-label", "Pause animation");
   el("play-icon").style.display = "none";
@@ -78,8 +84,10 @@ function play(from, until = end()) {
   function step(now) {
     frame += Math.max(0, now - previous)/1000 * fps * Number(el("speed").value);
     previous = now;
-    if (frame >= until && !looping) return jump(until);
-    if (looping) frame %= until;
+    // Moving the impulse slider can switch a playing loop to the full take.
+    const stop = until ?? end();
+    if (frame >= stop && !looping) return jump(stop);
+    if (looping) frame %= stop;
     render();
     tick = requestAnimationFrame(step);
   }
@@ -161,10 +169,10 @@ el("prev").onclick = () => jump(Math.ceil(frame)-1);
 el("next").onclick = () => jump(Math.floor(frame)+1);
 slider.oninput = () => jump(+slider.value);
 el("phase").oninput = () => {
-  const length = +el("phase").max;
-  const stride = looping ? 0 : Math.max(0, Math.ceil(frame/length)-1);
-  const next = stride*length + Number(el("phase").value);
-  jump(next > end() ? next-length : next);
+  const key = +el("phase").value;
+  // A partial final stride has no samples beyond the end of the clip.
+  if (chartStart + key > end()) chartStart -= +el("phase").max;
+  jump(chartStart + key);
 };
 el("stride").onclick = () => {
   const resume = tick !== undefined;

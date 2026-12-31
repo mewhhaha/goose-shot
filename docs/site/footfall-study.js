@@ -113,9 +113,8 @@ export function chart(rig, settings, report) {
   el("phase").max = count;
 }
 
-export function contactState(frame, contacts) {
+export function contactState(key, contacts) {
   const phase = el("phase");
-  const key = frame > +phase.max ? frame % +phase.max : frame;
   phase.value = Math.round(key);
   el("cursor").style.left = key / +phase.max * 100 + "%";
   const support = [];

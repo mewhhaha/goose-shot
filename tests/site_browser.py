@@ -317,6 +317,12 @@ def footfall(browser, url):
     assert page.inner_text("#key") == "f98" and page.inner_text("#bend") == "0.73°"
     page.locator("#phase").press("Home")
     assert page.inner_text("#key") == "f90"
+    page.locator("#phase").press("ArrowRight")
+    assert page.inner_text("#key") == "f91"
+    page.locator("#phase").press("End")
+    assert page.inner_text("#key") == "f108" and page.input_value("#phase") == "18"
+    page.locator("#phase").press("ArrowLeft")
+    assert page.inner_text("#key") == "f107"
     page.click("#replay")
     page.wait_for_function("document.querySelector('#play').getAttribute('aria-label') === 'Play animation'")
     assert page.inner_text("#key") == "f130"
@@ -343,6 +349,10 @@ def footfall(browser, url):
     page.click('[data-animal="2"]')
     assert page.get_attribute("#frame", "max") == "27" and "horse" in page.inner_text("#compare-title")
     page.click('[data-lead="1"]')
+    page.click("#play")
+    page.locator("#impact").press("ArrowRight")
+    assert page.get_attribute("#stride", "aria-pressed") == "false"
+    page.wait_for_function("Number(document.querySelector('#frame').value) > 27")
     page.click('[data-take="yield"]')
     assert page.get_attribute("#frame", "max") == "240"
     page.locator("#strength").press("ArrowRight")
