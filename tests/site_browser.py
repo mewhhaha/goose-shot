@@ -353,9 +353,35 @@ def footfall(browser, url):
     }""")
     surface.press("Home")
     page.click("#next")
-    page.set_viewport_size({"width": 1440, "height": 960})
     page.click("#skeleton")
     assert page.is_visible("#bones")
+
+    # Look down the trail at the first forefoot landing. The green
+    # toe markers must stay above the buttons, including on a phone.
+    page.click('[data-animal="2"]')
+    for _ in range(3):
+        page.click("#prev")
+    assert page.inner_text("#key") == "f8"
+    surface.scroll_into_view_if_needed()
+    box = surface.bounding_box()
+    page.mouse.move(box["x"] + .72*box["width"], box["y"] + .69*box["height"])
+    page.mouse.down()
+    page.mouse.move(box["x"] + .34*box["width"], box["y"] + .39*box["height"])
+    page.mouse.up()
+    assert page.locator("#bones").evaluate("""canvas => {
+        const {width:w, height:h} = canvas;
+        const data = canvas.getContext("2d").getImageData(0, 0, w, h).data;
+        const limit = document.querySelector(".scene-bottom").offsetTop * h/canvas.clientHeight;
+        let lowest = -1;
+        for (let i=0; i<data.length; i+=4) {
+            if (data[i] === 129 && data[i+1] === 255 && data[i+2] === 192)
+                lowest = Math.floor(i/(4*w));
+        }
+        return lowest >= 0 && lowest < limit;
+    }""")
+    surface.press("Home")
+    page.click('[data-animal="0"]')
+    page.set_viewport_size({"width": 1440, "height": 960})
     page.click("[data-take=yield]")
     assert page.inner_text("#key") == "f98" and page.inner_text("#effort") == "98%"
     assert page.inner_text("#bend") == "8.11°"

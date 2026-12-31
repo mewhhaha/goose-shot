@@ -111,11 +111,16 @@ export function viewport(canvas, overlay, models) {
   return function draw({model, contacts, travel, activation}, {yaw, pitch, rig, portrait}, gait) {
     const animal = models.indexOf(model);
     const h = heights[animal], units = size/h;
-    const floor = contacts.flatMap(({x, z, planted}, leg) => {
-      const y = model.bones[feet[leg]].world[13];
-      return [x*units, planted ? 0 : y*units, z*units];
-    });
     const running = gait === 3;
+    const floor = contacts.flatMap(({x, z}, leg) => {
+      // Fade the shadow with the height of the same point during swing.
+      // Switching to ankle height at release makes the shadow jump.
+      const m = model.bones[feet[leg]].world;
+      const sole = [.075, .08, .085][animal];
+      const toe = running && animal === 2 ? (leg < 2 ? .05730 : .05168) : 0;
+      const y = m[13] + h*(toe*m[9] - sole*m[5]);
+      return [x*units, y*units, z*units];
+    });
     const tall = !running && animal === 1;
     let z = travel;
     let y = h*(tall ? 1.13 : running ? .862 : .925);
@@ -130,7 +135,18 @@ export function viewport(canvas, overlay, models) {
       const top = toolbar.offsetTop + toolbar.offsetHeight + 3;
       span = Math.max(span, extent / Math.max(.28, .5 - top/canvas.clientHeight));
     }
-    if (portrait) {
+    // At steep angles a toe at full reach can disappear under the
+    // bottom buttons. Project the whole stance in shoulder heights so
+    // the camera stays steady as each foot lands or lifts.
+    if (!portrait) {
+      const along = running ? [1.24, 1.22, 1.18][animal] : 1.02;
+      const across = running && animal === 0 ? .31 : .18;
+      const extent = y/h*Math.cos(pitch) + along*endOn +
+                     across*Math.sin(pitch)*Math.abs(Math.sin(yaw));
+      const margin = Math.max(9, .018*canvas.clientHeight);
+      const available = (controls.offsetTop-margin)/canvas.clientHeight - .5;
+      span = Math.max(span, extent/Math.max(.25, available));
+    } else {
       // The poll is behind the face. Follow a fixed local point between
       // the eyes and muzzle, with room for both the ears and the nose.
       const m = model.bones[4].world;
