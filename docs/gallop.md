@@ -77,6 +77,9 @@ authored. The solver has no terrain, self-collision or balance simulation.
 
 ## Compare with moving animals
 
+[Scrub the comparison](https://mewhhaha.github.io/goose-shot/footfall.html#comparison)
+or [measure the animated skin](run_measurements.md) in a 60 Hz export.
+
 The presets describe three observed strides. Species, speed, breed,
 surface and turning can all change the gait. Foot contacts below are
 visual estimates, including the final part of a roll onto the toe.

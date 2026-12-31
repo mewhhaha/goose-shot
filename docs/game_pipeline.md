@@ -58,6 +58,13 @@ or export a representative pose.
 
 ## Author a character
 
+For four legs, [try the three Footfall builds](https://mewhhaha.github.io/goose-shot/footfall.html).
+Each uses the same [joint names](quad.md) with its own measurements
+and stride. In the [Godot replay](https://mewhhaha.github.io/goose-shot/gallery/footfall-godot.zip),
+switch animals with **1–3** and press **G** to gallop. Compare a
+[measured run](run_measurements.md) before changing the stride or the
+[bend limits](footfall.md#change-the-body-plan).
+
 [Postmark](postmark.md) blends a greeting over a walk without moving
 the planted sole. Change `tall` to alter the leg proportions. Change
 `wave` to control how far the forepaw lifts. The two builds share the

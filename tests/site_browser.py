@@ -54,7 +54,7 @@ def game_assets(page, url):
     assert capture() == tide
 
     projects = page.locator(".asset-examples a[download]")
-    assert projects.count() == 3
+    assert projects.count() == 4
     for link in projects.all():
         asset = Path(__file__).resolve().parents[1] / "docs" / link.get_attribute("href")
         with page.expect_download() as downloaded:
@@ -281,6 +281,110 @@ def postmark(browser, url):
     page.close()
 
 
+def footfall(browser, url):
+    """Check leads, recordings, impact controls and a browser-generated dense file."""
+    import csv
+
+    page = browser.new_page(permissions=["clipboard-read", "clipboard-write"], reduced_motion="reduce")
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
+    page.goto(url)
+    page.locator('h3 a[href="footfall.html"]').click()
+    page.wait_for_url(urljoin(url, "footfall.html"))
+    surface = page.locator("#surface")
+    surface.wait_for(state="visible")
+    page.evaluate("document.fonts.ready")
+    for width in (320, 390, 412, 700, 896, 1080, 1440):
+        page.set_viewport_size({"width": width, "height": 960})
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), width
+        assert surface.bounding_box()["height"] >= 240
+    assert page.inner_text("#key") == "f8" and page.inner_text("#contact-state") == "Flight"
+    assert page.locator("#tracks .recorded").count() == 4
+    assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.endsWith('.mp4'))")
+    surface.focus()
+    initial = surface.screenshot()
+    surface.press("ArrowRight")
+    assert surface.screenshot() != initial
+    surface.press("Home")
+    assert surface.screenshot() == initial
+    page.click("#skeleton")
+    assert page.is_visible("#bones")
+    page.click("[data-take=yield]")
+    assert page.inner_text("#key") == "f98" and page.inner_text("#effort") == "98%"
+    assert page.inner_text("#bend") == "8.11°"
+    page.click("[data-take=brace]")
+    assert page.inner_text("#key") == "f98" and page.inner_text("#bend") == "0.73°"
+    page.locator("#phase").press("Home")
+    assert page.inner_text("#key") == "f90"
+    page.click("#replay")
+    page.wait_for_function("document.querySelector('#play').getAttribute('aria-label') === 'Play animation'")
+    assert page.inner_text("#key") == "f130"
+    for gait in ("1", "2", "0"):
+        page.click(f'[data-gait="{gait}"]')
+        assert page.is_hidden("#leads") and page.is_hidden("#observed")
+        assert not page.locator("#tracks .recorded").count()
+        assert page.locator("#tracks .baked").count() >= 4
+        assert f"--set gait={gait}" in page.inner_text("#command")
+    page.click('[data-study="1"]')
+    assert page.locator("#results tr").count() == 4
+    page.get_by_role("button", name="View cat frame 16 for Toe span").click()
+    assert page.inner_text("#key") == "f16" and page.inner_text("#contact-state") == "Flight"
+    assert page.get_attribute("#stride", "aria-pressed") == page.get_attribute("#side", "aria-pressed") == "true"
+    assert page.get_attribute('[data-lead="1"]', "aria-pressed") == "true"
+    assert page.is_disabled("#replay") and page.is_hidden("#bones")
+    assert page.get_attribute("#frame", "max") == "18"
+    page.click("#play")
+    page.wait_for_function("Number(document.querySelector('#frame').value) < 15")
+    page.click("#play")
+    assert page.is_visible("#play-icon") and not page.is_visible("#pause-icon")
+    page.click('[data-lead="0"]')
+    assert "mirrored" in page.inner_text("#observed")
+    page.click('[data-animal="2"]')
+    assert page.get_attribute("#frame", "max") == "27" and "horse" in page.inner_text("#compare-title")
+    page.click('[data-lead="1"]')
+    page.click('[data-take="yield"]')
+    assert page.get_attribute("#frame", "max") == "240"
+    page.locator("#strength").press("ArrowRight")
+    page.locator("#hit_time").press("ArrowLeft")
+    page.check("#dense")
+    page.click("#copy")
+    command = page.inner_text("#command")
+    assert page.evaluate("navigator.clipboard.readText()") == command
+    assert command == ("./goose-shot rig/footfall --set animal=2 --set gait=3 --set lead_left=1 "
+                       "--set strength=0.55 --set brace=0.15 --set impact=0.8 --set hit_time=1.49 "
+                       "--set stage=0 --animation-substeps 8 --export-animation build/horse-gallop-left.glb")
+    with page.expect_download() as save:
+        page.click("#bake")
+    assert save.value.suggested_filename == "horse-gallop-left.glb"
+    glb = save.value.path().read_bytes()
+    assert glb[:4] == b"glTF" and int.from_bytes(glb[8:12], "little") == len(glb)
+    model = json.loads(glb[20:20+int.from_bytes(glb[12:16], "little")])
+    clip, = model["animations"]
+    assert all(model["accessors"][s["input"]]["count"] == 1921 for s in clip["samplers"])
+    assert clip["extras"]["gooseShot"] == {
+        "film": "rig/footfall", "animal": 2, "gait": 3, "lead_left": 1, "strength": .55,
+        "brace": .15, "impact": .8, "hit_time": 1.49, "animation_substeps": 8,
+    }
+    with page.expect_download() as trace:
+        page.click("#csv")
+    assert trace.value.suggested_filename == "horse-gallop-left.csv"
+    rows = list(csv.DictReader(trace.value.path().read_text().splitlines()))
+    assert len(rows) == 241 and rows[0]["HindR_planted"] == "1"
+    assert .11 < float(rows[98]["angle_rad"]) < .13 and float(rows[240]["seconds"]) == 4
+    page.route("**/site/footfall.wasm", lambda route: route.abort(), times=1)
+    page.reload()
+    page.locator("#status", has_text="couldn’t start").wait_for()
+    assert page.is_visible("#fallback a[download]") and not page.is_visible("#bake")
+    assert not errors, errors
+    page.close()
+    page = browser.new_page(java_script_enabled=False)
+    page.goto(urljoin(url, "footfall.html"))
+    assert page.is_visible("#fallback img") and page.is_visible("#fallback a[download]")
+    assert not page.is_visible("#studio") and not page.is_visible("#source")
+    page.close()
+
+
 def agents(browser, url):
     permissions = ["clipboard-read", "clipboard-write"]
     page = browser.new_page(permissions=permissions, reduced_motion="reduce")
@@ -428,7 +532,7 @@ def check(browser, url):
     assert page.locator("a.film").count() > 0 and not page.is_visible("#view-all")
     assert page.is_visible("#shield-still") and page.is_visible("#shield-download")
     assert not page.is_visible(".shield-settings")
-    assert page.locator(".asset-examples a[download]:visible").count() == 3
+    assert page.locator(".asset-examples a[download]:visible").count() == 4
     assert not page.is_visible("#workload") and not page.is_visible("#scene-choice")
     assert page.is_visible("#method") and page.is_visible("#factor")
     page.close()
@@ -442,5 +546,6 @@ if __name__ == "__main__":
         check(browser, target)
         agents(browser, target)
         postmark(browser, target)
+        footfall(browser, target)
         browser.close()
     print("Browser checks passed for", target)

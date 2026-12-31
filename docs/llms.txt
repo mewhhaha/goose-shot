@@ -30,6 +30,7 @@
 - [Rigging](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/rigging.md) shows how to combine weighted clothing with rigid accessories.
 - [Postmark](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/postmark.md) explains the 28-joint courier. [Try the strength controls](https://mewhhaha.github.io/goose-shot/postmark.html) or run `./goose-shot recipes pose-biped` to compare two builds.
 - [Footfall](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/footfall.md) uses one 25-joint rig for a dog, cat and horse. Run `./goose-shot recipes animate-quadruped` for skin weights, foot contact, transitions, impact and GLB export.
+- [Inspect a stride](https://mewhhaha.github.io/goose-shot/footfall.html) with the live solver. [Measure a gallop](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/run_measurements.md) against the reference timings with `python3 tests/run_export.py horse build/gallop.glb --json` on a 60 Hz right-lead horse.
 - [Catch](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/catch.md) traces elbow effort during a lift and a hit. Run `./goose-shot recipes catch-impact` to measure the response.
 
 ## Ship a game asset

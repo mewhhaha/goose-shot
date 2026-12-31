@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Footfall · Running animals in Goose Shot</title>
+  <meta name="description" content="Compare a dog, a cat and a horse in motion. Step through gallops, compare footfalls with real recordings and export your own rigged animation.">
+  <meta name="theme-color" content="#0a0c0f">
+  <meta property="og:image" content="https://mewhhaha.github.io/goose-shot/gallery/footfall-dog-gallop.png">
+  <link rel="icon" type="image/svg+xml" href="site/goose.svg">
+  <link rel="canonical" href="https://mewhhaha.github.io/goose-shot/footfall.html">
+  <link rel="stylesheet" href="site/style.css?v=7">
+  <link rel="stylesheet" href="site/postmark.css?v=1">
+  <link rel="stylesheet" href="site/footfall.css?v=1">
+  <script type="module" src="site/footfall.js?v=1"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="page mast-row">
+      <a class="brand" href="index.html"><img src="site/goose.svg" width="39" height="34" alt="">Goose Shot</a>
+      <a class="home" href="index.html">Films &amp; assets</a>
+      <a class="github" aria-label="GitHub" href="https://github.com/mewhhaha/goose-shot"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#github"></use></svg><span>GitHub</span><svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a>
+    </div>
+  </header>
+  <main class="page" id="main">
+    <section class="lead" aria-labelledby="headline">
+      <div>
+        <div class="kicker"><span class="stripes" aria-hidden="true"></span>Character animation</div>
+        <h1 id="headline">Footfall</h1>
+        <p>Watch a gallop one stride at a time. Compare paw and hoof contacts with real footage.</p>
+      </div>
+      <a class="text-link" href="https://github.com/mewhhaha/goose-shot/blob/main/docs/footfall.md">Rigging guide <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a>
+    </section>
+    <div id="fallback">
+      <img src="gallery/footfall-dog-gallop.png" width="896" height="504" alt="A copper dog stretches all four legs in midair over a meadow trail.">
+      <div>
+        <h2>Three ways to run</h2>
+        <p id="status" role="status">The live rig needs JavaScript, WebAssembly and WebGL 2. Open the animated models in Godot or read the measurements below.</p>
+        <a class="text-link" href="https://github.com/mewhhaha/goose-shot/blob/main/docs/run_measurements.md">Read the measurements <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a>
+        <a class="text-link" href="gallery/footfall-godot.zip" download>Godot project (ZIP) <svg class="icon" aria-hidden="true"><use href="site/icons.svg#down"></use></svg></a>
+      </div>
+    </div>
+    <section id="studio" aria-label="Animate a quadruped" hidden>
+      <div class="player">
+        <div class="scene">
+          <canvas id="surface" tabindex="0" role="img" aria-describedby="orbit" aria-label="Dog in 3D"></canvas>
+          <canvas id="bones" aria-hidden="true" hidden></canvas>
+          <div class="scene-top">
+            <div class="switch" role="group" aria-label="Animal">
+              <button data-animal="0" aria-pressed="true">Dog</button>
+              <button data-animal="1" aria-pressed="false">Cat</button>
+              <button data-animal="2" aria-pressed="false">Horse</button>
+            </div>
+            <button id="skeleton" aria-pressed="false">
+              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.5"/><circle cx="10.5" cy="6" r="2.5"/><circle cx="19" cy="14" r="2.5"/><path d="M6 15.5 9.5 8.5M12.5 8l5 4.5"/></svg>
+              Bones
+            </button>
+          </div>
+          <div class="scene-bottom">
+            <span id="orbit">Drag or use arrow keys to rotate</span>
+            <button id="side" aria-pressed="false">Side view</button>
+            <button id="reset-view" title="Reset view" aria-label="Reset view"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v6h6M3.3 11a9 9 0 1 1 2.5 7.5"/></svg></button>
+          </div>
+        </div>
+        <div class="timeline">
+          <button id="play" aria-label="Play animation"><svg id="play-icon" class="icon" aria-hidden="true"><use href="site/icons.svg#play"></use></svg><svg id="pause-icon" class="icon" aria-hidden="true" viewBox="0 0 24 24" hidden><path stroke-width="4" d="M8 5v14M16 5v14"/></svg></button>
+          <span id="time" role="timer">0.13 s</span>
+          <div class="scrub">
+            <input id="frame" aria-label="Animation frame" type="range" min="0" max="240" value="8">
+            <span id="mark" aria-hidden="true" hidden></span>
+          </div>
+          <div class="step">
+            <button id="prev" aria-label="Previous frame"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 5v14m12-13-9 6 9 6Z"/></svg></button>
+            <span id="key">f8</span>
+            <button id="next" aria-label="Next frame"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M18 5v14M6 6l9 6-9 6Z"/></svg></button>
+          </div>
+          <select id="speed" aria-label="Playback speed">
+            <option value="1">1×</option><option value="0.5">½×</option>
+            <option value="0.25" selected>¼×</option><option value="0.125">⅛×</option>
+          </select>
+        </div>
+        <div class="sheet">
+          <div class="row">
+            <h2>Ground contact</h2>
+            <button id="stride" aria-pressed="false">Loop one stride</button>
+            <strong id="contact-state"></strong>
+          </div>
+          <div class="chart">
+            <div class="feet">
+              <span>Left fore</span><span>Right fore</span><span>Left hind</span><span>Right hind</span>
+            </div>
+            <div id="plot">
+              <div id="tracks"></div><span id="cursor"></span>
+              <input id="phase" type="range" min="0" max="18" value="8" aria-label="Seek in contact chart" aria-describedby="legend">
+            </div>
+          </div>
+          <div id="legend">
+            <span id="observed">Footage</span><span>60 Hz keys</span>
+            <span id="duration"></span><a id="chart-help" href="#comparison">Compare poses</a>
+          </div>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="row">
+          <h2>Gait</h2>
+          <div id="leads" class="switch" role="group" aria-label="Leading forefoot">
+            <button data-lead="1" aria-pressed="false">Left lead</button>
+            <button data-lead="0" aria-pressed="true">Right lead</button>
+          </div>
+        </div>
+        <div class="presets" role="group" aria-label="Gait">
+          <button data-gait="1" aria-pressed="false">Walk</button>
+          <button data-gait="2" aria-pressed="false">Trot</button>
+          <button data-gait="0" aria-pressed="false">Walk → trot</button>
+          <button data-gait="3" aria-pressed="true">Gallop</button>
+        </div>
+        <p class="fine" id="pattern"></p>
+        <div class="row response">
+          <h2>Impact</h2>
+          <div class="switch" role="group" aria-label="Impact response">
+            <button data-take="free" aria-pressed="true">None</button>
+            <button data-take="yield" aria-pressed="false">Yield</button>
+            <button data-take="brace" aria-pressed="false">Brace</button>
+          </div>
+        </div>
+        <div id="settings">
+          <label for="strength">Strength <output for="strength" id="strength-out">1.00×</output></label>
+          <input type="range" id="strength" min="0.2" max="2" step="0.05" value="1">
+          <label for="brace">Bracing <output for="brace" id="brace-out">40%</output></label>
+          <input type="range" id="brace" min="0" max="1" step="0.01" value="0.4">
+          <label for="impact">Impulse <output for="impact" id="impact-out">0.00 N·s</output></label>
+          <input type="range" id="impact" min="-1" max="1" step="0.01" value="0">
+          <label for="hit_time">Hit time <output for="hit_time" id="hit_time-out">1.50 s</output></label>
+          <input type="range" id="hit_time" min="0" max="4" step="0.01" value="1.5">
+        </div>
+        <div class="row telemetry">
+          <span>Effort <strong id="effort">0%</strong></span>
+          <span>Limit <strong id="torque">—</strong></span>
+          <span>Bend <strong id="bend">—</strong></span>
+        </div>
+        <p class="fine" id="hint">A positive impulse presses the shoulders down. Try Yield or Brace to see how quickly they recover.</p>
+        <div class="actions">
+          <button class="button secondary" id="replay"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#play"></use></svg>Replay hit</button>
+          <button class="button primary" id="bake">Save GLB <svg class="icon" aria-hidden="true"><use href="site/icons.svg#down"></use></svg></button>
+        </div>
+        <div class="row quality">
+          <label for="dense"><input id="dense" type="checkbox">480 Hz for slow motion</label>
+          <button id="csv">Data (CSV)</button>
+        </div>
+        <p class="fine" id="save-note" role="status">Save all 241 poses with your current settings.</p>
+      </div>
+    </section>
+    <section id="comparison" aria-labelledby="compare-title" hidden>
+      <div class="summary">
+        <div class="kicker"><span aria-hidden="true" class="stripes"></span>Field notes</div>
+        <h2 id="compare-title"></h2>
+        <p id="timing"></p>
+        <p id="silhouette"></p>
+        <div class="references">
+          <a id="recording" class="text-link" href="https://commons.wikimedia.org/wiki/File:Slow_motion_of_running_greyhound.webm">View source</a>
+          <a id="historical" class="text-link" href="https://commons.wikimedia.org/wiki/File:Muybridge_race_horse_animated.gif">Historical view</a>
+        </div>
+      </div>
+      <div class="measurements">
+        <div class="row">
+          <h3>Match a pose</h3>
+          <div class="switch" role="group" aria-label="Reference animal">
+            <button data-study="0" aria-pressed="true">Dog</button>
+            <button data-study="1" aria-pressed="false">Cat</button>
+            <button data-study="2" aria-pressed="false">Horse</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Measure</th><th>Image</th><th>Observed</th><th>Rig</th><th>Show</th></tr></thead>
+          <tbody id="results"></tbody>
+        </table>
+        <p class="fine">Lengths use the visible shoulder height in each side view. Choose a frame to load that gallop with the reference lead and no impact.</p>
+      </div>
+    </section>
+    <section id="source" aria-labelledby="command-title" hidden>
+      <div class="source-top">
+        <h2 id="command-title">Reproduce this take</h2>
+        <button id="copy"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#copy"></use></svg><span>Copy</span></button>
+      </div>
+      <div class="code-row"><code id="command" tabindex="0"></code></div>
+      <p class="fine">Run from the <a href="https://github.com/mewhhaha/goose-shot#readme">Goose Shot checkout</a>. The clip travels forward in metres for four seconds. The playback speed and camera only affect the preview.</p>
+    </section>
+    <section class="handoff" aria-labelledby="game-title">
+      <div>
+        <h2 id="game-title">Try all six clips in Godot</h2>
+        <p>Unzip the project, open <code>project.godot</code> in Godot 4.7.2 and press F5. Choose the animal with 1, 2 or 3. Press G to switch between walk-to-trot and gallop. Press C to highlight the feet near the ground.</p>
+      </div>
+      <a class="button secondary" href="gallery/footfall-godot.zip" download>Godot project (ZIP) <svg class="icon" aria-hidden="true"><use href="site/icons.svg#down"></use></svg></a>
+    </section>
+    <details>
+      <summary>How close is the motion to the footage?</summary>
+      <p>The upper bar for each foot shows visible support in a recording. The lower bar shows the first grounded key through the last supported interval at 60 Hz. Both begin the stride at the first hind strike. The dots show the live solver, which can catch a landing between keys. Switch leads to mirror the pairs.</p>
+      <p>Toe span measures the distance between the foremost and rearmost toes. Crossover measures how far a hind toe passes a fore toe. Back rise compares the middle of the back with a straight line from the tail root to the shoulder. Clearance is the height of the lowest hoof. Fur, perspective, cropping and turning all matter.</p>
+      <p>The recordings guide timing and reach. Body sizes, motor strengths and reactions to impacts are authored. These rigs assume level ground. See the <a href="https://github.com/mewhhaha/goose-shot/blob/main/docs/gallop.md">sources and timings</a> and <a href="https://github.com/mewhhaha/goose-shot/blob/main/docs/run_measurements.md">export measurements</a> to repeat the checks.</p>
+    </details>
+    <details>
+      <summary>What does the rig calculate?</summary>
+      <p>The Goose solver controls a 25-joint skeleton and plants each leg with inverse kinematics. Turn on Bones to see grounded feet in green. The spine changes from yellow to red as effort rises. The motor applies a limited torque to absorb a vertical impulse. Strength and bracing change its response to a hit.</p>
+      <p>The <a href="https://github.com/mewhhaha/goose-shot/blob/main/docs/gait.md">gait guide</a> explains the numbers in the 60 Hz CSV. The contact weights track the stance phase. They do not measure force or injury.</p>
+      <p>The preview solves every seek in WebAssembly. A player interpolates the GLB’s joint keys and can move a sole a few millimetres between frames. Select 480 Hz for denser keys and match that sample rate on import. The blink curves keep the original 60 Hz timing.</p>
+    </details>
+  </main>
+  <footer>
+    <div class="page">
+      <a class="brand" href="index.html"><img src="site/goose.svg" width="32" height="28" alt="">Goose Shot</a>
+      <a href="postmark.html">Postmark</a>
+      <a href="https://github.com/mewhhaha/goose-shot/blob/main/examples/rig/footfall.goose">Film source <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a>
+      <a class="round" href="#top" aria-label="Back to top"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#up"></use></svg></a>
+    </div>
+  </footer>
+</body>
+</html>

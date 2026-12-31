@@ -1,5 +1,9 @@
 # Measure a Footfall gallop
 
+[Use the interactive comparison](https://mewhhaha.github.io/goose-shot/footfall.html#comparison).
+Choose a frame in **Match a pose** to load the matching side view,
+then step forward or backward through the stride.
+
 The [checker](../tests/run_export.py) reads the animated GLB and compares its
 footfalls with observed landings and releases. It needs Python 3.9 or later
 and the checkout's test helpers. An existing export can be checked offline

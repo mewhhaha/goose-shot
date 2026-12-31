@@ -1,5 +1,7 @@
 # Footfall
 
+[Try the rig](https://mewhhaha.github.io/goose-shot/footfall.html) · [Get all six animations for Godot](https://mewhhaha.github.io/goose-shot/gallery/footfall-godot.zip) · [Check a gallop against the recordings](run_measurements.md)
+
 A dog, a cat and a horse take four seconds to walk, glance over and break
 into a trot. Set `gait=3` for a [gallop on either lead](gallop.md).
 All three use the same 25 joint names. The legs have different
@@ -11,6 +13,45 @@ nearest skeleton and changing its measurements.
 | [![A copper dog with a white bib and teal collar](gallery/footfall-dog.png)](gallery/footfall-dog.png) | [![A blue tabby walking with its striped tail raised](gallery/footfall-cat.png)](gallery/footfall-cat.png) | [![A chestnut horse with a white blaze and dark mane](gallery/footfall-horse.png)](gallery/footfall-horse.png) |
 | 0.55 m at the shoulder pivot | 0.25 m at the shoulder pivot | 1.40 m at the shoulder pivot |
 | `--set animal=0` | `--set animal=1` | `--set animal=2` |
+
+## Inspect a pose in the browser
+
+1. Pick an animal and choose **Gallop**. Select **Side view**, **Bones**
+   and **Loop one stride**. Drag the contact chart or use the arrow keys
+   on it. The upper bars show the recording, the lower bars show the
+   60 Hz export. Dots light up at the current solver time. The preview
+   can show a contact between two keys.
+2. In **Match a pose**, pick a frame to compare the skinned silhouette
+   on the same lead as the source. The cat uses a left lead. The horse
+   uses Jockey for timing and a separate historical sequence for shape.
+3. On the dog, try **Yield** and **Brace** at frame 98. With the same
+   downward impulse, the spine bends 8.11° and 0.73° respectively.
+   The presets change both strength and bracing. Leave one slider fixed
+   to isolate the effect of the other.
+4. Choose **Save GLB** for the complete four-second clip. Choose **Data
+   (CSV)** for the 241 motor and foot readings, even if you selected
+   480 Hz for the model. The file records floor targets in metres,
+   support flags, timing weights and target errors. **Copy** gives the
+   command to reproduce the motion from a checkout.
+
+The browser runs [the same motion code](../studies/footfall_motion.goose)
+through [WebAssembly](../bench/footfall_web.goose). It reads the body
+and blink curves from the Godot project. Its denser download samples
+those blink curves between keys. The command evaluates the eyelids
+directly. The game's lighting, browser lighting and film lighting differ.
+
+## Replay a clip in Godot
+
+Unzip the project, open `project.godot` in Godot 4.7.2 and press **F5**.
+Choose an animal with **1**, **2** or **3**. Press **G** to gallop,
+**C** to inspect contact and **V** to change views. **S** changes speed.
+Press **Space** to pause, then step with the arrow keys.
+
+To try a downloaded dog run, copy the GLB into a fresh project under
+its own filename. Select the Footfall root of `main.tscn`, set **Dog
+Gallop** to that file and enable **Start Galloping**. Keep the original
+files together. Each packaged gallop reads geometry from the corresponding
+walking GLB. See [the project controls](../examples/game/footfall/README.txt).
 
 ## Render and export
 

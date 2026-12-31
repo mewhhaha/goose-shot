@@ -147,7 +147,7 @@ def game_assets(page):
         assert {"POSITION", "NORMAL", "TEXCOORD_0"} <= primitive["attributes"].keys()
         faces += model["accessors"][primitive["indices"]]["count"] // 3
     assert faces == 5220
-    projects = {"cascade": "cascade", "postmark": "postmark", "alder-ford": "valley"}
+    projects = {"cascade": "cascade", "postmark": "postmark", "footfall": "main", "alder-ford": "valley"}
     links = [tag for tag in page.tags if "project" in tag.get("class", "").split()]
     assert len(links) == len(projects)
     for link, (project, scene) in zip(links, projects.items()):
@@ -159,6 +159,10 @@ def game_assets(page):
             assert archive.read(scene + ".tscn")
             if project == "cascade":
                 assert archive.read("cascade.glb") == (DOCS / "gallery/cascade.glb").read_bytes()
+            if project == "footfall":
+                for name in ("dog", "cat", "horse"):
+                    assert archive.read(name + ".glb")[:4] == b"glTF"
+                    assert json.loads(archive.read(name + "-gallop.gltf"))["animations"]
 
 
 def movie(path, frames, fps, aspect):
@@ -174,6 +178,25 @@ def movie(path, frames, fps, aspect):
     assert Fraction(stream["width"], stream["height"]) == aspect, path
     if frames is not None:
         assert int(stream["nb_frames"]) == frames and Fraction(stream["avg_frame_rate"]) == fps, path
+
+
+def footfall(index):
+    assert any(tag.get("href") == "footfall.html" for tag in index.tags)
+    page = Page()
+    page.feed((DOCS / "footfall.html").read_text(encoding="utf-8"))
+    page.close()
+    check_links(page)
+    assert {"surface", "bones", "fallback", "bake", "command", "copy", "phase", "stride",
+            "csv", "comparison", "dense", "frame", "settings"} <= page.ids
+    for key, values in {"animal": "012", "study": "012", "gait": "1203", "lead": "10"}.items():
+        attr = "data-" + key
+        assert [tag[attr] for tag in page.tags if attr in tag] == list(values)
+    assert (DOCS / "site/footfall.wasm").read_bytes()[:8] == b"\0asm\1\0\0\0"
+    records = json.loads((DOCS / "site/footfall-reference.json").read_text())
+    assert [r["animal"] for r in records] == ["dog", "cat", "horse"]
+    assert [r["period_frames"] for r in records] == [18, 18, 27]
+    assert [len(r["comparison"]) for r in records] == [5, 4, 3]
+    print("Checked Footfall studio and running references")
 
 
 def postmark(index):
@@ -238,4 +261,5 @@ if __name__ == "__main__":
     agent_workflows()
     game_assets(page)
     postmark(page)
+    footfall(page)
     check_films(page, Path(sys.argv[1]) if len(sys.argv) > 1 else None)
