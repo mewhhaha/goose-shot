@@ -211,3 +211,49 @@ python3 tests/run_export.py cat build/cat-trot.glb
 The last command should exit 1. The [regression cases](../tests/run_checks.py)
 also lift one foot in its inverse bind matrix while preserving every animation
 key, then check a separate sideways displacement during stance.
+
+## Check playback in Blender
+
+The optional [Blender check](../tests/engine/footfall_blender.py) measures
+the imported, deformed coat at stored keys and between them. Run it in a
+fresh Blender 4.3.2 background process with one or more GLBs. It uses
+Blender’s bundled NumPy. These commands compare each default right-lead
+run at 60 and 480 Hz.
+
+```sh
+for animal in 0 1 2; do
+  for n in 1 8; do
+    ./goose-shot rig/footfall --set "animal=$animal" --set gait=3 --set stage=0 \
+      --set lead_left=0 --animation-substeps "$n" \
+      --export-animation "build/run-$animal-$n.glb"
+  done
+done
+blender -b --factory-startup -t 1 --python-exit-code 1 \
+  --python tests/engine/footfall_blender.py -- build/run-[012]-[18].glb
+```
+
+Each `Footfall` line reports one file in JSON. The first stride starts at
+frame 0 and ends at 18 for dog and cat or 27 for horse on the 60 Hz
+timeline. Both exports use 32 equal intervals per frame, including every
+stored key and midpoint. This gives 577 samples for dog and cat and 865
+for horse.
+
+All distances below are in millimetres. Minimum is the lowest coat
+vertex along Blender’s world Z axis. Negative means below ground. Slide
+is the largest horizontal displacement of any sole vertex from its first
+position in a hold. An interval counts as held only if every sole vertex
+on that foot is within 0.001% of bind shoulder height of the ground at
+both endpoint keys.
+
+| Animal | Hz | Minimum at keys | Slide at keys | Minimum between | Slide between |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dog | 60 | −0.00012 | 0.00072 | −7.339 | 2.724 |
+| Dog | 480 | −0.00018 | 0.00096 | −0.141 | 0.082 |
+| Cat | 60 | −0.00013 | 0.00024 | −2.497 | 1.188 |
+| Cat | 480 | −0.00015 | 0.00039 | −0.043 | 0.019 |
+| Horse | 60 | −0.00049 | 0.00096 | −9.383 | 2.627 |
+| Horse | 480 | −0.00073 | 0.00146 | −0.276 | 0.171 |
+
+The check fails on a missing contact cycle, wrong strike order, or more
+than 0.05 mm of penetration or slide at stored keys. Between-key values
+describe the sampled playback. They can differ in another importer.
