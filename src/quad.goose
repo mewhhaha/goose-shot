@@ -14,10 +14,21 @@ struct Leg {
     min_ankle: f32 = 0, max_ankle: f32 = 2.10, // a negative minimum permits extension
 }
 
+// Auto keeps the original sizing rule for custom pawed rigs.
+enum PawProfile { Auto, Canine, Feline }
+
 struct Shape {
     length: f32, arch: f32, fore: Leg, hind: Leg,
     neck: float3, head: float3, tail: float3[4],
     hoof: bool = false, origin: float3 = float3_0,
+    paw_profile: PawProfile = PawProfile.Auto,
+}
+
+// Hooves have their own gait. Resolve paw timing, recovery and impact
+// mass together so changing a link length cannot switch an explicit fit.
+fn feline(shape: const Shape&) -> bool {
+    !shape.hoof && (shape.paw_profile == PawProfile.Feline ||
+        (shape.paw_profile == PawProfile.Auto && shape.fore.distal < shape.fore.height*0.19))
 }
 
 fn scaled_leg(var leg: Leg, height: f32) -> Leg {
@@ -39,6 +50,7 @@ fn cat(height: f32 = 0.25) -> Shape {
         v(0,0.05,0.10)*height,v(0,0.14,0.19)*height,
         [v(0,0.07,-0.14)*height,v(0,0.16,-0.27)*height,
          v(0,0.32,-0.11)*height,v(0,0.30,0.11)*height],
+        false,float3_0,PawProfile.Feline,
     }
 }
 
@@ -50,6 +62,7 @@ fn dog(height: f32 = 0.55) -> Shape {
         v(0,0.09,0.11)*height,v(0,0.21,0.19)*height,
         [v(0,0.05,-0.13)*height,v(0,-0.05,-0.24)*height,
          v(0,-0.14,-0.22)*height,v(0,-0.19,-0.16)*height],
+        false,float3_0,PawProfile.Canine,
     }
 }
 

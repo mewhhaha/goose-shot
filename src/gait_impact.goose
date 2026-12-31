@@ -38,7 +38,7 @@ fn reaction(shape: quad::Shape, time: f32, e: Effort) -> Reaction {
         return Reaction { "invalid quadruped effort or impact time" };
     }
     let h = shape.fore.height;
-    let density: f32 = if shape.hoof { 160 } else if shape.fore.distal < h*0.19 { 200 } else { 120 };
+    let density: f32 = if shape.hoof { 160 } else if quad::feline(shape) { 200 } else { 120 };
     let mass = if e.mass > 0 { e.mass } else { density*h*h*h };
     // A reference tip speed proportional to sqrt(g*h) produces similar
     // reactions at different scales. Use a fixed horizontal lever, so a

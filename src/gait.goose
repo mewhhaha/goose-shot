@@ -106,18 +106,18 @@ struct Report {
 fn preset(shape: quad::Shape, fast: bool) -> Motion {
     let h = shape.fore.height;
     let scale = sqrt(h/0.55);
-    let short = shape.fore.distal < h*0.19;
+    let cat = quad::feline(shape);
     if fast {
-        let period: f32 = if shape.hoof { 0.39 } else if short { 0.49 } else { 0.44 };
-        let duty: f32 = if shape.hoof { 0.42 } else if short { 0.47 } else { 0.45 };
-        let stride: f32 = if shape.hoof { 1.32 } else if short { 1.18 } else { 1.26 };
+        let period: f32 = if shape.hoof { 0.39 } else if cat { 0.49 } else { 0.44 };
+        let duty: f32 = if shape.hoof { 0.42 } else if cat { 0.47 } else { 0.45 };
+        let stride: f32 = if shape.hoof { 1.32 } else if cat { 1.18 } else { 1.26 };
         let lift: f32 = if shape.hoof { 0.165 } else { 0.15 };
         return Motion { h*stride,scale*period,duty,h*lift,[0.375,0.875,0.875,0.375] };
     }
-    let period: f32 = if shape.hoof { 0.63 } else if short { 0.78 } else { 0.70 };
-    let duty: f32 = if shape.hoof { 0.62 } else if short { 0.66 } else { 0.64 };
-    let stride: f32 = if shape.hoof { 0.90 } else if short { 0.84 } else { 0.88 };
-    let offset: f32 = if shape.hoof { 0.25 } else if short { 0.19 } else { 0.23 };
+    let period: f32 = if shape.hoof { 0.63 } else if cat { 0.78 } else { 0.70 };
+    let duty: f32 = if shape.hoof { 0.62 } else if cat { 0.66 } else { 0.64 };
+    let stride: f32 = if shape.hoof { 0.90 } else if cat { 0.84 } else { 0.88 };
+    let offset: f32 = if shape.hoof { 0.25 } else if cat { 0.19 } else { 0.23 };
     Motion { h*stride,scale*period,duty,0.11*h,[offset,offset+0.5,0,0.5] }
 }
 

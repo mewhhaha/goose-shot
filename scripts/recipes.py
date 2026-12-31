@@ -121,8 +121,10 @@ RECIPES = [
            ["docs/trace.md", "docs/trace.html", "docs/site/trace-cat.json", "docs/trace-tracking.md"], "checkout"),
     recipe("animate-quadruped", "Rig a dog, cat or horse and verify its response to a hit",
            "footfall quadruped animal four legged walk trot transition gallop rotary transverse run lead front hind foot placement "
-           "paws hooves carpus hock coupling recovery Jockey model automatic skin weights gait phase timing animation GLB Godot strength impact", [
+           "feline canine paw profile hooves carpus hock coupling recovery Jockey model automatic skin weights "
+           "paws gait phase timing animation GLB Godot strength impact", [
                "catalog quad::build --limit 1 --json",
+               "catalog quad::PawProfile --limit 1 --json",
                "catalog weights::quadruped --limit 1 --json",
                "catalog gait::transition --limit 1 --json",
                "catalog gait::run --limit 1 --json",

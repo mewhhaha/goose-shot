@@ -90,6 +90,25 @@ rotations. Fit the mesh to these world positions and
 A rigid claw or shoe can follow the same foot node. The solver leaves
 appended child joints in place and updates their world transforms.
 
+## Choose a paw profile
+
+Set `shape.paw_profile` before generating a [walk or trot](gait.md) or
+a [gallop](gallop.md). The same choice controls recovery, body motion and
+the default impact mass. A hoofed shape always uses the horse profile,
+regardless of this field.
+
+| `quad::PawProfile` | Effect when `shape.hoof` is false |
+| --- | --- |
+| `Feline` | Cat motion. Selected by `quad::cat()` |
+| `Canine` | Dog motion. Selected by `quad::dog()` |
+| `Auto` | Cat motion when `fore.distal` is strictly below 19% of `fore.height`, dog motion otherwise |
+
+Custom `quad::Shape` literals default to `Auto` for compatibility.
+For example, set `shape.paw_profile = quad::PawProfile.Feline` to fit a
+cat with longer forefeet. The cat preset already keeps that choice when
+you edit link lengths. Use `quad::feline(shape)` to check the resolved
+choice. After resizing, check the stance and each foot’s reach again.
+
 ## Place a contact
 
 Use `quad::neutral(shape,i)` for a standing pivot. During a stance,
