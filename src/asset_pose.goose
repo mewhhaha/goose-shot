@@ -1,6 +1,11 @@
 namespace asset;
 import .asset_common;
 
+// Cofactors of the linear transform use just the XYZ parts of two columns.
+inline fn skin_cross(a: const float4&, b: const float4&) -> float3 {
+    float3 { a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x }
+}
+
 // Reuse the same normal, reflection and singular-blend handling for
 // editable characters whose influence streams are already decoded.
 fn pose_geometry<Blend>(s: Scene&, range: MeshRange, supplied: bool) -> const u8[:] {
@@ -10,9 +15,18 @@ fn pose_geometry<Blend>(s: Scene&, range: MeshRange, supplied: bool) -> const u8
         let blend, ok = Blend(i);
         if !ok { return "invalid glTF joint index, repeated influence or skin weight"; }
         let k = range.first_vertex+i;
-        let a = to3x3(blend);
-        let det = determinant(a);
-        let p = mul(a,s.positions[k]) + xyz(blend[3]);
+        // Work from the four columns in place. Building a new 3x3 matrix,
+        // its inverse and two transposes for every vertex is costly on Wasm.
+        let x .= blend[0];
+        let y .= blend[1];
+        let z .= blend[2];
+        let t .= blend[3];
+        let r0 = skin_cross(y,z);
+        let det = x.x*r0.x+x.y*r0.y+x.z*r0.z;
+        let pos = s.positions[k];
+        let p = float3 { x.x*pos.x+y.x*pos.y+z.x*pos.z+t.x,
+                         x.y*pos.x+y.y*pos.y+z.y*pos.z+t.y,
+                         x.z*pos.x+y.z*pos.y+z.z*pos.z+t.z };
         if !finite(p) || !finite(det) { return "non-finite glTF skinned vertex"; }
         s.positions[k] = p;
         if det < 0.0 {
@@ -24,8 +38,16 @@ fn pose_geometry<Blend>(s: Scene&, range: MeshRange, supplied: bool) -> const u8
         // missing normals from the final triangles in that case.
         var normal = float3_0;
         if det != 0.0 {
-            let n = mul(transpose(inverse(a)),s.normals[k]);
-            let len2 = length_sq(n);
+            let r1 = skin_cross(z,x);
+            let r2 = skin_cross(x,y);
+            // Keep inverse()'s dot(r2,z) and multiply each cofactor by
+            // the reciprocal first. Reusing det can round differently.
+            let inv = 1.0 / (r2.x*z.x+r2.y*z.y+r2.z*z.z);
+            let src = s.normals[k];
+            let n = float3 { r0.x*inv*src.x+r1.x*inv*src.y+r2.x*inv*src.z,
+                             r0.y*inv*src.x+r1.y*inv*src.y+r2.y*inv*src.z,
+                             r0.z*inv*src.x+r1.z*inv*src.y+r2.z*inv*src.z };
+            let len2 = n.x*n.x+n.y*n.y+n.z*n.z;
             if finite(len2) && len2 > 0.0 { normal = n/sqrt(len2); }
         }
         if normal == float3_0 { generate = true; }
