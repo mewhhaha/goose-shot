@@ -97,8 +97,9 @@ This copies the Wayfinder film and rewrites its imports relative to
 `films/`. It still uses this checkout's `src/` and `studies/` packages,
 so edits to shared modules reach the copy too. By default only the film
 source is copied. Runtime paths stay relative to your working directory,
-including `examples/game/breakwater.glb` for Breakwater and the cues or
-motion files for `rig/dialogue`, `rig/mocap` and `rig/postmark`.
+including `examples/game/breakwater.glb` for Breakwater and the cues,
+motion files or pose sheets for `rig/dialogue`, `rig/mannequin`,
+`rig/mocap`, `rig/playbow` and `rig/postmark`.
 
 To work from a separate project, run the launcher from that directory
 and add `--with-assets` (Python 3). For example, set `SHOT` to the absolute

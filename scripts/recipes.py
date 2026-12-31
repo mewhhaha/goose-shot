@@ -76,6 +76,28 @@ RECIPES = [
            "Open build/wave.png. Paper is present at frame 30 and the visible palm rises about 136 px.",
            "Check wave, mail and the selected endpoints. Appending --set wave=0 to the last command should fail with exit 3.",
            ["examples/rig/postmark.goose", "docs/postmark.md", "docs/visibility.md"]),
+    recipe("keyframe-character", "Animate a character from key poses in a JSON file",
+           "pose poses sheet keyframe key animate animation timing jump crouch wave act perform json character", [
+               "catalog poses::apply --limit 1 --json",
+               "new films/figure.goose rig/mannequin --with-assets",
+               "films/figure.goose --at f0,f14,f27,f40 --lint --json",
+               "motion films/figure.goose --set stage=0 --planted FootL:0-20 --planted FootR:34-90 --atlas build/figure.png",
+           ],
+           "Look for status pass and open build/figure.png. The figure crouches, jumps, lands and waves.",
+           "Edit examples/rig/mannequin.json in the project and rerun without compiling. Errors name the pose and joint. "
+           "Repeat the last command with --planted FootL for the whole clip. The jump should fail it with exit 3.",
+           ["docs/poses.md", "docs/motion.md", "examples/rig/mannequin.goose", "examples/rig/playbow.goose"]),
+    recipe("review-motion", "Find jumps, sliding feet and loop seams in an animation",
+           "motion animation jerky snap pop jitter foot slide loop seam hold key poses glb clip review", [
+               "new films/bow.goose rig/playbow --with-assets",
+               "films/bow.goose --set stage=0 --export-animation build/bow.glb",
+               "motion build/bow.glb --planted HindL --planted HindR",
+               "motion films/bow.goose --set animal=1 --set stage=0 --planted HindL --planted HindR --atlas build/bow.png",
+           ],
+           "Both reports have status pass. Read key_poses, holds and the range of each joint, then open build/bow.png.",
+           "Add --planted ForeL to see a failure with exit 3. The dog steps forward into the bow. "
+           "Read the joint and frame of each finding and inspect the frames on both sides.",
+           ["docs/motion.md", "docs/poses.md", "docs/qa.md", "examples/rig/playbow.goose"]),
     recipe("pose-biped", "Pose and reload a biped with adjustable leg lengths",
            "build body skeleton adult character humanoid joints measurements shoulder arm spread "
            "ik inverse kinematics hand foot lock planted pole limits automatic skin weights rig mesh sleeve animation gltf", [

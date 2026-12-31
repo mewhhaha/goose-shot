@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "fps": 30,
+  "plant": ["ForeL", "ForeR", "HindL", "HindR"],
+  "poses": [
+    {"at": 0, "name": "stand"},
+    {"at": 7, "name": "notice", "turn": {"Head": [-8, 18, 6], "Neck": [-6, 8, 0], "TailBase": [10, 0, 0]}},
+    {"at": 12, "name": "step", "note": "One forepaw leaves the ground while the other holds",
+     "move": {"ForeL": [0, 0.08, 0.08], "ForeR": [0, 0, 0]},
+     "turn": {"Pelvis": [4, 0, 0], "Neck": [-8, 0, 0], "TailBase": [20, 0, 0]}},
+    {"at": 16, "name": "other step",
+     "move": {"ForeL": [0, 0, 0.17], "ForeR": [0, 0.08, 0.08]}},
+    {"at": 21, "name": "bow",
+     "move": {"ForeL": [0, 0, 0.17], "ForeR": [0, 0, 0.17]},
+     "turn": {"Pelvis": [21, 0, 0], "Spine": [9, 0, 0], "Neck": [-30, 0, 0], "Head": [-6, 0, 0], "TailBase": [46, 0, 0], "Tail1": [0, 0, 0]}},
+    {"at": 27, "name": "wag left", "copy": "bow", "turn": {"TailBase": [46, 24, 0], "Tail1": [0, 14, 0], "Head": [-6, 0, 12]}},
+    {"at": 32, "name": "wag right", "mirror": "wag left"},
+    {"at": 37, "copy": "wag left"},
+    {"at": 42, "copy": "wag right"},
+    {"at": 47, "copy": "wag left"},
+    {"at": 52, "copy": "bow"},
+    {"at": 57, "name": "push", "note": "Rock back and bring the paws home",
+     "move": {"ForeL": [0, 0.07, 0.08], "ForeR": [0, 0, 0.17]},
+     "turn": {"Pelvis": [9, 0, 0], "Spine": [4, 0, 0], "Neck": [-8, 0, 0], "TailBase": [24, 0, 0]}},
+    {"at": 62, "name": "home", "move": {"ForeL": [0, 0, 0], "ForeR": [0, 0.07, 0.08]}},
+    {"at": 67, "name": "spring", "blend": "out", "move": {"ForeR": [0, 0, 0]},
+     "turn": {"Pelvis": [-2, 0, 0], "Spine": [2, 0, 0], "Neck": [6, 0, 0], "Head": [-4, 0, 0], "TailBase": [16, 0, 0]}},
+    {"at": 80, "name": "settle",
+     "turn": {"Pelvis": [0, 0, 0], "Spine": [0, 0, 0], "Neck": [0, 0, 0], "Head": [0, 0, 0], "TailBase": [0, 0, 0]}}
+  ]
+}

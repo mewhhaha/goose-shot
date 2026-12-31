@@ -195,6 +195,16 @@ def workflow(tmp):
         plan = "plant.contacts.json"
         shutil.copyfile(ROOT / "examples/rig" / plan, tmp / plan)
         assert c.call("contacts", film="rig/plant", plan=plan)["status"] == "pass"
+        moving = c.call("motion", film="rig/plant", planted=["Robot"], output="review/robot.png", error=True)
+        assert "unknown joint" in str(moving) or "ambiguous" in str(moving)
+        c.call("new", path="films/figure.goose", example="rig/mannequin")
+        jump = {"film": "films/figure.goose", "settings": {"stage": 0}, "planted": ["FootL"], "frame": 14}
+        assert c.call("motion", **jump, end=20, output="review/launch.png")["status"] == "pass"
+        assert (tmp / "review/launch.png").read_bytes().startswith(b"\x89PNG")
+        assert c.call("motion", **jump, end=40)["findings"][0]["kind"] == "slide"
+        c.call("motion", film="rig/plant", clip="out/shield.glb", error=True)
+        c.call("motion", clip="out/shield.glb", settings={"glow": 0}, error=True)
+        c.call("motion", film="rig/plant", frame=2, error=True)
         # A fresh project can now publish the full handoff without a shell command.
         job = {"id": "shield", "film": film, "kind": "model", "settings": {"glow": 0},
                "output": "deliver/shield.glb"}

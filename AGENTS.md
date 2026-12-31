@@ -8,6 +8,8 @@
   `./goose-shot sandbox` and only build trusted manifests.
 - Keep generated files under `build/`. Parallel jobs need distinct
   `SHOT_WORKER` names and output paths. Preserve existing project files.
+- Animate characters from [key poses](docs/poses.md) and run
+  `./goose-shot motion FILM` after each change to find snaps and slides.
 - For a film change, lint the affected frames, open a preview, check the
   named subject and verify the exported result in its intended consumer.
   Report the commands, evidence and any untested steps.

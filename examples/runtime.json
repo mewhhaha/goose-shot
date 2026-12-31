@@ -5,8 +5,14 @@
   "rig/dialogue": [
     "examples/rig/dialogue.cues"
   ],
+  "rig/mannequin": [
+    "examples/rig/mannequin.json"
+  ],
   "rig/mocap": [
     "examples/rig/reach.bvh"
+  ],
+  "rig/playbow": [
+    "examples/rig/playbow.json"
   ],
   "rig/postmark": [
     "examples/rig/postmark.cues"

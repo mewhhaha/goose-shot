@@ -37,6 +37,7 @@ import .body;
 import .body_cone;
 import .quad;
 import .action;
+import .poses;
 import .bvh;
 import .weights;
 import .body_weights;

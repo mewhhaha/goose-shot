@@ -118,7 +118,7 @@ class Project:
 
     def run(self, *args, accept=(0,)):
         env = os.environ.copy()
-        if args[0] in ("run", "contacts", "visibility", "match"):
+        if args[0] in ("run", "contacts", "visibility", "match", "motion"):
             env["SHOT_WORKER"] = self.worker()
             env.pop("SHOT_WASM_CACHE", None)
             env.pop("SHOT_DEPS_FILE", None)
@@ -257,6 +257,27 @@ class Project:
         if name == "contacts":
             film = film_id(args["film"])
             cmd = ["contacts", film, path_for(args["plan"], [".json"]), *parameters(args)]
+        elif name == "motion":
+            if ("film" in args) == ("clip" in args):
+                raise ValueError("Give either a film or an animated GLB")
+            if ("frame" in args) != ("end" in args):
+                raise ValueError("Give both frame and end to review part of a film")
+            if "clip" in args:
+                if args.keys() & {"settings", "frame", "output"}:
+                    raise ValueError("settings, frame, end and output need a film")
+                cmd = ["motion", path_for(args["clip"], [".glb"])]
+            else:
+                cmd = ["motion", film_id(args["film"]), *parameters(args)]
+            if "frame" in args:
+                cmd.extend(["--range", f"{args['frame']}:{args['end']}"])
+            for joint in args.get("planted", []):
+                cmd.extend(["--planted", joint])
+            if args.get("loop"):
+                cmd.append("--loop")
+            cmd.extend(options(args, "max_jump", "max_slide"))
+            if "output" in args:
+                cmd.extend(["--atlas", path_for(args["output"], [".png"], new=True)])
+            return json.loads(self.run(*cmd, accept=(0, 3)))
         elif name == "visibility":
             if ("object" in args) == ("material" in args):
                 raise ValueError("Choose one object or material")
@@ -346,7 +367,7 @@ class Project:
             return self.source(name, args)
         if name in ("manifest", "plan", "package", "verify"):
             return agent_assets.operate(name, args, self.run, path_for)
-        if name in ("contacts", "visibility", "compare", "direction", "match"):
+        if name in ("contacts", "visibility", "compare", "direction", "match", "motion"):
             return self.review(name, args)
         cmd = ["run", film_id(args["film"]), *parameters(args)]
         if name == "describe":

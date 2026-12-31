@@ -307,7 +307,7 @@ gives the exact frame ranges for each shot.
 ## Guides
 
 - [Agent workflow index](docs/agent_features.md), [machine-readable diagnostics](docs/diagnostics.md), [rendered visibility](docs/visibility.md), [image comparison](docs/compare.md) and [art direction](docs/direction.md)
-- [Game pipeline and sample projects](docs/game_pipeline.md), [character actions](docs/actions.md), [materials](docs/channel_bake.md), [shaders](docs/shader.md) and [engine checks](docs/engine_checks.md)
+- [Game pipeline and sample projects](docs/game_pipeline.md), [key poses in JSON](docs/poses.md), [animation review](docs/motion.md), [character actions](docs/actions.md), [materials](docs/channel_bake.md), [shaders](docs/shader.md) and [engine checks](docs/engine_checks.md)
 - [Port a 3D shot from Bloodshot with Celadon](docs/from-bloodshot.md)
 - [Breakwater cutscene from Blender to Godot](docs/breakwater.md), [vertex animation textures](docs/vat.md), [impact spray and foam](docs/splash.md)
 - [Film controls, cameras and rendering](docs/films.md), [glTF cameras and lighting](docs/cutscene.md), [framing and continuity checks](docs/qa.md)

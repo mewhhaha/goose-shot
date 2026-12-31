@@ -69,7 +69,10 @@ def discovery(tmp):
                        ("feline paw profile", "animate-quadruped"),
                        ("untrusted wasm", "run-untrusted"), ("optical flow", "trace-video"), ("horse trot", "animate-quadruped"), ("dog gallop", "animate-quadruped")]:
         assert json.loads(run(tmp, "recipes", query, "--json"))[0] == tasks[key]
-    for query, key in [("biped", "body::build"), ("foot lock", "body::reach"),
+    for query, key in [("key poses", "keyframe-character"), ("jerky animation", "review-motion"),
+                       ("foot slide loop", "review-motion")]:
+        assert json.loads(run(tmp, "recipes", query, "--json"))[0] == tasks[key], query
+    for query, key in [("biped", "body::build"), ("keyed poses", "poses::apply"), ("foot lock", "body::reach"),
                        ("automatic skin weights", "weights::biped"),
                        ("quad::PawProfile", "quad::PawProfile"), ("quad::feline", "quad::feline"),
                        ("skinned mesh", "rig::attach"), ("muscle impact", "body::sample"),
@@ -191,6 +194,35 @@ def rigging(tmp, tasks):
     assert active > resting + 0.006  # More than 6 mm of bulge at the same angle.
 
 
+def choreography(tmp, tasks):
+    """Edit a pose sheet in a new project without compiling, then review it."""
+    tmp.mkdir()
+    commands = tasks["keyframe-character"]["commands"]
+    for command in commands:
+        report = execute(tmp, command)
+    assert json.loads(report)["status"] == "pass" and (tmp / "build/figure.png").is_file()
+    slide, = json.loads(execute(tmp, "./goose-shot motion films/figure.goose --set stage=0 --planted FootL", 3))["findings"]
+    assert slide["kind"] == "slide" and slide["joint"] == "FootL"
+
+    sheet = tmp / "examples/rig/mannequin.json"
+    poses = json.loads(sheet.read_text())
+    poses["poses"][1]["move"]["Pelvis"][1] = -.1
+    sheet.write_text(json.dumps(poses))
+    lows = [next(j["low"] for j in json.loads(text)["joints"] if j["joint"] == "Pelvis")
+            for text in (report, execute(tmp, "./goose-shot motion films/figure.goose --set stage=0 --range 0:20"))]
+    assert lows[1] > lows[0] + .05, lows
+    poses["poses"][1]["turn"]["Elbow"] = [0, 0, 0]
+    sheet.write_text(json.dumps(poses))
+    p = sp.run([ROOT / "goose-shot", "films/figure.goose", "--at", "f0", "--lint"], cwd=tmp, text=True, capture_output=True)
+    assert p.returncode and 'pose 1 (dip): unknown joint "Elbow". Joints: Pelvis' in p.stderr, p.stderr
+
+    for command in tasks["review-motion"]["commands"]:
+        report = execute(tmp, command)
+    assert json.loads(report)["status"] == "pass"
+    stepped = json.loads(execute(tmp, "./goose-shot motion build/bow.glb --planted ForeL", 3))
+    assert {f["kind"] for f in stepped["findings"]} == {"slide"}
+
+
 def quadruped(tmp, tasks):
     tmp.mkdir()
     commands = tasks["animate-quadruped"]["commands"]
@@ -233,7 +265,8 @@ def quadruped(tmp, tasks):
 
 def all_recipes(tmp, tasks, godot):
     for key, row in tasks.items():
-        if key in ("raise-hand", "pose-biped", "catch-impact", "animate-quadruped"):
+        if key in ("raise-hand", "pose-biped", "catch-impact", "animate-quadruped",
+                   "keyframe-character", "review-motion"):
             continue  # Already exercised by the walkthroughs.
         directory = tmp / key
         directory.mkdir()
@@ -266,6 +299,7 @@ if __name__ == "__main__":
         tasks = discovery(tmp)
         walkthrough(tmp, tasks)
         rigging(tmp / "rig controls", tasks)
+        choreography(tmp / "key poses", tasks)
         if args.all or args.godot:
             quadruped(tmp / "four legs", tasks)
             all_recipes(tmp, tasks, args.godot)

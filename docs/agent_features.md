@@ -16,6 +16,10 @@ The [Footfall workflow](footfall.md) frames the cat, exports the horse
 and checks a dog's response to an impulse. Apply
 [`weights::quadruped`](quad_weights.md) to a fitted rest mesh.
 
+To choreograph a character, write [key poses in JSON](poses.md) and check
+the result with [`motion`](motion.md). Both work with bipeds and
+quadrupeds.
+
 For a scene, the [Headland library](library.md) shows how to build
 reusable props from seedable Goose functions.
 

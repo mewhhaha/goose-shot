@@ -99,6 +99,12 @@ def tools(allow_edits, searches):
          "min_rise_px": pixels, "min_move_px": pixels}, ["film", "frames", "output"])
     add("contacts", "Measure gaps, penetration and sliding using a world-space contact plan.",
         {**scene, "plan": string("Project-relative plan JSON")}, ["film", "plan"])
+    add("motion", "Review animation from its joints: single-frame jumps, sliding feet, loop seams, holds and key poses. "
+        "Findings give status fail. Give a film or an animated GLB. Joint positions are in metres.",
+        {"film": film, "settings": settings, "clip": string("Project-relative animated GLB"), "frame": index, "end": index,
+         "planted": array(string("JOINT or JOINT:FIRST-LAST that must stay in place"), 16),
+         "loop": {"type": "boolean", "description": "The last frame must lead into the first"},
+         "max_jump": number(0.1, 180), "max_slide": number(0, 1000), "output": output})
     add("preview", "Render one draft to a new PNG and return the image. A custom size is [width, height].",
         {**frame, "output": output, "size": array(number(1, 1024, True), 2, 2)}, ["film", "output"])
     add("compare", "Compare two project PNGs or P6 PPMs. Report changed regions and tolerance failures.",

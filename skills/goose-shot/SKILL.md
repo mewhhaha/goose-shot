@@ -51,6 +51,13 @@ and read the closest working example.
 
 ## Pose a character
 
+- [Key poses in JSON](../../docs/poses.md) are the quickest start. Run
+  `recipes keyframe-character`, then edit the sheet and run the film
+  again without compiling. Set the extremes and contacts first. A sheet
+  also adds a look or a gesture to a [gait](../../docs/poses.md#add-a-pose-to-a-gait).
+- After every change run [`motion`](../../docs/motion.md) on the film or
+  GLB. It lists frames that snap, feet that slide and seams in a loop.
+  Stills cannot show these. Render its key poses with `--atlas`.
 - [Build a biped](../../docs/body.md) from `body::adult(height)` or an
   editable `body::Shape`. Use the IDs returned by `body::build`. Apply
   root motion before `body::reach` and check its residual in metres.
@@ -113,6 +120,7 @@ stderr before assessing the image.
 | --- | --- |
 | Which part is it? | `--scout --json` gives paths. `--pick X,Y --lights --json` samples one ray. Copy an exact object path when labels repeat. |
 | Is the framing safe? | [QA](../../docs/qa.md) projects geometry. Read the last JSON line for counts and inspect earlier findings. Strict checks exit 3 on issues. |
+| Does it move cleanly? | [Motion](../../docs/motion.md) reads the joints. Fix every finding, then judge timing and weight by eye. `recipes review-motion` includes a failing control. |
 | Is it visible and moving? | [Visibility](../../docs/visibility.md) compares sampled coverage with an isolated render. Check failure previews and blockers. Camera movement and occlusion affect centroid motion. For a planted foot use `recipes check-contact`. |
 | Did the image improve? | [Direction](../../docs/direction.md) measures masked color, brightness and framing. [Compare and match](../../docs/compare.md) show changes or try bounded controls against a reference. Inspect the final beauty at delivery resolution. |
 

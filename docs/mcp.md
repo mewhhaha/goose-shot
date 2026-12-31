@@ -62,6 +62,7 @@ session. Start in a project without the output files shown.
 | `shot_preview` | `{"film":"props/shield.goose","settings":{"glow":1},"output":"review/lit.png"}` |
 | `shot_visibility` | `{"film":"props/shield.goose","frames":[0],"object":"Enamel","min_visible":0.9,"output":"review/mattes"}` |
 | `shot_export` | `{"film":"props/shield.goose","settings":{"glow":0},"output":"out/shield.glb"}` |
+| `shot_motion` | `{"clip":"out/walk.glb","planted":["FootL:0-12"],"loop":true}` |
 
 `shot_new` copies declared runtime inputs with the template. The project
 directory is the base for all paths. Output destinations must be new.
@@ -75,6 +76,9 @@ does not establish that the consumer supports every extension.
 - Pass `settings` to try changes without editing source. Invalid controls
   return diagnostics in `details` when the film supplies them. Try
   `{"glow":5}` on Wayfinder and recover using the reported range of 0 to 2.
+- Use `shot_motion` to [review an animation](motion.md) in a film or an
+  exported GLB. It finds jumps, sliding feet and loop seams. With a film
+  it can also save a sheet of the key poses.
 - Inspect `shot_contacts` for [world-space contact windows](qa.md#check-a-planted-pose-in-world-space).
   `shot_compare`, `shot_direction` and `shot_match` check two images, measure
   composition and try a bounded parameter grid against a reference. Supply

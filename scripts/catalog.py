@@ -99,6 +99,7 @@ MODULES = {
     "retarget": ("retarget", "Rule Settings Diagnostic Mapping build apply Contact Status Result plant"),
     "ik": ("rigging", "Limit Status Result solve"),
     "body_guard": ("body", "Ball Clearance avoid"),
+    "poses": ("poses", "Blend Sheet Diagnostic Report read load open apply apply_quad"),
     "body": ("body", "Shape adult Ids names labels build Flex Reach reach Motor Impact hit Sample sample drive"),
     "body_cone": ("body", "Cone ConeResult constrain"),
     "quad": ("quad", "Leg PawProfile Shape feline cat dog horse Limb Ids labels neutral Result build plant plant_coupled"),
@@ -218,6 +219,11 @@ HINTS = {
     "gait::toe_edge": "Measure one rigid hoof in the bind pose to set the toe pivot for gallop breakover.",
     "gait::swing_leg": "Read the carpus or hock coupling for a foot during gallop recovery. "
                        "Pass its ratio to quad::plant_coupled after moving the body.",
+    "poses::open": "Load a JSON pose sheet for a skeleton by joint name, or stop the film with the reason.",
+    "poses::read": "Read a pose sheet from JSON text. The diagnostic names the pose and field.",
+    "poses::apply": "Animate a biped from keyed poses at a time in seconds. Feet stay planted, hands reach points and "
+                    "poses add to the current motion. Check residual for a goal out of reach.",
+    "poses::apply_quad": "Animate a quadruped from keyed poses. Pass the gait's ankle ratios to layer over a walk or gallop.",
     "body::adult": "Start a humanoid biped from standing height in metres. The origin lies on the floor between the heels.",
     "body::build": "Create a named biped skeleton from measurements. Replace the existing character rig only on success.",
     "body::reach": "Two-bone inverse kinematics (IK) with a pole and bend limits. Lock a foot or reach with a hand. "
