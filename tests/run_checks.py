@@ -117,9 +117,12 @@ def check(tmp):
     assert {r["field"] for r in legs} >= {"fore_fold_deg", "hind_height_h", "fore_pad_pitch_deg"}
     sections = cat_fore.compare(path, report)
     assert len(sections) == 44 and len({r["image"] for r in sections}) == 7
-    assert sum(r["skin_h"] is not None for r in sections) >= 43
-    assert sum(n for _, _, n, *_ in cat_fore.summary(sections)) == sum(
-        r["skin_h"] is not None for r in sections)
+    # The current reach falls short of the outer arm cut in image 1649.
+    # Filling that gap must not silently allow a different cut to vanish.
+    missing = [(r["image"], r["field"], r["station_h"]) for r in sections if r["skin_h"] is None]
+    assert missing in ([], [(1649, "arm", round(60/cat_fore.H, 4))]), missing
+    assert all((r["delta_h"] is None) == (r["skin_h"] is None) for r in sections)
+    assert sum(n for _, _, n, *_ in cat_fore.summary(sections)) == len(sections) - len(missing)
     hocks = cat_hock.compare(path, report)
     assert {r["stage"] for r in hocks} == {"approach", "load", "rise", "push"}
     assert len(cat_hock.observations()) == 15

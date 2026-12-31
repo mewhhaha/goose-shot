@@ -177,7 +177,7 @@ if __name__ == "__main__":
     if args.self_test:
         self_test()
         if not args.glb:
-            print("Cat chest profile controls passed")
+            print(json.dumps({"passed": True}) if args.json else "Cat chest profile controls passed")
             parser.exit()
     if not args.glb:
         parser.error("supply a GLB or --self-test")
