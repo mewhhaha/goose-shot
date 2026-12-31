@@ -218,11 +218,11 @@ values. The source measurements are approximate.
 | Dog | Crossover | 214 | 17 | 0.820 | 0.765 | −0.055 |
 | Dog | Tail lift | 209 | 16 | 0.333 | 0.334 | +0.000 |
 | Dog | Tail lift | 245 | 6 | −0.552 | −0.435 | +0.117 |
-| Cat | Span | 1597 | 9 | 2.701 | 2.709 | +0.007 |
+| Cat | Span | 1597 | 9 | 2.701 | 2.690 | −0.011 |
 | Cat | Arch | 1597 | 9 | 0.034 | 0.062 | +0.028 |
 | Cat | Tail drop | 1597 | 9 | 0.575 | 0.691 | +0.117 |
 | Cat | Rump rise | 1597 | 9 | 0.276 | 0.169 | −0.107 |
-| Cat | Span | 1629 | 16 | 0.356 | 0.424 | +0.068 |
+| Cat | Span | 1629 | 16 | 0.356 | 0.427 | +0.071 |
 | Cat | Arch | 1629 | 16 | 0.121 | 0.138 | +0.017 |
 | Cat | Tail drop | 1629 | 16 | 0.529 | 0.528 | −0.001 |
 | Cat | Rump rise | 1629 | 16 | 0.011 | −0.096 | −0.108 |
@@ -241,8 +241,8 @@ the gather and falls below it on the next push. The [16 tail readings](greyhound
 give a mean absolute difference of 0.0586 H.
 
 **Cat.** The browser matches the recording's left lead and measures
-2.7082 H between the toes at key 9. The right lead in the table measures
-2.7086 H. Both gather slightly less tightly than the cat in the footage.
+2.6898 H between the toes at key 9. The right lead in the table measures
+2.6902 H. Both gather slightly less tightly than the cat in the footage.
 In the 480 × 360 source, H is
 about 87 pixels. Changing a contour pick by 3–5 pixels shifts the back
 rise by roughly 0.04–0.06 H. The clearest signal is the increase in arch
@@ -295,11 +295,11 @@ the changing scale of the cat introduce further uncertainty.
 
 | Measurement | Images | Mean absolute difference in H | Largest in H |
 | --- | ---: | ---: | ---: |
-| Tail drop | 26 | 0.0891 | 0.2398 |
+| Tail drop | 26 | 0.0892 | 0.2360 |
 | Tail reach | 26 | 0.0762 | 0.2472 |
-| Back rise | 24 | 0.0170 | 0.0499 |
-| Toe span | 24 | 0.0610 | 0.1899 |
-| Rump rise | 24 | 0.0675 | 0.1544 |
+| Back rise | 24 | 0.0168 | 0.0499 |
+| Toe span | 24 | 0.0697 | 0.1423 |
+| Rump rise | 24 | 0.0674 | 0.1544 |
 
 These views helped fit the tail and spine. The two images with missing
 toe and back landmarks contribute only to the tail measurements. Rump
@@ -498,8 +498,8 @@ bind shoulder height of the ground.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Dog | 60 | −0.00006 | 0.00025 | −11.842 | 3.676 |
 | Dog | 480 | −0.00019 | 0.00119 | −0.253 | 0.136 |
-| Cat | 60 | −0.00019 | 0.00030 | −7.436 | 2.810 |
-| Cat | 480 | −0.00020 | 0.00042 | −0.129 | 0.064 |
+| Cat | 60 | −0.00015 | 0.00030 | −3.762 | 1.372 |
+| Cat | 480 | −0.00016 | 0.00036 | −0.072 | 0.027 |
 | Horse | 60 | −0.00061 | 0.00096 | −9.571 | 3.365 |
 | Horse | 480 | −0.00083 | 0.00144 | −0.212 | 0.086 |
 

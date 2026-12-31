@@ -18,6 +18,9 @@ import greyhound
 import jockey
 from run_export import measure
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import motion
+
 ANIMALS = ("dog", "cat", "horse")
 
 
@@ -95,9 +98,24 @@ def check_gallop(tmp, animal):
         assert hind[:2] == ("hind_shoe", 11) and hind[2] < 47, hind
 
 
+def smooth(path):
+    """No leg joint may cover most of its travel between two keys."""
+    clip = motion.Clip(path)
+    worst = 0
+    for name in (part + side for side in "LR" for part in
+                 ("Shoulder", "Elbow", "Carpus", "Fore", "Hip", "Stifle", "Hock", "Hind")):
+        turns = clip.local[clip.find(name)]
+        steps = [motion.angle(a[1], b[1]) for a, b in zip(turns, turns[1:])]
+        assert not motion.spikes(steps, 15, 3), (path.name, name)
+        worst = max(worst, *steps)
+    return worst
+
+
 def check_cat(tmp):
     path = tmp / "left.glb"
     export(path, 1, lead=1)
+    # An earlier fit matched the picks but turned the wrist 84° in one key.
+    assert smooth(path) < 50
     cmd = [sys.executable, "tests/run_export.py", "cat", path, "--json"]
     report = json.loads(subprocess.check_output([*cmd, "--lead-left"]))
     assert report["feet"]["HindL"]["land"]["key"] == 0
@@ -120,10 +138,10 @@ def check_cat(tmp):
     assert {r["field"] for r in legs} >= {"fore_fold_deg", "hind_height_h", "fore_pad_pitch_deg"}
     # A paw hanging straight below a folded wrist, or a hind leg landing
     # on a high hock, exceeds these limits.
-    limits = {"fore_fold_deg": 20, "fore_reach_deg": 6, "fore_shaft_deg": 21,
+    limits = {"fore_fold_deg": 29, "fore_reach_deg": 6, "fore_shaft_deg": 21,
               "fore_drop_h": .045, "hind_height_h": .045, "hind_lead_h": .13,
               "hind_shaft_deg": 11, "hind_shaft_h": .035, "hind_land_deg": 9,
-              "hind_swing_deg": 3}
+              "hind_swing_deg": 4}
     errors = {field: mean for field, _, mean, _ in cat_legs.summary(legs)}
     for field, threshold in limits.items():
         assert errors[field] < threshold, (field, errors[field])

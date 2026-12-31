@@ -58,11 +58,11 @@ fn stroke(fore: bool, hoof: bool, u: f32, half: f32, speed: f32, cat: bool = fal
     let start = v(0,0,-half);
     let end = v(0,0,half);
     let p: float3[9] = if cat && fore {
-        [start,v(2.433,0.297,-0.592),v(2.041,0.35,-0.697),v(1.827,0.401,-0.573),
-         v(1.109,0.289,-0.103),v(-0.411,0.444,0.572),v(-0.468,0.514,0.879),v(-0.466,0.3,0.963),end]
+        [start,v(1.2,0.268,-0.781),v(2.2,0.444,-0.619),v(1.931,0.415,-0.443),
+         v(0.876,0.299,-0.066),v(-0.447,0.426,0.558),v(-0.643,0.533,0.925),v(-0.481,0.275,0.96),end]
     } else if cat {
-        [start,v(1.018,0.328,-1.056),v(1.373,0.491,-1.027),v(1.103,0.309,-0.693),
-         v(0.859,0.241,-0.122),v(0.575,0.22,0.298),v(0.138,0.212,0.537),v(0.049,0.161,0.571),end]
+        [start,v(0.607,0.342,-1.019),v(1.054,0.491,-1.024),v(1.127,0.314,-0.651),
+         v(1.002,0.208,-0.113),v(0.48,0.214,0.4),v(0.094,0.168,0.634),v(0.025,0.13,0.725),end]
     } else if fore && hoof {
         [start,v(0.71,0.238,-0.58),v(1.05,0.238,-0.44),v(1.07,0.244,-0.309),
          v(0.89,0.286,-0.081),v(0.63,0.288,0.212),v(0.33,0.226,0.516),v(-0.02,0.123,0.656),end]
@@ -102,15 +102,15 @@ fn around(values: f32[8], phase: f32) -> f32 {
 // The paw folds back past the forearm in recovery. The hock sinks as
 // the hind leg takes the weight, then opens into the push.
 fn cat_ankle(fore: bool, phase: f32) -> f32 {
-    let bend: f32[8] = if fore { [0.139,-0.189,-0.021,2.058,1.649,0.34,0.32,0.308] }
-                       else { [0.936,1.226,0.378,0.635,0.444,0.136,0.837,1.19] };
+    let bend: f32[8] = if fore { [0.152,0.004,0.5,1.284,1.363,0.803,0.398,0.391] }
+                       else { [1.079,1.076,0.834,0.462,0.347,0.303,0.745,1.243] };
     clamp(around(bend,phase),0.02,2)
 }
 
 // The shoulder glides forwards to meet the ground and holds there while
 // the body passes over the paw. Offsets are in shoulder heights.
 fn cat_blade(phase: f32) -> f32 {
-    around([0.173,0.183,-0.144,0.042,-0.045,0.021,0.088,0.2],phase)
+    around([0.2,0.194,-0.231,-0.023,0.054,-0.033,0.089,0.208],phase)
 }
 
 fn hoof_ease(x: f32) -> f32 {
@@ -142,7 +142,7 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
                 else if !dog { 0.0 } else if fore { -0.058 } else { 0.139 };
     // Set the feet under the body to support the longer sighthound push.
     // A cat's hind paws land well ahead of its hips.
-    let support = if cat { if fore { -0.081 } else { 0.28 } }
+    let support = if cat { if fore { -0.048 } else { 0.261 } }
                   else if !dog { 0.0 } else if fore { -0.12 } else { 0.04 };
     let coupling = if cat { fit_coupling(leg,cat_ankle(fore,phase as f32)) } else { AUTO_COUPLING };
     let base = quad::neutral(shape,i)+v(h*side*track,-leg.sole,h*(bias+support));

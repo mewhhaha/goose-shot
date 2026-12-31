@@ -1,4 +1,9 @@
 /* Shared motion controls and typography come from postmark.css. */
+#fallback { grid-template-columns: 1fr }
+#fallback .takes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; padding: 16px 16px 0 }
+.takes figure { margin: 0 }
+.takes video { display: block; width: 100%; height: auto; border-radius: 10px }
+.takes figcaption { color: var(--muted); font-size: 14px; margin-top: 8px }
 #studio { --blue: #90d9e7; --sand: #ffad70 }
 #studio .scene { background: #accfcf; min-height: clamp(350px, 30vw, 460px) }
 #surface { touch-action: pan-y }

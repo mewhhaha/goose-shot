@@ -8,7 +8,7 @@ case "${1:-}" in
     dog) animal=0; poster=45; reach=8 ;;
     cat) animal=1; poster=43; reach=9 ;;
     horse) animal=2; poster=173; reach=11 ;;
-    *) echo "Usage: ./scripts/footfall-clips {dog|cat|horse} [--gallop] [--poster]" >&2; exit 2 ;;
+    *) echo "Usage: ./scripts/footfall-clips {dog|cat|horse} [--gallop] [--poster|--web]" >&2; exit 2 ;;
 esac
 mkdir -p "$dest"
 name=footfall-$1
@@ -24,13 +24,18 @@ if [[ ${1:-} == --gallop ]]; then
     shutter=72
 fi
 still=0
+web=0
 if [[ $# == 1 && $1 == --poster ]]; then
     output=$dest/$name.png
     still=1
+elif [[ $# == 1 && $1 == --web ]]; then
+    # A light preview for the site. Every second frame plays at 30 fps.
+    output=$dest/$name-web.mp4
+    web=1
 elif [[ $# == 0 ]]; then
     output=$dest/$name.mp4
 else
-    echo "Expected an animal followed by optional --gallop and --poster" >&2
+    echo "Expected an animal followed by optional --gallop, then --poster or --web" >&2
     exit 2
 fi
 if [[ -e "$output" ]]; then
@@ -45,6 +50,16 @@ render=("$stage/film" --allow-files . --allow-fork -- --set "animal=$animal" "${
 if (( still )); then
     "${render[@]}" --at "f$poster" --still "$stage/poster.png"
     ln "$stage/poster.png" "$output"
+elif (( web )); then
+    # Keep finished frames, so a stopped render continues where it left off.
+    frames=$dest/$name-web
+    "${render[@]}" --size 640x360 --shutter "$((2*shutter))" --spp 4 --at "$(seq -s, -f 'f%g' 0 2 238)" \
+        --stills "$frames" --resume
+    ffmpeg -v error -nostdin -framerate 30 -pattern_type glob -i "$frames/f*.png" \
+        -vf 'scale=out_range=tv:out_color_matrix=bt709' -an -color_range tv -colorspace bt709 \
+        -color_primaries bt709 -color_trc iec61966-2-1 -c:v libx264 -preset slow -crf 24 \
+        -pix_fmt yuv420p -movflags +faststart -threads 2 "$stage/clip.mp4"
+    ln "$stage/clip.mp4" "$output"
 else
     transfer='scale=in_range=full:out_range=tv:out_color_matrix=bt709'
     transfer+=',setparams=range=limited:color_primaries=bt709:colorspace=bt709:color_trc=iec61966-2-1'

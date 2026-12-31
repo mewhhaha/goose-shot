@@ -210,7 +210,9 @@ def footfall(index):
     assert [r["animal"] for r in records] == ["dog", "cat", "horse"]
     assert [r["period_frames"] for r in records] == [18, 18, 27]
     assert [len(r["comparison"]) for r in records] == [7, 8, 3]
-    print("Checked Footfall studio and running references")
+    for name in ("dog", "cat", "horse"):
+        movie(DOCS / f"gallery/footfall-{name}-gallop.mp4", 120, 30, Fraction(16, 9))
+    print("Checked Footfall studio, fallback movies and running references")
 
 
 def postmark(index):

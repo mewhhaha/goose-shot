@@ -90,27 +90,31 @@ that separate a folded wrist and a low heel from a leg swinging as one piece.
 
 | Group | What it compares | Picks | Mean | Largest |
 |---|---|---:|---:|---:|
-| `fore_fold_deg` | Wrist-to-toe direction as the paw folds back | 5 | 14.8° | 48.3° |
-| `fore_reach_deg` | Wrist-to-toe direction at reach | 10 | 3.1° | 9.1° |
-| `fore_shaft_deg` | Forearm pitch at landing and under load | 6 | 16.5° | 25.5° |
-| `fore_support_deg` | Wrist-to-toe direction under load | 6 | 3.4° | 7.7° |
-| `hind_height_h` | Hock height at landing | 6 | 0.030 H | 0.045 H |
-| `hind_land_deg` | Hock-to-toe direction at landing | 6 | 5.3° | 7.0° |
-| `hind_shaft_deg` | Shank pitch at landing | 6 | 7.2° | 9.8° |
-| `hind_swing_deg` | Hock-to-toe direction in the swing | 11 | 1.2° | 3.0° |
+| `fore_fold_deg` | Wrist-to-toe direction as the paw folds back | 5 | 26.5° | 54.8° |
+| `fore_reach_deg` | Wrist-to-toe direction at reach | 10 | 3.9° | 15.6° |
+| `fore_shaft_deg` | Forearm pitch at landing and under load | 6 | 18.1° | 26.8° |
+| `fore_support_deg` | Wrist-to-toe direction under load | 6 | 3.6° | 7.9° |
+| `hind_height_h` | Hock height at landing | 6 | 0.039 H | 0.060 H |
+| `hind_land_deg` | Hock-to-toe direction at landing | 6 | 6.7° | 9.7° |
+| `hind_shaft_deg` | Shank pitch at landing | 6 | 9.0° | 11.1° |
+| `hind_swing_deg` | Hock-to-toe direction in the swing | 11 | 3.5° | 7.6° |
 
 Several differences remain:
 
 - **Chest.** The front outline falls short of the footage by 0.24 H under
-  load, 0.31 H in the fold and 0.50 H at reach, on average. The breast is
-  0.19 H too shallow. The filmed cat carries its forequarters farther
+  load, 0.29 H in the fold and 0.49 H at reach, on average. The breast is
+  0.20 H too shallow. The filmed cat carries its forequarters farther
   forward and lower.
-- **First fold.** In image 1613 the filmed paw has already folded to 147°
-  while the model reaches 99°. The next four images agree within 11°.
+- **Fold timing.** The model folds its wrist about one key later than the
+  filmed cat. In image 1613 the filmed paw has reached 147° and the model
+  92°. The gap closes to 44°, then 23°, and the last two images
+  agree within 9°. An earlier fit matched these poses more closely, but
+  turned the wrist 84° between two keys and the leg snapped in playback.
+  This fit limits the change of speed at every leg joint.
 - **Pads.** The heel side of a planted paw sits higher than in the
   footage. Pad pitch differs by 26° over three fore picks and 18° over six
   hind picks. One pixel changes these picks by about 9°.
-- **Shank.** The visible centre of the lower shank lies 0.10 H from the
+- **Shank.** The visible centre of the lower shank lies 0.09 H from the
   pick, although its angle and the hock height agree.
 - **Hidden limbs.** Grass and the near leg cover the far hind paw through
   much of the stride. Those poses have no picks.
@@ -138,6 +142,6 @@ into load, rise and push. It separates pitch to the paw base from pitch
 to the end of the fur. Compare the order of the poses. The two cats
 need not share a stride rate or an exact sequence of contacts.
 
-The model's right hock measures 0.18 H on approach, 0.14–0.15 H under load,
-0.21 H as it rises and 0.34 H in the push. The first two sit just below the
-picks, within the reading error.
+The model's right hock measures 0.16 H on approach, 0.14–0.17 H under load,
+0.24 H as it rises and 0.32–0.35 H in the push. It sits 0.06 H below the
+picks on approach and agrees within 0.01 H from there.

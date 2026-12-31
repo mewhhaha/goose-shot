@@ -265,40 +265,40 @@
         "key": 9,
         "field": "span",
         "source_h": 2.7011,
-        "skin_h": 2.7082,
-        "delta_h": 0.0071
+        "skin_h": 2.6898,
+        "delta_h": -0.0113
       },
       {
         "source_frame": 1597,
         "key": 9,
         "field": "arch",
         "source_h": 0.0338,
-        "skin_h": 0.0621,
-        "delta_h": 0.0283
+        "skin_h": 0.0602,
+        "delta_h": 0.0264
       },
       {
         "source_frame": 1597,
         "key": 9,
         "field": "tail_drop",
         "source_h": 0.5747,
-        "skin_h": 0.6912,
-        "delta_h": 0.1165
+        "skin_h": 0.695,
+        "delta_h": 0.1203
       },
       {
         "source_frame": 1597,
         "key": 9,
         "field": "rump_rise",
         "source_h": 0.2759,
-        "skin_h": 0.1686,
-        "delta_h": -0.1073
+        "skin_h": 0.1725,
+        "delta_h": -0.1034
       },
       {
         "source_frame": 1629,
         "key": 16,
         "field": "span",
         "source_h": 0.3563,
-        "skin_h": 0.4238,
-        "delta_h": 0.0675
+        "skin_h": 0.4267,
+        "delta_h": 0.0704
       },
       {
         "source_frame": 1629,

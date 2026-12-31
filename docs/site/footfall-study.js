@@ -1,4 +1,4 @@
-import {feet, fps, last, samples} from "./footfall-model.js?v=8";
+import {feet, fps, last, samples} from "./footfall-model.js?v=9";
 
 const el = id => document.getElementById(id);
 const studies = [
@@ -37,7 +37,7 @@ export const fields = {
 const live = [...document.querySelectorAll(".feet span")];
 
 export async function references() {
-  const request = await fetch(new URL("./footfall-reference.json?v=8", import.meta.url));
+  const request = await fetch(new URL("./footfall-reference.json?v=9", import.meta.url));
   if (!request.ok) throw Error("Missing comparisons");
   return request.json();
 }

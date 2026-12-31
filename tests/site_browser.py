@@ -414,9 +414,9 @@ def footfall(browser, url):
     page.get_by_role("button", name="View cat frame 9 for Rump rise").click()
     assert page.get_attribute("#portrait", "aria-pressed") == "false"
     assert page.url.endswith("#cat-1597-rump_rise") and page.is_visible("#marks")
-    assert page.inner_text("#skin") == "Rig 0.178 H"
+    assert page.inner_text("#skin") == "Rig 0.172 H"
     page.get_by_role("button", name="View cat frame 9 for Tail drop").click()
-    assert page.inner_text("#recorded") == "Observed 0.575 H" and page.inner_text("#skin") == "Rig 0.700 H"
+    assert page.inner_text("#recorded") == "Observed 0.575 H" and page.inner_text("#skin") == "Rig 0.695 H"
     assert page.url.endswith("#cat-1597-tail_drop") and page.is_visible("#marks")
     page.get_by_role("button", name="View cat frame 16 for Toe span").click()
     assert page.inner_text("#key") == "f16" and page.inner_text("#contact-state") == "Flight"
@@ -425,7 +425,7 @@ def footfall(browser, url):
     assert page.is_disabled("#replay") and page.is_hidden("#bones")
     assert page.get_attribute("#frame", "max") == "18"
     assert page.url.endswith("#cat-1629-span")
-    assert page.inner_text("#recorded") == "Observed 0.356 H" and page.inner_text("#skin") == "Rig 0.276 H"
+    assert page.inner_text("#recorded") == "Observed 0.356 H" and page.inner_text("#skin") == "Rig 0.427 H"
     assert page.is_visible("#marks") and page.is_hidden("#orbit")
     assert page.locator("#marks").evaluate("""c => c.getContext("2d").getImageData(
         0,0,c.width,c.height).data.some(x => x !== 0)""")
@@ -506,7 +506,7 @@ def footfall(browser, url):
     page.close()
     page = browser.new_page(java_script_enabled=False)
     page.goto(urljoin(url, "footfall.html"))
-    assert page.is_visible("#fallback img") and page.is_visible("#fallback a[download]")
+    assert page.locator("#fallback video:visible").count() == 3 and page.is_visible("#fallback a[download]")
     assert not page.is_visible("#studio") and not page.is_visible("#source")
     page.close()
 
