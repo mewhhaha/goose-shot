@@ -10,7 +10,8 @@ export function measure(model, field) {
   const inverse = new Float32Array(bytes.buffer, bytes.byteOffset + bind.offset);
   const h = -inverse[2*16+13];
   const zones = paws.map(() => []);
-  const back = field === "arch" || field === "tail_drop";
+  const back = field === "arch" || field === "tail_drop" || field === "rump_rise";
+  const lift = field === "tail_lift";
   const top = [-Infinity, -Infinity, -Infinity];
   const a = bones[5].world[14], b = bones[2].world[14];
   function fieldData(name, Type) {
@@ -23,15 +24,21 @@ export function measure(model, field) {
   const skin = fieldData("JOINTS_0", Uint16Array);
   const weights = fieldData("WEIGHTS_0", Float32Array);
   const n = model.attribute(attributes.POSITION).count;
+  let end = Infinity, zSum = 0, ySum = 0, count = 0;
+  if (lift) {
+    // Select the white tip once in the bind pose, even with a leg behind it.
+    for (let i=0; i<n; ++i) end = Math.min(end, pos(i)[2]);
+    end += .017*h;
+  }
   for (let i=0; i<n; ++i) {
     const [x,y,z] = pos(i);
     const trunk = y > .95*h && Math.abs(z) < .79*h && Math.abs(x) < .18*h;
-    if (back && !trunk) continue;
+    if ((back && !trunk) || (lift && z >= end)) continue;
     const ids = skin(i), ws = weights(i);
     let joint = 0;
     for (let j=1; j<4; ++j) if (ws[j] > ws[joint]) joint = j;
     const foot = paws.indexOf(ids[joint]);
-    if (!back && foot < 0) continue;
+    if (!back && !lift && foot < 0) continue;
     let total = 0, up = 0, forward = 0;
     for (let j=0; j<4; ++j) {
       if (!ws[j]) continue;
@@ -42,11 +49,22 @@ export function measure(model, field) {
     }
     up /= total;
     forward /= total;
-    if (back) {
+    if (lift) {
+      zSum += forward;
+      ySum += up;
+      ++count;
+    } else if (back) {
       const t = 2*(forward-a)/(b-a), band = Math.round(t);
       if (band >= 0 && band <= 2 && Math.abs(t-band)*(b-a) <= .045*h)
         top[band] = Math.max(top[band], up);
     } else zones[foot].push({z, up, forward});
+  }
+  if (lift) {
+    const root = bones[5].world[13], z = zSum/count, y = ySum/count;
+    return {value:y-root, base:[z,root], tip:[z,y], chord:[[a,root],[z,root]]};
+  }
+  if (field === "rump_rise") {
+    return {value:top[0]-top[2], base:[a,top[2]], tip:[a,top[0]], chord:[[a,top[2]],[b,top[2]]]};
   }
   if (field === "tail_drop") {
     // Fur cap centre on the cat's TailTip, as in footfall::pattern.

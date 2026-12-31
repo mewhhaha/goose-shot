@@ -20,7 +20,7 @@ const { memory, pose, _start } = new WebAssembly.Instance(wasm, {
   goose,
   env: {
     bone(id, ...row) { write(bones, id, row, 25, 7); },
-    socket(id, ...row) { write(sockets, id, row, 3, 4); },
+    socket(id, ...row) { write(sockets, id, row, 6, 4); },
     contact(id, ...row) { write(contacts, id, row, 4, 6); },
     effort(...row) {
       assert(!effort && row.length === 8 && row.every(Number.isFinite));
@@ -38,7 +38,7 @@ function sample(args) {
   const activation = pose(...args);
   assert(activation >= 0 && activation <= 1 && effort, "failed to pose " + args);
   assert.equal(Object.keys(bones).length, 25);
-  assert.equal(Object.keys(sockets).length, args[1] === 2 ? 3 : 2);
+  assert.equal(Object.keys(sockets).length, args[1] === 2 ? 6 : 2);
   assert(sockets[0] && sockets[1]);
   assert.equal(Object.keys(contacts).length, 4);
   return { bones, sockets, contacts, effort, activation };

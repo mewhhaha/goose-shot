@@ -187,7 +187,7 @@ def footfall(index):
     page.close()
     check_links(page)
     assert {"surface", "bones", "fallback", "bake", "command", "copy", "phase", "stride",
-            "csv", "comparison", "dense", "frame", "settings", "marks", "reading", "clear"} <= page.ids
+            "csv", "comparison", "dense", "frame", "settings", "marks", "reading", "clear", "portrait"} <= page.ids
     for key, values in {"animal": "012", "study": "012", "gait": "1203", "lead": "10"}.items():
         attr = "data-" + key
         assert [tag[attr] for tag in page.tags if attr in tag] == list(values)
@@ -195,7 +195,7 @@ def footfall(index):
     records = json.loads((DOCS / "site/footfall-reference.json").read_text())
     assert [r["animal"] for r in records] == ["dog", "cat", "horse"]
     assert [r["period_frames"] for r in records] == [18, 18, 27]
-    assert [len(r["comparison"]) for r in records] == [5, 6, 3]
+    assert [len(r["comparison"]) for r in records] == [7, 8, 3]
     print("Checked Footfall studio and running references")
 
 

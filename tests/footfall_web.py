@@ -121,7 +121,8 @@ def compare(path, params, frames, rows):
                 live[node, "translation"] = local[:3]
                 live[node, "rotation"] = local[3:]
                 live[node, "scale"] = (1, 1, 1)
-        for name, turn in zip(("EarL", "EarR", "Forelock"), row["sockets"]):
+        attachments = ("EarL", "EarR", "Forelock", "ManePoll", "Mane", "ManeWithers")
+        for name, turn in zip(attachments, row["sockets"]):
             live[names.index(name), "rotation"] = turn
         for key, value in live.items():
             node, field = key

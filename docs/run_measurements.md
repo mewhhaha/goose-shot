@@ -50,10 +50,12 @@ The shape profile takes the median at each phase over complete strides.
 | `feet` | Each foot's first planted key and first clear key. A positive timing difference is late. Duty is the fraction of a stride in contact. |
 | `flights` | Consecutive samples with all feet clear. A gathered flight ends at a hind strike. An extended flight ends at a fore strike. |
 | `min_ground_m`, `max_slip_m` | Lowest foot vertex relative to the floor and greatest displacement of a sole vertex during one hold, in metres. |
-| `withers_m` | The height H of the upper shoulder contour, measured above the chest during fore support. |
+| `withers_m` | The median shoulder outline height H during fore support. |
 | `span`, `crossover` | Side-view separation between the outermost toes and the signed distance from the rearmost fore toe to the foremost hind toe. Positive crossover means a hind toe has passed a fore toe. Both are in H. |
 | `arch`, `clearance` | Mid-back rise above the tail-root to withers chord and the height of the lowest foot vertex, in H. |
+| `tail_lift` | Signed height of the greyhound's white tail tip above its root, in H. |
 | `tail_drop`, `tail_reach` | Vertical drop and backward reach from the visible rump to the centre of the cat's tail tip, in H. |
+| `rump_rise` | Height of the top of the cat's rump above its withers, in H. A negative value places the shoulders higher. |
 | `comparison` | The reference image, nearest exported key, observed value, measured value and signed difference in H. |
 
 The checker composes the exported joint transforms, compares the 25 skin
@@ -69,9 +71,19 @@ tolerance. Slip during a hold must stay below 0.004% of bind height.
 The toe marker is the centroid of the forward tip, within 2% of bind
 shoulder height of the foremost vertex. To measure back rise it blends
 the weighted skin and samples the upper outline above the tail insertion,
-the chest and their midpoint along +Z. Each sample uses a narrow band
+the withers and their midpoint along +Z. Each sample uses a narrow band
 within 2.25% of bind shoulder height of the requested position. Rise is
 the signed perpendicular distance of the middle sample above the chord.
+
+For the dog and cat the shoulder contour is directly above Chest. On
+the bay horse that vertical crosses the neck. Instead, follow the skin
+over the ridge between the shoulder blades. Its centre in
+[`horse_barrel`](../studies/footfall_horse.goose) is at Z = 0.254 times
+the height of the shoulder pivot. Take the average posed Z of the
+dorsal points within 2.25% of that height on either side of the centre
+and 4% of it from the midline, then sample the outline there. On this
+horse the ridge gives H = 1.678 m and the neck gives 1.833 m. The
+same 3.51 m span at key 11 would read 1.91 H using the neck.
 
 ## Match the references
 
@@ -185,7 +197,7 @@ These checks cover the **241 authored keys**. A player interpolating the
 local joint angles between those keys may move a planted foot slightly
 below ground. Keep this default file for the checker. For a second clip
 intended for slow playback, try [extra animation samples](interchange.md#export-a-transform-animation)
-with `--animation-substeps 2` and inspect the result in the target engine.
+with `--animation-substeps 8` and inspect the result in the target engine.
 
 The next table follows `comparison` in the JSON report. Each row samples
 the nearest matching phase, which can differ from the pose of maximum
@@ -195,32 +207,38 @@ values. The source measurements are approximate.
 
 | Actor | Measurement | Source image | Key | Observed | Exported | Difference |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Dog | Span | 168 | 7 | 2.960 | 2.652 | −0.308 |
-| Dog | Arch | 176 | 9 | −0.018 | −0.022 | −0.004 |
-| Dog | Arch | 209 | 16 | 0.080 | 0.092 | +0.012 |
-| Dog | Crossover | 209 | 16 | 1.120 | 0.872 | −0.248 |
-| Dog | Crossover | 214 | 17 | 0.820 | 0.642 | −0.178 |
-| Cat | Span | 1597 | 9 | 2.701 | 2.643 | −0.058 |
-| Cat | Arch | 1597 | 9 | 0.034 | 0.046 | +0.012 |
-| Cat | Tail drop | 1597 | 9 | 0.575 | 0.642 | +0.068 |
-| Cat | Span | 1629 | 16 | 0.356 | 0.277 | −0.080 |
-| Cat | Arch | 1629 | 16 | 0.121 | 0.127 | +0.007 |
-| Cat | Tail drop | 1629 | 16 | 0.529 | 0.478 | −0.051 |
-| Horse | Span | 9 | 11 | 2.200 | 2.019 | −0.181 |
-| Horse | Span | 0 | 22 | 0.560 | 0.513 | −0.047 |
-| Horse | Clearance | 0 | 22 | 0.220 | 0.098 | −0.122 |
+| Dog | Span | 168 | 7 | 2.960 | 2.936 | −0.024 |
+| Dog | Arch | 176 | 9 | −0.018 | −0.010 | +0.008 |
+| Dog | Arch | 209 | 16 | 0.080 | 0.100 | +0.020 |
+| Dog | Crossover | 209 | 16 | 1.120 | 1.009 | −0.111 |
+| Dog | Crossover | 214 | 17 | 0.820 | 0.765 | −0.055 |
+| Dog | Tail lift | 209 | 16 | 0.333 | 0.334 | +0.000 |
+| Dog | Tail lift | 245 | 6 | −0.552 | −0.435 | +0.117 |
+| Cat | Span | 1597 | 9 | 2.701 | 2.688 | −0.014 |
+| Cat | Arch | 1597 | 9 | 0.034 | 0.059 | +0.025 |
+| Cat | Tail drop | 1597 | 9 | 0.575 | 0.701 | +0.126 |
+| Cat | Rump rise | 1597 | 9 | 0.276 | 0.178 | −0.098 |
+| Cat | Span | 1629 | 16 | 0.356 | 0.276 | −0.081 |
+| Cat | Arch | 1629 | 16 | 0.121 | 0.135 | +0.014 |
+| Cat | Tail drop | 1629 | 16 | 0.529 | 0.536 | +0.008 |
+| Cat | Rump rise | 1629 | 16 | 0.011 | −0.090 | −0.101 |
+| Horse | Span | 9 | 11 | 2.200 | 2.090 | −0.110 |
+| Horse | Span | 0 | 22 | 0.560 | 0.504 | −0.056 |
+| Horse | Clearance | 0 | 22 | 0.220 | 0.167 | −0.053 |
 
 **Dog.** The turning greyhound crosses its hind toes farther under its
-body than the exported dog. The 0.872 H crossover lies between the
+body than the exported dog. The 1.009 H crossover lies between the
 greyhound's 1.12 H and the roughly 0.78 H in the sixth side exposure of
 [Muybridge's Maggie](https://commons.wikimedia.org/wiki/File:Dog_Maggie_galloping_(rbm-QP301M8-1887-710).jpg).
 Allow roughly 10–15% variation in projected greyhound lengths from the
-turn, camera angle and changing shoulder height. The crossover difference
-exceeds that estimate.
+turn, camera angle and changing shoulder height. The measured difference
+at image 209 is about 10%. The white tip rises above the tail root in
+the gather and falls below it on the next push. The [16 tail readings](greyhound.md)
+give a mean absolute difference of 0.0586 H.
 
 **Cat.** The browser matches the recording's left lead and measures
-2.643 H between the toes at key 9, matching the right lead in the table
-to three decimals. Both gather more tightly than the cat in the footage.
+2.6872 H between the toes at key 9. The right lead in the table measures
+2.6875 H. Both gather more tightly than the cat in the footage.
 In the 480 × 360 source, H is
 about 87 pixels. Changing a contour pick by 3–5 pixels shifts the back
 rise by roughly 0.04–0.06 H. The clearest signal is the increase in arch
@@ -235,9 +253,10 @@ by about 24 pixels, judging by the adjacent planted frames. A projected
 withers height around 250–265 pixels gives roughly 0.53 H of spread and
 0.10 H of clearance. The saddle and crop make both estimates approximate.
 The two recordings use different clocks. Jockey frame 447 maps to
-key 23, where the model spans 0.4727 H and clears 0.1275 H. Historical
-image 0 maps to key 22, where the 0.098 H clearance falls well below
-the historical 0.22 H.
+key 23, where the model spans 0.4726 H and clears 0.1847 H. Historical
+image 0 maps to key 22, where the model clears 0.167 H against the
+historical 0.22 H. The two recordings disagree on how far the lowest
+hoof rises.
 
 Jockey frames 402 and 455 are 53 intervals apart. Over ten strides the
 average is closer to 54 intervals, or 0.45 seconds at 120 Hz.
@@ -270,14 +289,86 @@ the changing scale of the cat introduce further uncertainty.
 
 | Measurement | Images | Mean absolute difference in H | Largest in H |
 | --- | ---: | ---: | ---: |
-| Tail drop | 26 | 0.1005 | 0.2886 |
-| Tail reach | 26 | 0.1207 | 0.3587 |
-| Back rise | 24 | 0.0137 | 0.0550 |
-| Toe span | 24 | 0.1459 | 0.4158 |
+| Tail drop | 26 | 0.0908 | 0.2305 |
+| Tail reach | 26 | 0.0764 | 0.2482 |
+| Back rise | 24 | 0.0154 | 0.0500 |
+| Toe span | 24 | 0.0893 | 0.2447 |
+| Rump rise | 24 | 0.0663 | 0.1445 |
 
-The tail and back curves were fitted using these views. Toe span varies
-more, particularly as the legs cross at image 1543. The two images with
-missing toe and back landmarks contribute only to the tail measurements.
+These views helped fit the tail and spine. The two images with missing
+toe and back landmarks contribute only to the tail measurements. Rump
+rise measures the slope of the whole body separately from the arch of
+the spine. At image 1629 the filmed cat's shoulders are level with its
+hips to within a pixel, while the model's shoulders are 0.09 H higher.
+
+## Trace the horse in 52 images
+
+Export the right-lead horse and compare the side view with
+[UVG Jockey](gallop.md#horse) at 120 Hz. The
+[checker](../tests/jockey.py) reads the exported skeleton and skin and
+the [100 hand-picked pairs of landmarks](../tests/fixtures/jockey.csv).
+It runs offline without the video. For a left-lead export, pass
+`--lead-left` to the checker.
+
+```sh
+./goose-shot rig/footfall --set animal=2 --set gait=3 --set stage=0 --export-animation build/horse-run.glb
+python3 tests/jockey.py build/horse-run.glb
+python3 tests/jockey.py build/horse-run.glb --json > build/horse-angles.json
+```
+
+The coordinates refer to the full 960 × 540 frame, with the origin
+at the top left. Count frames from zero. The first hind strike is
+the start of each stride. Use frames 402 and 455 as anchors, then
+extend the clock by 54 frames in either direction where the feet
+leave the crop. Each row samples key
+`27 × (image − start) / (end − start)` by interpolating projected
+angles between neighboring 60 Hz keys.
+
+- **Legs.** Pick the centre of the carpus or hock at `(x0,y0)` and the
+  centre of the hoof wall at `(x1,y1)`. Jockey runs left, so
+  `atan2(x0−x1, y1−y0)` measures forward swing from the downward
+  vertical. On the export use the joint and the centre of the skinned
+  vertices dominated by that hoof below 6.4% of shoulder pivot height
+  in the bind pose. `fore1` and `hind1` touch down first in their pair.
+  The second limb leads. Group observations by the preset's support
+  windows. In the unsupported fore swing, fold covers the first 44%,
+  unfold the next 24% and reach the last 32%.
+- **Head.** Pick the eye and nostril centres in that order. Compare
+  `atan2(y1−y0, x0−x1)` with the pitch of the exported head's forward
+  axis. Subtract the mean of each nine-image stride from each series
+  to remove the fixed angle between the facial ridge and the joint.
+  This measures the nod independently of muzzle shape.
+
+These are mean absolute differences from the 100 observations above.
+The first two columns of angles use the horse mesh from `ad01135`
+to isolate the effect of the new motion. The last column uses the
+same motion on the revised bay horse. Its hoof shape and skin weights
+shift the projected hoof centres.
+
+| Movement | Pairs | Earlier gallop | New motion | New motion and mesh |
+| --- | ---: | ---: | ---: | ---: |
+| Fore fold | 23 | 47.90° | 5.22° | 3.47° |
+| Fore unfold | 7 | 6.97° | 5.30° | 5.88° |
+| Long fore reach | 11 | 3.43° | 3.43° | 5.32° |
+| Hock recovery | 31 | 9.07° | 4.28° | 5.01° |
+| Support | 10 | 10.43° | 3.66° | 3.72° |
+| Head nod | 18 | 2.25° | 1.20° | 1.20° |
+
+The nine leading foreleg folds from keys 21 to 27 average 3.10° of
+absolute error on the new mesh. The largest change in either foreleg’s
+projected angle is 20.97° per 60 Hz key. The front hoof turns farther,
+up to 28.21° per key as its sole turns upward. The eye-to-nostril angle
+spans 13.59° and 11.89° over the two nine-image samples. The exported
+head spans 11.74° at the same phases.
+
+These are fitting observations from one horse. Occlusion, perspective,
+the rider and a few pixels of landmark uncertainty all affect the
+comparison. A contact boundary can shift by about two source frames,
+or one exported key. The largest remaining difference is 15.68° as the
+leading hind leg recovers in image 460. In image 378 the trailing
+foreleg is 13.25° short of the observed fold. The horse in the film
+has already lifted its heel. The rig holds the whole sole flat until
+release.
 
 ## Try a negative control
 
@@ -396,12 +487,12 @@ both endpoint keys.
 
 | Animal | Hz | Minimum at keys | Slide at keys | Minimum between | Slide between |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Dog | 60 | −0.00012 | 0.00072 | −7.339 | 2.724 |
-| Dog | 480 | −0.00018 | 0.00096 | −0.141 | 0.082 |
-| Cat | 60 | −0.00013 | 0.00036 | −2.533 | 1.201 |
-| Cat | 480 | −0.00015 | 0.00037 | −0.044 | 0.019 |
-| Horse | 60 | −0.00049 | 0.00096 | −9.383 | 2.627 |
-| Horse | 480 | −0.00073 | 0.00146 | −0.276 | 0.171 |
+| Dog | 60 | −0.00006 | 0.00025 | −11.842 | 3.676 |
+| Dog | 480 | −0.00019 | 0.00119 | −0.253 | 0.136 |
+| Cat | 60 | −0.00011 | 0.00024 | −2.890 | 1.632 |
+| Cat | 480 | −0.00015 | 0.00039 | −0.050 | 0.026 |
+| Horse | 60 | −0.00061 | 0.00145 | −11.210 | 4.651 |
+| Horse | 480 | −0.00064 | 0.00144 | −0.276 | 0.170 |
 
 The check fails on a missing contact cycle, wrong strike order, or more
 than 0.05 mm of penetration or slide at stored keys. Between-key values

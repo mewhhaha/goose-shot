@@ -35,6 +35,9 @@ export fn pose(time: f32, animal: f32, mode: f32, lead_left: f32,
     if kind == footfall::HORSE {
         let q = take.fringe;
         socket(2,q.x,q.y,q.z,q.w);
+        for turn,i in take.mane {
+            socket((i+3) as i32,turn.x,turn.y,turn.z,turn.w);
+        }
     }
     for foot,i in hit.feet {
         let p = foot.ground;

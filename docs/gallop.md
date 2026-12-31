@@ -55,7 +55,11 @@ the default right lead. A left lead swaps both pairs of columns.
 - Set `phases[i]` in [0, 1) to choose when each foot lands. A foot
   supports the body for `duty[i]` cycles, strictly between zero and one.
   Check the overlap after editing either value. `Foot.load` peaks in
-  mid-stance and `Foot.fold` increases as the wrist bends in recovery.
+  mid-stance. `Foot.fold` runs from 0 to 1 and controls wrist or hock
+  coupling during recovery. It returns to zero for contact.
+  On a horse `Foot.cushion` carries ankle flexion through contact.
+  Use the [combined coupling](gait.md#check-the-contacts) when you
+  replant a foot after moving the body.
 - `stride` gives the distance travelled along +Z in metres. `period` is
   seconds per cycle. Changing period alone retimes every limb without
   changing reach. Track the camera with `Report.travel`. Apply root
@@ -111,6 +115,11 @@ There is a long gathered flight after frame 204. The next interval
 between hind release and fore contact is shorter. A real greyhound
 rounding a corner reaches farther under its body than many other dogs.
 
+In the sighthound preset the shoulder drops after landing and the wrist
+folds as the paw comes off the ground. The hind legs swing wide to clear
+the front ones. The white tail tip sweeps up in the gather and down on
+the next push. [Trace that motion in 16 frames](greyhound.md).
+
 The playback clock cannot establish actual speed. The default 0.30 s
 period is near the slower end of the 3.3–3.5 Hz race frequencies in
 [Hayati, Mahdavi and Eager, table 3](https://pmc.ncbi.nlm.nih.gov/articles/PMC6832749/).
@@ -149,6 +158,18 @@ side view around frames 402–455. Allow about two frames for a visible
 contact boundary. The saddle hides part of the topline and the closest
 view crops the widest reach. The [Muybridge racehorse sequence](https://commons.wikimedia.org/wiki/File:Muybridge_race_horse_animated.gif)
 provides a separate full side view. Its replay delay is arbitrary.
+
+Watch the carpus as the horse passes over a planted forefoot. The
+wrist starts to yield before lift-off, then folds the cannon back under
+the belly. The leading hoof tucks higher and farther back. Its sole
+turns up, then unrolls before the long reach. The leading hind leg
+draws forward earlier than the trailing hind leg, and each hock
+compresses on landing. The head tips down around fore support.
+
+The preset holds the whole sole flat through support. In the film the
+heel can lift while the toe still bears weight, particularly around
+frames 432 and 442. Compare
+[100 angle measurements in 52 Jockey frames](run_measurements.md#trace-the-horse-in-52-images).
 
 No reference footage is bundled. Compare projected shapes in units
 of visible withers height, the distance from the ground to the top of

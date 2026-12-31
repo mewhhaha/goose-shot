@@ -18,9 +18,9 @@ fn gallop(shape: quad::Shape, lead_left: bool = false) -> Run {
     var run = if shape.hoof {
         Run { h*4.10,0.45*sqrt(h/1.40),[0.29,0.49,0,0.175],[0.259,0.26,0.27,0.259],0.044 }
     } else if cat {
-        Run { h*4.05,0.30*sqrt(h/0.25),[0.392,0.608,0.139,0],[0.253,0.241,0.253,0.266],0.19 }
+        Run { h*4.14,0.30*sqrt(h/0.25),[0.392,0.608,0.139,0],[0.253,0.241,0.253,0.266],0.19 }
     } else {
-        Run { h*4.32,0.30*sqrt(h/0.55),[0.481,0.620,0.165,0],[0.215,0.228,0.241,0.266],0.183 }
+        Run { h*4.95,0.30*sqrt(h/0.55),[0.481,0.620,0.165,0],[0.215,0.228,0.241,0.266],0.153 }
     };
     if lead_left {
         for i in [0,2] {
@@ -38,10 +38,16 @@ fn gallop(shape: quad::Shape, lead_left: bool = false) -> Run {
 // Profile over the unsupported fraction of each leg's cycle. Coordinates
 // are toe pitch, sole height and fore-aft offset in shoulder heights.
 // The carpus folds on the return. The hock trails, then swings through.
-fn stroke(fore: bool, hoof: bool, u: f32, half: f32, speed: f32) -> float3 {
+fn stroke(fore: bool, hoof: bool, u: f32, half: f32, speed: f32, cat: bool = false) -> float3 {
     let start = v(0,0,-half);
     let end = v(0,0,half);
-    let p: float3[9] = if fore && hoof {
+    let p: float3[9] = if cat && fore {
+        [start,v(0.82,0.291,-0.819),v(1.11,0.375,-0.778),v(1.22,0.39,-0.484),
+         v(0.924,0.37,-0.024),v(0.22,0.385,0.357),v(-0.058,0.423,0.715),v(-0.067,0.282,0.847),end]
+    } else if cat {
+        [start,v(0.84,0.331,-0.761),v(1.24,0.482,-0.736),v(0.916,0.405,-0.425),
+         v(0.69,0.325,0.02),v(0.402,0.278,0.328),v(-0.013,0.286,0.628),v(-0.18,0.306,0.823),end]
+    } else if fore && hoof {
         [start,v(0.71,0.238,-0.58),v(1.05,0.238,-0.44),v(1.07,0.244,-0.309),
          v(0.89,0.286,-0.081),v(0.63,0.288,0.212),v(0.33,0.226,0.516),v(-0.02,0.123,0.656),end]
     } else if fore {
@@ -64,6 +70,11 @@ fn stroke(fore: bool, hoof: bool, u: f32, half: f32, speed: f32) -> float3 {
     lerp(p[i],p[i+1],t*t*(3-2*t))+t*(1-t)*((1-t)*a-t*b)
 }
 
+fn hoof_ease(x: f32) -> f32 {
+    let t = clamp(x,0,1);
+    t*t*(3-2*t)
+}
+
 fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     let h = shape.fore.height;
     let fore = i < 2;
@@ -83,26 +94,69 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     // In a deep gather the paws pass each other. Keep each track at a
     // fixed lateral offset through support, including the first catch.
     let track = if !dog { 0.0 } else if fore { -0.058 } else { 0.139 };
-    let base = quad::neutral(shape,i)+v(h*side*track,-leg.sole,h*bias);
+    // Set the feet under the body to support the longer sighthound push.
+    let support = if !dog { 0.0 } else if fore { -0.12 } else { 0.04 };
+    let base = quad::neutral(shape,i)+v(h*side*track,-leg.sole,h*(bias+support));
+    let u = clamp(((phase-duty)/(1-duty)) as f32,0,1);
+    var cushion: f32 = 0;
+    if shape.hoof {
+        let p = (min(phase,duty as f64)/duty) as f32;
+        if fore {
+            // Let the carpus yield under load, then start folding while
+            // the toe remains on its anchor. Ease the same curve through
+            // release so the wrist keeps moving at breakover.
+            let before = min(0.1*(1-duty),0.40*duty);
+            let roll = ((phase-duty+before)/(before+0.05*(1-duty))) as f32;
+            let load = 0.2*hoof_ease(p/0.32)+0.5*hoof_ease(roll);
+            cushion = load*hoof_ease((0.22-u)/0.17);
+        } else {
+            // Bring the hock forward before landing. Extend it as the
+            // hind hoof drives the body forward over the contact point.
+            cushion = if phase <= duty { hoof_ease((0.91-p)/0.61) }
+                      else { hoof_ease((u-0.85)/0.15) };
+        }
+    }
     // At lift the sole is still on its anchor, with support switched off.
     // Reconstructing it from the rounded seek time can move it on long runs.
     if phase <= duty {
         let wave = if plant { trig::sin(PI*phase/duty) } else { 0.0 };
         let point = base+v(0,0,(mid*r.stride) as f32);
-        return Foot { phase as f32,plant,(wave*wave) as f32,point,point+v(0,leg.sole,0) };
+        var f = Foot { phase as f32,plant,(wave*wave) as f32,point,point+v(0,leg.sole,0) };
+        f.cushion = cushion;
+        return f;
     }
-    let u = clamp(((phase-duty)/(1-duty)) as f32,0,1);
-    var stroke = stroke(fore,shape.hoof,u,0.5*r.stride*duty/h,r.stride*(1-duty)/h);
-    if shape.fore.distal < h*0.19 && !shape.hoof {
-        let arc = clamp(9*min(u,1-u),0,1);
-        let inward = if fore { -stroke.z } else { stroke.z };
-        let close = clamp(2*inward,0,1);
-        stroke.z *= 1-arc*arc*(3-2*arc)*(0.106+0.099*close*close*(3-2*close));
+    let cat = !dog && !shape.hoof;
+    var stroke = stroke(fore,shape.hoof,u,0.5*r.stride*duty/h,r.stride*(1-duty)/h,cat);
+    if dog {
+        // Lift the wrist or hock promptly after release. Ease away from
+        // the stance track, then return to it before the next anchor.
+        let unload = trig::sin(PI*clamp(4*u,0,1));
+        stroke.y += 0.074*unload*unload;
+        let arc = clamp(min((if fore { 2.6 } else { 8.0 })*u,7*(1-u)),0,1);
+        stroke.z -= support*arc*arc*(3-2*arc);
+        if fore {
+            // Begin lowering the wrist while the foreleg reaches out.
+            let reach = clamp(min((u-0.57)/0.21,(1-u)/0.12),0,1);
+            stroke -= v(0.06,0.036,0.06)*reach*reach*(3-2*reach);
+        }
+    }
+    if shape.hoof && fore {
+        // Tuck the leading hoof higher and further back in the gather.
+        let tuck = hoof_ease(min(u,0.40-u)/0.20);
+        let offset = if leading { v(0,0.095,-0.10) } else { v(0,0.030,-0.06) };
+        stroke += offset*tuck;
+        // The shoe turns upward as the cannon folds back. Roll smoothly
+        // from the flat sole, then blend back onto the long reach.
+        let roll = hoof_ease(u/0.30);
+        let hold = hoof_ease((0.64-u)/0.32);
+        stroke.x = lerp(stroke.x,2*roll,hold);
+        stroke.y += 0.075*roll*hold;
     }
     let reach = if fore { -stroke.z } else { stroke.z };
     let across = clamp((reach-(if dog { -0.20 } else { 0.038 }))*3,0,1);
     let clear = across*across*(3-2*across);
     let angle = trig::sin(PI*u);
+    let open = if cat { clamp((0.823-u)/0.352,0,1) } else { 1.0 };
     let width: f32 = if dog { if fore { -0.007 } else { 0.069 } }
                      else if fore { -0.065 } else { 0.15 };
     let spread = min(1 as f32,12*min(u,1-u));
@@ -116,7 +170,20 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     let turn = quad::pitch(stroke.x);
     let ground = base+v(h*out,0,(cycle*r.stride) as f32+h*stroke.z);
     let target = ground+v(0,h*stroke.y,0)+rotate(turn,v(0,leg.sole,0));
-    Foot { phase as f32,false,0,ground,target,turn,0,false,if fore { angle*angle } else { 0.0 } }
+    var fold = if fore { angle*angle*open*open*(3-2*open) } else { 0.0 };
+    if shape.hoof && fore {
+        // Fold the carpus early after breakover, then return to the
+        // ordinary extension arc. The ramp has zero slope at both ends.
+        let w = hoof_ease(min(u/0.22,(0.48-u)/0.2));
+        let extension = fold*(1-leg.ratio)/(2-leg.ratio);
+        fold = lerp(extension,1 as f32,w);
+    } else if shape.hoof {
+        // The leading hock folds earlier as its hoof sweeps through.
+        let delay: f32 = if leading { 0.16 } else { 0.50 };
+        let w = clamp(min((u-delay)/0.31,(1-u)/0.12),0,1);
+        fold = 0.85*w*w*(3-2*w);
+    }
+    Foot { phase as f32,false,0,ground,target,turn,0,false,fold,cushion }
 }
 fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, report: Report) {
     let h = shape.fore.height;
@@ -131,9 +198,11 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
     // rotations on its two links preserve both measured bone lengths.
     // The cat still has a shallow arch at full reach.
     let bow = r.flex*(if cat { 0.63+0.37*tuck } else { 0.39+0.61*tuck });
-    let pitch = if hoof { -0.052*wave } else { -0.132*wave };
+    let pitch = if hoof { -0.052*wave } else if cat { -0.031-0.238*trig::sin(theta+0.908) }
+                else { 0.034-0.172*trig::sin(theta+0.61) };
     let rise = if hoof { -0.051+0.047*trig::cos(theta+0.81) }
-               else { -0.099+0.037*trig::cos(2*theta+0.94) };
+               else if cat { -0.098+0.042*trig::cos(2*theta+1.23) }
+               else { -0.108+0.036*trig::cos(2*theta+0.98) };
     let y = shape.hind.height+h*rise+shape.length*0.5*trig::sin(pitch);
     let z = report.travel-shape.length*0.5*trig::cos(bow);
     let pelvis = attitude(-0.027*hind,pitch-bow,0.029*hind);
@@ -154,20 +223,25 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
     }
     // Hold the gaze steadier than the trunk. The tail follows the hips
     // with an increasing phase lag down its length.
-    let look = if hoof { 0.40 } else if cat { 0.33 } else { 0.354 };
-    let neck = attitude(0.008*fore,look+0.081*trig::sin(theta-0.24),0.012*fore);
-    let head = attitude(0.012*hind,0.051*trig::sin(theta-0.72),0.008*hind);
+    let look = if hoof { 0.50 } else if cat { 0.178-0.064*trig::cos(theta+0.58) } else { 0.354 };
+    let neck = attitude(0.008*fore,look+(if hoof { 0.093 } else { 0.081 })*trig::sin(theta-0.24),0.012*fore);
+    let gaze = if cat { -0.098-0.095*trig::cos(theta+0.58) } else if hoof { 0.036+0.105*trig::sin(theta-0.72) } else { 0.051*trig::sin(theta-0.72) };
+    let head = attitude(0.012*hind,gaze,0.008*hind);
     s.joints[ids.neck].delta.rotation = mul(conjugate(chest),neck);
     s.joints[ids.head].delta.rotation = mul(conjugate(neck),head);
     // A running cat carries the tail behind and below its hips.
     // Unroll the upright bind curl, dropping the tip as the forepaws
     // catch the body and lifting it on the next hind push.
-    let trail: f32[4] = if hoof { [0.2,0.56,0.42,0.18] } else if cat { [-0.52,-1.04,-1.044,-0.69] }
-                         else { [0.14,0.126,0.089,0.056] };
-    let bend: f32[4] = [0.026,0.098,0.161,0.174];
+    let trail: f32[4] = if hoof { [0.2,0.56,0.42,0.18] } else if cat { [-0.495,-1.044,-1.261,-0.725] }
+                         else { [0.17,0.53,0,-0.8] };
+    // The sighthound sweeps the tip up behind the gathered paws
+    // and lets it drop on the hind push. The root leads the turn.
+    let bend: f32[4] = if cat { [0.028,0.112,0.245,0.186] } else { [-0.156,0.48,0.35,0.4] };
     for joint,i in ids.tail {
         let lag = theta-0.63*i;
-        let wave = if cat { bend[i]*trig::cos(theta-0.16-0.29*i) } else { 0.087*trig::sin(lag-0.75) };
+        let wave = if hoof { 0.087*trig::sin(lag-0.75) }
+                   else if cat { bend[i]*trig::cos(theta-0.423-0.087*i) }
+                   else { bend[i]*trig::cos(theta+(if i == 0 { -0.24 } else { 0.82-0.31*i })) };
         let turn = attitude(-0.041*trig::sin(lag),trail[i]+wave,0);
         s.joints[joint].delta.rotation = if i == 0 { mul(conjugate(pelvis),turn) } else { turn };
     }
@@ -206,7 +280,8 @@ fn run(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, time: f32, r: Run)
     }
     sprint_body(work,ids,shape,r,report);
     for &foot,i in report.feet {
-        let pin = quad::plant(work,ids,recovery(shape,i,foot),i,foot.target,foot.rotation);
+        let leg = swing_leg(shape,i,foot);
+        let pin = quad::plant_coupled(work,ids,shape,i,foot.target,foot.rotation,leg.ratio);
         if pin.message != "" { return Report { pin.message }; }
         foot.residual = pin.residual;
         foot.limited = pin.limited;

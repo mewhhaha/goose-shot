@@ -1,11 +1,11 @@
-import {feet, fps, last, samples} from "./footfall-model.js?v=4";
+import {feet, fps, last, samples} from "./footfall-model.js?v=5";
 
 const el = id => document.getElementById(id);
 const studies = [
   {
     title: "A greyhound on a turn",
     timing: "The front paws land 11 images apart in a 79-image stride. The dog clears the ground twice, once at full reach and again as the paws pass under the chest. The slow-motion replay lacks a capture clock, so the rig uses a 0.30 s stride.",
-    shape: "The greyhound reaches farther than our dog. At image 209 its hind toes pass the fore toes by 1.12 shoulder heights. The rig reaches 0.87, compared with about 0.78 in a second side view of a dog named Maggie.",
+    shape: "At image 209 the hind toes cross the front ones by 1.12 shoulder heights. Our greyhound crosses by 1.01. Follow the white tail tip as it rises above the root at the gather and drops below it on the next push.",
     label: "Greyhound video",
     link: "https://commons.wikimedia.org/wiki/File:Slow_motion_of_running_greyhound.webm",
     second: "Muybridge · Maggie",
@@ -14,7 +14,7 @@ const studies = [
   {
     title: "A cat crossing grass",
     timing: "The forepaws land 17 images apart in a 79-image stride. That’s 22% of the cycle, compared with 14% for the dog. The LaSOT cat-9 images have no capture timestamps. The rig uses a 0.30 s stride.",
-    shape: "At image 1597 the cat spans 2.70 shoulder heights, close to the rig’s 2.64. At 1629 the rig tucks more tightly. The tail tip stays below the hips and rises as the paws gather. Grass hides the far paw, so a very short second flight is uncertain. We used a direct handoff.",
+    shape: "At image 1597 the cat spans 2.70 shoulder heights. The tabby spans 2.69 and has a smaller height difference between its hips and shoulders. Both round their backs as the paws gather. Grass obscures the far paw, so the exact handoff is uncertain.",
     label: "LaSOT · cat-9",
     link: "https://huggingface.co/datasets/l-lt/LaSOT/tree/a97464600e8c1ab91eb91a47332a20732830585e",
     second: "Muybridge · plate 718",
@@ -23,18 +23,21 @@ const studies = [
   {
     title: "A racehorse in profile",
     timing: "In UVG’s Jockey sequence the same hind hoof lands ten strides apart at frames 25 and 563. At 120 frames per second, that’s 0.448 s per cycle. Our horse takes 0.450 s, with a single flight after the leading fore hoof lifts.",
-    shape: "The video crops part of the longest reach. The table uses Muybridge’s full side view for shape. Historical image 0 maps to frame 22. In the modern footage, image 447 maps to frame 23. The lowest hoof clears about 0.10 shoulder heights there, compared with 0.13 in the rig.",
+    shape: "The video crops part of the longest reach. The table uses Muybridge’s full side view. At key 11 the rig spans 2.09 shoulder heights, compared with about 2.20 in that sequence. Watch the front leg fold after liftoff and unfold before the next landing.",
     label: "UVG · Jockey",
     link: "https://ultravideo.fi/dataset.html",
     second: "Muybridge · racehorse",
     secondURL: "https://commons.wikimedia.org/wiki/File:Muybridge_race_horse_animated.gif",
   },
 ];
-export const fields = {tail_drop: "Tail drop", arch: "Back rise", span: "Toe span", crossover: "Crossover", clearance: "Clearance"};
+export const fields = {
+  tail_drop: "Tail drop", tail_lift: "Tail lift", rump_rise: "Rump rise",
+  arch: "Back rise", span: "Toe span", crossover: "Crossover", clearance: "Clearance",
+};
 const live = [...document.querySelectorAll(".feet span")];
 
 export async function references() {
-  const request = await fetch(new URL("./footfall-reference.json?v=4", import.meta.url));
+  const request = await fetch(new URL("./footfall-reference.json?v=5", import.meta.url));
   if (!request.ok) throw Error("Missing comparisons");
   return request.json();
 }

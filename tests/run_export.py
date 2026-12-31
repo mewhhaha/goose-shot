@@ -40,11 +40,12 @@ REFERENCES = {
 # context for the timing check, without presuming calibrated anatomy.
 SHAPES = {
     "dog": [(168, "span", 2.96), (176, "arch", -.018), (209, "arch", .080),
-            (209, "crossover", 1.12), (214, "crossover", .82)],
+            (209, "crossover", 1.12), (214, "crossover", .82),
+            (209, "tail_lift", 102/306), (245, "tail_lift", -169/306)],
     "cat": [(1597, "span", 235/87), (1597, "arch", 2.94/87),
-            (1597, "tail_drop", 50/87),
+            (1597, "tail_drop", 50/87), (1597, "rump_rise", 24/87),
             (1629, "span", 31/87), (1629, "arch", 10.50/87),
-            (1629, "tail_drop", 46/87)],
+            (1629, "tail_drop", 46/87), (1629, "rump_rise", 1/87)],
     "horse": [(9, "span", 2.20), (0, "span", .56), (0, "clearance", .22)],
 }
 
@@ -77,7 +78,7 @@ def component(m, p, i):
     return m[i]*p[0] + m[i+1]*p[1] + m[i+2]*p[2] + m[i+3]
 
 
-def decode(path):
+def decode(path, *, dog_tip=None):
     doc, data = unpack(path)
 
     @lru_cache(None)
@@ -148,7 +149,7 @@ def decode(path):
             require(math.dist(m, world(named[name])) < 2e-5, f"{name} socket drift at f{k}")
         points = dict(zip(names, map(position, bones)))
         # The tabby's terminal fur cap is centred on the last point of
-        # the sweep in studies/footfall.goose, in TailTip's local space.
+        # the sweep in studies/footfall_cat.goose, in TailTip's local space.
         tip = bones[names.index("TailTip")]
         points["CatCap"] = tuple(component(tip, (0, .079*h, .15*h), i) for i in (0, 4, 8))
         return [compose(m, b) for m, b in zip(bones, bind)], points
@@ -158,6 +159,10 @@ def decode(path):
     h = -chest[7]
     paws = {names.index(key): [] for key in FEET}
     dorsal = []
+    # The sighthound has a swept-back tail with a small white tip.
+    # Follow the same bind vertices through a stride even as the legs
+    # stretch past them. Include all contributing joints at the tip.
+    end = min(p[2] for p in pos) + .017*h if dog_tip is not None else None
     for p, js, ws in zip(pos, ids, weights):
         total = sum(ws)
         require(min(ws) >= 0 and abs(total-1) < 2e-6 and max(js) < len(joints)
@@ -170,11 +175,14 @@ def decode(path):
             paws[dominant].append((p, pairs))
         if p[1] > .95*h and abs(p[2]) < .79*h and abs(p[0]) < .18*h:
             dorsal.append((p, pairs))
+        if dog_tip is not None and p[2] < end:
+            dog_tip.append((p, pairs))
     return h, paws, dorsal, map(pose, frames)
 
 
-def sample(path):
-    h, paws, dorsal, poses = decode(path)
+def sample(path, animal=None):
+    dog_tip = [] if animal == "dog" else None
+    h, paws, dorsal, poses = decode(path, dog_tip=dog_tip)
     # Only the flat soles must be rigid. Around the ankle and toe the
     # skin can blend into other bones, even near the floor.
     soles = [[p for p, _ in points if abs(p[1]) < 1e-6*h] for points in paws.values()]
@@ -183,6 +191,13 @@ def sample(path):
     for points in paws.values():
         end = max(p[2] for p, _ in points)
         toes.append([(p, ws) for p, ws in points if p[2] >= end-.02*h])
+    # The horse’s shoulder joint is in front of the scapular ridge. A
+    # vertical line through Chest hits the sloping neck. Track the upper
+    # midline at the ridge centre in horse_barrel (bind Z = .254h).
+    ridge = []
+    if animal == "horse":
+        ridge = [(p, ws) for p, ws in dorsal if abs(p[2]/h - .254) <= .0225 and abs(p[0]) < .04*h]
+        require(ridge, "missing horse withers")
     previous = [None] * 4
     drift = 0
     frames = []
@@ -207,6 +222,8 @@ def sample(path):
         # head and free tail by selecting trunk skin in the bind pose.
         a = joints["TailBase"][2]
         b = joints["Chest"][2]
+        if ridge:
+            b = sum(w*component(palette[j], p, 8) for p, ws in ridge for j, w in ws) / len(ridge)
         require(b > a, f"reversed torso at f{k}")
         top = [-math.inf] * 3
         for p, pairs in dorsal:
@@ -221,8 +238,11 @@ def sample(path):
         frames.append(dict(feet=[abs(y) <= 1e-5*h for y in bottom],
                            withers=top[2], arch=arch, span=max(tips)-min(tips),
                            crossover=max(tips[2:])-min(tips[:2]), clearance=min(bottom),
-                           travel=joints["Pelvis"][2],
+                           travel=joints["Pelvis"][2], rump_rise=top[0]-top[2],
                            tail_drop=top[0]-joints["CatCap"][1], tail_reach=a-joints["CatCap"][2]))
+        if dog_tip is not None:
+            y = sum(w*component(palette[j], p, 4) for p, ws in dog_tip for j, w in ws)
+            frames[-1]["tail_lift"] = y/len(dog_tip) - joints["TailBase"][1]
     return h, drift, frames
 
 
@@ -282,7 +302,7 @@ def compare(animal, cycle):
 
 
 def measure(path, animal, lead_left=False):
-    height, drift, frames = sample(path)
+    height, drift, frames = sample(path, animal)
     require(abs(height-{"cat": .25, "dog": .55, "horse": 1.4}[animal]) < 1e-5,
             f"unexpected bind height for {animal}")
     feet = timing(frames, animal, lead_left)
@@ -303,7 +323,9 @@ def measure(path, animal, lead_left=False):
         row = dict(key=k, planted=[name for i, name in enumerate(FEET) if group[0]["feet"][i]])
         fields = ("span", "crossover", "arch", "clearance")
         if animal == "cat":
-            fields += ("tail_drop", "tail_reach")
+            fields += ("tail_drop", "tail_reach", "rump_rise")
+        elif animal == "dog":
+            fields += ("tail_lift",)
         for name in fields:
             row[name] = round(statistics.median(f[name] for f in group)/h, 4)
         cycle.append(row)

@@ -74,19 +74,36 @@ func add_clip(path: String) -> bool:
         return false
     # Goose exports linear vertex paint. The Compatibility renderer shades
     # in sRGB, so only that backend needs a transfer before lighting.
-    var paint := ShaderMaterial.new()
-    paint.shader = Shader.new()
-    paint.shader.code = """
+    # The body, ears, cat face and the horse's mane and tail all use
+    # COLOR_0. Keep solid materials such as the nose and catchlights.
+    var shader := Shader.new()
+    shader.code = """
         shader_type spatial;
+        uniform float roughness;
+        uniform vec4 tint : source_color;
         void vertex() {
             if (OUTPUT_IS_SRGB) {
                 vec3 c = COLOR.rgb;
                 COLOR.rgb = mix(12.92*c, 1.055*pow(c, vec3(1./2.4))-0.055, step(0.0031308, c));
             }
         }
-        void fragment() { ALBEDO = COLOR.rgb; ROUGHNESS = 0.83; }
+        void fragment() { ALBEDO = COLOR.rgb * tint.rgb; ROUGHNESS = roughness; }
     """
-    coat.material_override = paint
+    for node in model.find_children("*", "MeshInstance3D", true, false):
+        var part := node as MeshInstance3D
+        var mesh := part.mesh as ArrayMesh
+        if not mesh:
+            continue
+        for index in mesh.get_surface_count():
+            if not (mesh.surface_get_format(index) & Mesh.ARRAY_FORMAT_COLOR):
+                continue
+            var original := part.get_active_material(index) as BaseMaterial3D
+            var paint := ShaderMaterial.new()
+            paint.shader = shader
+            paint.set_shader_parameter("tint", original.albedo_color if original else Color.WHITE)
+            var finish := original.roughness if original else 0.83
+            paint.set_shader_parameter("roughness", 0.83 if part == coat else finish)
+            part.set_surface_override_material(index, paint)
     add_child(model)
     player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
     player.play(names[0])

@@ -4,12 +4,6 @@ namespace footfall;
 import .footfall;
 import shot from "../src";
 
-fn tint(mesh: Mesh&, c: float3) {
-    let count = mesh.positions.len;
-    if mesh.colors.len < count { mesh.colors.resize(count,float4_1); }
-    mesh.colors[count-1] = float4 { c.x,c.y,c.z,1 };
-}
-
 fn stripe(m: Mesh&, p: float3, c: float3) {
     mesh_vertex(m,p,v(0,1,0),float2_0);
     tint(m,c);

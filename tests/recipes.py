@@ -197,7 +197,8 @@ def quadruped(tmp, tasks):
         if " --qa-strict" in command:
             assert json.loads(result.splitlines()[-1])["checked"] == 3
     motion = json.loads(result)["motion"]
-    assert -14 < motion["rise_px"] < -12 and motion["move_px"] > 12
+    # Tip of the greyhound’s short white blaze at the default camera.
+    assert abs(motion["rise_px"] + 11.39) < .6 and abs(motion["move_px"] - 11.71) < .6
     for setting in ("impact=0", "strength=1.8"):
         control = json.loads(execute(tmp, commands[-1] + " --set " + setting, status=3))
         assert control["motion"]["move_px"] < 3

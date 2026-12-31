@@ -84,6 +84,24 @@ pelvic sway, spine roll and shoulder motion. The blades glide toward the
 next step while the neck and tail lag the body. These are animation
 controls. They do not calculate forces, dynamic balance or collisions.
 
+A horse can yield at the carpus or hock while its sole stays fixed.
+`Foot.cushion` controls this bend into and out of stance. It ranges from
+0 to 1 and defaults to zero. `Foot.fold` controls the bend in recovery
+and is always zero in stance. Both are animation weights. The walk,
+trot and pawed gallops leave `cushion` at zero.
+
+If you move a shoulder after sampling a [gallop](gallop.md), use the
+same coupling when placing the foot again. For leg index `i` and
+its reported foot `f`, read `gait::swing_leg(shape,i,f).ratio` and pass
+it as the last argument to
+`quad::plant_coupled(s,ids,shape,i,f.target,f.rotation,ratio)`.
+That ratio only applies to this pose. The horse can fold its carpus up
+to twice as far as its elbow and the hock up to 1.10 times as far as
+the stifle, subject to each leg’s angle limits. The older `gait::recovery`
+helper applies only the swing fold within the standing wrist range.
+[Impact recovery](#absorb-a-timed-impact) already uses the matching
+coupling on all four legs.
+
 ## Change pace without sliding
 
 Use the same transition call throughout the clip. The two motions must

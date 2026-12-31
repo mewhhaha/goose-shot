@@ -10,6 +10,8 @@ import tempfile
 from cat9 import compare, summary
 from cli import run
 from export_animation import unpack
+import greyhound
+import jockey
 from run_export import measure
 
 
@@ -67,6 +69,21 @@ def check(tmp):
         assert "gathered" in windows
         if animal == "dog":
             assert "extended" in windows
+            rows = greyhound.compare(result)
+            (field, count, mean, largest), = greyhound.summary(rows)
+            assert field == "tail_lift" and count == 16
+            assert mean < .07 and largest < .15, (mean, largest)
+            assert result["cycle"][16][field] > 0 > result["cycle"][6][field]
+        if animal == "horse":
+            # Project the skinned hoof walls. These thresholds guard this
+            # particular gallop and the manual Jockey observations.
+            rows = jockey.compare(path)
+            assert len(rows) == 100 and len({r["image"] for r in rows}) == 52
+            limits = {"fold": (23, 6), "unfold": (7, 8), "reach": (11, 7),
+                      "hock": (31, 7), "support": (10, 6), "nod": (18, 1.7)}
+            for stage, count, mean, largest in jockey.summary(rows):
+                n, threshold = limits[stage]
+                assert count == n and mean < threshold, (stage, count, mean, largest)
 
     path = tmp / "left.glb"
     export(path, 1, lead=1)
@@ -76,9 +93,10 @@ def check(tmp):
     assert report["comparison"] and report["period_frames"] == len(report["cycle"]) == 18
     # Guard the fitted take. These are regressions for this particular
     # recording and coat, not biological limits on other cats.
-    limits = {"tail_drop": (26, .12), "tail_reach": (26, .15), "arch": (24, .02), "span": (24, .16)}
+    limits = {"tail_drop": (26, .11), "tail_reach": (26, .10), "arch": (24, .02),
+              "span": (24, .11), "rump_rise": (24, .08)}
     measurements = compare(report)
-    assert len(measurements) == 100
+    assert len(measurements) == 124
     for field, count, mean, largest in summary(measurements):
         n, threshold = limits[field]
         assert count == n and mean < threshold, (field, mean, largest)
