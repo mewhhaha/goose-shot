@@ -44,8 +44,9 @@ def film_output(tmp):
     assert report["ok"] and [f["path"] for f in report["files"]] == ["review/a.png"]
     assert (tmp / "still/review/a.png").read_bytes().startswith(b"\x89PNG")
     # The same source on standard input resolves ../src in a virtual checkout.
-    run("-", "--out", "model", "--", "--at", "f12", "--export", "a.glb", cwd=tmp, input=orbit.read_text())
-    assert (tmp / "model/a.glb").read_bytes().startswith(b"glTF")
+    # A new project may not have a build directory yet.
+    run("-", "--out", "build/new/model", "--", "--at", "f12", "--export", "a.glb", cwd=tmp, input=orbit.read_text())
+    assert (tmp / "build/new/model/a.glb").read_bytes().startswith(b"glTF")
     # Files outside the work directory stay out of reach for ordinary options.
     run(orbit, "--out", "escape", "--", "--at", "f12", "--draft", "--still", tmp / "x.png", cwd=tmp, ok=False)
     assert not (tmp / "x.png").exists()

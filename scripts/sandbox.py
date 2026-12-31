@@ -262,6 +262,7 @@ def execute(film, out, options=(), inputs=(), seconds=120, memory=4096, disk=102
                 (work / path.parent).mkdir(parents=True, exist_ok=True)
         code, text = step("run", [*namespace(binds, "/work"), "/film", "--allow-files", ".", "--output-limit",
                                   str(MAX_LOG), "--", *options], work, disk)
+        out.absolute().parent.mkdir(parents=True, exist_ok=True)
         partial = Path(tempfile.mkdtemp(prefix=".goose-shot.", dir=out.absolute().parent))
         try:
             files, skipped = collect(work, partial, inputs)

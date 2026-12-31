@@ -276,6 +276,11 @@ def all_recipes(tmp, tasks, godot):
             sample = Path("docs/site/trace-cat.json")
             (directory / sample.parent).mkdir(parents=True)
             shutil.copyfile(ROOT / sample, directory / sample)
+        if key == "run-untrusted":
+            if not shutil.which("bwrap"):
+                continue
+            # Stand in for the file somebody else sent.
+            run(directory, "new", "films/download.goose", "orbit")
         if row["directory"] == "checkout":
             # Use private copies to keep manifest receipts and outputs isolated.
             for folder in ("examples", "studies", "src"):
