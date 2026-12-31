@@ -17,7 +17,7 @@ FEET = ("ForeL", "ForeR", "HindL", "HindR")
 BREEDS = {0.55: ("dog", 18), 0.25: ("cat", 18), 1.4: ("horse", 27)}
 
 
-def soles(coat, height):
+def soles(coat, rig, height):
     # The importer maps glTF Y to Blender Z. In the rest mesh each flat
     # contact patch lies at Z = 0 and belongs to just one foot. Allow
     # submicrometre rounding when Blender reconstructs the bind pose.
@@ -30,6 +30,15 @@ def soles(coat, height):
             groups[group.group].append(v.index)
     if any(len(indices) < 5 for indices in groups.values()):
         raise ValueError("missing sole vertices")
+    # glTF +X remains +X in Blender. Check the named bind and its mesh
+    # together, since the landing order below accepts either lead.
+    for foot, indices in zip(FEET, groups.values()):
+        side = 1 if foot.endswith("L") else -1
+        bone = rig.data.bones["Skin_0_" + foot]
+        if side * (rig.matrix_world @ bone.head_local).x <= 0:
+            raise ValueError(f"{foot} on wrong side of bind")
+        if any(side * (coat.matrix_world @ coat.data.vertices[i].co).x <= 0 for i in indices):
+            raise ValueError(f"{foot} on wrong side of rest mesh")
     return list(groups.values())
 
 
@@ -83,7 +92,7 @@ def measure(path):
     # per original frame so both 60 and 480 Hz get the same sampling grid.
     step = 2 * ceil(16 / density)
     rate = density * step
-    patches = soles(coat, height)
+    patches = soles(coat, rig, height)
     tracks = [[] for _ in FEET]
     lowest = []
     deps = bpy.context.evaluated_depsgraph_get()
