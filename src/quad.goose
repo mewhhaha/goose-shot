@@ -134,7 +134,7 @@ fn flex_limits(leg: const Leg&, ratio: f32) -> f64, f64 {
         let ankle = stop*ratio;
         if ankle >= leg.min_ankle && ankle <= leg.max_ankle &&
            abs((1.0-(ratio as f64))*stop) <= PI {
-            return stop as f64,stop as f64;
+            return stop,stop;
         }
     }
     return lo,hi;
