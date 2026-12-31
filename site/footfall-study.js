@@ -30,11 +30,11 @@ const studies = [
     secondURL: "https://commons.wikimedia.org/wiki/File:Muybridge_race_horse_animated.gif",
   },
 ];
-const fields = {arch: "Back rise", span: "Toe span", crossover: "Crossover", clearance: "Clearance"};
+export const fields = {arch: "Back rise", span: "Toe span", crossover: "Crossover", clearance: "Clearance"};
 const live = [...document.querySelectorAll(".feet span")];
 
 export async function references() {
-  const request = await fetch(new URL("./footfall-reference.json", import.meta.url));
+  const request = await fetch(new URL("./footfall-reference.json?v=2", import.meta.url));
   if (!request.ok) throw Error("Missing comparisons");
   return request.json();
 }
@@ -50,7 +50,8 @@ export function comparison(index, report, show) {
   el("historical").textContent = study.second;
   const rows = el("results");
   rows.replaceChildren();
-  for (const {key, source_frame, field, source_h, skin_h} of report.comparison) {
+  for (const pair of report.comparison) {
+    const {key, source_frame, field, source_h, skin_h} = pair;
     const row = rows.insertRow();
     const label = fields[field];
     const th = document.createElement("th");
@@ -62,7 +63,7 @@ export function comparison(index, report, show) {
     const jump = document.createElement("button");
     jump.textContent = "f"+key;
     jump.setAttribute("aria-label", "View " + report.animal + " frame " + key + " for " + label);
-    jump.onclick = () => show(index, key);
+    jump.onclick = () => show(index, pair);
     row.insertCell().append(jump);
   }
 }

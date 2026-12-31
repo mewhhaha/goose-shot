@@ -2,7 +2,11 @@
 
 [Use the interactive comparison](https://mewhhaha.github.io/goose-shot/footfall.html#comparison).
 Choose a frame in **Match a pose** to load the matching side view,
-then step forward or backward through the stride.
+then step forward or backward through the stride. Orange dots mark
+the points on the skinned mesh used in the calculation. The dotted
+line across the back joins the two outer samples. The back rise is
+the signed distance from that line to the middle sample. A negative
+value means the middle falls below the line.
 
 The [checker](../tests/run_export.py) reads the animated GLB and compares its
 footfalls with observed landings and releases. It needs Python 3.9 or later
@@ -175,7 +179,10 @@ Allow roughly 10–15% variation in projected greyhound lengths from the
 turn, camera angle and changing shoulder height. The crossover difference
 exceeds that estimate.
 
-**Cat.** The export gathers more tightly. In the 480 × 360 source, H is
+**Cat.** The browser matches the recording's left lead and measures
+2.642 H between the toes at key 9. The right lead in the table gives
+2.643 H. Both gather more tightly than the cat in the footage.
+In the 480 × 360 source, H is
 about 87 pixels. Changing a contour pick by 3–5 pixels shifts the back
 rise by roughly 0.04–0.06 H. The clearest signal is the increase in arch
 from extension to gathering, visible in both the recording and the GLB.
@@ -211,6 +218,73 @@ python3 tests/run_export.py cat build/cat-trot.glb
 The last command should exit 1. The [regression cases](../tests/run_checks.py)
 also lift one foot in its inverse bind matrix while preserving every animation
 key, then check a separate sideways displacement during stance.
+
+## Check an earlier stride in each recording
+
+How much does timing vary within the same recording? The presets were
+fitted to the 24 contact events above. These extra strides use different
+images of the same three animals. Some of the footage had already informed
+cadence or shape. The solver settings stayed fixed.
+
+Run the [timing check](../tests/footfall_strides.cjs) from the checkout
+root with Node.js. It reads the [observations](site/footfall-reference.json)
+and the browser's WebAssembly solver offline.
+
+```sh
+node tests/footfall_strides.cjs
+```
+
+Each pair below gives estimated touchdown and the first clear image.
+Follow the toe against the turf through planting and roll-off. Count the
+videos from zero and use the numbered LaSOT images. The lead is the last
+forefoot to land. Side assignments are less certain in oblique views,
+particularly as the greyhound turns.
+
+| Recording and apparent lead | Successive landings | ForeL | ForeR | HindL | HindR |
+| --- | --- | --- | --- | --- | --- |
+| Greyhound, left | HindL 33 → 126 | 95–114 | 83–103 | 33–? | 46–65 |
+| LaSOT `cat-9`, left | HindR 1494 → 1569 | 1525–1546 | 1510–1529 | ?–? | 1494–1516 |
+| UVG Jockey, right | HindL 80 → 134 | 93–108 | 103–119 | 80–96 | 89–105 |
+
+The dog's hind legs cross during release. The cat's far hind paw disappears
+behind the near leg in grass. Those three boundaries are `null` in
+`second.feet`. Exclude them and the landings used to set the clock.
+That leaves **18 events**.
+
+For the original observations, `source_origin` and `source_period` give
+the first hind strike and stride length in source images. For each
+additional stride, measure from the touchdown of `second.clock`. Divide
+the image offset from `start` by `end - start`. On both leads the test
+bisects each change of the solver's planted flag between 60 Hz keys.
+It checks that reversing the lead swaps both foot pairs, then uses the
+recorded lead and measures from the same foot as the recording. It also
+checks that the solver's touchdown agrees with `second.clock_phase`,
+the anchor used to align the recording offline.
+
+The command prints both phases as fractions of a stride. The signed
+difference `delta_pp` is solver minus observation in percentage points
+of a stride. Positive means the solver is late. For example, the cat's
+ForeL lands at (1525 − 1494) / 75 = 41.33% in the footage and
+60.8% − 13.9% = 46.90% in the solver.
+
+| Animal | Events | Mean absolute difference (pp) | Largest absolute difference (pp) | Event |
+| --- | ---: | ---: | ---: | --- |
+| Dog | 6 | 4.50 | 6.19 | HindR release |
+| Cat | 5 | 3.83 | 5.57 | ForeL touchdown |
+| Horse | 7 | 3.36 | 6.41 | ForeR touchdown |
+
+Allow roughly ±2 images per visible boundary, including the two landings
+that define the stride. Allow ±3 for the cat's ForeL release as the paws
+cross. Moving both landings together in the opposite direction to the
+event gives the largest phase change, `uncertainty_pp`. That is ±4.30 pp
+for the dog, ±5.33 pp for the cat (±6.67 at ForeL release) and ±7.41 pp
+for the horse. These estimates describe visual uncertainty. The test
+checks that the reported differences remain reproducible.
+
+The clearest difference is the dog's interval from final hind release
+to first fore touchdown. It spans (83 − 65) / 93 = **19.4%** of this
+stride, roughly 14–25% allowing for annotation, versus **7.5%** in the
+solver. A fixed timing pattern misses this variation through the turn.
 
 ## Check playback in Blender
 

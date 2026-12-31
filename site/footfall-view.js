@@ -120,5 +120,6 @@ export function viewport(canvas, overlay, models) {
     const view = render(model, {yaw, pitch, width, height, y, z: travel, units, feet: floor});
     overlay.hidden = !rig;
     if (rig && view) skeleton(overlay, model, view, contacts, activation);
+    return view;
   };
 }
