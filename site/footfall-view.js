@@ -95,7 +95,8 @@ function skeleton(canvas, model, view, contacts, activation) {
 export function viewport(canvas, overlay, models) {
   const render = stage(canvas, overlay, models, meadow);
   const toolbar = canvas.parentElement.querySelector(".scene-top");
-  return function draw({model, contacts, travel, activation}, {yaw, pitch, rig}, gait) {
+  const controls = canvas.parentElement.querySelector(".scene-bottom");
+  return function draw({model, contacts, travel, activation}, {yaw, pitch, rig, portrait}, gait) {
     const animal = models.indexOf(model);
     const h = heights[animal], units = size/h;
     const floor = feet.flatMap(i => {
@@ -104,20 +105,42 @@ export function viewport(canvas, overlay, models) {
     });
     const running = gait === 3;
     const tall = !running && animal === 1;
-    const y = h*(tall ? 1.13 : running ? .862 : .925);
-    const width = size*(running ? 4.53 : 4.27);
+    let z = travel;
+    let y = h*(tall ? 1.13 : running ? .862 : .925);
+    let width = size*(running ? 4.53 : 4.27);
     const endOn = Math.sin(pitch)*Math.abs(Math.cos(yaw));
     let span = (tall ? 2.92 : 2.59) + .78*endOn;
     if (running && animal === 1) {
-      // Project the raised tail’s reach in shoulder heights. Use the
-      // whole stride to keep the camera steady and the tail clear of
-      // the animal buttons even on a narrow phone.
-      const tail = .96*Math.cos(pitch) + 1.85*endOn + .05*Math.sin(pitch);
+      // Allow for the ears above the centre and the trailing tail's
+      // reach along the view axis. Use the same envelope for the whole
+      // stride to keep the camera steady and clear of the buttons.
+      const extent = .96*Math.cos(pitch) + 1.85*endOn + .05*Math.sin(pitch);
       const top = toolbar.offsetTop + toolbar.offsetHeight + 3;
-      span = Math.max(span, tail / Math.max(.28, .5 - top/canvas.clientHeight));
+      span = Math.max(span, extent / Math.max(.28, .5 - top/canvas.clientHeight));
+    }
+    if (portrait) {
+      // The poll is behind the face. Follow a fixed local point between
+      // the eyes and muzzle, with room for both the ears and the nose.
+      const m = model.bones[4].world;
+      const [up, forward, framing, rise, reach] = [
+        [-.015, .18, .56, .154, .30],
+        [.035, .12, .91, .27, .35],
+        [-.10, .121, .81, .266, .18],
+      ][animal];
+      y = m[13] + h*(up*m[5] + forward*m[9]);
+      z = m[14] + h*(up*m[6] + forward*m[10]);
+      // Looking down projects the muzzle toward the bottom buttons.
+      // Bound the ears, whiskers and nose in shoulder heights across
+      // the stride, so neither the head turn nor a blink changes zoom.
+      const extent = rise*Math.cos(pitch) + reach*Math.sin(pitch);
+      const inset = Math.max(toolbar.offsetTop + toolbar.offsetHeight,
+                             canvas.clientHeight - controls.offsetTop) + 3;
+      const available = Math.max(.28, .5 - inset/canvas.clientHeight);
+      span = Math.max(framing * (canvas.clientHeight < 320 ? 1.16 : 1), extent/available);
+      width = size*framing*1.32;
     }
     const height = size*span;
-    const view = render(model, {yaw, pitch, width, height, y, z: travel, units, feet: floor});
+    const view = render(model, {yaw, pitch, width, height, y, z, units, feet: floor});
     overlay.hidden = !rig;
     if (rig && view) skeleton(overlay, model, view, contacts, activation);
     return view;

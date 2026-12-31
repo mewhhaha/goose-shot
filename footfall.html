@@ -11,8 +11,8 @@
   <link rel="canonical" href="https://mewhhaha.github.io/goose-shot/footfall.html">
   <link rel="stylesheet" href="site/style.css?v=7">
   <link rel="stylesheet" href="site/postmark.css?v=1">
-  <link rel="stylesheet" href="site/footfall.css?v=2">
-  <script type="module" src="site/footfall.js?v=2"></script>
+  <link rel="stylesheet" href="site/footfall.css?v=3">
+  <script type="module" src="site/footfall.js?v=5"></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -33,7 +33,7 @@
       <a class="text-link" href="https://github.com/mewhhaha/goose-shot/blob/main/docs/footfall.md">Rigging guide <svg class="icon" aria-hidden="true"><use href="site/icons.svg#out"></use></svg></a>
     </section>
     <div id="fallback">
-      <img src="gallery/footfall-dog-gallop.png" width="896" height="504" alt="A copper dog stretches all four legs in midair over a meadow trail.">
+      <img src="gallery/footfall-dog-gallop.png" width="896" height="504" alt="A fawn greyhound stretches all four legs in midair over a meadow trail.">
       <div>
         <h2>Three ways to run</h2>
         <p id="status" role="status">The live rig needs JavaScript, WebAssembly and WebGL 2. Open the animated models in Godot or read the measurements below.</p>
@@ -59,7 +59,8 @@
             </button>
           </div>
           <div class="scene-bottom">
-            <span id="orbit">Drag or use arrow keys to rotate</span>
+            <span id="orbit">Drag <span>or use arrow keys </span>to rotate</span>
+            <button id="portrait" title="Follow the head (F)" aria-keyshortcuts="F" aria-pressed="false"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v6M7 10h6"/></svg>Head</button>
             <button id="side" aria-pressed="false">Side view</button>
             <button id="reset-view" title="Reset view" aria-label="Reset view"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v6h6M3.3 11a9 9 0 1 1 2.5 7.5"/></svg></button>
           </div>
@@ -207,12 +208,14 @@
     <details>
       <summary>How close is the motion to the footage?</summary>
       <p>The upper bar for each foot shows visible support in a recording. The lower bar shows the first grounded key through the last supported interval at 60 Hz. Both begin the stride at the first hind strike. The dots show the live solver, which can catch a landing between keys. Switch leads to mirror the pairs.</p>
-      <p>Toe span measures the distance between the foremost and rearmost toes. Crossover measures how far a hind toe passes a fore toe. Back rise compares the middle of the back with a straight line from the tail root to the shoulder. Clearance is the height of the lowest hoof. Fur, perspective, cropping and turning all matter.</p>
+      <p>Toe span measures the distance between the foremost and rearmost toes. Crossover measures how far a hind toe passes a fore toe. Back rise compares the middle of the back with a straight line from the tail root to the shoulder. Clearance is the height of the lowest hoof.</p>
+      <p>Tail lift is the height of the dog’s white tail tip above its root. Tail drop measures how far the cat’s tip hangs below its rump. Rump rise compares the top of the hips with the shoulders. Negative values mean the first point is lower.</p>
+      <p>Fur, perspective, cropping and turning affect these measurements.</p>
       <p>The recordings guide timing and reach. Body sizes, motor strengths and reactions to impacts are authored. These rigs assume level ground. See the <a href="https://github.com/mewhhaha/goose-shot/blob/main/docs/gallop.md">sources and timings</a> and <a href="https://github.com/mewhhaha/goose-shot/blob/main/docs/run_measurements.md">export measurements</a> to repeat the checks.</p>
     </details>
     <details>
       <summary>What does the rig calculate?</summary>
-      <p>The Goose solver controls a 25-joint skeleton and plants each leg with inverse kinematics. Turn on Bones to see grounded feet in green. The spine changes from yellow to red as effort rises. The motor applies a limited torque to absorb a vertical impulse. Strength and bracing change its response to a hit.</p>
+      <p>The Goose solver controls a 25-joint skeleton and plants each leg with inverse kinematics. Choose Head to follow the face through a stride. Drag to rotate and press Home on the viewer to return to the whole animal. Turn on Bones to see grounded feet in green. The spine changes from yellow to red as effort rises. The motor applies a limited torque to absorb a vertical impulse. Strength and bracing change its response to a hit.</p>
       <p>The <a href="https://github.com/mewhhaha/goose-shot/blob/main/docs/gait.md">gait guide</a> explains the numbers in the 60 Hz CSV. The contact weights track the stance phase. They do not measure force or injury.</p>
       <p>The preview solves every seek in WebAssembly. A player interpolates the GLB’s joint keys and can move a sole a few millimetres between frames. Select 480 Hz for denser keys and match that sample rate on import. The blink curves keep the original 60 Hz timing.</p>
     </details>

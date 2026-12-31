@@ -46,8 +46,10 @@ the assertion. Use `rig::reset(actor)` to return to the standing pose.
 
 ## Fit the rest pose
 
-Measurements are in metres with +Y up, +Z forward and +X to the
-animal’s right. The origin lies on the floor midway between the
+Measurements follow [glTF’s coordinate system](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#coordinate-system-and-units).
+Use metres with +Y up, +Z forward and +X to the animal’s left.
+Viewed from −X, a running animal faces screen right and its right legs
+are closest to the camera. The origin lies on the floor midway between the
 hip and shoulder lines. Each preset scales uniformly with its argument,
 the fore shoulder **pivot height**. The top of the back can sit higher.
 
@@ -56,6 +58,10 @@ the fore shoulder **pivot height**. The top of the back can sit higher.
 | `quad::cat()` | 0.25 m | Arched spine, short forepaws, deep hind bend and raised tail |
 | `quad::dog()` | 0.55 m | Longer forefeet, a sloping neck and a trailing tail |
 | `quad::horse()` | 1.40 m | Long distal links above the hooves, shallow back and tall neck |
+
+If you used a pre-release build with `ForeL` on −X, rebuild the bind,
+weights and clips together. Relabel any hand-painted side assignments.
+The slot order and touchdown phases are unchanged.
 
 Edit `shape.length` for the horizontal shoulder-to-hip distance and
 `arch` for the spine’s rise above the midpoint. The pelvis is the root.
@@ -106,6 +112,14 @@ from 0 to 1. Zero locks the distal joint straight. Set `min_flex`,
 from zero up to but excluding π. Both ranges must permit the same
 coupled pose. A bounded search solves for flexion at the requested
 root-to-foot distance. The resulting `flex` and `ankle` are magnitudes.
+
+For one pose, `quad::plant_coupled(actor,ids,shape,i,goal,q,ratio)` lets
+the ankle bend more than the elbow or stifle. Supply the orientation
+`q` and a temporary ratio from 0 to 2. A ratio of 1.5 pairs 60° of elbow
+flexion with 90° at the carpus. The joint limits still apply. The ratio
+is rejected if the two ranges have no compatible pose. Keep the standing
+ratio in the shape between 0 and 1. See [running leg recovery](gait.md#check-the-contacts)
+to retain the gallop's bend when moving a shoulder.
 
 Unreachable goals still set the requested foot orientation and stop
 at the nearest permitted radius. Inspect `limited` and `residual`.

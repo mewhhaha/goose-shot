@@ -2,7 +2,7 @@
 
 [Try the rig](https://mewhhaha.github.io/goose-shot/footfall.html) · [Get all six animations for Godot](https://mewhhaha.github.io/goose-shot/gallery/footfall-godot.zip) · [Check a gallop against the recordings](run_measurements.md)
 
-A dog, a cat and a horse take four seconds to walk, glance over and break
+A greyhound, a tabby and a bay horse take four seconds to walk, glance over and break
 into a trot. Set `gait=3` for a [gallop on either lead](gallop.md).
 All three use the same 25 joint names. The legs have different
 lengths, bending limits and timing. Try a new animal by starting with the
@@ -10,7 +10,7 @@ nearest skeleton and changing its measurements.
 
 | Dog | Cat | Horse |
 | --- | --- | --- |
-| [![A copper dog with a white bib and teal collar](gallery/footfall-dog.png)](gallery/footfall-dog.png) | [![A blue tabby walking with its striped tail raised](gallery/footfall-cat.png)](gallery/footfall-cat.png) | [![A chestnut horse with a white blaze and dark mane](gallery/footfall-horse.png)](gallery/footfall-horse.png) |
+| [![A fawn greyhound with white paws and a narrow blaze](gallery/footfall-dog.png)](gallery/footfall-dog.png) | [![A brown and white tabby walking with its striped tail raised](gallery/footfall-cat.png)](gallery/footfall-cat.png) | [![A bay horse with a white blaze and black mane](gallery/footfall-horse.png)](gallery/footfall-horse.png) |
 | 0.55 m at the shoulder pivot | 0.25 m at the shoulder pivot | 1.40 m at the shoulder pivot |
 | `--set animal=0` | `--set animal=1` | `--set animal=2` |
 
@@ -21,10 +21,14 @@ nearest skeleton and changing its measurements.
    on it. The upper bars show the recording, the lower bars show the
    60 Hz export. Dots light up at the current solver time. The preview
    can show a contact between two keys.
+   Choose **Head** or press **F** on the viewer to follow the face.
+   Drag to look around. Press **F** again to restore the previous angle
+   or **Home** to reset the camera.
 2. In **Match a pose**, pick a frame to compare the skinned silhouette
    on the same lead as the source. The cat uses a left lead. The horse
    uses Jockey for timing and a separate historical sequence for shape.
    Follow the orange marks to see [where the dog's paws cross](https://mewhhaha.github.io/goose-shot/footfall.html#dog-209-crossover),
+   [when the white tail tip lifts](https://mewhhaha.github.io/goose-shot/footfall.html#dog-209-tail_lift),
    [how far the cat reaches](https://mewhhaha.github.io/goose-shot/footfall.html#cat-1597-span)
    or [how high the lowest hoof rises](https://mewhhaha.github.io/goose-shot/footfall.html#horse-0-clearance).
    H is the height of the shoulder outline while it carries weight.
@@ -114,7 +118,8 @@ the [filmed cat](gallop.md#cat).
 
 The [motion checker](run_measurements.md) finds landings and releases
 from the exported soles and compares them with the recordings. Use the
-default 60 Hz clip for this test. Count from frame zero.
+default 60 Hz clip for this test. Count from frame zero. With a local
+copy of a recording, [step through it beside a fresh render](run_measurements.md#step-through-the-footage-beside-the-render).
 
 ```sh
 ./goose-shot rig/footfall --set animal=0 --set gait=3 --set stage=0 --export-animation build/dog-run.glb
@@ -125,7 +130,7 @@ python3 tests/run_export.py dog build/dog-run.glb --json
 
 The default GLB has 241 keys. Planted feet stay fixed at those samples.
 Between keys, a viewer interpolates the local transforms on each bone.
-In slow motion the sole can dip a few millimetres below the floor.
+In slow motion the sole can dip below the floor even when every key is level.
 For close views, sample the actual gait eight times per frame. The clip
 still lasts four seconds. Keep all 1,921 keys on import. An engine that
 resamples the animation at 60 Hz can lose the extra detail.
@@ -134,8 +139,8 @@ resamples the animation at 60 Hz can lose the extra detail.
 ./goose-shot rig/footfall --set animal=0 --set gait=3 --set stage=0 --animation-substeps 8 --export-animation build/dog-dense.glb
 ```
 
-For the right-lead dog this increases the GLB from 2.02 MB to 3.22 MB.
-In Blender 4.3.2 the deepest sampled dip fell from 7.34 mm to 0.14 mm.
+For the right-lead dog this increases the GLB from 2.65 MB to 3.73 MB.
+In Blender 4.3.2 the deepest sampled dip fell from 11.84 mm to 0.25 mm.
 For exact contact at an arbitrary seek, call the
 [solver](gallop.md) at that time.
 
@@ -188,7 +193,7 @@ To animate your own model, keep the same measurements for the bind and
 all sampled frames.
 
 1. [Build the skeleton](quad.md) in metres with +Y up, +Z forward and
-   the right legs on +X. Align the rest mesh to the pre-bent joints.
+   the left legs on +X. Align the rest mesh to the pre-bent joints.
 2. Run [`weights::quadruped`](quad_weights.md#fit-a-running-animal) once.
    Footfall uses the long-stride profile for all gaits. Inspect unmapped
    points, apply a mask or corrections, and check the shoulders, soles
@@ -199,20 +204,32 @@ all sampled frames.
 4. Create named nodes in skeleton order and use
    [`rig::attach`](rigging.md#animate-weighted-surfaces-and-rigid-props).
    The [model](../studies/footfall_model.goose) shows how to parent
-   blinking eyes, moving ears and a forelock to that hierarchy.
+   blinking eyes, moving ears, a forelock and three groups of mane hair
+   to that hierarchy.
 
-The [sculpt](../studies/footfall.goose) takes its limb positions from
-the measured bind. It extracts one surface from rounded cones and
-ellipsoids, smooths it while pinning the flat soles and paints each
-vertex before binding. Its sampling box, head details and markings are
-tuned to these three characters. When changing proportions, adjust
-the box to surround the entire shape, including the tail. For a very
-different silhouette, keep the controller and replace the sculpt.
+The three sculpts start from a [common bind](../studies/footfall.goose).
+Each extracts one closed body surface, smooths it while holding the
+soles flat, and paints the coat at the vertices. A different animal can
+keep the controller and replace the surface and head attachments.
+
+- The [greyhound](../studies/footfall_dog.goose) has a deep rib cage,
+  tucked flank, long forearms and rose ears. Its hind paws pass outside
+  the front paws during the gather.
+- The [tabby](../studies/footfall_cat.goose) has a shorter muzzle, whisker
+  pads and a long curved tail. Measure along the curve to spread a bend
+  over adjacent links, even where the curl brings two sections close.
+- The [horse](../studies/footfall_horse.goose) needs room for the elbow
+  to move under the barrel. Its weight profile changes the width of
+  that transition and keeps the hoof wall close to the foot joint.
+
+When changing proportions, adjust the sampling box to surround the
+entire shape, including the tail. Check the [coat in Blender](engine_checks.md)
+at the most folded poses and halfway between keys.
 
 ## Verify the movement
 
 Run `./goose-shot recipes animate-quadruped --json` for a clean project.
-At the default camera, the dog's nose drops about 13 draft pixels from
+At the default camera, the dog's nose drops about 11.4 draft pixels from
 the strike at frame 90 to frame 98 with `strength=0.4` and `impact=0.8`.
 Keep the timing and camera unchanged. Set `impact=0` or `strength=1.8`
 and the same points move less than 3 pixels.

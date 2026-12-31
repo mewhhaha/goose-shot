@@ -62,7 +62,7 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 tests/engine/suite.py --render
 | --- | --- |
 | `check cascade downloads` | Transform and scale comparisons, [live dominoes](cascade.md), editor import and standalone projects |
 | `rig actions events viseme postmark` | Skinning, action selection, event loops, mouth shapes, [closed garments, bone and socket alignment and planted feet](postmark.md#measure-foot-slide) |
-| `footfall` | [Three quadrupeds](gallery/footfall-godot.zip), walk-to-trot and gallop clips, a custom impact and reversed lead, socket and bone alignment, quarter-speed contacts and tracking cameras |
+| `footfall` | [Three quadrupeds](gallery/footfall-godot.zip), walk-to-trot and gallop clips, a custom impact and reversed lead, socket and bone alignment, quarter-speed contacts, tracking cameras and visible ear and mane colours in rendered frames |
 | `joints gesture pinna` | [Ragdolls](joints.md), [arm layers](gesture.md) and [flexed sleeves](pinna.md) |
 | `material_keys cutouts variants` | Animated material properties, alpha masking and glTF Transform variant selection |
 | `shaders wayfinder decals` | Spatial shader outputs, [team paint](wayfinder.md) and editable or baked [decals](decal_delivery.md) |
@@ -85,3 +85,33 @@ testing gameplay with `--render`. To inspect editor startup on a display
 too, use `python3 tests/engine/downloads.py --render --graphical-editor`.
 The [OpenGL preview comparison](gpu_preview.md) has separate platform
 requirements.
+
+## Inspect the Footfall coat in Blender
+
+A foreleg can fold through the chest even when its paw stays planted.
+Run the optional [coat check](../tests/engine/footfall_coat.py) on one or
+more animated GLBs, separately from the
+[stride measurements](run_measurements.md#check-playback-in-blender).
+
+```sh
+./goose-shot rig/footfall --set animal=0 --set gait=3 --set stage=0 \
+  --export-animation build/dog-run.glb
+blender -b --factory-startup -t 1 --python-exit-code 1 \
+  --python tests/engine/footfall_coat.py -- --self-test --substeps 2 build/dog-run.glb
+```
+
+`--self-test` can run alone. It checks a closed cube and catches a
+missing face, two shells touching at a single vertex, disconnected
+shells and a corner pushed through the opposite face.
+
+The checker requires one closed, connected, consistently wound manifold
+for the `Coat` bind. It evaluates Blender’s skinned triangles at every
+armature key across the clip. `--substeps 2` adds each midpoint, giving
+481 poses for a 241-key export. Omit it for keys alone. Each passing file
+prints a `Footfall coat` JSON summary. A failure exits nonzero. The first
+intersection identifies the file, frame on the 60 Hz timeline, time in
+seconds and two zero-based Blender polygon indices.
+
+Only triangles with no shared vertex count as a pair. Blender’s BVH
+can miss exactly coplanar overlaps. The check excludes separate
+meshes such as ears and cannot rule out crossings between samples.

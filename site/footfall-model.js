@@ -7,7 +7,7 @@ export const last = 240;
 export const fps = 60;
 
 // All three species use the same local joint order. Only the horse
-// has a third moving attachment, the forelock at the top of its head.
+// has a moving forelock and three groups of locks along the crest.
 const format = {
   film: "rig/footfall", title: "Footfall", last, joints: 25, startPosed: true,
   markers: {0: "Pelvis", 4: "Head", 12: "ForeL", 16: "ForeR", 20: "HindL", 24: "HindR"},
@@ -16,7 +16,7 @@ const format = {
 
 export async function loadRig() {
   const [archive, wasm] = await Promise.all([
-    asset("../gallery/footfall-godot.zip"), asset("./footfall.wasm"),
+    asset("../gallery/footfall-godot.zip?v=5"), asset("./footfall.wasm?v=5"),
   ]);
   const files = await Promise.all(animals.map(name => modelFile(archive, name + ".glb")));
   return bindRig(files, wasm);
@@ -24,7 +24,7 @@ export async function loadRig() {
 
 export async function bindRig(files, wasm) {
   const models = files.map((file, i) => character(file, i === 2 ?
-    {...format, sockets: [...format.sockets, "Forelock"]} : format));
+    {...format, sockets: [...format.sockets, "Forelock", "ManePoll", "Mane", "ManeWithers"]} : format));
   let model, reading;
   const pose = await startSolver(wasm, {
     bone(id, tx, ty, tz, x, y, z, w) {
