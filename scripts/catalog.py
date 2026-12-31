@@ -100,7 +100,7 @@ MODULES = {
     "body_guard": ("body", "Ball Clearance avoid"),
     "body": ("body", "Shape adult Ids names labels build Flex Reach reach Motor Impact hit Sample sample drive"),
     "body_cone": ("body", "Cone ConeResult constrain"),
-    "quad": ("quad", "Leg Shape cat dog horse Limb Ids labels neutral Result build plant"),
+    "quad": ("quad", "Leg Shape cat dog horse Limb Ids labels neutral Result build plant plant_coupled"),
     "action": ("actions", "Channel Track Clip Pose add sample crossfade overlay additive apply"),
     "bvh": ("bvh", "Channel Joint Space Take Diagnostic parse load"),
     "importers": ("readers", "Reader Settings File Result check option dependency load_scene load_mesh"),
@@ -114,7 +114,7 @@ MODULES = {
     "quad_weights": ("quad_weights", "StrideFit quadruped"),
     "skin_bind": ("skin", "Paint Settings Status Report Basis Pin Binding bind bytes"),
     "skin": ("skin", "Driver Change Target response sculpt deform"),
-    "gait": ("gait", "Motion Foot Report walk trot pose transition"),
+    "gait": ("gait", "Motion Foot Report walk trot pose transition swing_leg"),
     "gait_run": ("gallop", "Run gallop run"),
     "gait_impact": ("gait", "Effort Reaction absorb"),
     "arm_limb": ("skin", "Layout elbow_v limb crease padding cover"),
@@ -208,6 +208,10 @@ HINTS = {
                    "Start from a measured cat, dog or horse with planted paws or hooves.",
     "quad::plant": "Place one quadruped foot at a world-space target and orientation. "
                    "Solve three fixed links with coupled elbow/carpus or stifle/hock limits.",
+    "quad::plant_coupled": "Override the ankle coupling ratio for a single IK solve. "
+                           "Ratios up to 2 allow the carpus to fold further than the elbow.",
+    "gait::swing_leg": "Read the carpus or hock coupling for a foot during gallop recovery. "
+                       "Pass its ratio to quad::plant_coupled after moving the body.",
     "body::adult": "Start a humanoid biped from standing height in metres. The origin lies on the floor between the heels.",
     "body::build": "Create a named biped skeleton from measurements. Replace the existing character rig only on success.",
     "body::reach": "Two-bone inverse kinematics (IK) with a pole and bend limits. Lock a foot or reach with a hand. "

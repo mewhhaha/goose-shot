@@ -116,7 +116,22 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     let turn = quad::pitch(stroke.x);
     let ground = base+v(h*out,0,(cycle*r.stride) as f32+h*stroke.z);
     let target = ground+v(0,h*stroke.y,0)+rotate(turn,v(0,leg.sole,0));
-    Foot { phase as f32,false,0,ground,target,turn,0,false,if fore { angle*angle } else { 0.0 } }
+    var fold = if fore { angle*angle } else { 0.0 };
+    if shape.hoof && fore {
+        // Fold the carpus early after breakover, then return to the
+        // ordinary extension arc. The ramp has zero slope at both ends.
+        let w = clamp(min(u/0.26,(0.48-u)/0.19),0,1);
+        // Express the existing ratio range [standing,1] as a fraction
+        // of the deeper wrist range [standing,2].
+        let extension = fold*(1-leg.ratio)/(2-leg.ratio);
+        fold = lerp(extension,1 as f32,w*sqrt(w)*(2.5-1.5*w));
+    } else if shape.hoof {
+        // The leading hock folds earlier as its hoof sweeps through.
+        let delay: f32 = if leading { 0.16 } else { 0.50 };
+        let w = clamp(min((u-delay)/0.31,(1-u)/0.12),0,1);
+        fold = 0.85*w*w*(3-2*w);
+    }
+    Foot { phase as f32,false,0,ground,target,turn,0,false,fold }
 }
 fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, report: Report) {
     let h = shape.fore.height;
@@ -152,11 +167,14 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
         let blade = v(0,h*(-0.017-0.037*f.load),h*slide*reach);
         s.joints[root].delta.translation = rotate(conjugate(s.joints[root].bind.rotation),blade);
     }
-    // Hold the gaze steadier than the trunk. The tail follows the hips
-    // with an increasing phase lag down its length.
-    let look = if hoof { 0.40 } else if cat { 0.33 } else { 0.354 };
-    let neck = attitude(0.008*fore,look+0.081*trig::sin(theta-0.24),0.012*fore);
-    let head = attitude(0.012*hind,0.051*trig::sin(theta-0.72),0.008*hind);
+    // The horse lowers its head into fore support. The tail follows
+    // the hips with an increasing phase lag down its length.
+    let look = if hoof { 0.50 } else if cat { 0.33 } else { 0.354 };
+    let drop: f32 = if hoof { 0.093 } else { 0.081 };
+    let nod = trig::sin(theta-0.72);
+    let pitch_head = if hoof { 0.036+0.105*nod } else { 0.051*nod };
+    let neck = attitude(0.008*fore,look+drop*trig::sin(theta-0.24),0.012*fore);
+    let head = attitude(0.012*hind,pitch_head,0.008*hind);
     s.joints[ids.neck].delta.rotation = mul(conjugate(chest),neck);
     s.joints[ids.head].delta.rotation = mul(conjugate(neck),head);
     // A running cat carries the tail behind and below its hips.
@@ -206,7 +224,8 @@ fn run(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, time: f32, r: Run)
     }
     sprint_body(work,ids,shape,r,report);
     for &foot,i in report.feet {
-        let pin = quad::plant(work,ids,recovery(shape,i,foot),i,foot.target,foot.rotation);
+        let leg = swing_leg(shape,i,foot);
+        let pin = quad::plant_coupled(work,ids,shape,i,foot.target,foot.rotation,leg.ratio);
         if pin.message != "" { return Report { pin.message }; }
         foot.residual = pin.residual;
         foot.limited = pin.limited;

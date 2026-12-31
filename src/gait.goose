@@ -23,20 +23,33 @@ struct Foot {
     rotation: floatq = floatq_identity,
     residual: f32 = 0,
     limited: bool = false,
-    fold: f32 = 0, // wrist bend in recovery, 0 follows the standing ratio
+    fold: f32 = 0, // wrist or hock bend in recovery, 0 follows the standing ratio
 }
 
-// Keep the same carpal coupling when the shoulder reacts to a hit.
-fn recovery(var shape: quad::Shape, i: i64, foot: Foot) -> quad::Shape {
-    if i < 2 && foot.fold > 0 {
-        let leg = shape.fore;
-        // A custom ankle can have a smaller range than the elbow.
-        let cap = if leg.min_flex > leg.max_ankle {
+// A custom ankle can have a smaller range than the elbow or stifle.
+fn folded(var leg: quad::Leg, fold: f32, peak: f32) -> quad::Leg {
+    if fold > 0 {
+        let cap = if leg.min_flex*peak > leg.max_ankle {
             max(leg.ratio,0.999999*leg.max_ankle/leg.min_flex)
-        } else { 1.0 };
-        shape.fore.ratio = lerp(leg.ratio,cap,foot.fold);
+        } else { peak };
+        leg.ratio = lerp(leg.ratio,cap,fold);
     }
+    leg
+}
+
+// Preserve the standing-range wrist adjustment for callers of plant().
+fn recovery(var shape: quad::Shape, i: i64, foot: Foot) -> quad::Shape {
+    if i < 2 { shape.fore = folded(shape.fore,foot.fold,1); }
     shape
+}
+
+// Use the same coupling on the initial swing and after a hit. A horse
+// can flex its carpus further than its elbow without changing the bind.
+fn swing_leg(shape: quad::Shape, i: i64, foot: Foot) -> quad::Leg {
+    if !shape.hoof {
+        return if i < 2 { recovery(shape,i,foot).fore } else { shape.hind };
+    }
+    if i < 2 { folded(shape.fore,foot.fold,2) } else { folded(shape.hind,foot.fold,1) }
 }
 
 // Horizontal travel along +Z from the floor origin and actual IK errors.

@@ -70,6 +70,9 @@ and read the closest working example.
   and inspect the armature and skin in an export with `stage=0`.
   [Compare the stride](../../docs/run_measurements.md) with the observed
   landings before retiming. Use the complete 60 Hz clip for this check.
+  [Check a horse's carpus, hock and head nod](../../docs/run_measurements.md#trace-the-horse-in-52-images)
+  separately from hoof timing. If a custom pose moves a shoulder, reuse
+  `gait::swing_leg`'s ratio with `quad::plant_coupled`.
   With a local copy of a reference, use the [offline side-by-side review](../../docs/run_measurements.md#step-through-the-footage-beside-the-render).
   Keep the resulting HTML private unless you have permission to share it.
   For slow motion, export a second file with `--animation-substeps 8`

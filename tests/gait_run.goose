@@ -149,6 +149,56 @@ fn seek_and_hit(shape: quad::Shape) {
     assert(first == s.joints);
 }
 
+fn horse_swing(left: bool) {
+    let shape = quad::horse();
+    var s = rig::Skeleton {};
+    let ids,error = quad::build(s,shape);
+    assert(error == "");
+    let run = gait::gallop(shape,left);
+    let lead: i64 = if left { 0 } else { 1 };
+    for k in [0,11,18,24] {
+        let t = (1+(k as f32)/27)*run.period;
+        for force in [0,-1,1] {
+            let a = gait::run(s,ids,shape,t,run);
+            assert(a.message == "" && !a.limited);
+            let e = gait::Effort { impact:force,hit_time:t-0.1,strength:0.35,brace:0.2 };
+            let hit = gait::absorb(s,ids,shape,a,t,e);
+            assert(hit.message == "" && hit.residual < 1e-5*shape.fore.height);
+            for f,i in a.feet {
+                let leg = gait::swing_leg(shape,i,f);
+                let b = ids.legs[i];
+                let tip = s.joints[b.foot].world;
+                let upper = s.joints[b.bend].world.translation-s.joints[b.root].world.translation;
+                let lower = s.joints[b.ankle].world.translation-s.joints[b.bend].world.translation;
+                let cannon = tip.translation-s.joints[b.ankle].world.translation;
+                let bend = trig::atan2(length(cross(upper,lower)),dot(upper,lower));
+                let ankle = trig::atan2(length(cross(lower,cannon)),dot(lower,cannon));
+                assert(abs(ankle-leg.ratio*bend) < 1e-5 && ankle <= leg.max_ankle+1e-5);
+                assert(distance(tip.translation,f.target) < 1e-5*leg.height);
+                assert(abs(dot(tip.rotation,f.rotation)) > 0.99999);
+                if force != 0 { continue; }
+                // The leading foreleg reaches forward before contact,
+                // then each cannon folds nearly horizontal in recovery.
+                if k == 11 && i == lead { assert(cannon.z > 0.7*leg.distal); }
+                if (k == 18 && i == 1-lead) || (k == 24 && i == lead) {
+                    assert(cannon.z < -0.9*leg.distal && ankle > bend);
+                }
+                if k == 0 && i == lead+2 { assert(cannon.z > 0.85*leg.distal); }
+            }
+        }
+    }
+
+    // The standing helper still yields a buildable ratio. A low ankle
+    // stop on a custom leg also bounds the deeper swing adjustment.
+    let f = gait::Foot { fold:1 };
+    assert(gait::recovery(shape,0,f).fore.ratio == 1);
+    assert(gait::swing_leg(shape,0,f).ratio == 2);
+    var custom = shape;
+    custom.fore.max_ankle = 0.18;
+    let leg = gait::swing_leg(custom,0,f);
+    assert(leg.ratio > 1 && leg.min_flex*leg.ratio <= leg.max_ankle);
+}
+
 fn invalid() {
     var s = rig::Skeleton {};
     let shape = quad::dog();
@@ -188,6 +238,7 @@ fn invalid() {
 }
 
 fn main() {
+    for left in [false,true] { horse_swing(left); }
     for shape,i in [quad::dog(),quad::cat(),quad::horse()] {
         for left in [false,true] { stride(shape,i,left); }
         edges(shape);

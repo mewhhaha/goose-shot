@@ -219,12 +219,27 @@ fn matches(s: const rig::Skeleton&, shape: const Shape&) -> bool {
 // their bind lengths. The parent supplies a stable lateral hinge axis.
 fn plant(s: rig::Skeleton&, ids: Ids, shape: Shape, index: i64, goal: float3,
          rotation: floatq = floatq_identity) -> Result {
+    let leg = if index < 2 { shape.fore } else { shape.hind };
+    plant_coupled(s,ids,shape,index,goal,rotation,leg.ratio)
+}
+
+// Keep the bind ratio in [0,1]. During swing the ankle may bend more
+// than the elbow. For ratios in [0,2] the outer links' relative angle
+// abs(1-ratio)*flex never exceeds flex. Both constrained angles stay
+// below pi, so the same monotone distance solve applies.
+fn plant_coupled(s: rig::Skeleton&, ids: Ids, shape: Shape, index: i64, goal: float3,
+                 rotation: floatq, ratio: f32) -> Result {
     if index < 0 || index >= 4 || ids != (Ids {}) || s.joints.len < 25 ||
        !valid_shape(shape) || !mesh_finite(goal) || !mesh_positive(length_sq(rotation)) {
         return Result { "invalid quadruped, contact or orientation" };
     }
     let limb = ids.legs[index];
-    let leg = if index < 2 { shape.fore } else { shape.hind };
+    var leg = if index < 2 { shape.fore } else { shape.hind };
+    if !(ratio >= 0 && ratio <= 2 && leg.min_flex*ratio <= leg.max_ankle &&
+         leg.max_flex*ratio >= leg.min_ankle) {
+        return Result { "invalid quadruped ankle coupling" };
+    }
+    leg.ratio = ratio;
     let parent = if index < 2 { ids.chest } else { ids.pelvis };
     if !matches(s,shape) { return Result { "quadruped bind does not match measurements" }; }
     for id in [limb.bend,limb.ankle,limb.foot] {

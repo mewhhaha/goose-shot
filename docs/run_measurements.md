@@ -279,6 +279,67 @@ The tail and back curves were fitted using these views. Toe span varies
 more, particularly as the legs cross at image 1543. The two images with
 missing toe and back landmarks contribute only to the tail measurements.
 
+## Trace the horse in 52 images
+
+Export the right-lead horse and compare the side view with
+[UVG Jockey](gallop.md#horse) at 120 Hz. The
+[checker](../tests/jockey.py) reads the exported skeleton and skin and
+the [100 hand-picked pairs of landmarks](../tests/fixtures/jockey.csv).
+It runs offline without the video. For a left-lead export, pass
+`--lead-left` to the checker.
+
+```sh
+./goose-shot rig/footfall --set animal=2 --set gait=3 --set stage=0 --export-animation build/horse-run.glb
+python3 tests/jockey.py build/horse-run.glb
+python3 tests/jockey.py build/horse-run.glb --json > build/horse-angles.json
+```
+
+The coordinates refer to the full 960 × 540 frame, with the origin
+at the top left. Count frames from zero. The first hind strike is
+the start of each stride. Use frames 402 and 455 as anchors, then
+extend the clock by 54 frames in either direction where the feet
+leave the crop. Each row samples key
+`27 × (image − start) / (end − start)` by interpolating projected
+angles between neighboring 60 Hz keys.
+
+- **Legs.** Pick the centre of the carpus or hock at `(x0,y0)` and the
+  centre of the hoof wall at `(x1,y1)`. Jockey runs left, so
+  `atan2(x0−x1, y1−y0)` measures forward swing from the downward
+  vertical. On the export use the joint and the centre of the skinned
+  vertices dominated by that hoof below 6.4% of shoulder pivot height
+  in the bind pose. `fore1` and `hind1` touch down first in their pair.
+  The second limb leads. Group observations by the preset's support
+  windows. In the unsupported fore swing, fold covers the first 44%,
+  unfold the next 24% and reach the last 32%.
+- **Head.** Pick the eye and nostril centres in that order. Compare
+  `atan2(y1−y0, x0−x1)` with the pitch of the exported head's forward
+  axis. Subtract the mean of each nine-image stride from each series
+  to remove the fixed angle between the facial ridge and the joint.
+  This measures the nod independently of muzzle shape.
+
+The table gives mean absolute differences in degrees on the horse
+mesh from `ad01135`. Only the gallop motion changed between columns.
+Changing the hoof shape or weights can change the measured angles.
+
+| Movement | Pairs | Earlier gallop | Revised gallop |
+| --- | ---: | ---: | ---: |
+| Fore fold | 23 | 47.90° | 18.73° |
+| Fore unfold | 7 | 6.97° | 5.75° |
+| Long fore reach | 11 | 3.43° | 3.43° |
+| Hock recovery | 31 | 9.07° | 5.20° |
+| Support | 10 | 10.43° | 10.39° |
+| Head nod | 18 | 2.25° | 1.20° |
+
+The eye-to-nostril angle spans 13.59° and 11.89° over the two
+nine-image samples. The exported head spans 11.74° at the same phases.
+
+These are fitting observations from one horse. Occlusion, perspective,
+the rider and a few pixels of landmark uncertainty all affect the
+comparison. A contact boundary can shift by about two source frames,
+or one exported key. The largest remaining difference is about 45° at
+image 378, as the front hoof rolls off the ground. The recorded carpus
+has already folded much farther at that instant.
+
 ## Try a negative control
 
 The command exits with an error for a wrong actor or lead, lost or slipping

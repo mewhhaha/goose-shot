@@ -86,13 +86,12 @@ fn replant(work: rig::Skeleton&, base: const rig::Skeleton&, ids: quad::Ids,
     }
     r.residual = 0;
     for &foot,i in r.feet {
-        let adjusted = recovery(shape,i,foot);
-        let pin = quad::plant(work,ids,adjusted,i,foot.target,foot.rotation);
+        let leg = swing_leg(shape,i,foot);
+        let pin = quad::plant_coupled(work,ids,shape,i,foot.target,foot.rotation,leg.ratio);
         if pin.message != "" { r.message = pin.message; return false; }
         // Compare radii before the rounded world translations of the three
         // links accumulate. A reachable step far from the origin may have
         // a larger residual even with no change in available reach.
-        let leg = if i < 2 { adjusted.fore } else { adjusted.hind };
         let root = work.joints[ids.legs[i].root].world.translation;
         let radius = length(rig::pin_vector(foot.target-root));
         let y,z = quad::offset(leg,pin.flex);

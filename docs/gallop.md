@@ -55,7 +55,8 @@ the default right lead. A left lead swaps both pairs of columns.
 - Set `phases[i]` in [0, 1) to choose when each foot lands. A foot
   supports the body for `duty[i]` cycles, strictly between zero and one.
   Check the overlap after editing either value. `Foot.load` peaks in
-  mid-stance and `Foot.fold` increases as the wrist bends in recovery.
+  mid-stance. `Foot.fold` runs from 0 to 1 and controls wrist or hock
+  coupling during recovery. It returns to zero for contact.
 - `stride` gives the distance travelled along +Z in metres. `period` is
   seconds per cycle. Changing period alone retimes every limb without
   changing reach. Track the camera with `Report.travel`. Apply root
@@ -149,6 +150,14 @@ side view around frames 402–455. Allow about two frames for a visible
 contact boundary. The saddle hides part of the topline and the closest
 view crops the widest reach. The [Muybridge racehorse sequence](https://commons.wikimedia.org/wiki/File:Muybridge_race_horse_animated.gif)
 provides a separate full side view. Its replay delay is arbitrary.
+
+Watch the trailing carpus just after lift-off. It folds the cannon
+back under the belly, then opens as the next front reach begins.
+The leading hind leg starts to draw forward earlier in its swing
+than the trailing hind leg. The head tips down around fore support.
+The preset changes these joint angles while keeping the hoof paths,
+orientations and contact clock fixed. Compare
+[100 angle measurements in 52 Jockey frames](run_measurements.md#trace-the-horse-in-52-images).
 
 No reference footage is bundled. Compare projected shapes in units
 of visible withers height, the distance from the ground to the top of

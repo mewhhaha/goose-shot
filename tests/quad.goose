@@ -125,6 +125,58 @@ fn limits() {
     }
 }
 
+fn swing_limits() {
+    let shape = quad::horse();
+    var s = rig::Skeleton {};
+    let ids,error = quad::build(s,shape);
+    assert(error == "");
+    let limb = ids.legs[0];
+    let root = s.joints[limb.root].world.translation;
+    let q = spin(v(1,0,0),0.73);
+    // Sample the reachable radii, including both stops. Recover each
+    // angle from FK lengths independently of the solver's offset().
+    for ratio in [0 as f32,0.22,1,1.5,2] {
+        let leg = shape.fore;
+        let hi = if ratio == 0 { leg.max_flex } else { min(leg.max_flex,leg.max_ankle/ratio) };
+        var previous: f32 = 2*leg.height;
+        for k in 33 {
+            let bend = lerp(leg.min_flex,hi,(k as f32)/32);
+            let wrist = ratio*bend;
+            let down = v(0,-1,0);
+            let links = leg.upper*down+leg.lower*rotate(quad::pitch(bend),down)
+                        +leg.distal*rotate(quad::pitch(bend-wrist),down);
+            let radius = length(links);
+            assert(radius < previous);
+            previous = radius;
+            let target = root+radius*down;
+            let r = quad::plant_coupled(s,ids,shape,0,target,q,ratio);
+            assert(r.message == "" && !r.limited && r.residual < 1e-5*leg.height);
+            assert(abs(r.flex-bend) < 2e-5 && abs(r.ankle-wrist) < 2e-5);
+            lengths(s,limb,leg);
+            same(s.joints[limb.foot].world.translation,target,leg.height);
+            assert(abs(dot(s.joints[limb.foot].world.rotation,q)) > 0.99999);
+        }
+        let stop = quad::plant_coupled(s,ids,shape,0,root,q,ratio);
+        assert(stop.message == "" && stop.limited && abs(stop.flex-hi) < 1e-5);
+    }
+
+    var saved: rig::Joint[>..] = [];
+    saved.append(s.joints);
+    let goal = quad::neutral(shape,0);
+    for ratio in [-0.01 as f32,2.01,binary::f32_of_bits(0x7fc00000)] {
+        assert(quad::plant_coupled(s,ids,shape,0,goal,q,ratio).message != "");
+    }
+    // A valid bind can still have incompatible swing limits.
+    var tight = shape;
+    tight.fore.min_ankle = 0.2;
+    tight.fore.max_ankle = 0.21;
+    assert(quad::valid_shape(tight));
+    for ratio in [0 as f32,2] {
+        assert(quad::plant_coupled(s,ids,tight,0,goal,q,ratio).message != "");
+    }
+    assert(s.joints == saved);
+}
+
 fn invalid() {
     let shape = quad::dog();
     var s = rig::Skeleton {};
@@ -182,6 +234,7 @@ fn main() {
     custom.hind.advance -= 0.05;
     for shape in [quad::cat(),quad::dog(),quad::horse(),custom] { stance(shape); }
     limits();
+    swing_limits();
     invalid();
     print("Quadruped bind, planted contacts and joint limits passed");
 }

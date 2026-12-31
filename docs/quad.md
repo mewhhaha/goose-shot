@@ -113,6 +113,14 @@ from zero up to but excluding π. Both ranges must permit the same
 coupled pose. A bounded search solves for flexion at the requested
 root-to-foot distance. The resulting `flex` and `ankle` are magnitudes.
 
+For one pose, `quad::plant_coupled(actor,ids,shape,i,goal,q,ratio)` lets
+the ankle bend more than the elbow or stifle. Supply the orientation
+`q` and a temporary ratio from 0 to 2. A ratio of 1.5 pairs 60° of elbow
+flexion with 90° at the carpus. The joint limits still apply. The ratio
+is rejected if the two ranges have no compatible pose. Keep the standing
+ratio in the shape between 0 and 1. See [running leg recovery](gait.md#check-the-contacts)
+to retain the gallop's bend when moving a shoulder.
+
 Unreachable goals still set the requested foot orientation and stop
 at the nearest permitted radius. Inspect `limited` and `residual`.
 A target exactly at the root uses the parent’s down direction.

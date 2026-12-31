@@ -10,6 +10,7 @@ import tempfile
 from cat9 import compare, summary
 from cli import run
 from export_animation import unpack
+import jockey
 from run_export import measure
 
 
@@ -67,6 +68,16 @@ def check(tmp):
         assert "gathered" in windows
         if animal == "dog":
             assert "extended" in windows
+        if animal == "horse":
+            # Project the skinned hoof walls. These thresholds guard this
+            # particular gallop and the manual Jockey observations.
+            rows = jockey.compare(path)
+            assert len(rows) == 100 and len({r["image"] for r in rows}) == 52
+            limits = {"fold": (23, 24), "unfold": (7, 11), "reach": (11, 8),
+                      "hock": (31, 8), "support": (10, 16), "nod": (18, 1.7)}
+            for stage, count, mean, largest in jockey.summary(rows):
+                n, threshold = limits[stage]
+                assert count == n and mean < threshold, (stage, count, mean, largest)
 
     path = tmp / "left.glb"
     export(path, 1, lead=1)

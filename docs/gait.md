@@ -84,6 +84,16 @@ pelvic sway, spine roll and shoulder motion. The blades glide toward the
 next step while the neck and tail lag the body. These are animation
 controls. They do not calculate forces, dynamic balance or collisions.
 
+If you move a shoulder after sampling a [gallop](gallop.md), use the
+current swing ratio when placing the foot again. For leg index `i` and
+its reported foot `f`, read `gait::swing_leg(shape,i,f).ratio` and pass
+it as the last argument to
+`quad::plant_coupled(s,ids,shape,i,f.target,f.rotation,ratio)`.
+That ratio only applies to this pose. The horse can fold its carpus up
+to twice as far as its elbow. The older `gait::recovery` helper stays
+within the standing wrist range. [Impact recovery](#absorb-a-timed-impact)
+already uses the matching swing ratio on all four legs.
+
 ## Change pace without sliding
 
 Use the same transition call throughout the clip. The two motions must
