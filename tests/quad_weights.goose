@@ -65,6 +65,18 @@ fn sample(shape: quad::Shape) {
     assert(share(data.weights[22],ids.pelvis) > 0.9);
     for id,i in ids.tail { assert(share(data.weights[23+i],id) > 0.8); }
 
+    // The leg widths, origin and scale differ across the four samples.
+    // Even a weak inner crease must keep each contact patch rigid.
+    var fitted = weights::Binding {};
+    let fit = weights::StrideFit { bend_width:0.21,ankle_width:0.13,
+        crease_gain:0.63,inner_width:0.124,taper_offset:0.324,taper_scale:0.673 };
+    assert(weights::quadruped(fitted,actor,ids,shape,mesh,true,fit) == "");
+    assert(fitted.unmapped == 0);
+    for w,i in fitted.weights { check(w,mesh.positions[i]-shape.origin); }
+    for limb,i in ids.legs {
+        assert(share(fitted.weights[i*5+1],limb.foot) == 1);
+        for link in fitted.weights[i*5+4].links { assert(link.joint < 9 || link.weight < 0.002); }
+    }
     let result = quad::plant(actor,ids,shape,0,quad::neutral(shape,0)+v(0,0.08,0.13)*h);
     assert(result.message == "");
     actor.joints[ids.head].delta.rotation = spin(v(0,1,0),0.7);
@@ -74,6 +86,31 @@ fn sample(shape: quad::Shape) {
     var posed = weights::Binding {};
     assert(weights::quadruped(posed,actor,ids,shape,mesh) == "");
     assert(data.weights == posed.weights && data.reports == posed.reports);
+}
+
+fn floor_profile() {
+    var actor = rig::Skeleton {};
+    let shape = quad::dog(1);
+    let ids,err = quad::build(actor,shape);
+    assert(err == "");
+    // Halfway across the original trunk band, low points between
+    // the legs share their weight equally with the body.
+    var m = Mesh {};
+    for i in 4 {
+        m.positions.push(v(if i%2 == 0 { 0.17 } else { -0.17 },0,if i < 2 { 0.208 } else { -0.208 }));
+    }
+    var old = weights::Binding {};
+    var explicit = weights::Binding {};
+    var tuned = weights::Binding {};
+    let fit = weights::StrideFit { crease_gain:0.6,trunk_band:double2 { 0.20,0.42 } };
+    assert(weights::quadruped(old,actor,ids,shape,m,true) == "");
+    assert(weights::quadruped(explicit,actor,ids,shape,m,true,weights::StrideFit {}) == "");
+    assert(old.weights == explicit.weights && old.reports == explicit.reports);
+    assert(weights::quadruped(tuned,actor,ids,shape,m,true,fit) == "");
+    for limb,i in ids.legs {
+        assert(abs(share(old.weights[i],limb.foot)-0.5) < 1e-6);
+        assert(share(tuned.weights[i],limb.foot) == 1);
+    }
 }
 
 fn seams() {
@@ -103,6 +140,12 @@ fn seams() {
     assert(fast.weights == explicit.weights && fast.weights != data.weights);
     assert(fast.weights[0] == fast.weights[3] && fast.reports[0] == fast.reports[3]);
     for w,i in fast.weights { check(w,m.positions[i]); }
+    let slim = weights::StrideFit { inner_width:0.19,trunk_band:double2 { 0.046,0.41 } };
+    var tuned = weights::Binding {};
+    assert(weights::quadruped(tuned,actor,ids,shape,m,true,slim) == "");
+    assert(weights::quadruped(explicit,actor,ids,shape,m,settings,[],[],0.35,16,true,slim) == "");
+    assert(explicit.weights == tuned.weights && tuned.weights != fast.weights);
+    assert(tuned.weights[0] == tuned.weights[3] && tuned.reports[0] == tuned.reports[3]);
     m.faces.push(int3 { 0,3,6 });
     var flat = weights::Binding {};
     assert(weights::quadruped(flat,actor,ids,shape,m,settings) == "");
@@ -126,9 +169,25 @@ fn seams() {
     assert(data.reports[3].inspected == 1 && abs(data.reports[3].dropped-0.2) < 1e-6);
     assert(data.reports[4].status == weights::Status.TooFar && data.reports[4].far && data.warnings > 0);
     assert(share(data.weights[6],ids.head) == 1);
+    assert(weights::quadruped(tuned,actor,ids,shape,m,cut,arm,fixes,0.35,16,true,slim) == "");
+    assert(tuned.weights[0] == data.weights[0] && tuned.weights[3] == data.weights[3]);
+    assert(tuned.weights[6] == data.weights[6] && tuned.reports[4] == data.reports[4]);
+    for i in [1,2,5] {
+        for link in tuned.weights[i].links { assert(link.joint == arm[0] || link.joint == arm[1]); }
+    }
     let old = data.weights[0];
     let saved = data.reports[4];
     let nan = binary::f32_of_bits(0x7fc00000);
+    assert(weights::quadruped(data,actor,ids,shape,m,false,slim) != "");
+    for bad in [weights::StrideFit { bend_width:0 },weights::StrideFit { ankle_width:-0.01 },
+                weights::StrideFit { crease_gain:nan },weights::StrideFit { crease_height:-1 },
+                weights::StrideFit { crease_height:1e200 },weights::StrideFit { inner_width:-0.1 },
+                weights::StrideFit { taper_scale:0 },
+                weights::StrideFit { taper_offset:nan },weights::StrideFit { foot_band:double2 { 0.1,0.1 } },
+                weights::StrideFit { inner_band:double2 { 0.6,0.2 } },
+                weights::StrideFit { trunk_band:double2 { 0,nan } }] {
+        assert(weights::quadruped(data,actor,ids,shape,m,true,bad) != "");
+    }
     for bad in [weights::Settings { inspect_joint:26 },weights::Settings { max_influences:0 },
                 weights::Settings { max_distance:-1 },weights::Settings { warn_distance:nan }] {
         assert(weights::quadruped(data,actor,ids,shape,m,bad) != "");
@@ -240,6 +299,7 @@ fn main() {
     custom.hind.width *= 1.7;
     custom.fore.ratio = 0;
     for shape in [quad::cat(),quad::dog(),quad::horse(),custom] { sample(shape); }
+    floor_profile();
     seams();
     export_bib();
     print("Quadruped weights, masks, seams, corrections and animated bib passed");

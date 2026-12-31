@@ -30,6 +30,54 @@ above the floor. The sole stays fixed. Check your actual mesh at
 extension, at gathering and after a hit on either lead. Tail placement
 and the distance between the legs matter as much as bone lengths.
 
+### Adjust a running skin to the mesh
+
+When the inside of a foreleg pulls on the ribcage, lower the influence
+of the leg near the centreline. If a carpus looks like a rubber tube,
+try a narrower `ankle_width`. Start with just the affected region,
+then inspect the front view while the paws pass under the chest.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    let shape = quad::horse();
+    var actor = rig::Skeleton {};
+    let ids,err = quad::build(actor,shape);
+    assert(err == "");
+    // Sample one rest vertex at the left carpus.
+    var mesh = Mesh {};
+    mesh.positions.push(actor.joints[ids.legs[0].ankle].world.translation);
+    var data = weights::Binding {};
+    let fit = weights::StrideFit { ankle_width:0.14,inner_width:0.12 };
+    let problem = weights::quadruped(data,actor,ids,shape,mesh,true,fit);
+    assert(problem == "" && data.unmapped == 0);
+    for link in data.weights[0].links {
+        print(quad::labels(shape)[link.joint]," ",link.weight);
+    }
+}
+```
+
+With explicit settings, append `fit` after `true`. A custom fit requires
+`long_stride`. Omitting the profile or passing `weights::StrideFit {}`
+preserves the original binding. A custom fit keeps each contact patch
+on its own foot, even with a wider trunk band. Specify bands
+as `double2 { start,end }` with a nonnegative start and a larger end.
+
+| Field | Default | What it controls |
+| --- | --- | --- |
+| `bend_width`, `ankle_width` | 0.29, 0.245 | Half-widths around the elbow or stifle and carpus or hock, in shoulder heights. Both scale with `blend / 0.35`. The ankle band also respects the length of the last link. |
+| `foot_band` | 0.033 to 0.215 | Height in shoulder heights at which the joint above the foot starts and finishes taking over from the foot. The contact patch stays rigid. |
+| `trunk_band` | 0.016 to 0.40 | Distance from the mid-body plane along Z, in shoulder heights. The trunk carries the skin near this plane. |
+| `crease_height`, `crease_gain` | 0, 1.825 | Height of the inner fold in units of each leg's height and how quickly the limb takes over away from the fold. Zero height uses 0.783 for hooves and 0.868 for paws. |
+| `inner_width`, `inner_band` | 0, 0.38 to 0.64 | Extra support from the body at the inner thigh or shoulder. Width is the distance from the centreline in shoulder heights. Zero disables it. The band brings in this support with height, in units of each leg's height. |
+| `taper_offset`, `taper_scale` | 0, 1 | Shift and scale the transition up the leg. An offset of 0.1 moves it up one tenth of the leg height. A smaller scale shortens the transition. |
+
+Widths, gain and scale must be positive, except for the optional inner
+width. Use finite values. The bend widths, gain, taper scale and crease
+height must also have finite squares. Invalid input leaves the old
+binding intact.
+
 ## Bend a boot with the front paw
 
 Save this program as `build/boot.goose` in the checkout. The boot is a
