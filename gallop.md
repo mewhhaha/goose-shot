@@ -172,6 +172,14 @@ folds as the paw comes off the ground. The hind legs swing wide to clear
 the front ones. The white tail tip sweeps up in the gather and down on
 the next push. [Trace that motion in 16 frames](greyhound.md).
 
+Watch the foreleg that lands first. As the paw sweeps back under the
+body, the shoulder blade slides back by up to an extra 3.5% of standing
+shoulder height. This keeps the elbow bent. On either lead the
+[stride test](../tests/gait_run.goose) samples 240 intervals per cycle.
+The smallest elbow bend in the first half of recovery is about 34°
+from straight. This angle comes from the rig. The far elbow is largely
+hidden in the recording.
+
 The playback clock cannot establish actual speed. The default 0.30 s
 period is near the slower end of the 3.3–3.5 Hz race frequencies in
 [Hayati, Mahdavi and Eager, table 3](https://pmc.ncbi.nlm.nih.gov/articles/PMC6832749/).
