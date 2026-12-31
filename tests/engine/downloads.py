@@ -1,4 +1,4 @@
-"""Rebuild, unpack, import and play both published Godot projects."""
+"""Rebuild, unpack, import and play the published Godot projects."""
 import argparse
 import os
 from pathlib import Path
@@ -62,7 +62,7 @@ def unpack(name, builder, folder):
     with zipfile.ZipFile(published) as project:
         entries = project.namelist()
         assert entries[0] == "project.godot" and len(set(entries)) == len(entries)
-        assert len(entries) == (44 if name == "alder-ford" else 8)
+        assert len(entries) == {"alder-ford": 44, "postmark": 8, "footfall": 10}[name]
         assert project.read("LICENSE") == (ROOT / "LICENSE").read_bytes()
         assert b"F5" in project.read("README.txt")
         assert not {"profile.gd", "walk.gd", "compare.gd", "data/path-mask.png", "proof.gd"}.intersection(entries)
@@ -97,7 +97,10 @@ def check_game(name, builder, scene, options):
             walk = godot(game, "--fixed-fps", "60", "--script", "res://walk.gd")
             assert "Walked 121 stations" in walk
         if options.render:
-            output = godot(game, *probe, "--", "--render", display=True)
+            # Exercise the compact controls in a second window size. The
+            # dedicated Footfall render case uses the full desktop layout.
+            window = ["--resolution", "640x400"] if name == "footfall" else []
+            output = godot(game, *window, *probe, "--", "--render", display=True)
             assert "Played res://" + scene in output
             shots = [name + "-game"]
             if name == "postmark":
@@ -115,3 +118,4 @@ if __name__ == "__main__":
     archive_writes()
     check_game("alder-ford", "bench/valley.py", "valley.tscn", options)
     check_game("postmark", "scripts/postmark_game.py", "postmark.tscn", options)
+    check_game("footfall", "scripts/footfall_game.py", "main.tscn", options)

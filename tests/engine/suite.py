@@ -16,7 +16,7 @@ HERE = Path("tests/engine")
 PYTHON = sys.executable
 GODOT = os.environ.get("GODOT", "godot")
 HEADLESS = ("check", "actions", "rig", "material_keys", "cutouts", "sprites", "joints")
-RENDER = ("cascade", "postmark", "wayfinder", "shaders", "chunks", "daylight",
+RENDER = ("cascade", "postmark", "footfall", "wayfinder", "shaders", "chunks", "daylight",
           "gesture", "impostors", "vat", "wind", "volume", "decals", "valley",
           "breakwater", "downloads")
 BLENDER = ("cutscene", "fibers", "layers")
