@@ -212,9 +212,16 @@ def postmark(browser, url):
     page.click('[data-tall="0"]')
     assert "Save all 181 poses" in page.inner_text("#save-note")
     page.click('[data-tall="1"]')
+    # Read all three states on the click. Slow software rendering can
+    # finish the replay between separate round trips to the browser.
+    page.evaluate("""() => document.addEventListener("click", event => {
+        if (event.target.closest("#replay"))
+            window.replaying = document.querySelector("#pause-icon").checkVisibility() &&
+                !document.querySelector("#play-icon").checkVisibility() &&
+                document.querySelector("#slow").getAttribute("aria-pressed") === "true";
+    }, {once: true})""")
     page.click("#replay")
-    assert page.is_visible("#pause-icon") and not page.is_visible("#play-icon")
-    assert page.get_attribute("#slow", "aria-pressed") == "true"
+    assert page.evaluate("window.replaying")
     page.wait_for_function("document.querySelector('#play').getAttribute('aria-label') === 'Play animation'")
     assert page.inner_text("#key") == "f116"
     assert page.is_visible("#play-icon") and not page.is_visible("#pause-icon")
@@ -340,8 +347,14 @@ def footfall(browser, url):
     assert page.get_attribute('[data-lead="1"]', "aria-pressed") == "true"
     assert page.is_disabled("#replay") and page.is_hidden("#bones")
     assert page.get_attribute("#frame", "max") == "18"
+    assert page.url.endswith("#cat-1629-span")
+    assert page.inner_text("#recorded") == "Observed 0.356 H" and page.inner_text("#skin") == "Rig 0.276 H"
+    assert page.is_visible("#marks") and page.is_hidden("#orbit")
+    assert page.locator("#marks").evaluate("""c => c.getContext("2d").getImageData(
+        0,0,c.width,c.height).data.some(x => x !== 0)""")
     page.click("#play")
     page.wait_for_function("Number(document.querySelector('#frame').value) < 15")
+    assert page.is_hidden("#marks") and page.is_hidden("#reading") and "#" not in page.url
     page.click("#play")
     assert page.is_visible("#play-icon") and not page.is_visible("#pause-icon")
     page.click('[data-lead="0"]')
@@ -382,6 +395,13 @@ def footfall(browser, url):
     rows = list(csv.DictReader(trace.value.path().read_text().splitlines()))
     assert len(rows) == 241 and rows[0]["HindR_planted"] == "1"
     assert .11 < float(rows[98]["angle_rad"]) < .13 and float(rows[240]["seconds"]) == 4
+    page.goto(urljoin(url, "footfall.html#horse-0-clearance"))
+    page.reload()
+    page.locator("#marks").wait_for(state="visible")
+    assert page.inner_text("#key") == "f22" and page.inner_text("#skin") == "Rig 0.098 H"
+    assert "Muybridge" in page.inner_text("#image")
+    page.click("#clear")
+    assert page.is_visible("#orbit") and page.is_hidden("#marks") and "#" not in page.url
     page.route("**/site/footfall.wasm", lambda route: route.abort(), times=1)
     page.reload()
     page.locator("#status", has_text="couldn’t start").wait_for()

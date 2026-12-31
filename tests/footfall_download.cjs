@@ -81,6 +81,20 @@ async function main() {
   const originals = animals.map(name => read(name+".glb"));
   const files = originals.map(d => Uint8Array.from(d).buffer);
   const rig = await bindRig(files, binary);
+  // Match the endpoints used to draw each dimension on the actual skin.
+  const {measure} = await import(pathToFileURL(file("footfall-marks.js")).href);
+  const reports = JSON.parse(fs.readFileSync("docs/site/footfall-reference.json"));
+  for (const [animal, report] of reports.entries()) {
+    const settings = {...defaults, animal, lead_left: +report.lead_left};
+    for (const row of report.comparison) {
+      const {model} = rig.seek(row.key/60, settings);
+      const {base, tip, horizontal, value} = measure(model, row.field);
+      const span = horizontal ? tip[0]-base[0] : Math.hypot(tip[0]-base[0], tip[1]-base[1]);
+      assert(Math.abs(span - Math.abs(value)) < 1e-6);
+      assert(Math.abs(value/report.withers_m - row.skin_h) < .00015,
+             report.animal + " " + row.field + " at " + row.key);
+    }
+  }
   const cases = [
     ...animals.map((name, animal) => ({animal, lead_left: +(animal===1)})),
     {gait:0, animal:1}, {gait:1, impact:.8, strength:.5, brace:.15},
