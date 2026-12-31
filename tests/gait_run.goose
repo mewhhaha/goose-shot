@@ -46,6 +46,7 @@ fn stride(shape: quad::Shape, kind: i64, left: bool) {
             assert(distance(actor.joints[leg.foot].world.translation,f.target) < 1e-5*h);
             assert(toe.y >= shape.origin.y-1e-5*h);
             assert(f.phase >= 0 && f.phase < 1 && f.load >= 0 && f.load <= 1);
+            assert(f.cushion >= 0 && f.cushion <= 1 && (shape.hoof || f.cushion == 0));
             if f.planted {
                 assert(abs(toe.y-shape.origin.y) < 1e-5*h && f.fold == 0);
                 if f.phase < 0.00417 { stance[i] = toe; }
@@ -147,6 +148,12 @@ fn seek_and_hit(shape: quad::Shape) {
     bad.feet[0].fold = 2;
     assert(gait::absorb(s,ids,shape,bad,t,gait::Effort {}).message != "");
     assert(first == s.joints);
+    for value in [-0.1 as f32,1.1,binary::f32_of_bits(0x7fc00000)] {
+        bad = a;
+        bad.feet[1].cushion = value;
+        assert(gait::absorb(s,ids,shape,bad,t,gait::Effort {}).message != "");
+        assert(first == s.joints);
+    }
 }
 
 fn horse_swing(left: bool) {
@@ -156,7 +163,10 @@ fn horse_swing(left: bool) {
     assert(error == "");
     let run = gait::gallop(shape,left);
     let lead: i64 = if left { 0 } else { 1 };
-    for k in [0,11,18,24] {
+    var previous: float2[2] = [float2_0;2];
+    var velocity: float2[2] = [float2_0;2];
+    // One 60 Hz stride and two more samples across the loop boundary.
+    for k in 29 {
         let t = (1+(k as f32)/27)*run.period;
         for force in [0,-1,1] {
             let a = gait::run(s,ids,shape,t,run);
@@ -177,6 +187,27 @@ fn horse_swing(left: bool) {
                 assert(distance(tip.translation,f.target) < 1e-5*leg.height);
                 assert(abs(dot(tip.rotation,f.rotation)) > 0.99999);
                 if force != 0 { continue; }
+                if i < 2 {
+                    // Bound changes in projected cannon and shoe angles
+                    // in radians per key, including the turn after lift.
+                    let toe = rotate(tip.rotation,v(0,0,1));
+                    if k == 26 && i == lead {
+                        // The folded shoe points back under the barrel.
+                        assert(cannon.z < -0.96*leg.distal && toe.z < -0.30);
+                    }
+                    let angle = float2 { trig::atan2(cannon.z,-cannon.y),trig::atan2(-toe.y,toe.z) };
+                    let step = angle-previous[i];
+                    let change = step-velocity[i];
+                    if k > 0 { assert(abs(step.x) < 0.42 && abs(step.y) < 0.53); }
+                    if k > 1 { assert(abs(change.x) < 0.23 && abs(change.y) < 0.27); }
+                    previous[i] = angle;
+                    velocity[i] = step;
+                }
+                // Yield at the wrist and hock without tipping a planted shoe.
+                if (k == 14 && i == 1-lead) || (k == 0 && i == 3-lead) {
+                    assert(f.planted && f.fold == 0 && f.cushion > 0.30);
+                    assert(leg.ratio > (if i < 2 { 0.7 } else { 1.0 }) && abs(tip.rotation.w) > 0.99999);
+                }
                 // The leading foreleg reaches forward before contact,
                 // then each cannon folds nearly horizontal in recovery.
                 if k == 11 && i == lead { assert(cannon.z > 0.7*leg.distal); }
@@ -197,6 +228,9 @@ fn horse_swing(left: bool) {
     custom.fore.max_ankle = 0.18;
     let leg = gait::swing_leg(custom,0,f);
     assert(leg.ratio > 1 && leg.min_flex*leg.ratio <= leg.max_ankle);
+    custom.hind.max_ankle = 0.151;
+    let hock = gait::swing_leg(custom,2,gait::Foot { cushion:1 });
+    assert(hock.ratio > 1 && hock.min_flex*hock.ratio <= hock.max_ankle);
 }
 
 fn invalid() {

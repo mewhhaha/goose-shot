@@ -122,7 +122,8 @@ fn absorb(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, pose: Report,
         let joint = base.joints[ids.legs[i].foot].world;
         let leg = if i < 2 { shape.fore } else { shape.hind };
         f.residual = distance(joint.translation,f.target);
-        if f.limited || !(f.load >= 0 && f.load <= 1 && f.fold >= 0 && f.fold <= 1) || !mesh_finite(f.ground) ||
+        if f.limited || !(f.load >= 0 && f.load <= 1 && f.fold >= 0 && f.fold <= 1 &&
+           f.cushion >= 0 && f.cushion <= 1) || !mesh_finite(f.ground) ||
            !(f.phase >= 0 && f.phase < 1 && f.residual <= 1e-5*leg.height) ||
            !(min(length(joint.rotation-f.rotation),length(joint.rotation+f.rotation)) <= 1e-5) {
             return Reaction { "gait targets do not match this pose" };

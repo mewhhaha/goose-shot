@@ -70,6 +70,11 @@ fn stroke(fore: bool, hoof: bool, u: f32, half: f32, speed: f32, cat: bool = fal
     lerp(p[i],p[i+1],t*t*(3-2*t))+t*(1-t)*((1-t)*a-t*b)
 }
 
+fn hoof_ease(x: f32) -> f32 {
+    let t = clamp(x,0,1);
+    t*t*(3-2*t)
+}
+
 fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     let h = shape.fore.height;
     let fore = i < 2;
@@ -92,14 +97,34 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     // Set the feet under the body to support the longer sighthound push.
     let support = if !dog { 0.0 } else if fore { -0.12 } else { 0.04 };
     let base = quad::neutral(shape,i)+v(h*side*track,-leg.sole,h*(bias+support));
+    let u = clamp(((phase-duty)/(1-duty)) as f32,0,1);
+    var cushion: f32 = 0;
+    if shape.hoof {
+        let p = (min(phase,duty as f64)/duty) as f32;
+        if fore {
+            // Let the carpus yield under load, then start folding while
+            // the toe remains on its anchor. Ease the same curve through
+            // release so the wrist keeps moving at breakover.
+            let before = min(0.1*(1-duty),0.40*duty);
+            let roll = ((phase-duty+before)/(before+0.05*(1-duty))) as f32;
+            let load = 0.2*hoof_ease(p/0.32)+0.5*hoof_ease(roll);
+            cushion = load*hoof_ease((0.22-u)/0.17);
+        } else {
+            // Bring the hock forward before landing. Extend it as the
+            // hind hoof drives the body forward over the contact point.
+            cushion = if phase <= duty { hoof_ease((0.91-p)/0.61) }
+                      else { hoof_ease((u-0.85)/0.15) };
+        }
+    }
     // At lift the sole is still on its anchor, with support switched off.
     // Reconstructing it from the rounded seek time can move it on long runs.
     if phase <= duty {
         let wave = if plant { trig::sin(PI*phase/duty) } else { 0.0 };
         let point = base+v(0,0,(mid*r.stride) as f32);
-        return Foot { phase as f32,plant,(wave*wave) as f32,point,point+v(0,leg.sole,0) };
+        var f = Foot { phase as f32,plant,(wave*wave) as f32,point,point+v(0,leg.sole,0) };
+        f.cushion = cushion;
+        return f;
     }
-    let u = clamp(((phase-duty)/(1-duty)) as f32,0,1);
     let cat = !dog && !shape.hoof;
     var stroke = stroke(fore,shape.hoof,u,0.5*r.stride*duty/h,r.stride*(1-duty)/h,cat);
     if dog {
@@ -114,6 +139,18 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
             let reach = clamp(min((u-0.57)/0.21,(1-u)/0.12),0,1);
             stroke -= v(0.06,0.036,0.06)*reach*reach*(3-2*reach);
         }
+    }
+    if shape.hoof && fore {
+        // Tuck the leading hoof higher and further back in the gather.
+        let tuck = hoof_ease(min(u,0.40-u)/0.20);
+        let offset = if leading { v(0,0.095,-0.10) } else { v(0,0.030,-0.06) };
+        stroke += offset*tuck;
+        // The shoe turns upward as the cannon folds back. Roll smoothly
+        // from the flat sole, then blend back onto the long reach.
+        let roll = hoof_ease(u/0.30);
+        let hold = hoof_ease((0.64-u)/0.32);
+        stroke.x = lerp(stroke.x,2*roll,hold);
+        stroke.y += 0.075*roll*hold;
     }
     let reach = if fore { -stroke.z } else { stroke.z };
     let across = clamp((reach-(if dog { -0.20 } else { 0.038 }))*3,0,1);
@@ -137,16 +174,16 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     if shape.hoof && fore {
         // Fold the carpus early after breakover, then return to the
         // ordinary extension arc. The ramp has zero slope at both ends.
-        let w = clamp(min(u/0.26,(0.48-u)/0.19),0,1);
+        let w = hoof_ease(min(u/0.22,(0.48-u)/0.2));
         let extension = fold*(1-leg.ratio)/(2-leg.ratio);
-        fold = lerp(extension,1 as f32,w*sqrt(w)*(2.5-1.5*w));
+        fold = lerp(extension,1 as f32,w);
     } else if shape.hoof {
         // The leading hock folds earlier as its hoof sweeps through.
         let delay: f32 = if leading { 0.16 } else { 0.50 };
         let w = clamp(min((u-delay)/0.31,(1-u)/0.12),0,1);
         fold = 0.85*w*w*(3-2*w);
     }
-    Foot { phase as f32,false,0,ground,target,turn,0,false,fold }
+    Foot { phase as f32,false,0,ground,target,turn,0,false,fold,cushion }
 }
 fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, report: Report) {
     let h = shape.fore.height;

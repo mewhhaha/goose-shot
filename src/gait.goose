@@ -23,7 +23,8 @@ struct Foot {
     rotation: floatq = floatq_identity,
     residual: f32 = 0,
     limited: bool = false,
-    fold: f32 = 0, // wrist or hock bend in recovery, 0 follows the standing ratio
+    fold: f32 = 0, // wrist or hock bend in recovery
+    cushion: f32 = 0, // ankle flexion through landing and lift-off
 }
 
 // A custom ankle can have a smaller range than the elbow or stifle.
@@ -49,7 +50,12 @@ fn swing_leg(shape: quad::Shape, i: i64, foot: Foot) -> quad::Leg {
     if !shape.hoof {
         return if i < 2 { recovery(shape,i,foot).fore } else { shape.hind };
     }
-    if i < 2 { folded(shape.fore,foot.fold,2) } else { folded(shape.hind,foot.fold,1) }
+    if i < 2 {
+        let amount = lerp(foot.fold,1 as f32,foot.cushion);
+        return folded(shape.fore,amount,2);
+    }
+    let hock = folded(shape.hind,foot.fold,1);
+    folded(hock,foot.cushion,1.10)
 }
 
 // Horizontal travel along +Z from the floor origin and actual IK errors.
