@@ -65,8 +65,11 @@ def game_assets(page, url):
     # A slow first request may fail after WebGL has restored the viewer.
     pending = []
     page.route("**/wayfinder.glb", lambda route: pending.append(route), times=1)
+    # Reload restores the previous scroll offset. After the last download
+    # the lazy model can be above the viewport on taller landing pages.
     with page.expect_request("**/wayfinder.glb"):
         page.reload()
+        page.locator("#shield").scroll_into_view_if_needed()
     if stage.evaluate("c => !!(window.loss = c.getContext('webgl2').getExtension('WEBGL_lose_context'))"):
         page.evaluate("loss.loseContext()")
         page.locator("#shield-help", has_text="Godot still").wait_for()
@@ -81,6 +84,7 @@ def game_assets(page, url):
     # A missing model still allows a team comparison and project download.
     page.route("**/wayfinder.glb", lambda route: route.abort())
     page.reload()
+    page.locator("#shield").scroll_into_view_if_needed()
     page.locator("#shield-help", has_text="Godot still").wait_for()
     page.click("[data-team=Ember]")
     assert page.locator("#shield-still").get_attribute("src").endswith("godot-Ember.png")
