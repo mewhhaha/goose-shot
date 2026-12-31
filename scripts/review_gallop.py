@@ -82,11 +82,14 @@ def source_images(source, plan, first_image, work):
     if not shutil.which("ffmpeg"):
         raise ValueError("FFmpeg is required for video input")
     # Keep one output per decoded frame, even when the frame rate varies.
+    # FFmpeg 5.1 renamed the option and recent versions reject the old name.
+    options = subprocess.run(["ffmpeg", "-v", "error", "-h", "long"], capture_output=True, text=True).stdout
+    timing = ["-fps_mode", "passthrough"] if "-fps_mode" in options else ["-vsync", "0"]
     subprocess.run([
         "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file",
         "-threads", "1", "-i", str(source), "-map", "0:v:0", "-an", "-filter_threads", "1",
         "-vf", f"trim=start_frame={start}:end_frame={start+count},scale='min(768,iw)':-2",
-        "-vsync", "0", "-threads", "1", "-q:v", "2", "-start_number", "0",
+        *timing, "-threads", "1", "-q:v", "2", "-start_number", "0",
         str(work / "image-%04d.jpg")
     ], check=True)
     sequence = sorted(work.glob("image-*.jpg"))

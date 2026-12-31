@@ -1,5 +1,6 @@
 """Compile and run the Goose blocks in the README and user guides."""
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
 import shutil
@@ -92,9 +93,20 @@ def check(tmp):
     """
     run("grade1")
     assert (tmp / "preview.png").is_file()
-    for name, source in list(blocks.items()):
-        if "fn main(" in source and "import " in source:
-            run(name, "--lint", "--at", "f0")
+    # The mesher guide leaves the mask and the destination to the caller.
+    blocks["trace-mesh0"] += """
+        fn main() {
+            var m = Mesh {};
+            var mask: u8[48*48] = [0; 48*48];
+            for y in 12..36 { for x in 8..40 { mask[y*48+x] = 1; } }
+            assert(build(m, mask[..], 48, 48) == "" && m.faces.len > 0);
+        }
+    """
+    run("trace-mesh0")
+    # Each remaining program lints one frame in its own process.
+    names = [name for name, source in blocks.items() if "fn main(" in source and "import " in source]
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda name: run(name, "--lint", "--at", "f0"), names))
     combined = fragments(blocks)
     blocks["fragments"] = combined
     run("fragments", "--lint", "--at", "f0")
