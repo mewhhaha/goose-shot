@@ -258,7 +258,16 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
         let reach = -trig::sin(TAU*(f.phase-r.duty[i]*0.5));
         let root = ids.legs[i].root;
         let slide = if hoof { 0.091 } else { 0.151 };
-        let blade = v(0,h*(-0.017-0.037*f.load),h*slide*reach);
+        var blade = v(0,h*(-0.017-0.037*f.load),h*slide*reach);
+        // The trailing blade keeps retracting while the first forepaw
+        // sweeps back under the body. Ease in and out during recovery so
+        // the elbow stays soft at full reach without moving the paw.
+        if !hoof && !cat && !f.planted && r.phases[i] < r.phases[1-i] {
+            let u = (f.phase-r.duty[i])/(1-r.duty[i]);
+            let t = 4*u-1;
+            let sweep = max(0 as f32,1-t*t);
+            blade.z -= h*0.035*sweep*sweep*sweep;
+        }
         s.joints[root].delta.translation = rotate(conjugate(s.joints[root].bind.rotation),blade);
     }
     // Hold the gaze steadier than the trunk. The tail follows the hips
