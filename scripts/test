@@ -91,6 +91,7 @@ if (( ${#selection[@]} == 0 )); then
     done
     python3 tests/site.py build/tests
     python3 tests/run_checks.py
+    python3 tests/stride_review.py
     if command -v node > /dev/null; then
         python3 tests/postmark_web.py
         python3 tests/footfall_web.py
