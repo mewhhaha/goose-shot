@@ -94,6 +94,7 @@ function skeleton(canvas, model, view, contacts, activation) {
 
 export function viewport(canvas, overlay, models) {
   const render = stage(canvas, overlay, models, meadow);
+  const toolbar = canvas.parentElement.querySelector(".scene-top");
   return function draw({model, contacts, travel, activation}, {yaw, pitch, rig}, gait) {
     const animal = models.indexOf(model);
     const h = heights[animal], units = size/h;
@@ -106,10 +107,16 @@ export function viewport(canvas, overlay, models) {
     const y = h*(tall ? 1.13 : running ? .862 : .925);
     const width = size*(running ? 4.53 : 4.27);
     const endOn = Math.sin(pitch)*Math.abs(Math.cos(yaw));
-    // At a steep angle the cat’s outstretched tail projects above the
-    // head. Leave the starting camera and the side elevation unchanged.
-    const extra = running && animal === 1 ? 3*Math.max(0, endOn - .04) : 0;
-    const height = size*((tall ? 2.92 : 2.59) + .78*endOn + extra);
+    let span = (tall ? 2.92 : 2.59) + .78*endOn;
+    if (running && animal === 1) {
+      // Project the raised tail’s reach in shoulder heights. Use the
+      // whole stride to keep the camera steady and the tail clear of
+      // the animal buttons even on a narrow phone.
+      const tail = .96*Math.cos(pitch) + 1.85*endOn + .05*Math.sin(pitch);
+      const top = toolbar.offsetTop + toolbar.offsetHeight + 3;
+      span = Math.max(span, tail / Math.max(.28, .5 - top/canvas.clientHeight));
+    }
+    const height = size*span;
     const view = render(model, {yaw, pitch, width, height, y, z: travel, units, feet: floor});
     overlay.hidden = !rig;
     if (rig && view) skeleton(overlay, model, view, contacts, activation);
