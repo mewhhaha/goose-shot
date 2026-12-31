@@ -173,7 +173,7 @@ fn place(shape: quad::Shape, i: i64, c: Clock, cycle: f64, mix: f64, terrain: fl
     let wave = if support { trig::sin(PI*phase/duty) } else { 0.0 };
     let arc = (16*u*u*(1-u)*(1-u)) as f32;
     let leg = if i < 2 { shape.fore } else { shape.hind };
-    let side: f32 = if i%2 == 0 { -1 } else { 1 };
+    let side: f32 = if i%2 == 0 { 1 } else { -1 };
     let pivot = v(0,leg.sole,0);
     let neutral = quad::neutral(shape,i)-shape.origin-pivot;
     let offset = rotate(terrain,neutral+v(side*leg.width*0.12*arc,0,0));
@@ -196,8 +196,8 @@ fn torso(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, c: Clock,
          report: Report, terrain: floatq) {
     let h = shape.fore.height;
     let feet = report.feet;
-    let fore = feet[1].load-feet[0].load;
-    let hind = feet[3].load-feet[2].load;
+    let fore = feet[0].load-feet[1].load;
+    let hind = feet[2].load-feet[3].load;
     let load = feet[0].load+feet[1].load+feet[2].load+feet[3].load;
     let duty = lerp(c.a.duty,c.b.duty,report.blend);
     var reach: f32[4] = [0;4];
@@ -211,7 +211,7 @@ fn torso(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, c: Clock,
             s.joints[root].delta.translation = rotate(conjugate(s.joints[root].bind.rotation),blade);
         }
     }
-    let stride = reach[2]-reach[3];
+    let stride = reach[3]-reach[2];
     let sway = h*(0.028*hind+0.009*fore);
     let rise = h*(0.009-0.016*load);
     let z = report.travel;
@@ -219,7 +219,7 @@ fn torso(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, c: Clock,
     let hips = rotate(terrain,v(sway,shape.hind.height+rise,-0.5*shape.length));
     let pelvis = attitude(0.018*stride,0.008*(1-load),0.032*hind);
     let spine = attitude(0.054*(fore-hind)-0.018*stride,0.009*(load-1),0.018*fore);
-    let chest = attitude(0.035*(reach[0]-reach[1]),0.014*(load-1),0.03*fore);
+    let chest = attitude(0.035*(reach[1]-reach[0]),0.014*(load-1),0.03*fore);
     s.joints[ids.pelvis].delta = rig::Pose { floor_at+hips-s.joints[ids.pelvis].bind.translation,
                                             mul(terrain,pelvis) };
     s.joints[ids.spine].delta.rotation = mul(conjugate(pelvis),spine);
@@ -227,14 +227,14 @@ fn torso(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, c: Clock,
 
     let angle = 6.2831853*(feet[0].phase-duty*0.5);
     let nod = trig::sin(2*angle-0.8);
-    let neck = attitude(0.024*trig::sin(angle-0.5),0.046*nod,0.013*fore);
-    let head = attitude(0.016*trig::sin(angle-0.9),0.021*trig::sin(2*angle-1.3),0.007*hind);
+    let neck = attitude(-0.024*trig::sin(angle-0.5),0.046*nod,0.013*fore);
+    let head = attitude(-0.016*trig::sin(angle-0.9),0.021*trig::sin(2*angle-1.3),0.007*hind);
     s.joints[ids.neck].delta.rotation = mul(conjugate(chest),neck);
     s.joints[ids.head].delta.rotation = mul(conjugate(neck),head);
     // A wave moves down the tail later than the pelvic swing.
     for joint,i in ids.tail {
         let lag = angle-0.7-0.56*i;
-        s.joints[joint].delta.rotation = attitude(0.095*trig::sin(lag),0.038*trig::sin(2*lag),0);
+        s.joints[joint].delta.rotation = attitude(-0.095*trig::sin(lag),0.038*trig::sin(2*lag),0);
     }
     rig::evaluate(s);
 }

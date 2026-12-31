@@ -102,6 +102,13 @@ def decode(path):
     bind = [tuple(m[4*c+r] for r in range(3) for c in range(4))
             for m in values(skin["inverseBindMatrices"])]
     require(len(bind) == len(joints), "incomplete inverse bind palette")
+    # The bind has no roll or yaw. Translation of its inverse has the
+    # opposite sign to the paw's X coordinate relative to the midline.
+    center_x = bind[names.index("Pelvis")][3]
+    for name in FEET:
+        sign = 1 if name.endswith("L") else -1
+        require((center_x - bind[names.index(name)][3]) * sign > 0,
+                f"{name} on wrong side of glTF bind")
     coat = nodes[named["Coat"]]
     require(coat["skin"] == 0, "Coat must use the exported skin")
     primitive, = doc["meshes"][coat["mesh"]]["primitives"]

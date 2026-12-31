@@ -1,7 +1,9 @@
 # Gallop on either lead
 
 Use `gait::gallop(shape)` for a right lead. Pass `true` for the left.
-The **leading forefoot** is the last forefoot to land. The rear pair
+The **leading forefoot** is the last forefoot to land.
+Left and right refer to the animal. With the [glTF bind](quad.md#fit-the-rest-pose),
+the right legs are nearer the camera in the standard side view. The rear pair
 takes the opposite lead in the dog and cat presets (rotary gallop)
 and the same lead in the horse preset (transverse gallop).
 

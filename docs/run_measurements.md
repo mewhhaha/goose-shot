@@ -200,12 +200,12 @@ values. The source measurements are approximate.
 | Dog | Arch | 209 | 16 | 0.080 | 0.092 | +0.012 |
 | Dog | Crossover | 209 | 16 | 1.120 | 0.872 | −0.248 |
 | Dog | Crossover | 214 | 17 | 0.820 | 0.642 | −0.178 |
-| Cat | Span | 1597 | 9 | 2.701 | 2.642 | −0.059 |
+| Cat | Span | 1597 | 9 | 2.701 | 2.643 | −0.058 |
 | Cat | Arch | 1597 | 9 | 0.034 | 0.046 | +0.012 |
-| Cat | Tail drop | 1597 | 9 | 0.575 | 0.643 | +0.068 |
-| Cat | Span | 1629 | 16 | 0.356 | 0.276 | −0.080 |
-| Cat | Arch | 1629 | 16 | 0.121 | 0.127 | +0.006 |
-| Cat | Tail drop | 1629 | 16 | 0.529 | 0.480 | −0.049 |
+| Cat | Tail drop | 1597 | 9 | 0.575 | 0.642 | +0.068 |
+| Cat | Span | 1629 | 16 | 0.356 | 0.277 | −0.080 |
+| Cat | Arch | 1629 | 16 | 0.121 | 0.127 | +0.007 |
+| Cat | Tail drop | 1629 | 16 | 0.529 | 0.478 | −0.051 |
 | Horse | Span | 9 | 11 | 2.200 | 2.019 | −0.181 |
 | Horse | Span | 0 | 22 | 0.560 | 0.513 | −0.047 |
 | Horse | Clearance | 0 | 22 | 0.220 | 0.098 | −0.122 |
@@ -219,8 +219,8 @@ turn, camera angle and changing shoulder height. The crossover difference
 exceeds that estimate.
 
 **Cat.** The browser matches the recording's left lead and measures
-2.643 H between the toes at key 9. The right lead in the table gives
-2.642 H. Both gather more tightly than the cat in the footage.
+2.643 H between the toes at key 9, matching the right lead in the table
+to three decimals. Both gather more tightly than the cat in the footage.
 In the 480 × 360 source, H is
 about 87 pixels. Changing a contour pick by 3–5 pixels shifts the back
 rise by roughly 0.04–0.06 H. The clearest signal is the increase in arch
@@ -270,10 +270,10 @@ the changing scale of the cat introduce further uncertainty.
 
 | Measurement | Images | Mean absolute difference in H | Largest in H |
 | --- | ---: | ---: | ---: |
-| Tail drop | 26 | 0.1006 | 0.2879 |
-| Tail reach | 26 | 0.1208 | 0.3588 |
-| Back rise | 24 | 0.0134 | 0.0533 |
-| Toe span | 24 | 0.1460 | 0.4156 |
+| Tail drop | 26 | 0.1005 | 0.2886 |
+| Tail reach | 26 | 0.1207 | 0.3587 |
+| Back rise | 24 | 0.0137 | 0.0550 |
+| Toe span | 24 | 0.1459 | 0.4158 |
 
 The tail and back curves were fitted using these views. Toe span varies
 more, particularly as the legs cross at image 1543. The two images with

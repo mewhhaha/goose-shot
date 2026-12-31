@@ -72,7 +72,7 @@ fn toes(x: float3, horse: bool, cat: bool) -> f32 {
 // One mirrored fore or hind quarter. Account for the pre-bent rest pose
 // instead of treating the hock as the knee.
 fn limb(p: float3, a: const Pattern&, fore: bool) -> f32 {
-    let ids = a.ids.legs[if fore { 1 } else { 3 }];
+    let ids = a.ids.legs[if fore { 0 } else { 2 }];
     let top = a.point[ids.root];
     let knee = a.point[ids.bend];
     let ankle = a.point[ids.ankle];
@@ -270,7 +270,9 @@ fn tuck(p: float3, kind: i64) -> float3 {
 
 fn sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&, shape: quad::Shape, ids: quad::Ids, kind: i64) {
     let a = pattern(actor,shape,ids,kind);
-    let grid = sdf::Grid { cells:int3 { 42,111,148 },lipschitz:1.28 };
+    // Keep the tight bend in the cat's tail on distinct grid edges.
+    let rows: i32 = if kind == CAT { 113 } else { 111 };
+    let grid = sdf::Grid { cells:int3 { 42,rows,148 },lipschitz:1.28 };
     sdf::surface(m,v(-0.45,-0.033,-1.59),v(0.45,2.351,1.59),grid) { p => contour(p,a) };
     smooth(m);
     for &p in m.positions {

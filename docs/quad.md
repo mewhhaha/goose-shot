@@ -46,8 +46,10 @@ the assertion. Use `rig::reset(actor)` to return to the standing pose.
 
 ## Fit the rest pose
 
-Measurements are in metres with +Y up, +Z forward and +X to the
-animal’s right. The origin lies on the floor midway between the
+Measurements follow [glTF’s coordinate system](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#coordinate-system-and-units).
+Use metres with +Y up, +Z forward and +X to the animal’s left.
+Viewed from −X, a running animal faces screen right and its right legs
+are closest to the camera. The origin lies on the floor midway between the
 hip and shoulder lines. Each preset scales uniformly with its argument,
 the fore shoulder **pivot height**. The top of the back can sit higher.
 
@@ -56,6 +58,10 @@ the fore shoulder **pivot height**. The top of the back can sit higher.
 | `quad::cat()` | 0.25 m | Arched spine, short forepaws, deep hind bend and raised tail |
 | `quad::dog()` | 0.55 m | Longer forefeet, a sloping neck and a trailing tail |
 | `quad::horse()` | 1.40 m | Long distal links above the hooves, shallow back and tall neck |
+
+If you used a pre-release build with `ForeL` on −X, rebuild the bind,
+weights and clips together. Relabel any hand-painted side assignments.
+The slot order and touchdown phases are unchanged.
 
 Edit `shape.length` for the horizontal shoulder-to-hip distance and
 `arch` for the spine’s rise above the midpoint. The pelvis is the root.

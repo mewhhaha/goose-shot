@@ -43,6 +43,10 @@ func verify(game: Node, clip: int, seconds: int, left_lead := false) -> String:
     var sockets: Array[Node3D] = []
     for bone in arm.get_bone_count():
         var name := arm.get_bone_name(bone).trim_prefix("Skin_0_")
+        if name in ["ForeL", "ForeR", "HindL", "HindR"]:
+            var sign_x := 1.0 if name.ends_with("L") else -1.0
+            if arm.get_bone_global_rest(bone).origin.x * sign_x <= 0.0:
+                return "%s is on the wrong side of the bind pose" % name
         sockets.append(model.find_child(name, true, false) as Node3D)
     if sockets.size() != 25 or null in sockets:
         return "Missing logical joints"

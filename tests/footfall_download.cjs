@@ -26,6 +26,10 @@ function check(data, model, params, step, frames) {
   assert(data.subarray(28+size,28+size+base).equals(Buffer.from(model.bytes.subarray(0,base))));
   assert.deepEqual(doc.nodes.map(n => n.name), model.doc.nodes.map(n => n.name));
   assert.deepEqual(doc.skins, model.doc.skins);
+  for (const part of ["Ear", "Orbit"]) {
+    assert(doc.nodes.find(n => n.name === part+"L").translation[0] > 0);
+    assert(doc.nodes.find(n => n.name === part+"R").translation[0] < 0);
+  }
   function track(id) {
     const a = doc.accessors[id], view = doc.bufferViews[a.bufferView];
     assert.equal(a.count, count);

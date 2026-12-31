@@ -43,7 +43,7 @@ fn animal_envelopes(out: Envelope[>..]&, p: const double3[:], ids: quad::Ids,
     }
 
     for limb,i in ids.legs {
-        let side: i32 = if i%2 == 0 { -1 } else { 1 };
+        let side: i32 = if i%2 == 0 { 1 } else { -1 };
         let front: i32 = if i < 2 { 1 } else { -1 };
         let leg = if i < 2 { shape.fore } else { shape.hind };
         let bend = blend*min(leg.upper,leg.lower);
@@ -83,7 +83,7 @@ fn bend_band(x: double3, a: double3, b: double3, c: double3, width: f64) -> f64 
 
 fn quadrant(p: double3) -> i64 {
     if p.x == 0 || p.z == 0 { return -1; }
-    (if p.z > 0 { 0 } else { 2 })+(if p.x < 0 { 0 } else { 1 })
+    (if p.z > 0 { 0 } else { 2 })+(if p.x > 0 { 0 } else { 1 })
 }
 
 // A constant middle gradient with a gentle start and end. A cubic

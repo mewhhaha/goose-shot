@@ -78,7 +78,7 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     let mid = count+r.phases[i]+0.5*duty;
     let leading = r.phases[i] > r.phases[if i%2 == 0 { i+1 } else { i-1 }];
     let bias: f32 = if leading { 0.035 } else { -0.035 };
-    let side: f32 = if i%2 == 0 { -1 } else { 1 };
+    let side: f32 = if i%2 == 0 { 1 } else { -1 };
     let dog = !shape.hoof && shape.fore.distal >= h*0.19;
     // In a deep gather the paws pass each other. Keep each track at a
     // fixed lateral offset through support, including the first catch.
@@ -123,8 +123,8 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
     let hoof = shape.hoof;
     let cat = shape.fore.distal < h*0.19 && !hoof;
     let theta = TAU*(report.cycle-floor(report.cycle));
-    let fore = report.feet[1].load-report.feet[0].load;
-    let hind = report.feet[3].load-report.feet[2].load;
+    let fore = report.feet[0].load-report.feet[1].load;
+    let hind = report.feet[2].load-report.feet[3].load;
     let tuck = trig::cos(theta+0.58);
     let wave = trig::sin(theta+0.83);
     // The spine rounds as the hind feet pass the forefeet. Opposing
@@ -168,7 +168,7 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
     for joint,i in ids.tail {
         let lag = theta-0.63*i;
         let wave = if cat { bend[i]*trig::cos(theta-0.16-0.29*i) } else { 0.087*trig::sin(lag-0.75) };
-        let turn = attitude(0.041*trig::sin(lag),trail[i]+wave,0);
+        let turn = attitude(-0.041*trig::sin(lag),trail[i]+wave,0);
         s.joints[joint].delta.rotation = if i == 0 { mul(conjugate(pelvis),turn) } else { turn };
     }
     rig::evaluate(s);
