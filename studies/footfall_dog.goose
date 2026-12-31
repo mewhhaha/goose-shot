@@ -2,7 +2,7 @@
 // shoulder heights. Front is +Z. The top line and the sternum have
 // different profiles, with a much shallower abdomen behind the ribs.
 namespace footfall;
-import .footfall_model;
+import .footfall;
 import shot from "../src";
 
 fn dog_ribs(pos: float3) -> f32 {
@@ -41,7 +41,7 @@ fn dog_paw(p: float3) -> f32 {
 // The carpus and hock are separate from the elbow and stifle. A thin
 // metapodial shaft widens at both ends, above a compact four-toed paw.
 fn dog_leg(p: float3, a: const Pattern&, front: bool) -> f32 {
-    let limb = a.ids.legs[if front { 1 } else { 3 }];
+    let limb = a.ids.legs[if front { 0 } else { 2 }];
     let hip = a.point[limb.root];
     let knee = a.point[limb.bend];
     let ankle = a.point[limb.ankle];
@@ -128,7 +128,7 @@ fn dog_coat(pos: float3, a: const Pattern&) -> float3 {
     let sock = if p.z > 0 { 0.194+pos.x*0.28 } else { 0.158-pos.x*0.25 };
     c = lerp(c,dog_pale,1-fade(p.y+grain,sock-0.012,sock+0.012));
     if p.y < 0.1 {
-        let foot = a.ids.legs[if p.z > 0 { 1 } else { 3 }].foot;
+        let foot = a.ids.legs[if p.z > 0 { 0 } else { 2 }].foot;
         let toe = p-a.point[foot];
         let split = 1-fade(min(abs(toe.x),abs(abs(toe.x)-0.028)),0.002,0.012);
         let claw = fade(toe.z+abs(toe.x)*0.57,0.113,0.129);
@@ -166,14 +166,11 @@ fn dog_follow(w: rig::Weights&, ids: quad::Ids, bias: f32) {
 }
 
 fn dog_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&, shape: quad::Shape,
-              ids: quad::Ids, kind: i64) {
-    var a = pattern(actor,shape,ids,kind);
-    let tail = ids.tail;
-    let end = a.point[tail[3]];
-    let path = spline([a.point[tail[0]],a.point[tail[1]],a.point[tail[2]],end,end+v(0,-0.068,-0.217)],4,false);
-    for pos,i in path {
+              ids: quad::Ids) {
+    var a = pattern(actor,shape,ids,v(0,-0.068,-0.217));
+    for &p,i in a.brush {
         let t = (i as f32)/16;
-        a.brush[i] = SweepPoint { pos,0.055-0.045*t+0.006*t*t };
+        p.radius = 0.055-0.045*t+0.006*t*t;
     }
     let grid = sdf::Grid { cells:int3 { 50,104,197 },lipschitz:1.75 };
     sdf::surface(m,v(-0.354,-0.032,-1.571),v(0.354,1.532,1.394),grid) { p => dog_shape(p,a) };
@@ -234,7 +231,7 @@ fn dog_eyes(s: Scene&, head: i64, c: Palette, blink: f32) {
     recompute_normals(lid);
     let lid_mesh = add_mesh(s,lid);
     for i in 2 {
-        let side: f32 = 2*i-1;
+        let side: f32 = 1-2*i;
         let label = if i == 0 { "L" } else { "R" };
         let y: f32 = -0.003;
         let z: f32 = 0.243;
@@ -257,7 +254,7 @@ fn dog_eyes(s: Scene&, head: i64, c: Palette, blink: f32) {
 fn dog_ears(s: Scene&, head: i64, take: const Take&) {
     let leather = finish(s,"EarLeather",float3_1);
     for i in 2 {
-        let side: f32 = 2*i-1;
+        let side: f32 = 1-2*i;
         var ear = Mesh {};
         uv_sphere(ear,1,40,28);
         for &p in ear.positions {
@@ -301,7 +298,7 @@ fn dog_nose(s: Scene&, head: i64, c: Palette) {
     let tip = v(0,-0.091,0.459);
     mount(s,head,"Nose",add_mesh(s,m),nose,tip,pitch(-0.268),v(0.042,0.029,0.033));
     for i in 2 {
-        let side: f32 = 2*i-1;
+        let side: f32 = 1-2*i;
         let label = if i == 0 { "L" } else { "R" };
         let q = mul(yaw(0.57*side),roll(0.256*side));
         spot(s,c,head,str("Nostril",label),dark,tip+v(0.0225*side,0.0056,0.0206),
@@ -326,10 +323,12 @@ fn dog_nose(s: Scene&, head: i64, c: Palette) {
     }
 }
 
-fn dog_portrait(s: Scene&, kind: i64, ids: quad::Ids, h: f32, t: f32, take: const Take&) {
-    let head = add_node(s,ids.head,Transform { scale:rgb(h) },"Portrait");
-    let c = colors(s,kind);
-    let blink = fade(min(abs(t-0.87),abs(t-3.18)),0.081,0.009);
+fn dog_portrait(s: Scene&, head: i64, blink: f32, take: const Take&) {
+    var m = Mesh {};
+    uv_sphere(m,1,24,16);
+    let c = Palette { sphere:add_mesh(s,m),
+        eye:finish(s,"Pupils",v(0.007,0.004,0.009),0.17),
+        glint:finish(s,"Glints",v(1,0.977,0.841),0.2) };
     dog_eyes(s,head,c,blink);
     dog_nose(s,head,c);
     dog_ears(s,head,take);

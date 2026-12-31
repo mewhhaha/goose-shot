@@ -1,6 +1,6 @@
 // Bay racehorse. Work in bind-space shoulder heights, with +Z forward.
 namespace footfall;
-import .footfall_model;
+import .footfall;
 import shot from "../src";
 
 // Rotate a mass about the lateral axis. A positive angle tips the upper
@@ -267,8 +267,8 @@ fn horse_lattice(p: float3) -> float3 {
 }
 
 fn horse_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
-                shape: quad::Shape, ids: quad::Ids, kind: i64) {
-    let a = pattern(actor,shape,ids,kind);
+                shape: quad::Shape, ids: quad::Ids) {
+    let a = pattern(actor,shape,ids,v(0,-0.149,-0.073));
     let grid = sdf::Grid { cells:int3 { 50,158,218 },lipschitz:1.76 };
     sdf::surface(m,v(-0.325,-0.032,-1.167),v(0.325,2.022,1.667),grid) { p => horse_surface(horse_lattice(p),a) };
     for &p in m.positions { p = horse_lattice(p); }
@@ -281,9 +281,17 @@ fn horse_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton
         p = shape.origin+p*shape.fore.height;
     }
     recompute_normals(m);
-    let problem = weights::quadruped(binding,actor,ids,shape,m,true);
+    // Keep the inner elbow separate from the deep barrel as the
+    // foreleg folds. The weight transition follows the high stifle.
+    let fit = weights::StrideFit {
+        bend_width:0.17,ankle_width:0.20,foot_band:double2 { 0.016,0.14 },
+        crease_height:0.774,crease_gain:1.70,inner_width:0.078,inner_band:double2 { 0.27,0.58 },
+        taper_offset:-0.029,taper_scale:0.821,trunk_band:double2 { 0.042,0.426 },
+    };
+    let problem = weights::quadruped(binding,actor,ids,shape,m,weights::Settings {},[],[],0.35,53,true,fit);
     if problem != "" { fail(problem); }
     assert(binding.unmapped == 0);
+    follow_brush(binding,m,shape,a);
 }
 
 // Place small rigid features directly on the same implicit surface that
@@ -311,7 +319,7 @@ fn horse_eyes(s: Scene&, head: i64, c: Palette, blink: f32) {
     // Horses have a wide pupil and very little visible sclera. The dark
     // limbus and upper lid give each eye a low almond-shaped aperture.
     for i in 2 {
-        let side: f32 = 2*i-1;
+        let side: f32 = 1-2*i;
         let label = if i == 0 { "L" } else { "R" };
         let eye = horse_trace(v(0,0.123,0.052),v(side,0,0));
         let turn = mul(horse_normal(eye),roll(0.137*side));
@@ -341,7 +349,7 @@ fn horse_muzzle(s: Scene&, head: i64, c: Palette) {
     for side in [-1,1] {
         let p = horse_trace(v(0,0.371,0.047),v(side,0,0));
         let turn = mul(horse_normal(p),roll(0.624*side));
-        let label = if side < 0 { "L" } else { "R" };
+        let label = if side > 0 { "L" } else { "R" };
         let pos = p-v(0.005*side,0,0);
         spot(s,c,head,str("Nostril",label),c.rim,pos,v(0.015,0.027,0.006),turn);
         var rim = Mesh {};
@@ -395,7 +403,7 @@ fn horse_ears(s: Scene&, head: i64, c: Palette, take: const Take&) {
     let lining = horse_cup(s,[float2 { 0.775,0.201 },float2 { 0.674,0.028 },float2 { 0.457,-0.166 },
         float2 { 0,-0.225 }]);
     for i in 2 {
-        let side: f32 = 2*i-1;
+        let side: f32 = 1-2*i;
         let label = if i == 0 { "L" } else { "R" };
         let pivot = add_node(s,head,Transform { v(0.044*side,0.042,0.016),take.ears[i] },str("Ear",label));
         let size = v(0.029,0.062,0.041);
@@ -519,8 +527,7 @@ fn horse_hair(s: Scene&, head: i64, ids: quad::Ids, h: f32, take: const Take&) {
     }
 }
 
-fn horse_portrait(s: Scene&, kind: i64, ids: quad::Ids, h: f32, t: f32, take: const Take&) {
-    let head = add_node(s,ids.head,Transform { scale:rgb(h) },"Portrait");
+fn horse_portrait(s: Scene&, head: i64, ids: quad::Ids, h: f32, blink: f32, take: const Take&) {
     var m = Mesh {};
     uv_sphere(m,1,24,16);
     let dark = finish(s,"Bay points",v(0.065,0.021,0.013));
@@ -528,7 +535,6 @@ fn horse_portrait(s: Scene&, kind: i64, ids: quad::Ids, h: f32, t: f32, take: co
     let c = Palette { add_mesh(s,m),dark,black,finish(s,"Pupils",v(0.003,0.002,0.002),0.23),
         finish(s,"Iris",v(0.062,0.026,0.012),0.24),finish(s,"Glints",v(0.952,0.929,0.840),0.16),
         finish(s,"Muzzle",v(0.052,0.031,0.024)),finish(s,"Ear lining",v(0.104,0.051,0.038)) };
-    let blink = fade(min(abs(t-0.87),abs(t-3.18)),0.081,0.009);
     horse_eyes(s,head,c,blink);
     horse_muzzle(s,head,c);
     horse_ears(s,head,c,take);
