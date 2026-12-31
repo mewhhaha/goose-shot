@@ -270,6 +270,8 @@ timing and motion checks determine the command's exit status.
 
 ## Trace the cat in 26 images
 
+For the paw, hock and chest outline, see [Check a running cat against side views](cat_measurements.md).
+
 Run the [cat comparison](../tests/cat9.py) on the left-lead clip above.
 Use `--json` to see which key matches each image.
 

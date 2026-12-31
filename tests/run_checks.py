@@ -8,6 +8,9 @@ import sys
 import tempfile
 
 from cat9 import compare, summary
+import cat_fore
+import cat_hock
+import cat_legs
 from cli import run
 from export_animation import unpack
 import greyhound
@@ -105,6 +108,24 @@ def check(tmp):
     for field, count, mean, largest in summary(measurements):
         n, threshold = limits[field]
         assert count == n and mean < threshold, (field, mean, largest)
+    # Each picked corner is a measurement of a visible outline. A pad
+    # tip alone provides no wrist angle. Preserve missing observations.
+    cat_legs.self_test()
+    cat_fore.self_test()
+    legs = cat_legs.compare(path, report)
+    assert len(legs) == 178 and len({r["image"] for r in legs}) == 27
+    assert {r["field"] for r in legs} >= {"fore_fold_deg", "hind_height_h", "fore_pad_pitch_deg"}
+    sections = cat_fore.compare(path, report)
+    assert len(sections) == 44 and len({r["image"] for r in sections}) == 7
+    # The current reach falls short of the outer arm cut in image 1649.
+    # Filling that gap must not silently allow a different cut to vanish.
+    missing = [(r["image"], r["field"], r["station_h"]) for r in sections if r["skin_h"] is None]
+    assert missing in ([], [(1649, "arm", round(60/cat_fore.H, 4))]), missing
+    assert all((r["delta_h"] is None) == (r["skin_h"] is None) for r in sections)
+    assert sum(n for _, _, n, *_ in cat_fore.summary(sections)) == len(sections) - len(missing)
+    hocks = cat_hock.compare(path, report)
+    assert {r["stage"] for r in hocks} == {"approach", "load", "rise", "push"}
+    assert len(cat_hock.observations()) == 15
     assert all(r["tail_drop"] > 0 for r in report["cycle"])
     wrong = subprocess.run(cmd, capture_output=True, text=True)
     assert wrong.returncode == 1 and "differs by" in wrong.stderr and not wrong.stdout
