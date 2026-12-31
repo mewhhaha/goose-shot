@@ -23,6 +23,7 @@ Goose Shot    Code-first 3D films in Goose
   ./goose-shot render FILM [options]     Encode the film as build/FILM.mp4
   ./goose-shot compare REF TEST [options] Check images or sequences against tolerances
   ./goose-shot match FILM REF [options]   Try bounded parameter settings against a reference
+  ./goose-shot trace INPUT [options]     Trace, rig, track and export an image or clip
   ./goose-shot direction IMAGE [options]  Measure framing, brightness and color
   ./goose-shot contacts FILM PLAN.json   Check planted motion and contact windows
   ./goose-shot visibility FILM [options] Check rendered coverage and motion
@@ -73,6 +74,11 @@ case "${1:-}" in
         command -v python3 >/dev/null || fail "Install Python 3 to build an asset manifest."
         shift
         exec python3 "$root/scripts/assets.py" "$@"
+        ;;
+    trace)
+        command -v node >/dev/null || fail "Install Node.js 18.3 or newer to trace."
+        shift
+        exec node "$root/scripts/trace.mjs" "$@"
         ;;
     recipes|catalog|library|compare|match|direction|contacts|visibility)
         command -v python3 >/dev/null || fail "Install Python 3 to run $1."

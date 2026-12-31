@@ -1,5 +1,6 @@
 // Public entry point. A film is a Goose function of time and parameters.
 import .mesh;
+import .trace;
 import .cutscene;
 import .layers;
 import .layers_exr;

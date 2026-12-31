@@ -180,6 +180,20 @@ def movie(path, frames, fps, aspect):
         assert int(stream["nb_frames"]) == frames and Fraction(stream["avg_frame_rate"]) == fps, path
 
 
+def trace(index):
+    assert any(tag.get("href") == "trace.html" for tag in index.tags)
+    page = Page()
+    page.feed((DOCS / "trace.html").read_text(encoding="utf-8"))
+    page.close()
+    check_links(page)
+    assert {"file", "save", "export", "joint", "track", "resolution", "frame", "project-colors"} <= page.ids
+    assert (DOCS / "site/trace.wasm").read_bytes()[:8] == b"\0asm\1\0\0\0"
+    project = json.loads((DOCS / "site/trace-cat.json").read_text())
+    assert len(project["joints"]) == 23 and len(project["poses"]) == 36
+    assert sum(project["runs"]) == project["width"] * project["height"]
+    movie(DOCS / "gallery/trace-cat.mp4", 72, 24, Fraction(3, 2))
+
+
 def footfall(index):
     assert any(tag.get("href") == "footfall.html" for tag in index.tags)
     page = Page()
@@ -262,4 +276,5 @@ if __name__ == "__main__":
     game_assets(page)
     postmark(page)
     footfall(page)
+    trace(page)
     check_films(page, Path(sys.argv[1]) if len(sys.argv) > 1 else None)

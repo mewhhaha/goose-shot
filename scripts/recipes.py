@@ -109,6 +109,16 @@ RECIPES = [
            "or the second with --set impact=0. Each negative control should exit 3.",
            ["examples/rig/catch.goose", "studies/lifting.goose", "docs/catch.md", "docs/body.md",
             "docs/muscle.md", "docs/visibility.md"]),
+    recipe("trace-video", "Draw bones on a local image, track a video and export a skinned model",
+           "silhouette outline image video pose optical flow skeleton bones animation mask reference photo texture tracking", [
+               "catalog trace::inflate --limit 1 --json",
+               "trace docs/site/trace-cat.json --out build/tabby.glb --project-out build/tabby.json --json",
+               "orbit --input build/tabby.glb --clip 0 --fit --at f12 --size 480x320 --draft --still build/tabby.png",
+           ],
+           "Look for 23 joints, 36 keys, an editable JSON project and a posed tabby in build/tabby.png.",
+           "Use Node.js 18.3+ and a fresh output directory. Review uncertain keys in Trace. "
+           "Attach the original with --media to retrack a saved project.",
+           ["docs/trace.md", "docs/trace.html", "docs/site/trace-cat.json", "docs/trace-tracking.md"], "checkout"),
     recipe("animate-quadruped", "Rig a dog, cat or horse and verify its response to a hit",
            "footfall quadruped animal four legged walk trot transition gallop rotary transverse run lead front hind foot placement "
            "paws hooves carpus hock coupling recovery Jockey model automatic skin weights gait phase timing animation GLB Godot strength impact", [

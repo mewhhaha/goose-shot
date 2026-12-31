@@ -8,6 +8,15 @@ Write a 3D scene in Goose and compile it to one Linux executable. Render a film,
 
 Goose Shot takes its code-first workflow from [Bloodshot](https://github.com/anomalyco/bloodshot). The scene, modeling tools, CPU renderer, image codecs and film CLI are written in Goose. [goose-to-wasm](https://github.com/mewhhaha/goose-to-wasm) emits Wasm64 and [wtime](https://github.com/mewhhaha/wtime) compiles it ahead of time to x86-64. The resulting film runs without either compiler, a C toolchain or a GPU.
 
+## Trace a picture or video
+
+[Open Trace](https://mewhhaha.github.io/goose-shot/trace.html) to paint a silhouette, draw a skeleton and follow the joints through a local clip. Correct doubtful frames, orbit the rounded mesh and save an animated GLB. The [Trace guide](docs/trace.md) covers depth assumptions, local files and automation.
+
+```sh
+./goose-shot trace docs/site/trace-cat.json --out build/tabby.glb
+./goose-shot orbit --input build/tabby.glb --fit --clip 0 --at f12 --still build/tabby.png
+```
+
 ## First frame
 
 Use Linux on an [x86-64-v2 or newer CPU](https://github.com/mewhhaha/wtime/blob/v0.18.59/docs/wtime-aot/x64-abi.md#1-target-platform--isa-policy).

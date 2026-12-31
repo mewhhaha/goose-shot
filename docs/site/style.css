@@ -249,6 +249,10 @@ h1 {
   padding-block: clamp(78px, 7.7vw, 124px);
   position: relative;
 }
+.trace-art { display: block; position: relative; border-radius: 12px; overflow: hidden }
+.trace-art img { display: block; width: 100%; height: auto }
+.trace-art > svg { position: absolute; inset: 0; width: 100%; height: 100% }
+.trace-art:hover > svg { opacity: .2 }
 .split::before { content: ""; height: 1px; background: var(--border); position: absolute; inset: 0 var(--gutter) auto }
 .section-intro h2 { font-size: clamp(40px, 4vw, 66px); margin: 20px 0 }
 .section-intro p { font-size: clamp(16px, 1.24vw, 19px); color: var(--muted); line-height: 1.65; max-width: 46ch }
