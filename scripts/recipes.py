@@ -129,11 +129,11 @@ RECIPES = [
                "--set impact=0.8 --at f90,f98 --min-move-px 10 --jobs 1",
            ],
            "Open the cat contact sheet and a four-second left-lead horse gallop with one 25-joint skin. "
-           "The last command checks the dog's nose. It drops about 13 px as the shoulders give.",
+           "The last command checks the dog's nose. It drops about 11.4 px as the shoulders give.",
            "Keep the camera, animal and times fixed. Repeat the last check with --set impact=0 or "
            "--set strength=1.8. Both controls should move less than 3 px and exit 3.",
            ["docs/footfall.md", "docs/quad.md", "docs/gait.md", "docs/gallop.md",
-            "docs/quad_weights.md", "docs/run_measurements.md", "examples/rig/footfall.goose"]),
+            "docs/quad_weights.md", "docs/run_measurements.md", "docs/greyhound.md", "examples/rig/footfall.goose"]),
     recipe("check-contact", "Check planted feet against a floor",
            "plant slide foot contact motion world space gap penetration walk", [
                "contacts rig/plant examples/rig/plant.contacts.json",

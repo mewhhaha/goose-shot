@@ -1,7 +1,7 @@
-import {clipName, command, csv, defaults, fps, last, loadRig, samples} from "./footfall-model.js?v=4";
-import {chart, comparison, contactState, fields as labels, references} from "./footfall-study.js?v=4";
-import {annotate, measure} from "./footfall-marks.js?v=4";
-import {viewport} from "./footfall-view.js?v=4";
+import {clipName, command, csv, defaults, fps, last, loadRig, samples} from "./footfall-model.js?v=5";
+import {chart, comparison, contactState, fields as labels, references} from "./footfall-study.js?v=5";
+import {annotate, measure} from "./footfall-marks.js?v=5";
+import {viewport} from "./footfall-view.js?v=5";
 
 const el = id => document.getElementById(id);
 const surface = el("surface");
@@ -9,7 +9,7 @@ const slider = el("frame");
 const fields = [...document.querySelectorAll("#settings input")];
 const names = ["Dog","Cat","Horse"];
 const start = {yaw: Math.PI/2 - .23, pitch: .155};
-const view = {...start, rig: false};
+const view = {...start, rig: false, portrait: false};
 const settings = {...defaults};
 const takes = {
   free: {strength: 1, brace: .4, impact: 0, hit_time: 1.5},
@@ -166,7 +166,7 @@ function clearMatch() {
 function dimension(model, projection) {
   const {animal, row} = matched;
   if (animal !== settings.animal || !gallop() || settings.impact || frame !== row.key ||
-      settings.lead_left !== +study().lead_left || view.rig || view.pitch || view.yaw !== Math.PI/2)
+      settings.lead_left !== +study().lead_left || view.rig || view.portrait || view.pitch || view.yaw !== Math.PI/2)
     return clearMatch();
   // Reproject on resize. Sample the coat only once for this matched pose.
   if (!matched.mark) {
@@ -197,6 +197,7 @@ function match(animal, row) {
   frame = row.key;
   matched = {animal, row};
   history.replaceState(null, "", poseId(animal, row));
+  setPortrait(false);
   view.yaw = Math.PI/2;
   view.pitch = 0;
   view.rig = false;
@@ -293,7 +294,27 @@ el("side").onclick = () => {
   if (view.pitch === 0 && view.yaw === Math.PI/2) rotate(start.yaw, start.pitch);
   else rotate(Math.PI/2, 0);
 };
-el("reset-view").onclick = () => rotate(start.yaw, start.pitch);
+function setPortrait(value) {
+  view.portrait = value;
+  el("portrait").setAttribute("aria-pressed", value);
+}
+function resetCamera() {
+  setPortrait(false);
+  rotate(start.yaw, start.pitch);
+}
+let previousView;
+el("portrait").onclick = () => {
+  if (view.portrait) {
+    setPortrait(false);
+    rotate(previousView.yaw, previousView.pitch);
+  } else {
+    previousView = {yaw:view.yaw, pitch:view.pitch};
+    setPortrait(true);
+    rotate(.64, .095);
+  }
+  surface.focus({preventScroll: true});
+};
+el("reset-view").onclick = resetCamera;
 surface.onpointerdown = e => {
   if (!e.isPrimary || e.button !== 0) return;
   surface.setPointerCapture(e.pointerId);
@@ -307,7 +328,10 @@ surface.onpointermove = e => {
 surface.onlostpointercapture = () => { pointer = null; };
 surface.onkeydown = e => {
   const keys = {ArrowLeft: [-.15,0], ArrowRight: [.15,0], ArrowUp: [0,.07], ArrowDown: [0,-.07]};
-  if (e.key === "Home") rotate(start.yaw, start.pitch);
+  if (e.key === "Home") resetCamera();
+  else if (e.key.toLowerCase() === "f" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (!e.repeat) el("portrait").click();
+  }
   else if (e.key === " ") el("play").click();
   else if (keys[e.key]) rotate(view.yaw + keys[e.key][0], view.pitch + keys[e.key][1]);
   else return;

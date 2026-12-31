@@ -95,7 +95,7 @@ function skeleton(canvas, model, view, contacts, activation) {
 export function viewport(canvas, overlay, models) {
   const render = stage(canvas, overlay, models, meadow);
   const toolbar = canvas.parentElement.querySelector(".scene-top");
-  return function draw({model, contacts, travel, activation}, {yaw, pitch, rig}, gait) {
+  return function draw({model, contacts, travel, activation}, {yaw, pitch, rig, portrait}, gait) {
     const animal = models.indexOf(model);
     const h = heights[animal], units = size/h;
     const floor = feet.flatMap(i => {
@@ -104,8 +104,9 @@ export function viewport(canvas, overlay, models) {
     });
     const running = gait === 3;
     const tall = !running && animal === 1;
-    const y = h*(tall ? 1.13 : running ? .862 : .925);
-    const width = size*(running ? 4.53 : 4.27);
+    let z = travel;
+    let y = h*(tall ? 1.13 : running ? .862 : .925);
+    let width = size*(running ? 4.53 : 4.27);
     const endOn = Math.sin(pitch)*Math.abs(Math.cos(yaw));
     let span = (tall ? 2.92 : 2.59) + .78*endOn;
     if (running && animal === 1) {
@@ -116,8 +117,20 @@ export function viewport(canvas, overlay, models) {
       const top = toolbar.offsetTop + toolbar.offsetHeight + 3;
       span = Math.max(span, extent / Math.max(.28, .5 - top/canvas.clientHeight));
     }
+    if (portrait) {
+      // The poll is behind the face. Follow a fixed local point between
+      // the eyes and muzzle, with room for both the ears and the nose.
+      const m = model.bones[4].world;
+      const [up, forward, framing] = [
+        [-.015, .18, .56], [.035, .12, .91], [-.10, .121, .81],
+      ][animal];
+      y = m[13] + h*(up*m[5] + forward*m[9]);
+      z = m[14] + h*(up*m[6] + forward*m[10]);
+      span = framing * (canvas.clientHeight < 320 ? 1.16 : 1);
+      width = size*framing*1.32;
+    }
     const height = size*span;
-    const view = render(model, {yaw, pitch, width, height, y, z: travel, units, feet: floor});
+    const view = render(model, {yaw, pitch, width, height, y, z, units, feet: floor});
     overlay.hidden = !rig;
     if (rig && view) skeleton(overlay, model, view, contacts, activation);
     return view;

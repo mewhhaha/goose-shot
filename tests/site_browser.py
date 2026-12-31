@@ -310,11 +310,30 @@ def footfall(browser, url):
     assert page.locator("#tracks .recorded").count() == 4
     assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.endsWith('.mp4'))")
     surface.focus()
-    initial = surface.screenshot()
+
+    def pose_image():
+        # Keep the camera comparison independent of button hover and
+        # the keyboard focus outline when switching input devices.
+        return surface.screenshot(style="""
+            #surface { outline: none !important }
+            .scene-top, .scene-bottom { visibility: hidden !important }
+        """)
+
+    initial = pose_image()
     surface.press("ArrowRight")
-    assert surface.screenshot() != initial
+    assert pose_image() != initial
     surface.press("Home")
-    assert surface.screenshot() == initial
+    assert pose_image() == initial
+    surface.press("f")
+    assert page.get_attribute("#portrait", "aria-pressed") == "true"
+    assert pose_image() != initial
+    page.click("#portrait")
+    assert page.get_attribute("#portrait", "aria-pressed") == "false"
+    assert pose_image() == initial
+    page.click("#portrait")
+    surface.press("Home")
+    assert page.get_attribute("#portrait", "aria-pressed") == "false"
+    assert pose_image() == initial
     page.click("#skeleton")
     assert page.is_visible("#bones")
     page.click("[data-take=yield]")
@@ -340,9 +359,14 @@ def footfall(browser, url):
         assert page.locator("#tracks .baked").count() >= 4
         assert f"--set gait={gait}" in page.inner_text("#command")
     page.click('[data-study="1"]')
-    assert page.locator("#results tr").count() == 6
+    assert page.locator("#results tr").count() == 8
+    page.click("#portrait")
+    page.get_by_role("button", name="View cat frame 9 for Rump rise").click()
+    assert page.get_attribute("#portrait", "aria-pressed") == "false"
+    assert page.url.endswith("#cat-1597-rump_rise") and page.is_visible("#marks")
+    assert page.inner_text("#skin") == "Rig 0.178 H"
     page.get_by_role("button", name="View cat frame 9 for Tail drop").click()
-    assert page.inner_text("#recorded") == "Observed 0.575 H" and page.inner_text("#skin") == "Rig 0.643 H"
+    assert page.inner_text("#recorded") == "Observed 0.575 H" and page.inner_text("#skin") == "Rig 0.700 H"
     assert page.url.endswith("#cat-1597-tail_drop") and page.is_visible("#marks")
     page.get_by_role("button", name="View cat frame 16 for Toe span").click()
     assert page.inner_text("#key") == "f16" and page.inner_text("#contact-state") == "Flight"
@@ -401,7 +425,7 @@ def footfall(browser, url):
     page.goto(urljoin(url, "footfall.html#horse-0-clearance"))
     page.reload()
     page.locator("#marks").wait_for(state="visible")
-    assert page.inner_text("#key") == "f22" and page.inner_text("#skin") == "Rig 0.098 H"
+    assert page.inner_text("#key") == "f22" and page.inner_text("#skin") == "Rig 0.167 H"
     assert "Muybridge" in page.inner_text("#image")
     page.click("#chart-help")
     page.locator("#marks").wait_for(state="hidden")
@@ -418,7 +442,10 @@ def footfall(browser, url):
         page.evaluate("loss.restoreContext()")
         page.locator("#marks").wait_for(state="visible")
         assert page.inner_text("#key") == "f16" and page.inner_text("#measure") == "Crossover"
-        assert page.inner_text("#skin") == "Rig 0.872 H"
+        assert page.inner_text("#skin") == "Rig 1.009 H"
+    page.click('[data-study="0"]')
+    page.get_by_role("button", name="View dog frame 6 for Tail lift").click()
+    assert page.inner_text("#skin") == "Rig -0.436 H" and page.url.endswith("#dog-245-tail_lift")
     page.click("#clear")
     assert page.is_visible("#orbit") and page.is_hidden("#marks") and "#" not in page.url
     page.route("**/site/footfall.wasm*", lambda route: route.abort(), times=1)
