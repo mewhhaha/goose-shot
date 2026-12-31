@@ -84,10 +84,12 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     // fixed lateral offset through support, including the first catch.
     let track = if !dog { 0.0 } else if fore { -0.058 } else { 0.139 };
     let base = quad::neutral(shape,i)+v(h*side*track,-leg.sole,h*bias);
-    if plant {
-        let wave = trig::sin(PI*phase/duty);
+    // At lift the sole is still on its anchor, with support switched off.
+    // Reconstructing it from the rounded seek time can move it on long runs.
+    if phase <= duty {
+        let wave = if plant { trig::sin(PI*phase/duty) } else { 0.0 };
         let point = base+v(0,0,(mid*r.stride) as f32);
-        return Foot { phase as f32,true,(wave*wave) as f32,point,point+v(0,leg.sole,0) };
+        return Foot { phase as f32,plant,(wave*wave) as f32,point,point+v(0,leg.sole,0) };
     }
     let u = clamp(((phase-duty)/(1-duty)) as f32,0,1);
     var stroke = stroke(fore,shape.hoof,u,0.5*r.stride*duty/h,r.stride*(1-duty)/h);

@@ -87,7 +87,7 @@ fn edges(shape: quad::Shape) {
     assert(error == "");
     let r = gait::gallop(shape);
     for onset,i in r.phases {
-        for n in [0,19] {
+        for n in [0,19,32,46,57,149] {
             let t = (n+onset)*r.period;
             let end = (n+onset+r.duty[i])*r.period;
             let a = gait::run(actor,ids,shape,t,r);
@@ -95,6 +95,10 @@ fn edges(shape: quad::Shape) {
             assert(a.message == "" && a.feet[i].planted && a.feet[i].phase == 0);
             let b = gait::run(actor,ids,shape,end,r);
             assert(b.message == "" && !b.feet[i].planted && b.feet[i].phase == r.duty[i]);
+            assert(b.feet[i].load == 0 && b.feet[i].fold == 0);
+            assert(a.feet[i].ground == b.feet[i].ground && a.feet[i].target == b.feet[i].target);
+            // The requested anchor is exact even where world-space FK rounds.
+            if n > 19 { continue; }
             assert(distance(strike,sole(actor,ids,shape,i)) < 2e-5*shape.fore.height);
             let next = gait::run(actor,ids,shape,t+r.period,r);
             assert(next.message == "" && next.feet[i].planted);
