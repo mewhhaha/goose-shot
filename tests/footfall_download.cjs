@@ -1,0 +1,130 @@
+// Exercise the actual browser loader and writer against independently
+// collected WebAssembly callbacks, including the densely sampled keys.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const {pathToFileURL} = require("node:url");
+const {sample} = require("./footfall_web.cjs");
+
+const folder = process.argv[2];
+const file = name => path.join(folder, name);
+const read = name => fs.readFileSync(file(name));
+const binary = fs.readFileSync("docs/site/footfall.wasm");
+
+function check(data, model, params, step, frames) {
+  const size = data.readUInt32LE(12);
+  const doc = JSON.parse(data.subarray(20, 20+size));
+  const [clip] = doc.animations;
+  const count = 240*step+1;
+  assert.equal(clip.name, "Footfall");
+  assert.equal(data.readUInt32LE(8), data.length);
+  assert.equal(data.readUInt32LE(20+size), data.length-28-size);
+  assert.deepEqual(clip.extras.gooseShot, {film:"rig/footfall", ...params,
+    ...step > 1 ? {animation_substeps:step} : {}});
+  const base = doc.bufferViews[doc.accessors[clip.samplers[0].input].bufferView].byteOffset;
+  assert(data.subarray(28+size,28+size+base).equals(Buffer.from(model.bytes.subarray(0,base))));
+  assert.deepEqual(doc.nodes.map(n => n.name), model.doc.nodes.map(n => n.name));
+  assert.deepEqual(doc.skins, model.doc.skins);
+  function track(id) {
+    const a = doc.accessors[id], view = doc.bufferViews[a.bufferView];
+    assert.equal(a.count, count);
+    assert.equal(a.componentType, 5126);
+    return new Float32Array(data.buffer, data.byteOffset+28+size+view.byteOffset, view.byteLength/4);
+  }
+  const channels = new Map();
+  for (const {sampler, target} of clip.channels) {
+    const {input, output, interpolation} = clip.samplers[sampler];
+    assert.equal(interpolation, "LINEAR");
+    const times = track(input);
+    for (let k=0; k<count; k++) assert(Math.abs(times[k]-k/(60*step)) < 2e-7);
+    const values = track(output);
+    const first = doc.nodes[target.node][target.path];
+    assert(first.every((v, j) => v === values[j]));
+    channels.set(target.node + "/" + target.path, values);
+  }
+  function verify(id, key, k, row) {
+    const values = channels.get(id + "/" + key);
+    const n = row.length;
+    const a = values ? values.subarray(k*n, k*n+n) : doc.nodes[id][key];
+    const sign = n === 4 && row.reduce((sum,v,j) => sum + v*a[j],0) < 0 ? -1 : 1;
+    if (!row.every((v,j) => Math.abs(v-sign*a[j]) < 2e-6))
+      assert.fail(doc.nodes[id].name + " " + key + " at sample " + k);
+  }
+  const mirrors = doc.skins[0].joints;
+  const socketIds = model.sockets.map(node => model.nodes.indexOf(node));
+  for (let k=0; k<count; k++) {
+    const raw = sample([k/(60*step), ...Object.values(params)]);
+    raw.bones.forEach((v,i) => {
+      for (const id of [i, mirrors[i]]) {
+        verify(id, "translation", k, v.slice(0,3));
+        verify(id, "rotation", k, v.slice(3));
+      }
+    });
+    raw.sockets.forEach((q,i) => verify(socketIds[i], "rotation", k, q));
+    // Check blinking against playback, including times between normal keys.
+    model.update(k/(60*step));
+    for (const {target:{node, path}} of clip.channels)
+      if (node >= 25 && !mirrors.includes(node) && !socketIds.includes(node))
+        verify(node, path, k, model.nodes[node][path]);
+    if (k % step === 0) {
+      const row = frames[k/step];
+      const expected = [k/step, k/(60*step), ...raw.effort, raw.activation, ...raw.contacts.flat()];
+      assert.equal(row.length, expected.length);
+      assert(row.every((v, j) => v === expected[j]));
+    }
+  }
+}
+
+async function main() {
+  const api = await import(pathToFileURL(file("footfall-model.js")).href);
+  const {animals, defaults, samples, csv, bindRig, command, clipName} = api;
+  const originals = animals.map(name => read(name+".glb"));
+  const files = originals.map(d => Uint8Array.from(d).buffer);
+  const rig = await bindRig(files, binary);
+  const cases = [
+    ...animals.map((name, animal) => ({animal, lead_left: +(animal===1)})),
+    {gait:0, animal:1}, {gait:1, impact:.8, strength:.5, brace:.15},
+    {gait:2, animal:1, impact:-1, strength:.7, hit_time:.7},
+    {animal:2, lead_left:1, strength:1.55, impact:.8, hit_time:.61},
+  ];
+  for (const [i, take] of cases.entries()) {
+    const params = Object.freeze({...defaults, ...take});
+    const rows = csv(samples(rig, params)).trim().split("\r\n");
+    assert.equal(rows.shift().split(",").length,35);
+    const frames = rows.map(row => row.split(",").map(Number));
+    assert.equal(frames.length,241);
+    const model = rig.models[params.animal];
+    for (const key of [240, 191.5, 98, 53, 0]) {
+      const live = rig.seek(key/60, params);
+      assert.equal(live.model, model);
+      assert(model.palette.every(Number.isFinite));
+      const raw = sample([key/60, ...Object.values(params)]);
+      assert.equal(live.activation,raw.activation);
+      assert.deepEqual(model.bones.map(b => [...b.translation,...b.rotation]),raw.bones);
+      assert.deepEqual(model.sockets.map(n => n.rotation),raw.sockets);
+    }
+    for (const step of i < 3 || i === cases.length-1 ? [1,8] : [1]) {
+      const args = command(params,step).split(" ");
+      assert.deepEqual(args.slice(0,2), ["./goose-shot","rig/footfall"]);
+      for (const [key,value] of Object.entries(params)) assert(args.includes(key+"="+value));
+      assert(args.includes("stage=0"));
+      assert.equal(args.includes("--animation-substeps"), step === 8);
+      assert.equal(args[args.length-1],"build/"+clipName(params)+".glb");
+      // A seek or a model switch during a long bake must not change its keys.
+      const bytes = await rig.download(params,step,progress => {
+        assert(progress>0 && progress<1);
+        rig.seek(4-progress, {...defaults, animal:(params.animal+1)%3});
+      });
+      const data = Buffer.from(bytes);
+      check(data, model, params, step, frames);
+      if (i===0) assert(data.equals(Buffer.from(rig.bake(params,step))));
+      if (i<3 && step===1) fs.writeFileSync(file(animals[i]+"-run.glb"),data);
+    }
+  }
+  files.forEach((buffer,i) => assert(Buffer.from(buffer).equals(originals[i])));
+  console.log("Footfall downloads passed for all three animals at 60 and 480 Hz, four gaits and both leads");
+}
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
