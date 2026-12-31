@@ -2,7 +2,7 @@
 
 [Read the skill](../skills/goose-shot/SKILL.md) · [Connect an MCP client](mcp.md) · [Try the interactive check](https://mewhhaha.github.io/goose-shot/agents.html) · [Browse game features](game_features.md)
 
-The launcher includes 58 films and 18 searchable recipes. For a character
+The launcher includes 58 films and 19 searchable recipes. For a character
 brief, use `./goose-shot recipes pose-biped --json` to compare two sets
 of leg lengths and reload a walk. Run `./goose-shot catalog weights::biped`
 to [fit starter skin weights](body_weights.md) to a rest mesh.
@@ -97,7 +97,8 @@ also exercises UV seam splits, packed material maps and embedded images.
 - Manifests in the same project register output ownership. To move
   responsibility between manifests, release the existing claim as
   described in [asset planning](assets.md#plan-and-select-assets).
-- Use only trusted source and projects. MCP source edits require
+- Use only trusted source and projects, or run a film in the
+  [sandbox](sandbox.md). MCP source edits require
   `--allow-source-edits`. Check bundle hashes after moving files. Verify
   engine behavior separately, including any items logged as `file_only`.
   Headless Godot does not test the final appearance on a physical GPU.

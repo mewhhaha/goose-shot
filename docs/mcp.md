@@ -26,11 +26,22 @@ Use an existing project directory with write access to `build/`.
 
 Film sources are programs. Use only a trusted checkout, project,
 manifests, client and toolchain. The server checks its file arguments,
-rejects symlinks and runs without a shell command interface. It does
-not sandbox the compiler, film imports, asset readers or applications
+rejects symlinks and runs without a shell command interface. The other
+tools do not sandbox the compiler, film imports, asset readers or applications
 launched by the project. Compilers may read imports outside the project,
 including the Shot packages that a new film imports from the checkout.
 Keep client approval enabled for operations that write files or run code.
+
+Use `shot_sandbox` for any other source. It compiles the submitted text and
+runs the film as WebAssembly in an [isolated empty directory](sandbox.md).
+It is always listed and does not need `--allow-source-edits`.
+
+| Mode | Arguments |
+| --- | --- |
+| Draft image | `{"source":"import shot from \"../src\"; ...","frame":12,"output":"untrusted/a"}` |
+| GLB pose | `{"film":"films/download.goose","mode":"model","output":"untrusted/b"}` |
+| Animated GLB | `{"film":"films/download.goose","mode":"animation","end":48,"output":"untrusted/c"}` |
+| Pose checks | `{"film":"films/download.goose","mode":"lint","output":"untrusted/d"}` |
 
 ## Make and verify a prop
 

@@ -80,7 +80,7 @@ class Server:
             result = {"protocolVersion": self.protocol, "capabilities": {"tools": {"listChanged": False}},
                       "serverInfo": {"name": "goose-shot", "version": (ROOT / "VERSION").read_text().strip()},
                       "instructions": "Use shot_probe and shot_examples first. Paths are relative to the project. "
-                                      "Films are trusted local programs. Inspect status and failed_frames before delivery."}
+                                      "Films are trusted local programs. Run code from other sources with shot_sandbox. Inspect status and failed_frames before delivery."}
         elif not self.ready:
             return error(-32002, "Initialize and send notifications/initialized first", ident)
         elif method == "tools/list":

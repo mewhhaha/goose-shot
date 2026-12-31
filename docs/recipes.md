@@ -128,7 +128,8 @@ Run `./goose-shot probe --json` in a trusted checkout. Read `ready` and
 Use Linux on x86-64-v2 or newer with glibc 2.38+, Python 3.9+ and Bash.
 Run [setup](../README.md) with `./goose-shot setup` if either compiler is
 missing, then repeat the probe. Check `GOOSEW` and `WTIME_AOT_BIN` if
-an override still points at a missing binary.
+an override still points at a missing binary. For source that nobody has
+reviewed, use the [sandbox](sandbox.md).
 
 The following Bash session starts at the checkout root. Keep the same
 shell for each step. Films run with project file and worker permissions.

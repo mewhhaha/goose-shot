@@ -92,6 +92,28 @@ def protocol(tmp):
         c.close()
 
 
+def isolated(tmp):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import sandbox
+    c = Client(tmp)
+    try:
+        assert "shot_sandbox" in c.initialize()
+        c.call("sandbox", output="../out", source="", error=True)
+        if sandbox.requirements():
+            return
+        orbit = (ROOT / "examples/orbit.goose").read_text()
+        still = c.call("sandbox", source=orbit, frame=12, output="untrusted/still")
+        assert still["ok"] and still["files"][0]["path"] == "still.png"
+        assert (tmp / "untrusted/still/still.png").read_bytes().startswith(b"\x89PNG")
+        model = c.call("sandbox", source=orbit, mode="animation", end=4, output="untrusted/model")
+        assert [f["path"] for f in model["files"]] == ["model.glb"]
+        broken = c.call("sandbox", source="fn )", output="untrusted/broken", error=True)
+        assert broken["details"]["stage"] == "compile" and not (tmp / "untrusted/broken").exists()
+        c.call("sandbox", source=orbit, output="untrusted/still", error=True)
+    finally:
+        c.close()
+
+
 def workflow(tmp):
     c = Client(tmp, edits=True)
     try:
@@ -251,5 +273,6 @@ if __name__ == "__main__":
     search_results()
     with tempfile.TemporaryDirectory(prefix="shot mcp ") as folder:
         protocol(Path(folder))
+        isolated(Path(folder))
         workflow(Path(folder))
     print("MCP protocol and film workflow passed")

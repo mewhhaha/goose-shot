@@ -18,7 +18,8 @@ accepting the track. Only project source colours into a shared model when intend
 ## Start small
 
 Use a trusted checkout and project. A film can read project files and
-start workers. From the checkout root, check the host, find a workflow
+start workers. Run source from a download, a chat or another agent with
+[`sandbox`](../../docs/sandbox.md) until someone has reviewed it. From the checkout root, check the host, find a workflow
 and read the closest working example.
 
 ```sh
@@ -46,7 +47,7 @@ and read the closest working example.
   for a seeded GLB workflow. For an [MCP client](../../docs/mcp.md), run
   `./goose-shot mcp --project DIR` on a trusted local project. Add
   `--allow-source-edits` only when the client should change executable
-  Goose source. Keep client approval enabled. The server is not a sandbox.
+  Goose source. Keep client approval enabled. Only `shot_sandbox` isolates the code it runs.
 
 ## Pose a character
 

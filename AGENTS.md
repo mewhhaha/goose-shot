@@ -4,7 +4,8 @@
   [runnable recipes](docs/recipes.md). Try `./goose-shot recipes visibility`
   for a task or `./goose-shot catalog name_material` for usage sites.
 - Run `./goose-shot probe --json` before building. Use `./goose-shot setup`
-  for the pinned compilers. Only run trusted films and manifests.
+  for the pinned compilers. Run films from untrusted sources with
+  `./goose-shot sandbox` and only build trusted manifests.
 - Keep generated files under `build/`. Parallel jobs need distinct
   `SHOT_WORKER` names and output paths. Preserve existing project files.
 - For a film change, lint the affected frames, open a preview, check the

@@ -12,6 +12,7 @@ import subprocess as sp
 import tempfile
 
 import agent_assets
+import sandbox
 from agent_schema import tools
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -282,8 +283,46 @@ class Project:
             cmd.extend(["--out", path_for(args["output"], new=True)])
         return json.loads(self.run(*cmd, accept=(0, 3)))
 
+    def isolate(self, args):
+        """Run code that nobody has reviewed. It cannot read the project or start workers."""
+        if ("source" in args) == ("film" in args):
+            raise ValueError("Give either source text or a project film")
+        dest = path_for(args["output"], new=True)
+        inputs = [path_for(p, directory=Path(p).is_dir()) for p in args.get("inputs", [])]
+        mode = args.get("mode", "still")
+        start = args.get("frame", 0)
+        flags = parameters(args)
+        if mode == "still":
+            size = ["--size", "x".join(map(str, args["size"]))] if "size" in args else []
+            flags += ["--at", f"f{start}", "--draft", *size, "--still", "still.png"]
+        elif mode == "model":
+            flags += ["--at", f"f{start}", "--export", "model.glb"]
+        elif mode == "animation":
+            if not start < args.get("end", 0) <= start + 4095:
+                raise ValueError("Choose 2 to 4096 successive animation frames")
+            flags += ["--range", f"{start}:{args['end']}", "--export-animation", "model.glb"]
+        else:
+            flags += ["--" + mode, "--json"]
+        source = args["source"].encode("utf-8") if "source" in args else None
+        film = None if source is not None else path_for(args["film"], [".goose"])
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            report = sandbox.execute(film, dest, flags, inputs, self.timeout, source=source)
+        except sandbox.SandboxError as exc:
+            raise ToolError(exc.status, str(exc)[:4096], {"stage": exc.stage})
+        report["stdout"], report["stderr"] = report["stdout"][-32768:], report["stderr"][-8192:]
+        image = None
+        picture = dest / "still.png"
+        if mode == "still" and picture.is_file() and picture.stat().st_size <= 5 * 1024 * 1024:
+            image = picture.read_bytes()
+            if not image.startswith(b"\x89PNG\r\n\x1a\n"):
+                image = None
+        return report, image
+
     def invoke(self, tool, args):
         name = tool.removeprefix("shot_")
+        if name == "sandbox":
+            return self.isolate(args)
         if name in ("preview", "export"):
             cmd = ["run", film_id(args["film"]), *parameters(args)]
             return self.render(name, cmd, args)

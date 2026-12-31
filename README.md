@@ -55,7 +55,7 @@ region with the full camera, lighting and grade.
 Add [`--resume`](docs/films.md#resume-an-interrupted-sequence) from the
 first run to keep verified frames when you restart or extend a sequence.
 
-Only movie encoding requires FFmpeg. For the full film, `./goose-shot render orbit` writes `build/orbit.mp4`. Use `movie` to choose another output path, with `.mp4` for H.264 and `.mov` for ProRes. The launcher grants a film access to the current directory and permission to start rendering workers. Run trusted films from your project directory.
+Only movie encoding requires FFmpeg. For the full film, `./goose-shot render orbit` writes `build/orbit.mp4`. Use `movie` to choose another output path, with `.mp4` for H.264 and `.mov` for ProRes. The launcher grants a film access to the current directory and permission to start rendering workers. Run trusted films from your project directory. For other sources use [`./goose-shot sandbox`](docs/sandbox.md), which runs the WebAssembly film in an empty directory without network, workers or access to your files.
 
 To inspect your own GLB, glTF or OBJ, use [`--fit`](docs/interchange.md#frame-an-imported-model)
 to frame it and `--pass normal` to see the surfaces independently of the lights.
@@ -74,7 +74,7 @@ or follow projected bounds across frames, add `--json` to a pick or scout.
 
 ## Work with an agent
 
-Choose from 18 [runnable recipes](docs/recipes.md) or [search the local
+Choose from 19 [runnable recipes](docs/recipes.md) or [search the local
 API](docs/catalog.md) for signatures, defaults and usage sites. Both
 commands only need Python 3. For an agent working from a brief, start
 with the [Goose Shot skill](skills/goose-shot/SKILL.md). Connect a trusted

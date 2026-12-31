@@ -115,6 +115,12 @@ def tools(allow_edits, searches):
         ["film", "reference", "vary"])
     add("export", "Export one pose to a new GLB, or a transform animation from frame to end inclusive.",
         {**frame, "end": index, "output": output}, ["film", "output"])
+    add("sandbox", "Compile and run untrusted Goose code as WebAssembly without project, network or worker access. "
+        "Give source text that imports shot from \"../src\", or a project film. Save its files in a new directory.",
+        {"source": string("Complete Goose film source", 200000), "film": path, "settings": settings,
+         "mode": {**string("still returns the PNG"), "enum": ["still", "model", "animation", "lint", "params"]},
+         "frame": index, "end": index, "size": array(number(1, 1024, True), 2, 2),
+         "inputs": array(string("Project-relative path the film may read"), 32), "output": output}, ["output"])
     manifest = string("Project-relative manifest JSON")
     selection = {"manifest": manifest, "only": array(string("Asset ID"), 128)}
     asset = {"type": "object", "additionalProperties": False, "required": ["id", "film", "kind", "output"],

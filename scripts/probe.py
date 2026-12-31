@@ -10,6 +10,8 @@ import shutil
 import subprocess as sp
 import sys
 
+import sandbox
+
 ROOT = Path(__file__).resolve().parents[1]
 PINS = dict(re.findall(r"^install_tool (\S+) (v\S+) ", (ROOT / "scripts/setup").read_text(), re.M))
 BIN = ROOT / ".tools"
@@ -118,6 +120,7 @@ def probe(devices=False):
         if not tool["runnable"]:
             action = "Check " + tool["override"] if tool["override"] else "Run ./goose-shot setup"
             problems.append(f"{action} to make {name} available.")
+    sandboxed = sandbox.requirements() if system == "Linux" else ["The sandbox needs Linux."]
     host = {"system": system, "arch": arch, "cpu_floor": "x86-64-v2", "missing_cpu_flags": missing,
             "libc": libc, "libc_version": version, "minimum_glibc": "2.38", "python": platform.python_version()}
     return {"version": 1, "goose_shot": (ROOT / "VERSION").read_text().strip(),
@@ -131,7 +134,8 @@ def probe(devices=False):
                                          "assets", "compare", "direction", "match", "visibility", "contacts"]
                                         + [name for name in ("library", "recipes")
                                            if (ROOT / "scripts" / (name + ".py")).is_file()],
-                             "mcp": {"transport": "stdio", "source_edits_by_default": False},
+                             "mcp": {"transport": "stdio", "source_edits_by_default": False, "sandbox_tool": True},
+                             "sandbox": {"ready": not sandboxed, "problems": sandboxed},
                              "cpu_targets": list(TARGETS), "max_jobs": 64, "max_matte_pairs": 8},
             "missing_example_inputs": [e for e in map(example, sorted(RUNTIME)) if e["missing"]]}
 

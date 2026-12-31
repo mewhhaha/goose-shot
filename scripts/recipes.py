@@ -21,6 +21,14 @@ RECIPES = [
            "Look for ready=true, example input paths and the Material fields.",
            "Read problems. Run ./goose-shot setup for missing compilers. Use new --with-assets for missing example data.",
            ["README.md", "docs/catalog.md"]),
+    recipe("run-untrusted", "Run a film from an untrusted source in isolation",
+           "sandbox untrusted unsafe download wasm webassembly isolate security review", [
+               "sandbox --check --json",
+               "sandbox films/download.goose --out build/untrusted --json -- --at f12 --draft --still still.png",
+           ],
+           "Look for ok=true and open build/untrusted/still.png. The film saw no project files, network or workers.",
+           "Install bubblewrap if the check lists it. Name each runtime input or local package with --with PATH.",
+           ["docs/sandbox.md", "docs/mcp.md"]),
     recipe("first-film", "Start a new film and render a contact sheet",
            "create scaffold project first frame still atlas preview draft beginner", [
                "new films/first.goose orbit --with-assets",

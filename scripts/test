@@ -86,6 +86,7 @@ python3 tests/workspaces.py
 python3 tests/decal_export.py
 python3 tests/shader_export.py
 python3 tests/screen_export.py
+python3 tests/sandbox.py
 python3 tests/mcp_session.py
 python3 tests/sprite_export.py
 python3 tests/ring_export.py
