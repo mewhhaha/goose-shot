@@ -1,6 +1,6 @@
 # Goose Shot
 
-> A code-first 3D film and game asset pipeline in Goose. The local launcher compiles films with goose-to-wasm and wtime. Use Goose Shot 0.3.0 or a current checkout for these agent tools.
+> A code-first 3D film and game asset pipeline in Goose. The local launcher compiles films with goose-to-wasm and wtime. Use Goose Shot 0.3.1 or a current checkout for these agent tools.
 
 ## Start here
 
