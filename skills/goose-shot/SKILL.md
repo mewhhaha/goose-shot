@@ -68,7 +68,8 @@ and read the closest working example.
 
 - For a [quadruped](../../docs/footfall.md), run `recipes animate-quadruped`.
   For a [gallop](../../docs/gallop.md) set the lead with `gait::gallop` and
-  seek with `gait::run`. Fit the standing mesh with `weights::quadruped`,
+  seek with `gait::run`. Choose a [paw profile](../../docs/quad.md#choose-a-paw-profile)
+  before fitting custom proportions. Fit the standing mesh with `weights::quadruped`,
   apply the gait, then call `gait::absorb` once. Tune a galloping skin with
   [`weights::StrideFit`](../../docs/quad_weights.md#adjust-a-running-skin-to-the-mesh)
   if the inner legs pull on the torso. In Footfall use `gait=3`

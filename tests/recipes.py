@@ -66,10 +66,12 @@ def discovery(tmp):
                        ("automatic skin weights", "pose-biped"),
                        ("muscle strength", "catch-impact"), ("arm impulse", "catch-impact"),
                        ("quadruped", "animate-quadruped"), ("four legged", "animate-quadruped"),
+                       ("feline paw profile", "animate-quadruped"),
                        ("optical flow", "trace-video"), ("horse trot", "animate-quadruped"), ("dog gallop", "animate-quadruped")]:
         assert json.loads(run(tmp, "recipes", query, "--json"))[0] == tasks[key]
     for query, key in [("biped", "body::build"), ("foot lock", "body::reach"),
                        ("automatic skin weights", "weights::biped"),
+                       ("quad::PawProfile", "quad::PawProfile"), ("quad::feline", "quad::feline"),
                        ("skinned mesh", "rig::attach"), ("muscle impact", "body::sample"),
                        ("rig/catch", "body::sample")]:
         matches = json.loads(run(tmp, "catalog", query, "--json"))

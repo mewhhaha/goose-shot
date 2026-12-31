@@ -101,7 +101,7 @@ MODULES = {
     "body_guard": ("body", "Ball Clearance avoid"),
     "body": ("body", "Shape adult Ids names labels build Flex Reach reach Motor Impact hit Sample sample drive"),
     "body_cone": ("body", "Cone ConeResult constrain"),
-    "quad": ("quad", "Leg Shape cat dog horse Limb Ids labels neutral Result build plant plant_coupled"),
+    "quad": ("quad", "Leg PawProfile Shape feline cat dog horse Limb Ids labels neutral Result build plant plant_coupled"),
     "action": ("actions", "Channel Track Clip Pose add sample crossfade overlay additive apply"),
     "bvh": ("bvh", "Channel Joint Space Take Diagnostic parse load"),
     "importers": ("readers", "Reader Settings File Result check option dependency load_scene load_mesh"),
@@ -207,6 +207,9 @@ HINTS = {
     "save_linear": "Write linear RGB to OpenEXR or PFM.",
     "quad::build": "Build a 25-joint quadruped skeleton in its standing bind pose. "
                    "Start from a measured cat, dog or horse with planted paws or hooves.",
+    "quad::PawProfile": "Choose feline or canine motion for a pawed rig. Auto infers the profile "
+                         "from relative forefoot length. Hooves always use horse motion.",
+    "quad::feline": "Check whether a shape uses feline gait and impact settings.",
     "quad::plant": "Place one quadruped foot at a world-space target and orientation. "
                    "Solve three fixed links with coupled elbow/carpus or stifle/hock limits.",
     "quad::plant_coupled": "Override the ankle coupling ratio for a single IK solve. "

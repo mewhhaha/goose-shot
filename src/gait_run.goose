@@ -30,7 +30,7 @@ fn toe_edge(shape: quad::Shape, i: i64, positions: const float3[:]) -> f32 {
 // leads at the two girdles. A galloping horse uses the same side.
 fn gallop(shape: quad::Shape, lead_left: bool = false) -> Run {
     let h = shape.fore.height;
-    let cat = shape.fore.distal < h*0.19;
+    let cat = quad::feline(shape);
     var run = if shape.hoof {
         Run { h*4.10,0.45*sqrt(h/1.40),[0.29,0.49,0,0.175],[0.259,0.26,0.27,0.259],0.044 }
     } else if cat {
@@ -106,7 +106,8 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     let leading = r.phases[i] > r.phases[if i%2 == 0 { i+1 } else { i-1 }];
     let bias: f32 = if leading { 0.035 } else { -0.035 };
     let side: f32 = if i%2 == 0 { 1 } else { -1 };
-    let dog = !shape.hoof && shape.fore.distal >= h*0.19;
+    let cat = quad::feline(shape);
+    let dog = !shape.hoof && !cat;
     // In a deep gather the paws pass each other. Keep each track at a
     // fixed lateral offset through support, including the first catch.
     let track = if !dog { 0.0 } else if fore { -0.058 } else { 0.139 };
@@ -158,7 +159,6 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
         f.cushion = cushion;
         return f;
     }
-    let cat = !dog && !shape.hoof;
     var stroke = stroke(fore,shape.hoof,u,0.5*r.stride*duty/h,r.stride*(1-duty)/h,cat);
     if dog {
         // Lift the wrist or hock promptly after release. Ease away from
@@ -228,7 +228,7 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
 fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, report: Report) {
     let h = shape.fore.height;
     let hoof = shape.hoof;
-    let cat = shape.fore.distal < h*0.19 && !hoof;
+    let cat = quad::feline(shape);
     let theta = TAU*(report.cycle-floor(report.cycle));
     let fore = report.feet[0].load-report.feet[1].load;
     let hind = report.feet[2].load-report.feet[3].load;
