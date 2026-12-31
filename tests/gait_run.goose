@@ -56,6 +56,17 @@ fn stride(shape: quad::Shape, kind: i64, left: bool) {
             }
             if i < 2 { front = max(front,toe.z); } else { back = min(back,toe.z); }
         }
+        if kind == 1 {
+            let root = actor.joints[ids.tail[0]].world.translation;
+            let tip = actor.joints[ids.tail[3]].world.translation;
+            assert(root.y > tip.y && tip.y > shape.origin.y+0.25*h);
+            assert(root.z-tip.z > 0.68*h);
+            for joint in ids.tail {
+                let j = actor.joints[joint];
+                let parent = actor.joints[j.parent].world.translation;
+                assert(abs(distance(parent,j.world.translation)-length(j.bind.translation)) < 1e-5*h);
+            }
+        }
         for joint,i in actor.joints {
             let p = joint.world.translation;
             if step > 0 { jump = max(jump,distance(old[i],p)); }

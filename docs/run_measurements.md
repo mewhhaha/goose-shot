@@ -53,6 +53,7 @@ The shape profile takes the median at each phase over complete strides.
 | `withers_m` | The height H of the upper shoulder contour, measured above the chest during fore support. |
 | `span`, `crossover` | Side-view separation between the outermost toes and the signed distance from the rearmost fore toe to the foremost hind toe. Positive crossover means a hind toe has passed a fore toe. Both are in H. |
 | `arch`, `clearance` | Mid-back rise above the tail-root to withers chord and the height of the lowest foot vertex, in H. |
+| `tail_drop`, `tail_reach` | Vertical drop and backward reach from the visible rump to the centre of the cat's tail tip, in H. |
 | `comparison` | The reference image, nearest exported key, observed value, measured value and signed difference in H. |
 
 The checker composes the exported joint transforms, compares the 25 skin
@@ -199,10 +200,12 @@ values. The source measurements are approximate.
 | Dog | Arch | 209 | 16 | 0.080 | 0.092 | +0.012 |
 | Dog | Crossover | 209 | 16 | 1.120 | 0.872 | −0.248 |
 | Dog | Crossover | 214 | 17 | 0.820 | 0.642 | −0.178 |
-| Cat | Span | 1597 | 9 | 2.701 | 2.643 | −0.059 |
-| Cat | Arch | 1597 | 9 | 0.034 | −0.006 | −0.040 |
+| Cat | Span | 1597 | 9 | 2.701 | 2.642 | −0.059 |
+| Cat | Arch | 1597 | 9 | 0.034 | 0.046 | +0.012 |
+| Cat | Tail drop | 1597 | 9 | 0.575 | 0.643 | +0.068 |
 | Cat | Span | 1629 | 16 | 0.356 | 0.276 | −0.080 |
-| Cat | Arch | 1629 | 16 | 0.121 | 0.143 | +0.022 |
+| Cat | Arch | 1629 | 16 | 0.121 | 0.127 | +0.006 |
+| Cat | Tail drop | 1629 | 16 | 0.529 | 0.480 | −0.049 |
 | Horse | Span | 9 | 11 | 2.200 | 2.019 | −0.181 |
 | Horse | Span | 0 | 22 | 0.560 | 0.513 | −0.047 |
 | Horse | Clearance | 0 | 22 | 0.220 | 0.098 | −0.122 |
@@ -216,8 +219,8 @@ turn, camera angle and changing shoulder height. The crossover difference
 exceeds that estimate.
 
 **Cat.** The browser matches the recording's left lead and measures
-2.642 H between the toes at key 9. The right lead in the table gives
-2.643 H. Both gather more tightly than the cat in the footage.
+2.643 H between the toes at key 9. The right lead in the table gives
+2.642 H. Both gather more tightly than the cat in the footage.
 In the 480 × 360 source, H is
 about 87 pixels. Changing a contour pick by 3–5 pixels shifts the back
 rise by roughly 0.04–0.06 H. The clearest signal is the increase in arch
@@ -241,6 +244,40 @@ average is closer to 54 intervals, or 0.45 seconds at 120 Hz.
 
 These silhouette estimates describe the recorded poses. Only the contact,
 timing and motion checks determine the command's exit status.
+
+## Trace the cat in 26 images
+
+Run the [cat comparison](../tests/cat9.py) on the left-lead clip above.
+Use `--json` to see which key matches each image.
+
+```sh
+python3 tests/cat9.py build/cat-run.glb
+```
+
+The [pixel coordinates](../tests/fixtures/cat9.csv) use the upper left
+of each 480 × 360 LaSOT image as the origin. Read right and down as
+positive. H is 87 pixels, the median of 11 shoulder heights during fore
+support. Compare images through 1569 with the [additional stride](#check-an-earlier-stride-in-each-recording)
+and later images with the 79-image clock. Each observation uses the
+nearest sampled key.
+
+The tail starts at the back outline above the root. Measure down and
+back to the centre of the dark tip. On the rig, use the centre of the
+last rounded end in the tail profile, transformed by the final joint.
+The tip falls below the rump in all 26 views. Picking the two endpoints
+in the grass introduces roughly ±0.09–0.12 H of error. Camera angle and
+the changing scale of the cat introduce further uncertainty.
+
+| Measurement | Images | Mean absolute difference in H | Largest in H |
+| --- | ---: | ---: | ---: |
+| Tail drop | 26 | 0.1006 | 0.2879 |
+| Tail reach | 26 | 0.1208 | 0.3588 |
+| Back rise | 24 | 0.0134 | 0.0533 |
+| Toe span | 24 | 0.1460 | 0.4156 |
+
+The tail and back curves were fitted using these views. Toe span varies
+more, particularly as the legs cross at image 1543. The two images with
+missing toe and back landmarks contribute only to the tail measurements.
 
 ## Try a negative control
 
@@ -361,8 +398,8 @@ both endpoint keys.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Dog | 60 | −0.00012 | 0.00072 | −7.339 | 2.724 |
 | Dog | 480 | −0.00018 | 0.00096 | −0.141 | 0.082 |
-| Cat | 60 | −0.00013 | 0.00024 | −2.497 | 1.188 |
-| Cat | 480 | −0.00015 | 0.00039 | −0.043 | 0.019 |
+| Cat | 60 | −0.00013 | 0.00036 | −2.533 | 1.201 |
+| Cat | 480 | −0.00015 | 0.00037 | −0.044 | 0.019 |
 | Horse | 60 | −0.00049 | 0.00096 | −9.383 | 2.627 |
 | Horse | 480 | −0.00073 | 0.00146 | −0.276 | 0.171 |
 

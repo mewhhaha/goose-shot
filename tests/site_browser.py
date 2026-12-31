@@ -340,7 +340,10 @@ def footfall(browser, url):
         assert page.locator("#tracks .baked").count() >= 4
         assert f"--set gait={gait}" in page.inner_text("#command")
     page.click('[data-study="1"]')
-    assert page.locator("#results tr").count() == 4
+    assert page.locator("#results tr").count() == 6
+    page.get_by_role("button", name="View cat frame 9 for Tail drop").click()
+    assert page.inner_text("#recorded") == "Observed 0.575 H" and page.inner_text("#skin") == "Rig 0.643 H"
+    assert page.url.endswith("#cat-1597-tail_drop") and page.is_visible("#marks")
     page.get_by_role("button", name="View cat frame 16 for Toe span").click()
     assert page.inner_text("#key") == "f16" and page.inner_text("#contact-state") == "Flight"
     assert page.get_attribute("#stride", "aria-pressed") == page.get_attribute("#side", "aria-pressed") == "true"
@@ -418,7 +421,7 @@ def footfall(browser, url):
         assert page.inner_text("#skin") == "Rig 0.872 H"
     page.click("#clear")
     assert page.is_visible("#orbit") and page.is_hidden("#marks") and "#" not in page.url
-    page.route("**/site/footfall.wasm", lambda route: route.abort(), times=1)
+    page.route("**/site/footfall.wasm*", lambda route: route.abort(), times=1)
     page.reload()
     page.locator("#status", has_text="couldn’t start").wait_for()
     assert page.is_visible("#fallback a[download]") and not page.is_visible("#bake")
