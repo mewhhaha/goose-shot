@@ -359,4 +359,16 @@ can show the base asset without those behaviors.
 Bloodshot’s GPU backends, full OpenPBR material set, 2D editor and audio
 tools are outside this release.
 
+## Inspirations
+
+- [Bloodshot](https://github.com/anomalyco/bloodshot) gave Goose Shot its
+  code-first workflow and the Celadon cup study. It is also the renderer
+  in our [benchmarks](bench/README.md).
+- [Bloodlathe](https://github.com/Sstobo/bloodlathe) turns drawings of a
+  character into a model. It inspired the carving tool now in development,
+  which is our own implementation in Goose.
+- [Blender](https://www.blender.org) is where the [Breakwater](docs/breakwater.md)
+  camera move starts. Our [engine checks](docs/engine_checks.md) also import
+  models, rigs and render layers into it to test them.
+
 [MIT license](LICENSE) · [Attribution](NOTICE)
