@@ -114,7 +114,7 @@ MODULES = {
     "quad_weights": ("quad_weights", "StrideFit quadruped"),
     "skin_bind": ("skin", "Paint Settings Status Report Basis Pin Binding bind bytes"),
     "skin": ("skin", "Driver Change Target response sculpt deform"),
-    "gait": ("gait", "Motion Foot Report walk trot pose transition swing_leg"),
+    "gait": ("gait", "Motion Foot Report walk trot pose transition fit_coupling swing_leg"),
     "gait_run": ("gallop", "Run gallop run toe_edge"),
     "gait_impact": ("gait", "Effort Reaction absorb"),
     "arm_limb": ("skin", "Layout elbow_v limb crease padding cover"),
@@ -209,7 +209,8 @@ HINTS = {
     "quad::plant": "Place one quadruped foot at a world-space target and orientation. "
                    "Solve three fixed links with coupled elbow/carpus or stifle/hock limits.",
     "quad::plant_coupled": "Override the ankle coupling ratio for a single IK solve. "
-                           "Ratios up to 2 allow the carpus to fold further than the elbow.",
+                           "Ratios range from -1 to 2. Negative ratios require a negative min_ankle.",
+    "gait::fit_coupling": "Fit a requested wrist or hock ratio to the limb's flexion and extension limits.",
     "gait::toe_edge": "Measure one rigid hoof in the bind pose to set the toe pivot for gallop breakover.",
     "gait::swing_leg": "Read the carpus or hock coupling for a foot during gallop recovery. "
                        "Pass its ratio to quad::plant_coupled after moving the body.",

@@ -164,6 +164,90 @@ fn late_hit() {
     }
 }
 
+fn profile_limits() {
+    var leg = quad::cat().fore;
+    leg.min_ankle = -1.23;
+    assert(gait::fit_coupling(leg,-0.5) == -0.5);
+    leg.min_ankle = 0;
+    assert(gait::fit_coupling(leg,-0.5) == 0);
+    leg.min_ankle = -1e-12;
+    let tiny = gait::fit_coupling(leg,-1);
+    assert(tiny <= 0 && quad::valid_coupling(leg,tiny));
+    leg.min_ankle = -0.003;
+    let slight = gait::fit_coupling(leg,-1);
+    assert(quad::valid_coupling(leg,slight) && abs(slight-leg.min_ankle/leg.min_flex) < 1e-6);
+    leg.min_ankle = -2;
+    leg.min_flex = 1.65;
+    let outer = gait::fit_coupling(leg,-1);
+    assert(quad::valid_coupling(leg,outer) && abs(outer-(1-PI/leg.min_flex)) < 1e-6);
+    leg.min_ankle = 0.1;
+    leg.max_ankle = 0.6;
+    assert(quad::valid_leg(leg));
+    let low = gait::fit_coupling(leg,-1);
+    let high = gait::fit_coupling(leg,2);
+    assert(quad::valid_coupling(leg,low) && abs(low-leg.min_ankle/leg.max_flex) < 1e-6);
+    assert(quad::valid_coupling(leg,high) && abs(high-leg.max_ankle/leg.min_flex) < 1e-6);
+}
+
+fn coupling() {
+    var shape = quad::cat();
+    shape.fore.min_ankle = -1.23;
+    var s = rig::Skeleton {};
+    let ids,error = quad::build(s,shape);
+    assert(error == "");
+    // Seat a loaded wrist in extension without relying on one film's
+    // phase schedule or the built-in gallop's profile.
+    let walk = gait::walk(shape);
+    let t = walk.period*(walk.phases[0]+0.2*walk.duty);
+    var pose = gait::pose(s,ids,shape,t,walk);
+    assert(pose.message == "" && !pose.limited);
+    pose.feet[0].coupling = -0.5;
+    let f = pose.feet[0];
+    let extension = quad::plant_coupled(s,ids,shape,0,f.target,f.rotation,f.coupling);
+    assert(f.planted && extension.message == "" && !extension.limited);
+    pose.feet[0].residual = extension.residual;
+    var before: rig::Joint[>..] = [];
+    before.append(s.joints);
+    let hit = gait::Effort { impact:0.6,hit_time:t-0.05 };
+    let nan = binary::f32_of_bits(0x7fc00000);
+    let inf = binary::f32_of_bits(0x7f800000);
+    // A forged ratio can be legal for this leg yet stale for this pose.
+    // Reject it before an idle return and before a loaded replant.
+    for effort in [gait::Effort {},hit] {
+        for ratio in [nan,inf,-inf,-3.01,-1.1,2.1,0,0.2,gait::AUTO_COUPLING] {
+            var stale = pose;
+            stale.feet[0].coupling = ratio;
+            assert(gait::absorb(s,ids,shape,stale,t,effort).message != "" && s.joints == before);
+        }
+        var last = pose;
+        last.feet[3].coupling = -0.01;
+        assert(gait::absorb(s,ids,shape,last,t,effort).message != "" && s.joints == before);
+    }
+    // A different bend can reach the same world pose at the paw.
+    let other = quad::plant_coupled(s,ids,shape,0,f.target,f.rotation,0.3);
+    assert(other.message == "" && !other.limited && s.joints != before);
+    var changed: rig::Joint[>..] = [];
+    changed.append(s.joints);
+    assert(gait::absorb(s,ids,shape,pose,t,hit).message != "" && s.joints == changed);
+
+    s.joints.clear();
+    s.joints.append(before);
+    let limb = ids.legs[0];
+    for id in [limb.bend,limb.ankle] { s.joints[id].delta.rotation = -s.joints[id].delta.rotation; }
+    rig::evaluate(s);
+    assert(gait::absorb(s,ids,shape,pose,t).message == "");
+    let result = gait::absorb(s,ids,shape,pose,t,hit);
+    assert(result.message == "" && result.angle > 0 && result.feet[0].coupling == f.coupling);
+    let knee = s.joints[limb.bend];
+    let heel = s.joints[limb.ankle];
+    let q = rig::combine(knee.bind,knee.delta).rotation;
+    let r = rig::combine(heel.bind,heel.delta).rotation;
+    let flex = -2*trig::atan2(q.x,q.w);
+    let ankle = 2*trig::atan2(r.x,r.w);
+    assert(flex > 0 && ankle < 0 && abs(ankle-flex*f.coupling) < 1e-5);
+    assert(distance(s.joints[limb.foot].world.translation,f.target) < 1e-5*shape.fore.height);
+}
+
 fn invalid() {
     var s = rig::Skeleton {};
     let shape = quad::dog();
@@ -183,6 +267,9 @@ fn invalid() {
     assert(gait::absorb(s,ids,shape,pose,nan,e).message != "" && before == s.joints);
     assert(gait::absorb(s,ids,quad::horse(),pose,1.6,e).message != "" && before == s.joints);
     var stale = pose;
+    stale.feet[0].fold = 1;
+    assert(gait::absorb(s,ids,shape,stale,1.6).message != "" && before == s.joints);
+    stale = pose;
     stale.feet[3].target.x += 0.01;
     assert(gait::absorb(s,ids,shape,stale,1.6,e).message != "" && before == s.joints);
     // The final chain rejects an altered rigid link. Earlier replants
@@ -197,6 +284,8 @@ fn invalid() {
 }
 
 fn main() {
+    profile_limits();
+    coupling();
     control();
     late_hit();
     invalid();

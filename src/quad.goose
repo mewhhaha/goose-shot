@@ -9,9 +9,9 @@ import .scene_skin;
 // pivot lies sole metres above the floor, advance metres ahead of the root.
 struct Leg {
     height: f32, width: f32, upper: f32, lower: f32, distal: f32, sole: f32, advance: f32,
-    ratio: f32, // ankle flexion per radian of elbow or stifle flexion
+    ratio: f32, // bind ankle flexion per radian of elbow or stifle flexion
     min_flex: f32 = 0.08, max_flex: f32 = 2.45,
-    min_ankle: f32 = 0, max_ankle: f32 = 2.10,
+    min_ankle: f32 = 0, max_ankle: f32 = 2.10, // a negative minimum permits extension
 }
 
 struct Shape {
@@ -97,8 +97,8 @@ fn valid_leg(leg: Leg) -> bool {
     leg.sole >= 0 && leg.sole < leg.height && is_finite(leg.advance) &&
     leg.ratio >= 0 && leg.ratio <= 1 &&
     leg.min_flex >= 0 && leg.min_flex <= leg.max_flex && leg.max_flex < PI &&
-    leg.min_ankle >= 0 && leg.min_ankle <= leg.max_ankle && leg.max_ankle < PI &&
-    leg.min_flex*leg.ratio <= leg.max_ankle && leg.max_flex*leg.ratio >= leg.min_ankle
+    leg.min_ankle > -PI && leg.min_ankle <= leg.max_ankle && leg.max_ankle < PI &&
+    valid_coupling(leg,leg.ratio)
 }
 
 fn valid_shape(shape: const Shape&) -> bool {
@@ -111,9 +111,42 @@ fn valid_shape(shape: const Shape&) -> bool {
     true
 }
 
-// Resolve the redundant hinge by coupling ankle bend to elbow or stifle
-// flexion in the opposite direction. All three pairwise link angles grow
-// monotonically in [0,pi), so the end distance decreases monotonically.
+// The three pairwise angles are flex, abs(ratio)*flex and
+// abs(1-ratio)*flex. The squared radius is a constant plus a positive
+// multiple of each cosine. It decreases while all angles stay in [0,pi].
+// For extension, the outer links reach pi first. Stop there even
+// if both hinges individually allow more travel.
+fn flex_limits(leg: const Leg&, ratio: f32) -> f64, f64 {
+    var lo: f64 = leg.min_flex;
+    var hi: f64 = leg.max_flex;
+    if ratio > 0 {
+        lo = max(lo,(leg.min_ankle as f64)/ratio);
+        hi = min(hi,(leg.max_ankle as f64)/ratio);
+    } else if ratio < 0 {
+        lo = max(lo,(leg.max_ankle as f64)/ratio);
+        hi = min(hi,min((leg.min_ankle as f64)/ratio,PI/(1.0-(ratio as f64))));
+    }
+    if lo > hi {
+        // A stop authored as flex*ratio is rounded to f32. Dividing
+        // it in f64 can miss a shared endpoint. Check the actual angle
+        // applied by plant_coupled without widening either limit.
+        let stop = if lo > leg.max_flex { leg.max_flex } else { leg.min_flex };
+        let ankle = stop*ratio;
+        if ankle >= leg.min_ankle && ankle <= leg.max_ankle &&
+           abs((1.0-(ratio as f64))*stop) <= PI {
+            return stop,stop;
+        }
+    }
+    return lo,hi;
+}
+
+fn valid_coupling(leg: const Leg&, ratio: f32) -> bool {
+    if !(ratio >= -1 && ratio <= 2) || (ratio < 0 && leg.min_ankle >= 0) { return false; }
+    if ratio == 0 { return leg.min_ankle <= 0 && leg.max_ankle >= 0; }
+    let lo,hi = flex_limits(leg,ratio);
+    lo <= hi
+}
+
 fn offset(leg: const Leg&, flex: f64) -> f64, f64 {
     let last = flex*(1-(leg.ratio as f64));
     let along = leg.upper+leg.lower*trig::cos(flex)+leg.distal*trig::cos(last);
@@ -122,12 +155,9 @@ fn offset(leg: const Leg&, flex: f64) -> f64, f64 {
 }
 
 fn angles(leg: const Leg&, distance2: f64) -> f32, f32 {
-    var lo: f64 = leg.min_flex;
-    var hi: f64 = leg.max_flex;
-    if leg.ratio > 0 {
-        lo = max(lo,(leg.min_ankle as f64)/leg.ratio);
-        hi = min(hi,(leg.max_ankle as f64)/leg.ratio);
-    }
+    let lower,upper = flex_limits(leg,leg.ratio);
+    var lo = lower;
+    var hi = upper;
     for step in 30 {
         let angle = (lo+hi)*0.5;
         let y,z = offset(leg,angle);
@@ -223,10 +253,9 @@ fn plant(s: rig::Skeleton&, ids: Ids, shape: Shape, index: i64, goal: float3,
     plant_coupled(s,ids,shape,index,goal,rotation,leg.ratio)
 }
 
-// Keep the bind ratio in [0,1]. During swing the ankle may bend more
-// than the elbow. For ratios in [0,2] the outer links' relative angle
-// abs(1-ratio)*flex never exceeds flex. Both constrained angles stay
-// below pi, so the same monotone distance solve applies.
+// The bind ratio stays in [0,1]. During motion the ankle may bend
+// further than the elbow or stifle (up to 2), or extend under load
+// (down to -1) on an animal with a negative min_ankle.
 fn plant_coupled(s: rig::Skeleton&, ids: Ids, shape: Shape, index: i64, goal: float3,
                  rotation: floatq, ratio: f32) -> Result {
     if index < 0 || index >= 4 || ids != (Ids {}) || s.joints.len < 25 ||
@@ -235,8 +264,7 @@ fn plant_coupled(s: rig::Skeleton&, ids: Ids, shape: Shape, index: i64, goal: fl
     }
     let limb = ids.legs[index];
     var leg = if index < 2 { shape.fore } else { shape.hind };
-    if !(ratio >= 0 && ratio <= 2 && leg.min_flex*ratio <= leg.max_ankle &&
-         leg.max_flex*ratio >= leg.min_ankle) {
+    if !valid_coupling(leg,ratio) {
         return Result { "invalid quadruped ankle coupling" };
     }
     leg.ratio = ratio;
