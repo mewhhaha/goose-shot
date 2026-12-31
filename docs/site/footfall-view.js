@@ -105,7 +105,11 @@ export function viewport(canvas, overlay, models) {
     const tall = !running && animal === 1;
     const y = h*(tall ? 1.13 : running ? .862 : .925);
     const width = size*(running ? 4.53 : 4.27);
-    const height = size*((tall ? 2.92 : 2.59) + .78*Math.sin(pitch)*Math.abs(Math.cos(yaw)));
+    const endOn = Math.sin(pitch)*Math.abs(Math.cos(yaw));
+    // At a steep angle the cat’s outstretched tail projects above the
+    // head. Leave the starting camera and the side elevation unchanged.
+    const extra = running && animal === 1 ? 3*Math.max(0, endOn - .04) : 0;
+    const height = size*((tall ? 2.92 : 2.59) + .78*endOn + extra);
     const view = render(model, {yaw, pitch, width, height, y, z: travel, units, feet: floor});
     overlay.hidden = !rig;
     if (rig && view) skeleton(overlay, model, view, contacts, activation);
