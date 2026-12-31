@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 
+from cat9 import compare, summary
 from cli import run
 from export_animation import unpack
 from run_export import measure
@@ -73,6 +74,15 @@ def check(tmp):
     report = json.loads(subprocess.check_output([*cmd, "--lead-left"]))
     assert report["feet"]["HindL"]["land"]["key"] == 0
     assert report["comparison"] and report["period_frames"] == len(report["cycle"]) == 18
+    # Guard the fitted take. These are regressions for this particular
+    # recording and coat, not biological limits on other cats.
+    limits = {"tail_drop": (26, .12), "tail_reach": (26, .15), "arch": (24, .02), "span": (24, .16)}
+    measurements = compare(report)
+    assert len(measurements) == 100
+    for field, count, mean, largest in summary(measurements):
+        n, threshold = limits[field]
+        assert count == n and mean < threshold, (field, mean, largest)
+    assert all(r["tail_drop"] > 0 for r in report["cycle"])
     wrong = subprocess.run(cmd, capture_output=True, text=True)
     assert wrong.returncode == 1 and "differs by" in wrong.stderr and not wrong.stdout
 

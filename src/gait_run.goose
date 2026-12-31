@@ -18,7 +18,7 @@ fn gallop(shape: quad::Shape, lead_left: bool = false) -> Run {
     var run = if shape.hoof {
         Run { h*4.10,0.45*sqrt(h/1.40),[0.29,0.49,0,0.175],[0.259,0.26,0.27,0.259],0.044 }
     } else if cat {
-        Run { h*4.05,0.30*sqrt(h/0.25),[0.392,0.608,0.139,0],[0.253,0.241,0.253,0.266],0.214 }
+        Run { h*4.05,0.30*sqrt(h/0.25),[0.392,0.608,0.139,0],[0.253,0.241,0.253,0.266],0.19 }
     } else {
         Run { h*4.32,0.30*sqrt(h/0.55),[0.481,0.620,0.165,0],[0.215,0.228,0.241,0.266],0.183 }
     };
@@ -129,7 +129,8 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
     let wave = trig::sin(theta+0.83);
     // The spine rounds as the hind feet pass the forefeet. Opposing
     // rotations on its two links preserve both measured bone lengths.
-    let bow = r.flex*(0.39+0.61*tuck);
+    // The cat still has a shallow arch at full reach.
+    let bow = r.flex*(if cat { 0.63+0.37*tuck } else { 0.39+0.61*tuck });
     let pitch = if hoof { -0.052*wave } else { -0.132*wave };
     let rise = if hoof { -0.051+0.047*trig::cos(theta+0.81) }
                else { -0.099+0.037*trig::cos(2*theta+0.94) };
@@ -158,11 +159,16 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
     let head = attitude(0.012*hind,0.051*trig::sin(theta-0.72),0.008*hind);
     s.joints[ids.neck].delta.rotation = mul(conjugate(chest),neck);
     s.joints[ids.head].delta.rotation = mul(conjugate(neck),head);
-    let trail: f32[4] = if hoof { [0.2,0.56,0.42,0.18] } else if cat { [-0.39,-0.56,-0.42,-0.50] }
+    // A running cat carries the tail behind and below its hips.
+    // Unroll the upright bind curl, dropping the tip as the forepaws
+    // catch the body and lifting it on the next hind push.
+    let trail: f32[4] = if hoof { [0.2,0.56,0.42,0.18] } else if cat { [-0.52,-1.04,-1.044,-0.69] }
                          else { [0.14,0.126,0.089,0.056] };
+    let bend: f32[4] = [0.026,0.098,0.161,0.174];
     for joint,i in ids.tail {
         let lag = theta-0.63*i;
-        let turn = attitude(0.041*trig::sin(lag),trail[i]+0.087*trig::sin(lag-0.75),0);
+        let wave = if cat { bend[i]*trig::cos(theta-0.16-0.29*i) } else { 0.087*trig::sin(lag-0.75) };
+        let turn = attitude(0.041*trig::sin(lag),trail[i]+wave,0);
         s.joints[joint].delta.rotation = if i == 0 { mul(conjugate(pelvis),turn) } else { turn };
     }
     rig::evaluate(s);

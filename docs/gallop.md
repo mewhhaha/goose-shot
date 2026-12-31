@@ -125,7 +125,9 @@ That gap is about 22% of a stride, compared with 14% for the dog.
 Grass, a moving camera and the occluded far hind paw make estimates
 uncertain by 2–4 images. Fore catch and the last hind release are close
 enough that a short flight or overlap cannot be resolved. The preset
-uses a direct handoff.
+uses a direct handoff. The back keeps a shallow arch at full reach.
+The tip of the tail trails below the hips and rises as the legs gather.
+See the [26 measured poses](run_measurements.md#trace-the-cat-in-26-images).
 
 The source JPEGs have no acquisition timestamps. The 0.30 s period is
 an animation choice. An independent historical sequence of a running

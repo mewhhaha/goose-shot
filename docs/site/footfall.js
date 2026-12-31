@@ -1,7 +1,7 @@
-import {clipName, command, csv, defaults, fps, last, loadRig, samples} from "./footfall-model.js";
-import {chart, comparison, contactState, fields as labels, references} from "./footfall-study.js?v=2";
-import {annotate, measure} from "./footfall-marks.js";
-import {viewport} from "./footfall-view.js?v=2";
+import {clipName, command, csv, defaults, fps, last, loadRig, samples} from "./footfall-model.js?v=3";
+import {chart, comparison, contactState, fields as labels, references} from "./footfall-study.js?v=3";
+import {annotate, measure} from "./footfall-marks.js?v=3";
+import {viewport} from "./footfall-view.js?v=3";
 
 const el = id => document.getElementById(id);
 const surface = el("surface");

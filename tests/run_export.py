@@ -42,7 +42,9 @@ SHAPES = {
     "dog": [(168, "span", 2.96), (176, "arch", -.018), (209, "arch", .080),
             (209, "crossover", 1.12), (214, "crossover", .82)],
     "cat": [(1597, "span", 235/87), (1597, "arch", 2.94/87),
-            (1629, "span", 31/87), (1629, "arch", 10.50/87)],
+            (1597, "tail_drop", 50/87),
+            (1629, "span", 31/87), (1629, "arch", 10.50/87),
+            (1629, "tail_drop", 46/87)],
     "horse": [(9, "span", 2.20), (0, "span", .56), (0, "clearance", .22)],
 }
 
@@ -137,7 +139,12 @@ def decode(path):
         bones = [world(i) for i in joints]
         for name, m in zip(names, bones):
             require(math.dist(m, world(named[name])) < 2e-5, f"{name} socket drift at f{k}")
-        return [compose(m, b) for m, b in zip(bones, bind)], dict(zip(names, map(position, bones)))
+        points = dict(zip(names, map(position, bones)))
+        # The tabby's terminal fur cap is centred on the last point of
+        # the sweep in studies/footfall.goose, in TailTip's local space.
+        tip = bones[names.index("TailTip")]
+        points["CatCap"] = tuple(component(tip, (0, .079*h, .15*h), i) for i in (0, 4, 8))
+        return [compose(m, b) for m, b in zip(bones, bind)], points
 
     chest = bind[names.index("Chest")]
     require(chest[4:7] == (0, 1, 0), "expected an upright bind")
@@ -207,7 +214,8 @@ def sample(path):
         frames.append(dict(feet=[abs(y) <= 1e-5*h for y in bottom],
                            withers=top[2], arch=arch, span=max(tips)-min(tips),
                            crossover=max(tips[2:])-min(tips[:2]), clearance=min(bottom),
-                           travel=joints["Pelvis"][2]))
+                           travel=joints["Pelvis"][2],
+                           tail_drop=top[0]-joints["CatCap"][1], tail_reach=a-joints["CatCap"][2]))
     return h, drift, frames
 
 
@@ -286,7 +294,10 @@ def measure(path, animal, lead_left=False):
     for k in range(period):
         group = frames[k:len(frames)//period*period:period]
         row = dict(key=k, planted=[name for i, name in enumerate(FEET) if group[0]["feet"][i]])
-        for name in ("span", "crossover", "arch", "clearance"):
+        fields = ("span", "crossover", "arch", "clearance")
+        if animal == "cat":
+            fields += ("tail_drop", "tail_reach")
+        for name in fields:
             row[name] = round(statistics.median(f[name] for f in group)/h, 4)
         cycle.append(row)
     reach = max(cycle, key=lambda r: r["span"])

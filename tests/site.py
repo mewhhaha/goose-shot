@@ -195,7 +195,7 @@ def footfall(index):
     records = json.loads((DOCS / "site/footfall-reference.json").read_text())
     assert [r["animal"] for r in records] == ["dog", "cat", "horse"]
     assert [r["period_frames"] for r in records] == [18, 18, 27]
-    assert [len(r["comparison"]) for r in records] == [5, 4, 3]
+    assert [len(r["comparison"]) for r in records] == [5, 6, 3]
     print("Checked Footfall studio and running references")
 
 

@@ -109,12 +109,12 @@ export function viewport(canvas, overlay, models) {
     const endOn = Math.sin(pitch)*Math.abs(Math.cos(yaw));
     let span = (tall ? 2.92 : 2.59) + .78*endOn;
     if (running && animal === 1) {
-      // Project the raised tail’s reach in shoulder heights. Use the
-      // whole stride to keep the camera steady and the tail clear of
-      // the animal buttons even on a narrow phone.
-      const tail = .96*Math.cos(pitch) + 1.85*endOn + .05*Math.sin(pitch);
+      // Allow for the ears above the centre and the trailing tail's
+      // reach along the view axis. Use the same envelope for the whole
+      // stride to keep the camera steady and clear of the buttons.
+      const extent = .96*Math.cos(pitch) + 1.85*endOn + .05*Math.sin(pitch);
       const top = toolbar.offsetTop + toolbar.offsetHeight + 3;
-      span = Math.max(span, tail / Math.max(.28, .5 - top/canvas.clientHeight));
+      span = Math.max(span, extent / Math.max(.28, .5 - top/canvas.clientHeight));
     }
     const height = size*span;
     const view = render(model, {yaw, pitch, width, height, y, z: travel, units, feet: floor});

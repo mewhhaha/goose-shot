@@ -1,4 +1,4 @@
-import {feet, fps, last, samples} from "./footfall-model.js";
+import {feet, fps, last, samples} from "./footfall-model.js?v=3";
 
 const el = id => document.getElementById(id);
 const studies = [
@@ -14,7 +14,7 @@ const studies = [
   {
     title: "A cat crossing grass",
     timing: "The forepaws land 17 images apart in a 79-image stride. That’s 22% of the cycle, compared with 14% for the dog. The LaSOT cat-9 images have no capture timestamps. The rig uses a 0.30 s stride.",
-    shape: "At image 1597 the cat spans 2.70 shoulder heights, close to the rig’s 2.64. At 1629 the rig tucks more tightly. Grass hides the far paw, so a very short second flight is uncertain. We used a direct handoff.",
+    shape: "At image 1597 the cat spans 2.70 shoulder heights, close to the rig’s 2.64. At 1629 the rig tucks more tightly. The tail tip stays below the hips and rises as the paws gather. Grass hides the far paw, so a very short second flight is uncertain. We used a direct handoff.",
     label: "LaSOT · cat-9",
     link: "https://huggingface.co/datasets/l-lt/LaSOT/tree/a97464600e8c1ab91eb91a47332a20732830585e",
     second: "Muybridge · plate 718",
@@ -23,18 +23,18 @@ const studies = [
   {
     title: "A racehorse in profile",
     timing: "In UVG’s Jockey sequence the same hind hoof lands ten strides apart at frames 25 and 563. At 120 frames per second, that’s 0.448 s per cycle. Our horse takes 0.450 s, with a single flight after the leading fore hoof lifts.",
-    shape: "The video crops part of the longest reach. The table uses Muybridge’s full side view for shape. The rig’s lowest hoof rises 0.10 shoulder heights at frame 22, close to the modern estimate and below the historical 0.22.",
+    shape: "The video crops part of the longest reach. The table uses Muybridge’s full side view for shape. Historical image 0 maps to frame 22. In the modern footage, image 447 maps to frame 23. The lowest hoof clears about 0.10 shoulder heights there, compared with 0.13 in the rig.",
     label: "UVG · Jockey",
     link: "https://ultravideo.fi/dataset.html",
     second: "Muybridge · racehorse",
     secondURL: "https://commons.wikimedia.org/wiki/File:Muybridge_race_horse_animated.gif",
   },
 ];
-export const fields = {arch: "Back rise", span: "Toe span", crossover: "Crossover", clearance: "Clearance"};
+export const fields = {tail_drop: "Tail drop", arch: "Back rise", span: "Toe span", crossover: "Crossover", clearance: "Clearance"};
 const live = [...document.querySelectorAll(".feet span")];
 
 export async function references() {
-  const request = await fetch(new URL("./footfall-reference.json?v=2", import.meta.url));
+  const request = await fetch(new URL("./footfall-reference.json?v=3", import.meta.url));
   if (!request.ok) throw Error("Missing comparisons");
   return request.json();
 }

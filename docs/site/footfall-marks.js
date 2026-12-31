@@ -10,6 +10,7 @@ export function measure(model, field) {
   const inverse = new Float32Array(bytes.buffer, bytes.byteOffset + bind.offset);
   const h = -inverse[2*16+13];
   const zones = paws.map(() => []);
+  const back = field === "arch" || field === "tail_drop";
   const top = [-Infinity, -Infinity, -Infinity];
   const a = bones[5].world[14], b = bones[2].world[14];
   function fieldData(name, Type) {
@@ -25,12 +26,12 @@ export function measure(model, field) {
   for (let i=0; i<n; ++i) {
     const [x,y,z] = pos(i);
     const trunk = y > .95*h && Math.abs(z) < .79*h && Math.abs(x) < .18*h;
-    if (field === "arch" && !trunk) continue;
+    if (back && !trunk) continue;
     const ids = skin(i), ws = weights(i);
     let joint = 0;
     for (let j=1; j<4; ++j) if (ws[j] > ws[joint]) joint = j;
     const foot = paws.indexOf(ids[joint]);
-    if (field !== "arch" && foot < 0) continue;
+    if (!back && foot < 0) continue;
     let total = 0, up = 0, forward = 0;
     for (let j=0; j<4; ++j) {
       if (!ws[j]) continue;
@@ -41,11 +42,18 @@ export function measure(model, field) {
     }
     up /= total;
     forward /= total;
-    if (field === "arch") {
+    if (back) {
       const t = 2*(forward-a)/(b-a), band = Math.round(t);
       if (band >= 0 && band <= 2 && Math.abs(t-band)*(b-a) <= .045*h)
         top[band] = Math.max(top[band], up);
     } else zones[foot].push({z, up, forward});
+  }
+  if (field === "tail_drop") {
+    // Fur cap centre on the cat's TailTip, as in footfall::pattern.
+    const tip = bones[8].world;
+    const z = tip[14]+h*(.079*tip[6]+.15*tip[10]);
+    const y = tip[13]+h*(.079*tip[5]+.15*tip[9]);
+    return {value:top[0]-y, base:[z,top[0]], tip:[z,y], chord:[[a,top[0]],[z,top[0]]]};
   }
   if (field === "arch") {
     const rise = top[2]-top[0], run = b-a;
