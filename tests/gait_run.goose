@@ -36,6 +36,9 @@ fn stride(shape: quad::Shape, kind: i64, left: bool, roll: bool = false) {
     var extend: i64 = 0;
     var max_span: f32 = 0;
     var min_span: f32 = 100;
+    var elbow: f32 = 0;
+    var velocity: f32 = 0;
+    var sweep: f32 = 0;
     for step in 241 {
         let phase: f32 = step/240.0;
         let time = phase*r.period;
@@ -64,6 +67,23 @@ fn stride(shape: quad::Shape, kind: i64, left: bool, roll: bool = false) {
                 count++;
             } else {
                 assert(f.load == 0 && f.fold >= 0 && f.fold <= 1);
+            }
+            if kind == 0 && i == trailing {
+                // The first forepaw reaches behind the shoulder in the
+                // gather. Limit elbow speed and reversal in radians per
+                // 1/240 stride without shortening that backward reach.
+                let joint = actor.joints[leg.bend].world.translation;
+                let upper = joint-actor.joints[leg.root].world.translation;
+                let lower = actor.joints[leg.ankle].world.translation-joint;
+                let bend = trig::atan2(length(cross(upper,lower)),dot(upper,lower));
+                let change = bend-elbow;
+                if !f.planted && f.phase < (1+r.duty[i])*0.5 {
+                    sweep = max(sweep,(shape.origin.z+a.travel-toe.z)/h);
+                    assert(bend > 0.50);
+                    if step > 1 { assert(abs(change) < 0.05 && abs(change-velocity) < 0.01); }
+                }
+                velocity = change;
+                elbow = bend;
             }
             if i < 2 { front = max(front,toe.z); } else { back = min(back,toe.z); }
         }
@@ -97,7 +117,7 @@ fn stride(shape: quad::Shape, kind: i64, left: bool, roll: bool = false) {
           " sole span ",min_span," to ",max_span," slip ",slip/h," peak step ",jump/h);
     assert(slip < 1e-5*h && jump < 0.09*h);
     assert(max_span > 2.0 && min_span < 0.64);
-    if kind == 0 { assert(extend >= 16 && extend <= 20 && min_span < 0); }
+    if kind == 0 { assert(extend >= 16 && extend <= 20 && min_span < 0 && sweep > 0.60); }
     else { assert(extend == 0); }
     if shape.hoof { assert(gather == 60 && min_span > 0); }
     else { assert(gather >= 35 && gather <= 37); }
