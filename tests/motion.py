@@ -85,6 +85,9 @@ def synthetic(tmp):
     assert kinds(motion(clip, "--loop", status=3)) == [("loop", "Knee", KEYS-1)]
     write(clip, [40*abs(math.sin(math.pi*i/(KEYS-1))) for i in range(KEYS)])
     assert kinds(motion(clip, "--loop", status=3)) == [("loop_speed", "Knee", KEYS-1)]
+    # A fast smooth swing turns this sharply at every end, not only at the seam.
+    write(clip, [30*math.cos(3*math.tau*i/(KEYS-1)) for i in range(KEYS)])
+    assert motion(clip, "--loop")["status"] == "pass"
     # A travelling root may cover ground in a loop, but may not change height.
     walk = [(0, 1, i*.05) for i in range(KEYS)]
     write(clip, swing, root=walk)

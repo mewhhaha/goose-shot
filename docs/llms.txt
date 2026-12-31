@@ -8,7 +8,7 @@
 - [Skill](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/skills/goose-shot/SKILL.md) gives the working sequence and recovery steps.
 - [Project guidance](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/AGENTS.md) covers editing the repository.
 - [Setup and examples](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/README.md) lists the supported host and toolchain.
-- [Recipes](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/recipes.md) include 23 tasks with runnable commands, expected results and recovery steps.
+- [Recipes](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/recipes.md) include 24 tasks with runnable commands, expected results and recovery steps.
 - [Local MCP](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/mcp.md) explains stdio transport, source edits and output paths.
 - [Sandbox](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/sandbox.md) compiles and runs untrusted Goose or Wasm films without access to the project.
 
@@ -26,6 +26,7 @@
 ## Model from pictures
 
 - [Carve](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/carve.md) turns drawings of one subject from several sides into a textured GLB and reports how well each view fits. Run `./goose-shot recipes carve-drawings` first.
+- [Bind](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/bind.md) finds a skeleton inside a standing GLB of a person or four-legged animal, skins it and exports looping walk, trot and gallop clips. Run `./goose-shot recipes walk-model` first.
 - [Trace](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/trace.md) inflates one side view and follows a skeleton through a clip.
 
 ## Animate a character

@@ -381,7 +381,32 @@ fn invalid() {
     assert(limit.message == "" && limit.limited && limit.residual > 0);
 }
 
+// A lower trunk bends every leg more. The feet keep their places.
+fn crouch() {
+    let shape = quad::dog();
+    var high = rig::Skeleton {};
+    let ids,err = quad::build(high,shape);
+    assert(err == "");
+    var low = rig::Skeleton {};
+    low.joints.append(high.joints);
+    var r = gait::gallop(shape);
+    let t = (r.phases[0]+0.4*r.duty[0])*r.period;
+    let a = gait::run(high,ids,shape,t,r);
+    r.crouch = 0.02*shape.fore.height;
+    let b = gait::run(low,ids,shape,t,r);
+    assert(a.message == "" && b.message == "" && b.feet[0].planted);
+    let drop = high.joints[ids.pelvis].world.translation.y-low.joints[ids.pelvis].world.translation.y;
+    assert(abs(drop-r.crouch) < 1e-5);
+    let foot = ids.legs[0].foot;
+    assert(distance(high.joints[foot].world.translation,low.joints[foot].world.translation) < 1e-5);
+    for bad in [-0.01 as f32,NAN,shape.fore.height] {
+        r.crouch = bad;
+        assert(gait::run(low,ids,shape,t,r).message == "invalid gallop crouch");
+    }
+}
+
 fn main() {
+    crouch();
     for left in [false,true] {
         horse_swing(left);
         horse_swing(left,true);

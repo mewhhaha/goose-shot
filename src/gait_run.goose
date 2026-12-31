@@ -9,6 +9,7 @@ struct Run {
     duty: f32[4], // contact times in cycles, same order
     flex: f32, // extra lumbar pitch at gathering, radians per segment
     toe: float2 = float2_0, // fore and hind distances to flat toe edges, metres
+    crouch: f32 = 0, // metres the trunk sinks, for legs that stand almost straight
 }
 
 // Supply bind positions from one rigid hoof. Scan only its flat contact
@@ -277,7 +278,7 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
     let rise = if hoof { -0.051+0.047*trig::cos(theta+0.81) }
                else if cat { -0.098+0.042*trig::cos(2*theta+1.23) }
                else { -0.108+0.036*trig::cos(2*theta+0.98) };
-    let y = shape.hind.height+h*rise+shape.length*0.5*trig::sin(pitch);
+    let y = shape.hind.height+h*rise+shape.length*0.5*trig::sin(pitch)-r.crouch;
     let z = report.travel-shape.length*0.5*trig::cos(bow);
     let pelvis = attitude(-0.027*hind,pitch-bow,0.029*hind);
     let spine = attitude(0.018*fore,pitch+bow,0.015*fore);
@@ -343,6 +344,7 @@ fn run(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, time: f32, r: Run)
        (!shape.hoof && r.toe != float2_0) {
         return Report { "invalid gallop toe pivot" };
     }
+    if !(r.crouch >= 0 && r.crouch < 0.5*shape.fore.height) { return Report { "invalid gallop crouch" }; }
     for i in 4 {
         if !(r.duty[i] > 0 && r.duty[i] < 1 && r.phases[i] >= 0 && r.phases[i] < 1) {
             return Report { "invalid gallop contact" };

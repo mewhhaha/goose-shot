@@ -120,8 +120,7 @@ build/carve_truth --allow-files . -- score build/model.glb build/copy.glb
   height is dropped.
 - Two parts that overlap in every view become one. A shallow crease can
   remain along a back or an arm.
-- The model has no skeleton. [Bind it to one](skin.md) or start from a
-  [rigged animal](footfall.md) when it has to move.
+- The model has no skeleton. [`bind`](bind.md) gives it one, and a walk.
 
 ## Use it from Goose
 

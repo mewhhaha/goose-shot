@@ -182,6 +182,11 @@ def workflow(tmp):
         assert carved["status"] == "pass" and len(carved["views"]) == 8
         assert (tmp / "out/cat.glb").read_bytes().startswith(b"glTF")
         c.call("carve", drawings=["cat.png"], output="out/cat.glb", error=True)
+        bound = c.call("bind", model="out/cat.glb", output="out/walk.glb", clips=["walk", "trot"], in_place=True)
+        assert bound["kind"] == "cat" and [clip["name"] for clip in bound["clips"]] == ["Walk", "Trot"]
+        assert c.call("motion", clip="out/walk.glb", animation=1, loop=True)["status"] == "pass"
+        c.call("bind", model="out/cat.glb", output="out/walk.glb", error=True)
+        c.call("bind", model="out/cat.glb", output="out/side.glb", turn=90, error=True)
         c.call("carve", drawings=["cat.png"], prompt="a fox", output="out/fox.glb", error=True)
         minimum = tools["shot_visibility"]["properties"]["min_pixels"]
         assert minimum["type"] == "number" and minimum["exclusiveMinimum"] == 0

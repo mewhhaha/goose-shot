@@ -131,7 +131,7 @@ def probe(devices=False):
             "capabilities": {"stills": ["png", "ppm", "exr", "pfm"], "movies": ["mp4", "mov"],
                              "models": ["glb", "gltf", "obj"], "animation": ["glb", "gltf"],
                              "reports": ["info", "params", "lint", "measure", "pick", "scout", "qa", "catalog",
-                                         "assets", "carve", "compare", "direction", "match", "visibility", "contacts", "motion"]
+                                         "assets", "bind", "carve", "compare", "direction", "match", "visibility", "contacts", "motion"]
                                         + [name for name in ("library", "recipes")
                                            if (ROOT / "scripts" / (name + ".py")).is_file()],
                              "mcp": {"transport": "stdio", "source_edits_by_default": False, "sandbox_tool": True},

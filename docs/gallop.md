@@ -68,6 +68,9 @@ the default right lead. A left lead swaps both pairs of columns.
   Start small and keep it in [0, π/2). The solver preserves the two
   spine links and the three fixed lengths of each leg. The fore
   shoulder can glide relative to the chest.
+- `crouch` sinks the trunk by that many metres. It defaults to zero.
+  Raise it in small steps when a model with straight legs reports
+  `limited` feet in the air.
 - The presets scale stride with shoulder height and cycle time with its
   square root. A hoofed shape uses the horse recovery path. For paws,
   [choose the profile](quad.md#choose-a-paw-profile) before calling

@@ -101,7 +101,8 @@ def tools(allow_edits, searches):
         {**scene, "plan": string("Project-relative plan JSON")}, ["film", "plan"])
     add("motion", "Review animation from its joints: single-frame jumps, sliding feet, loop seams, holds and key poses. "
         "Findings give status fail. Give a film or an animated GLB. Joint positions are in metres.",
-        {"film": film, "settings": settings, "clip": string("Project-relative animated GLB"), "frame": index, "end": index,
+        {"film": film, "settings": settings, "clip": string("Project-relative animated GLB"),
+         "animation": {**index, "description": "Which animation of the GLB, from 0"}, "frame": index, "end": index,
          "planted": array(string("JOINT or JOINT:FIRST-LAST that must stay in place"), 16),
          "loop": {"type": "boolean", "description": "The last frame must lead into the first"},
          "max_jump": number(0.1, 180), "max_slide": number(0, 1000), "output": output})
@@ -121,6 +122,14 @@ def tools(allow_edits, searches):
          "drawings": array(string("One sheet, or one PNG or JPEG per view"), 16),
          "views": array(number(-360, 360), 16, 2), "columns": number(1, 16, True), "height": number(0.001, 1000),
          "roundness": unit, "triangles": number(200, 200000, True), "output": output, "proof": output})
+    add("bind", "Find a skeleton inside a standing GLB of a person or four-legged animal, skin the model to it and export "
+        "looping walk, trot and gallop clips. Feet on the floor, +Y up, facing +Z.",
+        {"model": string("Project-relative GLB"),
+         "like": {**string("Whose joints and gaits an animal gets. Name a horse"), "enum": ["auto", "dog", "cat", "horse"]},
+         "turn": {**number(-360, 360), "description": "Degrees that make the model face +Z"},
+         "clips": array({**string("Clip"), "enum": ["walk", "trot", "gallop"]}, 3),
+         "in_place": {"type": "boolean", "description": "Keep the hips over one spot, for games that move the actor"},
+         "output": output, "proof": output}, ["model", "output"])
     add("match", "Try up to 32 draft parameter settings against a reference image without changing the source.",
         {"film": film, "settings": settings, "reference": string("PNG or P6 PPM"), "frame": index,
          "vary": array(string("NAME=LOW:HIGH:COUNT"), 5), "max_mae": number(0, 255), "output": output},

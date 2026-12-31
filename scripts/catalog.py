@@ -55,6 +55,9 @@ MODULES = {
     "carve_image": ("carve", "Drawings Key add"),
     "carve": ("carve", "Settings"),
     "carve_paint": ("carve", "Paint Report build"),
+    "stance": ("bind", "Kind Like Fit"),
+    "stance_bind": ("bind", "Gait bind Act Moment perform plan quiet"),
+    "body_walk": ("bind", "Sole Walk Step Stride walk pose"),
     "mesh_convert": ("mesh_convert", "Axis Space Corner Builder begin point normal uv color polygon build"),
     "mesh": ("modeling", "rectangle panel plane cyclorama lathe_profile lathe ring uv_sphere sphere "
              "torus cylinder box rounded_box LoftOptions loft SweepPoint sweep spline subdivide "
@@ -229,6 +232,10 @@ HINTS = {
     "poses::apply_quad": "Animate a quadruped from keyed poses. Planted forelegs bow on straight wrists. Pass the gait's ankle ratios to layer over a walk or gallop.",
     "body::adult": "Start a humanoid biped from standing height in metres. The origin lies on the floor between the heels.",
     "body::build": "Create a named biped skeleton from measurements. Replace the existing character rig only on success.",
+    "body::walk": "Pick the steps of an adult walk for a biped's leg length. Edit any value before posing.",
+    "body::pose": "Pose a walking biped at any second. The feet land on the heel and leave from the ball.",
+    "stance::bind": "Find a skeleton inside a standing person or four-legged animal and skin every surface of the scene to it.",
+    "stance::plan": "Choose a walk, trot or gallop that a bound model's legs can reach.",
     "body::reach": "Two-bone inverse kinematics (IK) with a pole and bend limits. Lock a foot or reach with a hand. "
                    "Pin the world orientation and check residual distance for unreachable goals.",
     "body::sample": "Seek a joint motor from rest at the first key. See rig/catch for muscle effort, velocity and torque "

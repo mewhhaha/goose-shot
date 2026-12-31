@@ -20,6 +20,11 @@ and give the text with the picture to an image maker. Carve its eight-view
 sheet with [`carve`](../../docs/carve.md) and compare both rows of the proof.
 Redraw any view with a mismatch above 0.2 instead of raising the limit.
 
+To make a model without a skeleton move, run
+[`bind`](../../docs/bind.md) on a GLB that stands on its feet. It exports a
+walk, and a trot and gallop for animals. Run the `check` command from its
+report for every clip and look at the proof.
+
 ## Start small
 
 Use a trusted checkout and project. A film can read project files and

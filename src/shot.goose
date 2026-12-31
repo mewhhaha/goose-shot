@@ -2,6 +2,9 @@
 import .mesh;
 import .trace;
 import .carve_paint;
+import .stance;
+import .stance_bind;
+import .stance_skin;
 import .cutscene;
 import .layers;
 import .layers_exr;
@@ -35,6 +38,7 @@ import .character;
 import .retarget;
 import .ik;
 import .body;
+import .body_walk;
 import .body_cone;
 import .quad;
 import .action;

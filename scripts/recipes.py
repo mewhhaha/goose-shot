@@ -186,6 +186,18 @@ RECIPES = [
            "--set strength=1.8. Both controls should move less than 3 px and exit 3.",
            ["docs/footfall.md", "docs/quad.md", "docs/gait.md", "docs/gallop.md",
             "docs/quad_weights.md", "docs/run_measurements.md", "docs/greyhound.md", "examples/rig/footfall.goose"]),
+    recipe("walk-model", "Give a carved or scanned model a skeleton and make it walk",
+           "rig auto rigging autorig bind skeleton bones skin weights static mesh statue model GLB walk trot gallop "
+           "cycle loop person creature animate in place game", [
+               "carve docs/gallery/carve-sheet.jpg --height 0.5 --out build/tabby.glb",
+               "bind build/tabby.glb --out build/tabby-walk.glb --proof build/tabby-walk.png",
+               "motion build/tabby-walk.glb --clip 0 --loop",
+               "orbit --input build/tabby-walk.glb --clip 0 --fit --at f6 --size 480x320 --draft --still build/tabby-step.png",
+           ],
+           "Look for a cat with 25 joints, three clips, a motion review that passes and a tabby in mid-step in both pictures.",
+           "A refusal names the fix, such as --turn 90 or arms away from the body. Name a horse with --like horse. "
+           "Run the check command of each clip to review the planted feet as well.",
+           ["docs/bind.md", "docs/carve.md", "docs/motion.md", "docs/gallery/carve-sheet.jpg"], "checkout"),
     recipe("check-contact", "Check planted feet against a floor",
            "plant slide foot contact motion world space gap penetration walk", [
                "contacts rig/plant examples/rig/plant.contacts.json",

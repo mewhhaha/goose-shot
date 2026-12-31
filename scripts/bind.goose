@@ -1,0 +1,162 @@
+// The compiled half of ./goose-shot bind. scripts/bind.py checks the
+// options and passes them on as KEY=VALUE.
+import shot from "../src";
+
+fn option(name: const u8[:]) -> const u8[:] {
+    for a in args() {
+        if a.len > name.len && a[..name.len] == name && a[name.len] == '=' { return a[name.len+1..]; }
+    }
+    ""
+}
+
+fn number(name: const u8[:]) -> f32 {
+    let x,ok = parse_flt(option(name));
+    if !ok { fail("invalid number"); }
+    x as f32
+}
+
+// Six moments of one clip, seen from the side the model faces left on.
+fn proof(path: const u8[:], model: const u8[:], clip: const u8[:], seconds: f32, ground: f32) -> const u8[:] {
+    const W: i64 = 320;
+    const H: i64 = 260;
+    var shots: float3[>..] = [];
+    var cfg = Render { width:W,height:H,spp:16,bounces:2,jobs:4 };
+    var span: f32 = 0;
+    var tall: f32 = 0;
+    for k in 6 {
+        var s = Scene {};
+        var names: u8[>..] = [];
+        let issue = load_action(s,model,clip,seconds*k/6.0,names);
+        if issue != "" { return issue; }
+        var lo = rgb(1e30);
+        var hi = rgb(-1e30);
+        for p in s.positions { lo = min3(lo,p); hi = max3(hi,p); }
+        if k == 0 { tall = hi.y-ground; span = max(1.15*(hi.z-lo.z),1.3*tall); }
+        let aim = v(0.5*(lo.x+hi.x),ground+0.5*tall,0.5*(lo.z+hi.z));
+        var floor = Mesh {};
+        plane(floor,40*span,40*span);
+        instance(s,add_mesh(s,floor),at(v(0,ground,0)),Material { albedo:v(0.42,0.46,0.50),roughness:0.9 });
+        s.camera = Camera { eye:aim+v(6,0.8,1.6)*span,aim:aim,ortho_height:0.92*span };
+        s.environment = v(0.55,0.58,0.62);
+        area_light(s,aim+v(2,3,1)*span,aim,v(0,0,1),1.6*span,1.6*span,rgb(16*span*span));
+        var frame: float3[>..] = [];
+        render(s,cfg,frame);
+        shots.append(frame);
+    }
+    var sheet: float3[>..] = [];
+    for row in 2 { for y in H { for k in 3 {
+        let from = ((3*row+k)*H+y)*W;
+        sheet.append(shots[from..from+W]);
+    } } }
+    cfg.width = 3*W;
+    cfg.height = 2*H;
+    save_frame(path,cfg,Grade {},sheet)
+}
+
+fn chosen(word: const u8[:]) -> bool {
+    let list = option("clips");
+    var from = 0;
+    for i in list.len+1 {
+        if i < list.len && list[i] != ',' { continue; }
+        if list[from..i] == word { return true; }
+        from = i+1;
+    }
+    false
+}
+
+const FPS: f32 = 60.0; // keys per second, and at least 24 per stride
+
+fn main() {
+    var s = Scene {};
+    let unread = load_scene(s,option("in"));
+    if unread != "" { fail(unread); }
+    let kind = option("like");
+    let like = if kind == "dog" { stance::Like.Dog } else if kind == "cat" { stance::Like.Cat }
+               else if kind == "horse" { stance::Like.Horse } else { stance::Like.Auto };
+    var actor = rig::Skeleton {};
+    var fit = stance::Fit {};
+    let refused = stance::bind(s,actor,fit,like,number("turn")*0.0174532925,floor(number("detail")+0.5) as i64);
+    if refused != "" { fail(refused); }
+    let person = fit.kind == stance::Kind.Person;
+    let in_place = option("place") == "1";
+
+    print("{\"kind\":\"",(if person { "person" } else if fit.like == stance::Like.Cat { "cat" }
+          else if fit.like == stance::Like.Horse { "horse" } else { "dog" }),"\",\"height\":",fit.tall,
+          ",\"tail\":",(if fit.has_tail { "true" } else { "false" }),",\"joints\":{");
+    for j,i in actor.joints {
+        let p = j.world.translation;
+        if i > 0 { print(","); }
+        print("\"",node_name(s,i),"\":[",p.x,",",p.y,",",p.z,"]");
+    }
+    print("},\"clips\":[");
+
+    let names = ["Walk","Trot","Gallop"];
+    let words = ["walk","trot","gallop"];
+    let gaits = [stance::Gait.Walk,stance::Gait.Trot,stance::Gait.Gallop];
+    let feet = if person { ["FootL","FootR","",""] } else { ["ForeL","ForeR","HindL","HindR"] };
+    var times: f32[>..] = [];
+    var poses: Transform[>..] = [];
+    var actions: ActionRange[>..] = [];
+    let last_node = s.nodes.len;
+    for word,g in words {
+        if !(if option("clips") == "auto" { !person || g == 0 } else { chosen(word) }) { continue; }
+        let act,issue = stance::plan(actor,fit,gaits[g]);
+        if issue != "" { fail(issue); }
+        let steps = max(24,floor(act.period*FPS+0.5) as i64);
+        let start = stance::quiet(actor,fit,act,act.period/steps);
+        let before = stance::perform(actor,fit,act,start).travel;
+        let first = times.len;
+        let begin: f32 = if first == 0 { 0 } else { times[first-1]+1.0/FPS };
+        var worst: f32 = 0;
+        var down: bool[4][>..] = [];
+        for k in steps+1 {
+            let r = stance::perform(actor,fit,act,start+act.period*k/steps);
+            if r.message != "" { fail(r.message); }
+            worst = max(worst,r.miss);
+            down.push(r.planted);
+            times.push(begin+act.period*k/steps);
+            for i in last_node {
+                if i >= actor.joints.len { poses.push(s.nodes[i].local); continue; }
+                var p = rig::combine(actor.joints[i].bind,actor.joints[i].delta);
+                if i == 0 { p.translation.z -= if in_place { r.travel } else { before }; }
+                poses.push(Transform { p.translation,p.rotation });
+            }
+        }
+        if actions.len > 0 { print(","); }
+        actions.push(ActionRange { names[g],first,times.len-1,0,true });
+        print("{\"name\":\"",names[g],"\",\"frames\":",steps+1,",\"seconds\":",act.period,",\"stride\":",act.stride,
+              ",\"speed\":",act.stride/act.period,",\"miss\":",worst,",\"planted\":{");
+        // Frames where a foot stays put, as runs of A-B.
+        var listed = 0;
+        for name,f in feet {
+            if name == "" { continue; }
+            if listed > 0 { print(","); }
+            listed++;
+            print("\"",name,"\":[");
+            var from = -1;
+            var runs = 0;
+            for k in steps+2 {
+                let on = k <= steps && down[k][f];
+                if on && from < 0 { from = k; }
+                if on || from < 0 { continue; }
+                if k-1 > from {
+                    if runs > 0 { print(","); }
+                    print("[",from,",",k-1,"]");
+                    runs++;
+                }
+                from = -1;
+            }
+            print("]");
+        }
+        print("}}");
+    }
+    print("]}");
+    let saved = if actions.len == 0 { "choose at least one clip" }
+                else { save_actions(s,option("out"),times,poses,actions) };
+    if saved != "" { fail(saved); }
+    if option("proof") != "" {
+        let name = actions[0].name;
+        let issue = proof(option("proof"),option("out"),name,times[actions[0].last],fit.floor_at.y);
+        if issue != "" { fail(issue); }
+    }
+}

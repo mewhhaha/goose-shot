@@ -27,6 +27,14 @@ Give the carver one sheet with a subject drawn from eight sides. It cuts the sha
 ./goose-shot carve docs/gallery/carve-sheet.jpg --out build/carved.glb --proof build/carved.png
 ```
 
+Then give it a skeleton. [`bind`](docs/bind.md) finds the joints of any standing person or four-legged animal in a GLB and exports a walk, plus a trot and gallop for animals.
+
+[![The carved tabby walking over wooden planks](docs/gallery/bind-cat.webp)](docs/bind.md)
+
+```sh
+./goose-shot bind build/carved.glb --out build/walking.glb --proof build/walking.png
+```
+
 ## First frame
 
 Use Linux on an [x86-64-v2 or newer CPU](https://github.com/mewhhaha/wtime/blob/v0.18.59/docs/wtime-aot/x64-abi.md#1-target-platform--isa-policy).

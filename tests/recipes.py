@@ -277,7 +277,7 @@ def all_recipes(tmp, tasks, godot):
             sample = Path("docs/site/trace-cat.json")
             (directory / sample.parent).mkdir(parents=True)
             shutil.copyfile(ROOT / sample, directory / sample)
-        if key == "carve-drawings":
+        if key in ("carve-drawings", "walk-model"):
             sample = Path("docs/gallery/carve-sheet.jpg")
             (directory / sample.parent).mkdir(parents=True)
             shutil.copyfile(ROOT / sample, directory / sample)

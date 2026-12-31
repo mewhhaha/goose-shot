@@ -118,7 +118,7 @@ class Project:
 
     def run(self, *args, accept=(0,)):
         env = os.environ.copy()
-        if args[0] in ("run", "contacts", "visibility", "match", "motion", "carve"):
+        if args[0] in ("run", "contacts", "visibility", "match", "motion", "carve", "bind"):
             env["SHOT_WORKER"] = self.worker()
             env.pop("SHOT_WASM_CACHE", None)
             env.pop("SHOT_DEPS_FILE", None)
@@ -266,6 +266,10 @@ class Project:
                 if args.keys() & {"settings", "frame", "output"}:
                     raise ValueError("settings, frame, end and output need a film")
                 cmd = ["motion", path_for(args["clip"], [".glb"])]
+                if "animation" in args:
+                    cmd.extend(["--clip", str(args["animation"])])
+            elif "animation" in args:
+                raise ValueError("animation needs a clip")
             else:
                 cmd = ["motion", film_id(args["film"]), *parameters(args)]
             if "frame" in args:
@@ -309,6 +313,18 @@ class Project:
                 cmd.extend(["--proof", path_for(args["proof"], [".png"], new=True)])
             cmd.extend(path_for(p, [".png", ".jpg", ".jpeg"]) for p in args["drawings"])
             return json.loads(self.run(*cmd, accept=(0, 3)))
+        elif name == "bind":
+            cmd = ["bind", path_for(args["model"], [".glb"]), "--out", path_for(args["output"], [".glb"], new=True),
+                   *options(args, "like")]
+            if "turn" in args:
+                cmd.append(f"--turn={args['turn']}")
+            if "clips" in args:
+                cmd.extend(["--clips", ",".join(args["clips"])])
+            if args.get("in_place"):
+                cmd.append("--in-place")
+            if "proof" in args:
+                cmd.extend(["--proof", path_for(args["proof"], [".png"], new=True)])
+            return json.loads(self.run(*cmd))
         elif name == "match":
             cmd = ["match", film_id(args["film"]), path_for(args["reference"], [".png", ".ppm"]),
                    "--draft", *parameters(args), *options(args, "max_mae")]
@@ -386,7 +402,7 @@ class Project:
             return self.source(name, args)
         if name in ("manifest", "plan", "package", "verify"):
             return agent_assets.operate(name, args, self.run, path_for)
-        if name in ("contacts", "visibility", "compare", "direction", "match", "motion", "carve"):
+        if name in ("contacts", "visibility", "compare", "direction", "match", "motion", "carve", "bind"):
             return self.review(name, args)
         cmd = ["run", film_id(args["film"]), *parameters(args)]
         if name == "describe":

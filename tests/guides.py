@@ -108,6 +108,10 @@ def check(tmp):
     shutil.copyfile("docs/gallery/carve-sheet.jpg", tmp / "docs/gallery/carve-sheet.jpg")
     run("carve0")
     assert (tmp / "build/carved-cat.glb").read_bytes()[:4] == b"glTF"
+    # The binding guide starts from the carved model.
+    shutil.copyfile(tmp / "build/carved-cat.glb", tmp / "build/tabby.glb")
+    run("bind0")
+    assert b"Creep" in (tmp / "build/tabby-creep.glb").read_bytes()
     # Each remaining program lints one frame in its own process.
     names = [name for name, source in blocks.items() if "fn main(" in source and "import " in source]
     with ThreadPoolExecutor(4) as pool:

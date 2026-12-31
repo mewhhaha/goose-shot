@@ -275,7 +275,10 @@ def review(clip, args):
             before, after = angle(local[-2][1], b[1]), angle(a[1], local[1][1])
             step = lambda q, r: multiply((-q[0], -q[1], -q[2], q[3]), r)
             change = angle(step(local[-2][1], b[1]), step(a[1], local[1][1]))
-            if change > max(args.max_jump/3, .5*max(before, after)):
+            # A fast stride turns as sharply just before and after the seam.
+            nearby = max((angle(step(local[k-1][1], local[k][1]), step(local[k][1], local[k+1][1]))
+                          for k in (1, last-1) if 0 < k < last), default=0)
+            if change > max(args.max_jump/3, .5*max(before, after), 2*nearby):
                 findings.append({"kind": "loop_speed", "joint": clip.name[i], "frame": frame(last),
                                  "degrees_before": round(before, 2), "degrees_after": round(after, 2)})
 
