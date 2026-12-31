@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trace · Rig an image or video in Goose Shot</title>
+  <meta name="description" content="Trace a silhouette, draw a skeleton and track movement from local footage. Preview the skinned mesh and export a GLB in your browser.">
+  <meta name="theme-color" content="#101215">
+  <link rel="canonical" href="https://mewhhaha.github.io/goose-shot/trace.html">
+  <link rel="icon" type="image/svg+xml" href="site/goose.svg">
+  <link rel="stylesheet" href="site/style.css?v=7">
+  <link rel="stylesheet" href="site/trace.css?v=1">
+  <script type="module" src="site/trace.js?v=1"></script>
+</head>
+<body>
+  <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="open-i" viewBox="0 0 24 24"><path d="M3 19V5h7l3 3h7v3M3 19l3-8h16l-3 8Z"/></symbol>
+    <symbol id="save-i" viewBox="0 0 24 24"><path d="M5 3h12l4 4v13H3V3Z M7 3v6h9V3M7 20v-7h10v7"/></symbol>
+    <symbol id="export-i" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="guide-i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.2 2.8c-1 .4-1.2.9-1.2 1.8M12 17v.1"/></symbol>
+    <symbol id="undo-i" viewBox="0 0 24 24"><path d="M8 4 3 9l5 5M3 9h11a6 6 0 1 1 0 12h-2"/></symbol>
+    <symbol id="pose-i" viewBox="0 0 24 24"><path d="m4 3 16 9-7 1-3 7Z"/></symbol>
+    <symbol id="move-i" viewBox="0 0 24 24"><path d="M2 12h20M12 2v20M5 9l-3 3 3 3m14-6 3 3-3 3M9 5l3-3 3 3m-6 14 3 3 3-3"/></symbol>
+    <symbol id="bone-i" viewBox="0 0 24 24"><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="5" r="2.5"/><path d="M6 17 9 10l8-4m1 1-4 8-7 3m2-8 5 5"/></symbol>
+    <symbol id="mask-i" viewBox="0 0 24 24"><path d="M8 13c-5-1-3 6-6 7 6 2 10-1 9-4Zm0 0L18 3a2 2 0 0 1 3 3L11 16"/></symbol>
+    <symbol id="eye-i" viewBox="0 0 24 24"><path d="M2 12c6-9 14-9 20 0-6 9-14 9-20 0Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="cube-i" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm9 5-9 5-9-5m9 5v10"/></symbol>
+    <symbol id="track-i" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/><circle cx="12" cy="12" r="4"/></symbol>
+    <symbol id="prev-i" viewBox="0 0 24 24"><path d="M5 5v14m13-13L8 12l10 6Z"/></symbol>
+    <symbol id="mark-i" viewBox="0 0 24 24"><path d="m12 2 10 10-10 10L2 12Z M9 12h6m-3-3v6"/></symbol>
+    <symbol id="delete-i" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7"/></symbol>
+    <symbol id="video-i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 8.5v7l6-3.5Z"/></symbol>
+    <symbol id="orbit-i" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-27 12 12)"/><circle cx="12" cy="12" r="7"/></symbol>
+    <symbol id="lock-i" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+  </svg>
+  <a class="skip" href="#main">Skip to editor</a>
+  <header>
+    <div class="wrap row mast">
+      <a class="brand" href="index.html" aria-label="Goose Shot home"><img src="site/goose.svg" width="37" height="32" alt=""><span>Goose Shot</span></a>
+      <h1>Trace</h1>
+      <button id="guide" class="bare" title="How to use Trace" aria-label="How to use Trace"><svg class="icon" aria-hidden="true"><use href="#guide-i"/></svg><span>Guide</span></button>
+      <div class="actions row">
+        <button id="open" aria-label="Open file" title="Open an image, video or JSON project"><svg class="icon" aria-hidden="true"><use href="#open-i"/></svg><span>Open</span></button>
+        <button id="save" title="Save editable project as JSON" aria-label="Save project as JSON"><svg class="icon" aria-hidden="true"><use href="#save-i"/></svg><span>Save project</span></button>
+        <button id="export" class="primary"><svg class="icon" aria-hidden="true"><use href="#export-i"/></svg>Export GLB</button>
+      </div>
+      <input type="file" id="file" accept="image/*,video/*,.json" hidden>
+      <input type="file" id="media-file" accept="image/*,video/*" hidden>
+    </div>
+  </header>
+  <main class="wrap" id="main">
+    <noscript>Enable JavaScript to draw, track and export in this browser.</noscript>
+    <div class="row document">
+      <svg class="icon reel" aria-hidden="true"><use href="#video-i"/></svg>
+      <h2 id="filename">Tabby on alert</h2>
+      <span id="meta" class="mono"></span>
+      <button id="attach" class="link" hidden>Attach media</button>
+      <button id="example" class="link">Reset example</button>
+      <div class="row push history">
+        <button class="bare" id="undo" aria-label="Undo" title="Undo (Ctrl or ⌘ Z)" disabled><svg class="icon" aria-hidden="true"><use href="#undo-i"/></svg></button>
+        <button class="bare" id="redo" aria-label="Redo" title="Redo (Ctrl or ⌘ Shift Z)" disabled><svg class="icon flip" aria-hidden="true"><use href="#undo-i"/></svg></button>
+      </div>
+    </div>
+    <div id="editor" inert>
+      <div class="boards">
+        <section class="source" aria-labelledby="source-heading">
+          <div class="row tools">
+            <h2 id="source-heading">Source</h2>
+            <div class="row segmented" role="group" aria-label="Editing tools">
+              <button data-tool="pose" aria-pressed="true" title="Pose a joint at this frame (P)"><svg class="icon" aria-hidden="true"><use href="#pose-i"/></svg>Pose</button>
+              <button data-tool="move" aria-pressed="false" title="Move joints in the rest pose (M)"><svg class="icon" aria-hidden="true"><use href="#move-i"/></svg>Move</button>
+              <button data-tool="draw" aria-pressed="false" title="Draw bones in the rest pose (D)"><svg class="icon" aria-hidden="true"><use href="#bone-i"/></svg>Draw</button>
+              <button data-tool="mask" aria-pressed="false" title="Paint the silhouette (B)"><svg class="icon" aria-hidden="true"><use href="#mask-i"/></svg>Mask</button>
+            </div>
+            <button id="overlay" class="bare push" aria-label="Show source overlay" aria-pressed="true" title="Show or hide the overlay"><svg class="icon" aria-hidden="true"><use href="#eye-i"/></svg></button>
+          </div>
+          <div class="viewport" id="dropzone">
+            <canvas id="source" tabindex="0" role="img" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter" aria-label="Source and editable skeleton" aria-describedby="hint"></canvas>
+            <div id="drop-label" hidden>Drop an image, video or project</div>
+          </div>
+          <div class="row caption">
+            <span id="hint">Drag a joint to correct this pose.</span>
+            <button id="review" class="link push" hidden></button>
+          </div>
+        </section>
+        <section class="output-stage" aria-labelledby="preview-heading">
+          <div class="row tools">
+            <h2 id="preview-heading"><svg class="icon" aria-hidden="true"><use href="#cube-i"/></svg>3D preview</h2>
+            <button id="wire" class="bare push" aria-pressed="false" title="Show mesh edges"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#grid"/></svg>Wire</button>
+            <button id="reset-camera" class="bare" aria-label="Reset camera" title="Reset camera"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#expand"/></svg></button>
+          </div>
+          <div class="viewport preview">
+            <canvas id="preview" tabindex="0" role="img" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" aria-label="Shaded mesh. Drag or use arrow keys to orbit. Press Home to reset."></canvas>
+            <span id="empty" hidden></span>
+          </div>
+          <div class="row caption">
+            <svg class="icon" aria-hidden="true"><use href="#orbit-i"/></svg> Drag to orbit
+            <span class="mono push" id="geometry"></span>
+          </div>
+        </section>
+      </div>
+      <section class="row timeline" aria-label="Animation timeline">
+        <div class="row transport">
+          <button id="play" aria-label="Play" title="Play or pause (Space)">
+            <svg class="icon" id="play-icon" aria-hidden="true"><use href="site/icons.svg#play"/></svg>
+            <svg class="icon" id="pause-icon" aria-hidden="true" hidden><path stroke-width="4" d="M8 5v14m8-14v14"/></svg>
+          </button>
+          <button class="bare" id="prev" aria-label="Previous frame" title="Previous frame"><svg class="icon" aria-hidden="true"><use href="#prev-i"/></svg></button>
+          <button class="bare" id="next" aria-label="Next frame" title="Next frame"><svg class="icon flip" aria-hidden="true"><use href="#prev-i"/></svg></button>
+          <span id="time" role="timer" class="mono">0.00 s</span>
+        </div>
+        <div id="scrub">
+          <canvas id="ticks" aria-hidden="true"></canvas>
+          <input type="range" id="frame" aria-label="Animation frame" min="0" max="35" value="0">
+        </div>
+        <div class="row key-controls">
+          <span id="frame-count" class="mono"></span>
+          <select id="speed" aria-label="Playback speed">
+            <option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option>
+          </select>
+          <button id="key" aria-label="Add key" title="Set a manual pose at this frame (K)"><svg class="icon" aria-hidden="true"><use href="#mark-i"/></svg><span>Add key</span></button>
+        </div>
+      </section>
+      <section id="inspector" class="cards" aria-label="Authoring controls">
+        <div class="card" id="skeleton">
+          <div class="row title">
+            <h2 id="rig-title">Skeleton</h2>
+            <span class="mono" id="joint-count"></span>
+            <button id="suggest" class="link push">Suggest rig</button>
+            <button id="clear" class="link">Clear</button>
+          </div>
+          <div class="fields">
+            <label>Joint<select id="joint"></select></label>
+            <label>Name<input id="name" type="text" autocomplete="off" maxlength="64"></label>
+            <label>Depth<input id="z" type="number" min="-.5" max=".5" step="any"></label>
+            <button id="delete" class="bare" aria-label="Delete joint" title="Delete selected joint"><svg class="icon" aria-hidden="true"><use href="#delete-i"/></svg></button>
+          </div>
+          <div class="row fine" id="joint-info"></div>
+        </div>
+        <div class="card" id="silhouette" hidden>
+          <div class="row title">
+            <h2>Silhouette</h2>
+            <div class="segmented row push" role="group" aria-label="Mask brush">
+              <button id="paint" aria-pressed="true">Paint</button>
+              <button id="erase" aria-pressed="false">Erase</button>
+            </div>
+          </div>
+          <div class="fields">
+            <label>Size<span id="size-value" aria-hidden="true"></span><input id="size" type="range" min="2" max="92" value="20"></label>
+            <label>Threshold<span id="threshold-value" aria-hidden="true"></span><input id="threshold" type="range" min="0" max="255" value="36"></label>
+            <button id="auto">Auto mask</button>
+          </div>
+          <p class="fine">Adjust the threshold, then apply Auto mask to replace the outline.</p>
+        </div>
+        <div class="card" id="tracking">
+          <div class="row title">
+            <h2>Motion</h2>
+            <span class="mono" id="pose-count"></span>
+            <button class="link push" id="rest" title="Make the current frame the rest pose">Set rest</button>
+            <button class="link" id="go-rest">Go to rest</button>
+          </div>
+          <div class="fields">
+            <label>From<input id="from" type="number" min="0" step="1"></label>
+            <label>To<input id="to" type="number" min="0" step="1"></label>
+            <label>FPS<input id="fps" type="number" min="1" max="60" step="any"></label>
+            <button id="track"><svg class="icon" aria-hidden="true"><use href="#track-i"/></svg>Track</button>
+          </div>
+          <div class="row fine">
+            <button id="set-from" class="link">Start here</button>
+            <button id="set-to" class="link">End here</button>
+            <button id="prev-key" class="link push" aria-label="Previous pose">← Key</button>
+            <button id="next-key" class="link" aria-label="Next pose">Key →</button>
+          </div>
+        </div>
+        <div class="card" id="surface">
+          <div class="row title">
+            <h2>Mesh</h2>
+            <span class="mono" id="scale"></span>
+            <label class="row push colors" title="Copy the masked rest frame onto both sides of the mesh"><input type="checkbox" id="project-colors">Project colors</label>
+          </div>
+          <div class="fields">
+            <label>Color<input type="color" id="color"></label>
+            <label>Thickness<input type="range" id="depth" min=".25" max="2" step=".01"></label>
+            <label>Detail<select id="resolution"><option value="48">48</option><option value="80">80</option><option value="128">128</option><option value="160">160</option><option value="192">192</option></select></label>
+            <label title="Height of the entire image in metres">Height (m)<input id="height" type="number" min=".001" max="1000" step="any"></label>
+          </div>
+          <p class="fine">Height sets the scale of the full image.</p>
+        </div>
+      </section>
+    </div>
+    <div id="busy" class="row" hidden><progress id="progress"></progress><span id="done"></span><button id="cancel">Cancel</button></div>
+    <div class="row foot">
+      <p id="status" role="status">Opening the tabby example…</p>
+      <span class="row push"><svg class="icon" aria-hidden="true"><use href="#lock-i"/></svg>Files stay on this device</span>
+    </div>
+  </main>
+
+  <dialog id="help" aria-labelledby="help-title">
+    <form method="dialog"><button class="bare push" aria-label="Close guide"><svg class="icon" aria-hidden="true"><use href="site/icons.svg#close"/></svg></button></form>
+    <h2 id="help-title">Working in Trace</h2>
+    <ol>
+      <li><b>Open a file.</b> Drop a picture, video or saved JSON project here. A clear side view against a plain background works best. For a video, scrub to an open pose and select <b>Set rest</b>.</li>
+      <li><b>Shape the mesh.</b> Use <b>Mask</b> to paint missing areas or erase the background. Auto mask uses transparency or the color difference from the border. Thickness adds volume to the silhouette. <b>Project colors</b> copies masked pixels from the rest frame onto both sides of the mesh and into the GLB. It starts off for local files. Project JSON never includes the pixels.</li>
+      <li><b>Draw bones.</b> Place a root and click to extend its chain. Select any joint to branch or drag out a bone. Try <b>Suggest rig</b> for a starting point. <b>Move</b> edits the rest skeleton.</li>
+      <li><b>Animate.</b> Set a frame range and sample rate. <b>Track</b> follows joints through the video in either direction. Inspect amber marks, then drag a joint in <b>Pose</b> to correct that frame. Manual keys survive tracking. For a still, step to a later frame and pose it. Increase <b>To</b> for a longer timeline.</li>
+      <li><b>Keep your work.</b> Save project downloads editable JSON with the mask and motion. Reopen it and attach the original media to keep tracing. Export GLB downloads the skinned model and its animation.</li>
+    </ol>
+    <p>Trace estimates shape and motion from one view. It cannot see hidden limbs or recover true depth.</p>
+    <p class="fine"><kbd>Space</kbd> Play or pause · <kbd>←</kbd> <kbd>→</kbd> Step · <kbd>K</kbd> Add key · <kbd>P</kbd> Pose · <kbd>M</kbd> Move · <kbd>D</kbd> Draw · <kbd>B</kbd> Mask. With the source focused, arrow keys move the selected joint or cursor. Hold Shift for a larger step. Press Enter to draw or paint.</p>
+  </dialog>
+  <dialog id="rig-options" aria-labelledby="rig-question">
+    <h2 id="rig-question">Suggest a skeleton</h2>
+    <p>Auto follows branches of the silhouette. Quadruped estimates a spine and legs from a side view.</p>
+    <p id="rig-warning">This replaces the current joints and clears existing motion.</p>
+    <form method="dialog" class="row">
+      <button value="cancel" autofocus>Cancel</button>
+      <button value="quadruped">Quadruped</button>
+      <button value="auto" class="primary">Auto</button>
+    </form>
+  </dialog>
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Replace the current work?</h2>
+    <p id="question"></p>
+    <form method="dialog" class="row">
+      <button value="cancel" autofocus>Cancel</button>
+      <button value="ok" id="continue" class="primary">Continue</button>
+    </form>
+  </dialog>
+</body>
+</html>
