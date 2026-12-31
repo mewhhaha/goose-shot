@@ -400,6 +400,22 @@ def footfall(browser, url):
     page.locator("#marks").wait_for(state="visible")
     assert page.inner_text("#key") == "f22" and page.inner_text("#skin") == "Rig 0.098 H"
     assert "Muybridge" in page.inner_text("#image")
+    page.click("#chart-help")
+    page.locator("#marks").wait_for(state="hidden")
+    assert page.url.endswith("#comparison") and page.is_hidden("#reading")
+    page.get_by_role("button", name="View horse frame 11 for Toe span").click()
+    assert page.url.endswith("#horse-9-span") and page.is_visible("#marks")
+    if surface.evaluate("c => !!(window.loss = c.getContext('webgl2').getExtension('WEBGL_lose_context'))"):
+        page.evaluate("loss.loseContext()")
+        page.locator("#fallback").wait_for(state="visible")
+        page.evaluate("""() => new Promise(resolve => {
+            addEventListener("hashchange", () => resolve(), {once: true});
+            location.hash = "#dog-209-crossover";
+        })""")
+        page.evaluate("loss.restoreContext()")
+        page.locator("#marks").wait_for(state="visible")
+        assert page.inner_text("#key") == "f16" and page.inner_text("#measure") == "Crossover"
+        assert page.inner_text("#skin") == "Rig 0.872 H"
     page.click("#clear")
     assert page.is_visible("#orbit") and page.is_hidden("#marks") and "#" not in page.url
     page.route("**/site/footfall.wasm", lambda route: route.abort(), times=1)

@@ -363,6 +363,16 @@ el("bake").onclick = async () => {
   }
 };
 
+function findPose() {
+  if (!draw || (matched && poseId(matched.animal, matched.row) === location.hash)) return;
+  for (const [animal, report] of reports.entries()) {
+    const row = report.comparison.find(row => poseId(animal, row) === location.hash);
+    if (row) return match(animal, row);
+  }
+  clearMatch();
+  if (location.hash === "#comparison") el("comparison").scrollIntoView();
+}
+
 function fallback() {
   pause();
   draw = null;
@@ -376,6 +386,8 @@ function activate() {
     el("studio").hidden = el("source").hidden = el("comparison").hidden = false;
     el("fallback").hidden = true;
     configure();
+    // A pose link may have changed while the WebGL context was lost.
+    findPose();
   } catch (error) {
     console.warn("Footfall", error);
     fallback();
@@ -390,16 +402,6 @@ el("status").textContent = "Loading the animals and the Goose animation solverâ€
 Promise.all([loadRig(), references()]).then(loaded => {
   [rig, reports] = loaded;
   activate();
-  function findPose() {
-    if (!draw) return;
-    if (location.hash === "#comparison") return el("comparison").scrollIntoView();
-    for (const [animal, report] of reports.entries()) {
-      const row = report.comparison.find(row => poseId(animal, row) === location.hash);
-      if (row) return match(animal, row);
-    }
-    clearMatch();
-  }
-  findPose();
   window.addEventListener("hashchange", findPose);
   new ResizeObserver(render).observe(surface);
 }).catch(fallback);
