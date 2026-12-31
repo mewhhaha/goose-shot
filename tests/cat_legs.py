@@ -3,7 +3,8 @@
 Only the observed outlines are in fixtures/cat9-legs.csv. The point on
 the proximal shaft, apparent carpus/hock and toe are original image pixels
 (+x forward, +y down). A straight reach has no distinct joint corner.
-Partial picks have a less certain endpoint. Hidden feet are omitted.
+Partial picks have a less certain endpoint. A pad_only pick resolves the
+distal foot outline, with no identifiable wrist. Hidden feet are omitted.
 A few pixels of uncertainty can move a short segment by tens of degrees.
 Pitch goes from forward (0°) through down (90°) to back (180°). Bend is
 the included projected angle. A straight shaft has a 180° bend. Lengths
@@ -28,7 +29,7 @@ FIXTURES = Path(__file__).resolve().with_name("fixtures")
 
 
 def surfaces(path):
-    """Triangles touching the near lower legs, without the opposite leg behind."""
+    """Triangles touching the measured lower legs, isolated from the opposite side."""
     doc, data = unpack(path)
 
     def values(index):
@@ -53,8 +54,10 @@ def surfaces(path):
     require(len(indices) % 3 == 0, "incomplete Coat triangles")
     faces = [indices[i:i+3] for i in range(0, len(indices), 3)]
     result = {}
-    for leg, chain in [("ForeR", {"ElbowR", "CarpusR", "ForeR"}),
-                       ("HindR", {"StifleR", "HockR", "HindR"})]:
+    for leg, chain in [("ForeL", {"ElbowL", "CarpusL", "ForeL"}),
+                       ("ForeR", {"ElbowR", "CarpusR", "ForeR"}),
+                       ("HindR", {"StifleR", "HockR", "HindR"}),
+                       ("ForeL_pad", {"ForeL"}), ("HindR_pad", {"HindR"})]:
         patch = [tri for tri in faces if any(dominant[i] in chain for i in tri)]
         result[leg] = {i: vertices[i] for tri in patch for i in tri}, patch
     return result
@@ -88,6 +91,21 @@ def width(points, faces, a, b, offset):
     require(spans, "missing projected leg cross section")
     low, high = min(spans, key=lambda span: max(0, span[0], -span[1]))
     return high-low, (low+high)*.5
+
+
+def pad_profile(points, faces, paw, toe, pixels):
+    """Distal paw midline and visible depth where the leg rises behind the toes."""
+    x, y = toe
+
+    def cut(triangles, dx):
+        return width(points, triangles, toe, (x+1, y), -dx/pixels)
+
+    # Keep the shaft out of the pitch measurement. Include it in the
+    # rear band depth so a foot merging into the shaft remains detectable.
+    front, rear = (3, 4, 5), (9, 10, 11)
+    levels = [y+statistics.mean(cut(paw, dx)[1] for dx in band) for band in (front, rear)]
+    span = statistics.mean(cut(faces, dx)[0] for dx in rear)
+    return levels[0], levels[1], span
 
 
 def pitch(a, b):
@@ -138,6 +156,9 @@ def compare(path, report=None):
             len({r["image"] for r in samples}) == 27,
             "expected 44 distinct cat leg observations")
 
+    pad_images = {int(s["image"]) for s in samples if s["visibility"] == "pad_only"}
+    require(pad_images == {1609, 1613, 1617}, "expected the three pad-only exposures")
+
     rows = []
     for s in samples:
         image, leg, stage = int(s["image"]), s["leg"], s["stage"]
@@ -172,6 +193,32 @@ def compare(path, report=None):
 
         fore = leg.startswith("Fore")
         limb = "fore" if fore else "hind"
+        pad_only = s["visibility"] == "pad_only"
+        require(pad_only == (leg == "ForeL" and stage == "support"), "wrong pad-only observation")
+        pad = pad_only or stage == "land"
+        require(all(bool(s[name]) == pad for name in ("pad_front_y", "pad_rear_y", "pad_rear_span_px")),
+                "missing or unexpected pad outline")
+        if s["shaft_px"] or pad:
+            vertices, faces = skin[leg]
+            projected = {i: project(*v) for i, v in vertices.items()}
+        if pad:
+            # The far front paw has a visible turn very close to the grass.
+            # Compare that region to the skinned paw, never to a carpal bone.
+            # A separate hock corner is visible on the hind landings.
+            front, rear = (float(s[field])/pixels for field in ("pad_front_y", "pad_rear_y"))
+            # Source bands use the linearly interpolated min RGB = 125
+            # edge of the white toe. Match the forward edge of the skin.
+            paw_vertices, paw = skin[leg+"_pad"]
+            edge = max(projected[i] for i in paw_vertices)
+            f, r, span = pad_profile(projected, faces, paw, edge, pixels)
+            add(limb+"_pad_pitch_deg", pitch((0, rear), (6/pixels, front)), pitch((0, r), (6/pixels, f)))
+            add(limb+"_pad_height_h", int(s["ground_y"])/pixels-(front+rear)/2, -(f+r)/2)
+            add(limb+"_pad_span_h", float(s["pad_rear_span_px"])/pixels, span)
+        if pad_only:
+            require(not any(s[name+axis] for name in ("shaft", "ankle") for axis in ("_x", "_y")),
+                    "unresolved carpus labelled as a measured joint")
+            continue
+
         p, a, t = [(int(s[name+"_x"]), int(s[name+"_y"])) for name in ("shaft", "ankle", "toe")]
         shaft = joint(("Elbow" if fore else "Stifle")+leg[-1])
         ankle = joint(("Carpus" if fore else "Hock")+leg[-1])
@@ -197,8 +244,6 @@ def compare(path, report=None):
         # pixels (bilinear scan of min(R,G,B) >= 145 at 1/8 px spacing).
         # Fur, blur and threshold choice cost a few pixels of precision.
         if s["shaft_px"]:
-            vertices, faces = skin[leg]
-            projected = {i: project(*v) for i, v in vertices.items()}
             for field, a0, b0, offset in [("shaft", ankle, shaft, .14),
                                           ("bridge", ankle, toe, .105),
                                           ("paw", toe, ankle, .065)]:
@@ -236,6 +281,16 @@ def self_test():
         require(abs(seen-2*radius) < 1e-8, "wrong connected limb width")
         shifted, offset = width(points, faces, (0, -.1), (1, -.1), .14)
         require(abs(seen-shifted)+abs(center)+abs(offset-.1) < 1e-8, "misread offset leg surface")
+
+    # A translated, tilted foot with a second strip behind it. The two
+    # bands must recover height, sign of pitch and the connected strip.
+    for slope in (-.25, 0, .25):
+        points = dict(enumerate((30+x, -5+y+slope*x) for y in (-1, 1, 8, 10) for x in (-12, 0)))
+        front, rear, span = pad_profile(points, faces, faces[:2], (30, -5), 1)
+        require(abs(front+5+4*slope)+abs(rear+5+10*slope) < 1e-8 and span == 2, "wrong distal paw levels")
+    points = dict(enumerate((x, y) for y in (-1, 1, -8, -1) for x in (-12, 0)))
+    require(pad_profile(points, faces, faces[:2], (0, 0), 1) == (0, 0, 9),
+            "an overlapping shaft changed the paw pitch or escaped the depth check")
 
 
 if __name__ == "__main__":
