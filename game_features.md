@@ -25,6 +25,10 @@ on Postmark’s waving arm. The browser runs the film’s Goose pose solver.
 Choose **Save GLB** to take all 181 poses into a game. The downloadable
 [Godot replay](postmark.md) includes the compact and tall walks.
 
+[Animate from key poses in JSON](poses.md) with planted feet and hands
+that reach a point. [Review the motion](motion.md) for snaps, slides and
+loop seams before exporting it.
+
 [Compare the Footfall gallops](https://mewhhaha.github.io/goose-shot/footfall.html).
 The dog and cat use a rotary gallop. The horse leads on the same side
 at the front and back. Check [the recordings and limitations](gallop.md#compare-with-moving-animals)

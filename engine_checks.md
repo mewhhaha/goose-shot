@@ -15,6 +15,7 @@ the supplied files in a temporary project and leaves them unchanged.
 
 Run `./goose-shot setup` from the repository root. The full suite uses
 Python 3.12, Node.js 18.3 or newer, Godot 4.7.2 stable and Blender 4.3.2.
+Blender 5.3.1 also passes every headless check.
 Put `godot` and `blender` on PATH or set `GODOT` and `BLENDER` to their
 absolute paths. Install the two independent glTF readers locally.
 
@@ -116,3 +117,4 @@ seconds and two zero-based Blender polygon indices.
 Only triangles with no shared vertex count as a pair. Blender’s BVH
 can miss exactly coplanar overlaps. The check excludes separate
 meshes such as ears and cannot rule out crossings between samples.
+Both Footfall checks also run in Blender 5.3.1.

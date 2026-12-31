@@ -97,6 +97,17 @@ the same load holds the joint at its lower stop of 0.12 rad. Inspect
 the [Catch trace](catch.md#inspect-the-numbers) for the corresponding
 muscle geometry and a way to sample the motion without rendering.
 
+## Animate from key poses
+
+Use `./goose-shot recipes keyframe-character --json` for a figure whose
+motion lives in [a JSON file](poses.md). Change a pose and run the film
+again. Nothing compiles. The last command reviews every frame, checks
+the planted feet and renders the key poses.
+
+`./goose-shot recipes review-motion --json` runs the [same review](motion.md)
+on an exported GLB and on a film. Append `--planted ForeL` as a control.
+The dog steps into its bow, so the check should fail with exit 3.
+
 ## Rig and check a four-legged animal
 
 Use `./goose-shot recipes trace-video --json` in the checkout to turn a
@@ -128,7 +139,8 @@ Run `./goose-shot probe --json` in a trusted checkout. Read `ready` and
 Use Linux on x86-64-v2 or newer with glibc 2.38+, Python 3.9+ and Bash.
 Run [setup](../README.md) with `./goose-shot setup` if either compiler is
 missing, then repeat the probe. Check `GOOSEW` and `WTIME_AOT_BIN` if
-an override still points at a missing binary.
+an override still points at a missing binary. For source that nobody has
+reviewed, use the [sandbox](sandbox.md).
 
 The following Bash session starts at the checkout root. Keep the same
 shell for each step. Films run with project file and worker permissions.

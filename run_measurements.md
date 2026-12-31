@@ -218,14 +218,14 @@ values. The source measurements are approximate.
 | Dog | Crossover | 214 | 17 | 0.820 | 0.765 | −0.055 |
 | Dog | Tail lift | 209 | 16 | 0.333 | 0.334 | +0.000 |
 | Dog | Tail lift | 245 | 6 | −0.552 | −0.435 | +0.117 |
-| Cat | Span | 1597 | 9 | 2.701 | 2.688 | −0.014 |
-| Cat | Arch | 1597 | 9 | 0.034 | 0.059 | +0.025 |
-| Cat | Tail drop | 1597 | 9 | 0.575 | 0.701 | +0.126 |
-| Cat | Rump rise | 1597 | 9 | 0.276 | 0.178 | −0.098 |
-| Cat | Span | 1629 | 16 | 0.356 | 0.276 | −0.081 |
-| Cat | Arch | 1629 | 16 | 0.121 | 0.135 | +0.014 |
-| Cat | Tail drop | 1629 | 16 | 0.529 | 0.536 | +0.008 |
-| Cat | Rump rise | 1629 | 16 | 0.011 | −0.090 | −0.101 |
+| Cat | Span | 1597 | 9 | 2.701 | 2.690 | −0.011 |
+| Cat | Arch | 1597 | 9 | 0.034 | 0.062 | +0.028 |
+| Cat | Tail drop | 1597 | 9 | 0.575 | 0.691 | +0.117 |
+| Cat | Rump rise | 1597 | 9 | 0.276 | 0.169 | −0.107 |
+| Cat | Span | 1629 | 16 | 0.356 | 0.427 | +0.071 |
+| Cat | Arch | 1629 | 16 | 0.121 | 0.138 | +0.017 |
+| Cat | Tail drop | 1629 | 16 | 0.529 | 0.528 | −0.001 |
+| Cat | Rump rise | 1629 | 16 | 0.011 | −0.096 | −0.108 |
 | Horse | Span | 9 | 11 | 2.200 | 2.115 | −0.085 |
 | Horse | Span | 0 | 22 | 0.560 | 0.488 | −0.072 |
 | Horse | Clearance | 0 | 22 | 0.220 | 0.153 | −0.067 |
@@ -241,8 +241,8 @@ the gather and falls below it on the next push. The [16 tail readings](greyhound
 give a mean absolute difference of 0.0586 H.
 
 **Cat.** The browser matches the recording's left lead and measures
-2.6872 H between the toes at key 9. The right lead in the table measures
-2.6875 H. Both gather more tightly than the cat in the footage.
+2.6898 H between the toes at key 9. The right lead in the table measures
+2.6902 H. Both gather slightly less tightly than the cat in the footage.
 In the 480 × 360 source, H is
 about 87 pixels. Changing a contour pick by 3–5 pixels shifts the back
 rise by roughly 0.04–0.06 H. The clearest signal is the increase in arch
@@ -270,6 +270,8 @@ timing and motion checks determine the command's exit status.
 
 ## Trace the cat in 26 images
 
+For the paw, hock and chest outline, see [Check a running cat against side views](cat_measurements.md).
+
 Run the [cat comparison](../tests/cat9.py) on the left-lead clip above.
 Use `--json` to see which key matches each image.
 
@@ -293,17 +295,17 @@ the changing scale of the cat introduce further uncertainty.
 
 | Measurement | Images | Mean absolute difference in H | Largest in H |
 | --- | ---: | ---: | ---: |
-| Tail drop | 26 | 0.0908 | 0.2305 |
-| Tail reach | 26 | 0.0764 | 0.2482 |
-| Back rise | 24 | 0.0154 | 0.0500 |
-| Toe span | 24 | 0.0893 | 0.2447 |
-| Rump rise | 24 | 0.0663 | 0.1445 |
+| Tail drop | 26 | 0.0892 | 0.2360 |
+| Tail reach | 26 | 0.0762 | 0.2472 |
+| Back rise | 24 | 0.0168 | 0.0499 |
+| Toe span | 24 | 0.0697 | 0.1423 |
+| Rump rise | 24 | 0.0674 | 0.1544 |
 
 These views helped fit the tail and spine. The two images with missing
 toe and back landmarks contribute only to the tail measurements. Rump
 rise measures the slope of the whole body separately from the arch of
 the spine. At image 1629 the filmed cat's shoulders are level with its
-hips to within a pixel, while the model's shoulders are 0.09 H higher.
+hips to within a pixel, while the model's shoulders are 0.10 H higher.
 
 ## Trace the horse in 52 images
 
@@ -462,8 +464,8 @@ solver. A fixed timing pattern misses this variation through the turn.
 
 The optional [Blender check](../tests/engine/footfall_blender.py) measures
 the imported, deformed coat at stored keys and between them. Run it in a
-fresh Blender 4.3.2 background process with one or more GLBs. It uses
-Blender’s bundled NumPy. These commands compare each default right-lead
+fresh Blender background process with one or more GLBs. It uses
+Blender’s bundled NumPy and also runs in Blender 5.3.1. These commands compare each default right-lead
 run at 60 and 480 Hz.
 
 ```sh
@@ -496,8 +498,8 @@ bind shoulder height of the ground.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Dog | 60 | −0.00006 | 0.00025 | −11.842 | 3.676 |
 | Dog | 480 | −0.00019 | 0.00119 | −0.253 | 0.136 |
-| Cat | 60 | −0.00011 | 0.00024 | −2.890 | 1.632 |
-| Cat | 480 | −0.00015 | 0.00039 | −0.050 | 0.026 |
+| Cat | 60 | −0.00015 | 0.00030 | −3.762 | 1.372 |
+| Cat | 480 | −0.00016 | 0.00036 | −0.072 | 0.027 |
 | Horse | 60 | −0.00061 | 0.00096 | −9.571 | 3.365 |
 | Horse | 480 | −0.00083 | 0.00144 | −0.212 | 0.086 |
 

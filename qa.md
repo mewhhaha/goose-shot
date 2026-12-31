@@ -63,6 +63,8 @@ The final `qa_summary` adds the per-frame counts. `checked` counts object checks
 {"type":"qa_summary","frames":24,"checked":24,"ignored":0,"issues":0,"near":0,"offscreen":0,"edge":0,"jumps":0,"visibility":0}
 ```
 
+For a whole animation start with [`motion`](motion.md). It needs no plan.
+
 ## Check a planted pose in world space
 
 ```sh

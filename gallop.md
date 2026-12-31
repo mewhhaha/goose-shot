@@ -69,9 +69,10 @@ the default right lead. A left lead swaps both pairs of columns.
   spine links and the three fixed lengths of each leg. The fore
   shoulder can glide relative to the chest.
 - The presets scale stride with shoulder height and cycle time with its
-  square root. A hoofed shape uses the horse recovery path. A paw with
-  distal segment under 19% of shoulder height uses the cat path. Other
-  paws use the dog path. Check proportion changes before reusing a take.
+  square root. A hoofed shape uses the horse recovery path. For paws,
+  [choose the profile](quad.md#choose-a-paw-profile) before calling
+  `gait::gallop`. Cat and dog presets keep their recovery paths when you
+  edit the legs. Check the new reach before reusing a take.
 
 Check `message` for invalid input, then look at `limited` and each
 foot's `residual` in metres. Shorten the stride if a target lies beyond

@@ -48,9 +48,9 @@ seek backward, skip frames or reload the rig without warming it up.
 A stride covers two alternating steps, from one paw's touchdown to its
 next touchdown. The walk lands HindL, ForeL, HindR, ForeR, with two or
 three feet supporting the animal. The trot alternates the ForeL–HindR
-and ForeR–HindL pairs, briefly lifting all four feet. The presets vary
-the rhythm and reach with the size and proportions of the cat, dog and
-horse rigs. Adjust these starting values to suit the character.
+and ForeR–HindL pairs, briefly lifting all four feet. Shoulder height and
+the [movement profile](quad.md#choose-a-paw-profile) set the starting
+rhythm and reach. You can edit either motion to suit the character.
 
 | Motion field | Meaning |
 | --- | --- |
@@ -107,6 +107,10 @@ value to place the foot with `quad::plant_coupled`. An explicit IK
 call rejects incompatible values. Before applying an impact,
 `gait::absorb` checks the actual elbow and wrist or stifle and hock
 against the report, even when the tip lands at the expected point.
+
+The cat's gallop already sets this ratio on every foot. Its wrist folds
+back past the forearm in recovery and its hock sinks under load. Read
+the reported value before replacing it.
 
 If you move a shoulder after sampling a [gallop](gallop.md), use the
 same coupling when placing the foot again. For leg index `i` and
@@ -182,8 +186,9 @@ For an animal of shoulder height h in metres and mass m in kg, the signed
 vertical `impulse` in N s equals `0.11*m*sqrt(9.81*h)*impact`. A fixed
 horizontal lever of half the trunk length gives `moment`, the angular
 impulse in N m s. Set `mass` in kg or leave it at zero to use a rough
-size estimate. Doubling the mass doubles the impulse, inertia and torque
-scale together. These are animation controls for a single impulse.
+size estimate of `200*h³` for feline motion, `120*h³` for canine motion
+or `160*h³` for hooves. Doubling the mass doubles the impulse, inertia
+and torque scale together. These are animation controls for a single impulse.
 
 The solver pins all four original foot targets again. If a leg runs out
 of reach, `gain` gives the accepted fraction of the motor angle. `angle`

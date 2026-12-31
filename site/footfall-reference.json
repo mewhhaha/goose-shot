@@ -174,7 +174,7 @@
   },
   {
     "animal": "cat",
-    "withers_m": 0.269503,
+    "withers_m": 0.269889,
     "lead_left": true,
     "period_frames": 18,
     "feet": {
@@ -265,64 +265,64 @@
         "key": 9,
         "field": "span",
         "source_h": 2.7011,
-        "skin_h": 2.6872,
-        "delta_h": -0.0139
+        "skin_h": 2.6898,
+        "delta_h": -0.0113
       },
       {
         "source_frame": 1597,
         "key": 9,
         "field": "arch",
         "source_h": 0.0338,
-        "skin_h": 0.0588,
-        "delta_h": 0.025
+        "skin_h": 0.0602,
+        "delta_h": 0.0264
       },
       {
         "source_frame": 1597,
         "key": 9,
         "field": "tail_drop",
         "source_h": 0.5747,
-        "skin_h": 0.7005,
-        "delta_h": 0.1258
+        "skin_h": 0.695,
+        "delta_h": 0.1203
       },
       {
         "source_frame": 1597,
         "key": 9,
         "field": "rump_rise",
         "source_h": 0.2759,
-        "skin_h": 0.1783,
-        "delta_h": -0.0976
+        "skin_h": 0.1725,
+        "delta_h": -0.1034
       },
       {
         "source_frame": 1629,
         "key": 16,
         "field": "span",
         "source_h": 0.3563,
-        "skin_h": 0.2756,
-        "delta_h": -0.0807
+        "skin_h": 0.4267,
+        "delta_h": 0.0704
       },
       {
         "source_frame": 1629,
         "key": 16,
         "field": "arch",
         "source_h": 0.1207,
-        "skin_h": 0.1349,
-        "delta_h": 0.0142
+        "skin_h": 0.1378,
+        "delta_h": 0.0171
       },
       {
         "source_frame": 1629,
         "key": 16,
         "field": "tail_drop",
         "source_h": 0.5287,
-        "skin_h": 0.5362,
-        "delta_h": 0.0075
+        "skin_h": 0.5281,
+        "delta_h": -0.0006
       },
       {
         "source_frame": 1629,
         "key": 16,
         "field": "rump_rise",
         "source_h": 0.0115,
-        "skin_h": -0.0896,
-        "delta_h": -0.1011
+        "skin_h": -0.0962,
+        "delta_h": -0.1077
       }
     ],
     "source_origin": 1638,
