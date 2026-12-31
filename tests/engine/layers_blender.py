@@ -1,4 +1,4 @@
-"""Blender 4.3 compositor half of the multilayer EXR round trip."""
+"""Blender 4.3 and 5 compositor half of the multilayer EXR round trip."""
 
 from pathlib import Path
 import sys
@@ -15,8 +15,14 @@ s.cycles.use_denoising = False
 s.render.resolution_percentage = 100
 s.render.resolution_x, s.render.resolution_y = (512, 288) if breakwater else (161, 113)
 s.render.film_transparent = True
-s.use_nodes = True
-tree = s.node_tree
+# Blender 5 composites a node group with an output and shares math nodes with shaders.
+modern = not hasattr(s, "node_tree")
+if modern:
+    tree = s.compositing_node_group = bpy.data.node_groups.new("Composite", "CompositorNodeTree")
+    tree.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+else:
+    s.use_nodes = True
+    tree = s.node_tree
 nodes = tree.nodes
 nodes.clear()
 link = tree.links.new
@@ -40,6 +46,15 @@ def select(layer, name):
 
 
 def mix(first, factor, second, operation):
+    if modern:
+        node = nodes.new("ShaderNodeMix")
+        node.data_type = "RGBA"
+        node.blend_type = operation
+        ends = {socket.identifier: socket for socket in (*node.inputs, *node.outputs)}
+        ends["B_Color"].default_value = (*second, 1)
+        link(factor, ends["Factor_Float"])
+        link(first, ends["A_Color"])
+        return ends["Result_Color"]
     node = nodes.new("CompositorNodeMixRGB")
     node.blend_type = operation
     node.inputs[2].default_value = (*second, 1)
@@ -49,7 +64,7 @@ def mix(first, factor, second, operation):
 
 
 def math_node(value, operation, other, clamp=False):
-    node = nodes.new("CompositorNodeMath")
+    node = nodes.new("ShaderNodeMath" if modern else "CompositorNodeMath")
     node.operation = operation
     node.use_clamp = clamp
     node.inputs[1].default_value = other
@@ -57,19 +72,28 @@ def math_node(value, operation, other, clamp=False):
     return node.outputs[0]
 
 
-def output(socket, name):
+def writer(name):
     node = nodes.new("CompositorNodeOutputFile")
-    node.base_path = str(directory)
-    node.file_slots[0].path = name
+    if modern:
+        node.directory = str(directory)
+        node.file_name = ""
+        node.file_output_items.new("RGBA", name + "0001")  # Blender 4 appends the frame
+        node.format.media_type = "IMAGE"
+    else:
+        node.base_path = str(directory)
+        node.file_slots[0].path = name
+    return node
+
+
+def output(socket, name):
+    node = writer(name)
     node.format.file_format = "OPEN_EXR"
     node.format.color_mode = "RGBA"
     node.format.color_depth = "32"
     node.format.exr_codec = "NONE"
     link(socket, node.inputs[0])
     if breakwater or name in ("original", "tint", "fog"):
-        preview = nodes.new("CompositorNodeOutputFile")
-        preview.base_path = str(directory)
-        preview.file_slots[0].path = name
+        preview = writer(name)
         preview.format.file_format = "PNG"
         preview.format.color_mode = "RGBA"
         preview.format.color_depth = "8"
@@ -98,5 +122,5 @@ else:
 
 for value, label in [(color, "original"), (tint, "tint"), (fog, "fog")]:
     output(value, label)
-link(fog, nodes.new("CompositorNodeComposite").inputs[0])
+link(fog, nodes.new("NodeGroupOutput" if modern else "CompositorNodeComposite").inputs[0])
 bpy.ops.render.render()

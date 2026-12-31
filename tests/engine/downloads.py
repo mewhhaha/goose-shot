@@ -57,8 +57,10 @@ def unpack(name, builder, folder):
     published = GALLERY / f"{name}-godot.zip"
     rebuilt = folder / published.name
     subprocess.run([sys.executable, builder, "--zip", rebuilt], cwd=ROOT, check=True, timeout=180)
-    if rebuilt.read_bytes() != published.read_bytes():
-        raise RuntimeError(f"Rebuild {published.name} from {builder}")
+    # Compare the files. zlib and zlib-ng compress the same data to different bytes.
+    with zipfile.ZipFile(published) as old, zipfile.ZipFile(rebuilt) as new:
+        if old.namelist() != new.namelist() or any(old.read(n) != new.read(n) for n in old.namelist()):
+            raise RuntimeError(f"Rebuild {published.name} from {builder}")
     # Exercise the actual download, independent of the source and build directories.
     with zipfile.ZipFile(published) as project:
         entries = project.namelist()
