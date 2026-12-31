@@ -145,6 +145,34 @@ func render(game: Node, clip: int) -> String:
     await RenderingServer.frame_post_draw
     await RenderingServer.frame_post_draw
     var image := root.get_texture().get_image()
+    # Compare against a second render with only the painted appendages
+    # removed. The imported material's white base can hide the paint
+    # even when vertex colours are present and the body looks correct.
+    var detail_names := ["ManePoll", "Mane", "ManeWithers"] if clip % 3 == 2 else ["EarL", "EarR"]
+    var details: Array[MeshInstance3D] = []
+    for part in detail_names:
+        var detail := game.models[clip].find_child(part, true, false) as MeshInstance3D
+        if not detail:
+            return "Missing detail " + part
+        detail.visible = false
+        details.append(detail)
+    await RenderingServer.frame_post_draw
+    await RenderingServer.frame_post_draw
+    var without := root.get_texture().get_image()
+    for detail in details:
+        detail.visible = true
+    var painted := 0
+    var white := 0
+    for y in range(90, 600, 2):
+        for x in range(60, 1092, 2):
+            var c := image.get_pixel(x, y)
+            var back := without.get_pixel(x, y)
+            if absf(c.r - back.r) + absf(c.g - back.g) + absf(c.b - back.b) > 0.18:
+                painted += 1
+                if minf(c.r, minf(c.g, c.b)) > 0.8:
+                    white += 1
+    if painted < 60 or white * 5 > painted:
+        return "Ear or mane paint missing (%d bright white out of %d visible samples)" % [white, painted]
     game.models[clip].visible = false
     await RenderingServer.frame_post_draw
     await RenderingServer.frame_post_draw
