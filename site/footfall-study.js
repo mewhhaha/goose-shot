@@ -1,4 +1,4 @@
-import {feet, fps, last, samples} from "./footfall-model.js?v=9";
+import {feet, fps, last, samples} from "./footfall-model.js?v=10";
 
 const el = id => document.getElementById(id);
 const studies = [
@@ -14,7 +14,7 @@ const studies = [
   {
     title: "A cat crossing grass",
     timing: "The forepaws land 17 images apart in a 79-image stride. That’s 22% of the cycle, compared with 14% for the dog. The LaSOT cat-9 images have no capture timestamps. The rig uses a 0.30 s stride.",
-    shape: "At image 1597 the cat spans 2.70 shoulder heights. The tabby spans 2.69 and has a smaller height difference between its hips and shoulders. Both round their backs as the paws gather. Grass obscures the far paw, so the exact handoff is uncertain.",
+    shape: "At image 1597 the cat spans 2.70 shoulder heights. The tabby spans 2.68 and has a smaller height difference between its hips and shoulders. Both round their backs as the paws gather. Grass obscures the far paw, so the exact handoff is uncertain.",
     label: "LaSOT · cat-9",
     link: "https://huggingface.co/datasets/l-lt/LaSOT/tree/a97464600e8c1ab91eb91a47332a20732830585e",
     second: "Muybridge · plate 718",
@@ -37,7 +37,7 @@ export const fields = {
 const live = [...document.querySelectorAll(".feet span")];
 
 export async function references() {
-  const request = await fetch(new URL("./footfall-reference.json?v=9", import.meta.url));
+  const request = await fetch(new URL("./footfall-reference.json?v=10", import.meta.url));
   if (!request.ok) throw Error("Missing comparisons");
   return request.json();
 }

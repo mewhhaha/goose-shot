@@ -142,7 +142,7 @@ resamples the animation at 60 Hz can lose the extra detail.
 ./goose-shot rig/footfall --set animal=0 --set gait=3 --set stage=0 --animation-substeps 8 --export-animation build/dog-dense.glb
 ```
 
-For the right-lead dog this increases the GLB from 2.65 MB to 3.73 MB.
+For the right-lead dog this increases the GLB from 3.74 MB to 4.82 MB.
 In Blender 4.3.2 the deepest sampled dip fell from 11.84 mm to 0.25 mm.
 For exact contact at an arbitrary seek, call the
 [solver](gallop.md) at that time.
@@ -224,6 +224,15 @@ keep the controller and replace the surface and head attachments.
 - The [horse](../studies/footfall_horse.goose) needs room for the elbow
   to move under the barrel. Its weight profile changes the width of
   that transition and keeps the hoof wall close to the foot joint.
+
+Look at the feet up close before accepting a body. Four toes with
+grooves between them read as a paw. A smooth block on a tall ankle reads
+as a hoof, even when every joint is right. The grooves are narrower than
+a cell of the sculpting grid, so `carve_paws` starts from a closed mitten,
+adds detail below the ankle and settles it on the separate toes. The
+shapes follow photographs of [a standing cat](https://www.flickr.com/photos/60858939@N00/540004427),
+[a cat's toes](https://www.flickr.com/photos/37581407@N05/5005538040) and
+[a dog's forefeet](https://www.flickr.com/photos/37601098@N03/14003430702).
 
 When changing proportions, adjust the sampling box to surround the
 entire shape, including the tail. Check the [coat in Blender](engine_checks.md)

@@ -90,14 +90,14 @@ that separate a folded wrist and a low heel from a leg swinging as one piece.
 
 | Group | What it compares | Picks | Mean | Largest |
 |---|---|---:|---:|---:|
-| `fore_fold_deg` | Wrist-to-toe direction as the paw folds back | 5 | 26.5° | 54.8° |
-| `fore_reach_deg` | Wrist-to-toe direction at reach | 10 | 3.9° | 15.6° |
+| `fore_fold_deg` | Wrist-to-toe direction as the paw folds back | 5 | 23.2° | 50.0° |
+| `fore_reach_deg` | Wrist-to-toe direction at reach | 10 | 4.8° | 17.6° |
 | `fore_shaft_deg` | Forearm pitch at landing and under load | 6 | 18.1° | 26.8° |
-| `fore_support_deg` | Wrist-to-toe direction under load | 6 | 3.6° | 7.9° |
+| `fore_support_deg` | Wrist-to-toe direction under load | 6 | 5.2° | 9.2° |
 | `hind_height_h` | Hock height at landing | 6 | 0.039 H | 0.060 H |
-| `hind_land_deg` | Hock-to-toe direction at landing | 6 | 6.7° | 9.7° |
+| `hind_land_deg` | Hock-to-toe direction at landing | 6 | 7.0° | 10.0° |
 | `hind_shaft_deg` | Shank pitch at landing | 6 | 9.0° | 11.1° |
-| `hind_swing_deg` | Hock-to-toe direction in the swing | 11 | 3.5° | 7.6° |
+| `hind_swing_deg` | Hock-to-toe direction in the swing | 11 | 3.5° | 7.3° |
 
 Several differences remain:
 
@@ -107,12 +107,12 @@ Several differences remain:
   forward and lower.
 - **Fold timing.** The model folds its wrist about one key later than the
   filmed cat. In image 1613 the filmed paw has reached 147° and the model
-  92°. The gap closes to 44°, then 23°, and the last two images
-  agree within 9°. An earlier fit matched these poses more closely, but
+  97°. The gap closes to 39°, then 19°, and the last two images
+  agree within 7°. An earlier fit matched these poses more closely, but
   turned the wrist 84° between two keys and the leg snapped in playback.
   This fit limits the change of speed at every leg joint.
 - **Pads.** The heel side of a planted paw sits higher than in the
-  footage. Pad pitch differs by 26° over three fore picks and 18° over six
+  footage. Pad pitch differs by 30° over three fore picks and 16° over six
   hind picks. One pixel changes these picks by about 9°.
 - **Shank.** The visible centre of the lower shank lies 0.09 H from the
   pick, although its angle and the hock height agree.
