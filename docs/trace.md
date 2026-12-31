@@ -20,7 +20,7 @@ new key. **Undo** restores the original.
    chest, neck and head. Select an existing joint to branch. Name each
    joint. For a cat trace the hip, forward knee, backward hock and paw.
    Trace the shoulder, elbow, wrist and paw on the foreleg. Mark near
-   and far legs separately. **Suggest rig** offers a starting estimate.
+   and far legs separately. **Suggest rig** offers [two starting estimates](trace-rigs.md).
    In **Move**, check every joint on the rest frame. Editing this skeleton
    changes the bind pose and clears incompatible motion.
 4. Use joint **Depth** to separate the two sides. Positive values are

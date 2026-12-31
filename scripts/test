@@ -28,7 +28,11 @@ for src in examples/**/*.goose; do
     "$exe" --allow-files . --allow-fork -- "${selection[@]}" --lint
 done
 if command -v node > /dev/null; then
-    node tests/trace_mesh.mjs
+    if (( ${#selection[@]} == 0 )); then
+        node tests/trace_mesh.mjs --rebuild
+    else
+        node tests/trace_mesh.mjs
+    fi
     node tests/trace_track.mjs
     node tests/trace_quadruped.mjs
     node tests/trace_core.mjs
