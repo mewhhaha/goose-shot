@@ -96,6 +96,13 @@ fn seams() {
     assert(weights::quadruped(data,actor,ids,shape,m,settings) == "");
     assert(raw.weights[0] != data.weights[0] && data.weights[0] == data.weights[3]);
     assert(data.reports[0] == data.reports[3]);
+    var fast = weights::Binding {};
+    var explicit = weights::Binding {};
+    assert(weights::quadruped(fast,actor,ids,shape,m,true) == "");
+    assert(weights::quadruped(explicit,actor,ids,shape,m,settings,[],[],0.35,16,true) == "");
+    assert(fast.weights == explicit.weights && fast.weights != data.weights);
+    assert(fast.weights[0] == fast.weights[3] && fast.reports[0] == fast.reports[3]);
+    for w,i in fast.weights { check(w,m.positions[i]); }
     m.faces.push(int3 { 0,3,6 });
     var flat = weights::Binding {};
     assert(weights::quadruped(flat,actor,ids,shape,m,settings) == "");

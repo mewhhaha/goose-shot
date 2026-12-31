@@ -5,6 +5,7 @@ import footfall_model from "../studies";
 
 struct Limits {
     stretch: f32 = 1, facing: f32 = 1, floor: f32 = 0, slip: f32 = 0,
+    gap: f32 = 1,
 }
 
 fn edge(limits: Limits&, a: float3, b: float3, x: float3, y: float3) {
@@ -13,7 +14,7 @@ fn edge(limits: Limits&, a: float3, b: float3, x: float3, y: float3) {
 
 fn check_pose(limits: Limits&, m: const Mesh&, w: const weights::Binding&,
               actor: const rig::Skeleton&, shape: quad::Shape, ids: quad::Ids,
-              take: const footfall::Take&) {
+              take: const footfall::Take&, gathering: bool = false) {
     if take.hit.message != "" { abort(take.hit.message); }
     let h = shape.fore.height;
     var palette: float4x4[25] = default<float4x4[25]>();
@@ -48,6 +49,24 @@ fn check_pose(limits: Limits&, m: const Mesh&, w: const weights::Binding&,
         }
     }
     for count in touching { assert(count >= 5); }
+    if gathering {
+        // A side profile hides a toe passing through the other paw or
+        // the hock. Sample distances between the actual skinned vertices
+        // in the first gather. This is a regression for the stock coats.
+        var front: float3[>..] = [];
+        var side: bool[>..] = [];
+        var back: float3[>..] = [];
+        for p,i in m.positions {
+            if p.z > 0 && p.y < 0.145*h { front.push(points[i]/h); side.push(p.x < 0); }
+            if p.z < 0 && p.y < 0.62*h { back.push(points[i]/h); }
+        }
+        for p,i in front {
+            for q in back { limits.gap = min(limits.gap,length_sq(p-q)); }
+            for q,j in front[..i] {
+                if side[i] != side[j] { limits.gap = min(limits.gap,length_sq(p-q)); }
+            }
+        }
+    }
     for f in m.faces {
         let a = m.positions[f.x];
         let b = m.positions[f.y];
@@ -90,13 +109,24 @@ fn animal(kind: i64) {
            ", sole ",limits.floor," to ",limits.slip," shoulder heights");
     assert(limits.facing > 0 && limits.stretch < 2*2);
     assert(limits.floor > -0.00001 && limits.slip < 0.00001);
-    for mode in [1,2] {
+    var fast = Limits {};
+    for frame in footfall::LAST+1 {
+        let t: f32 = frame/60.0;
+        let take = footfall::perform(actor,ids,shape,kind,3,t,gait::Effort {});
+        let cycle = take.report.cycle;
+        check_pose(fast,mesh,w,actor,shape,ids,take,cycle >= 0.72 && cycle <= 1.16);
+    }
+    print("Gallop ",kind," stretch ",sqrt(fast.stretch)," facing ",fast.facing,
+          " gap ",sqrt(fast.gap)," slip ",fast.slip);
+    assert(fast.floor > -0.00001 && fast.slip < 0.00001);
+    assert(fast.facing > 0 && fast.stretch < 2*2 && fast.gap > 0.005*0.005);
+    for mode in [1,2,3] {
         for force in [-1,1] {
             var hit = Limits {};
             let effort = gait::Effort { strength:0.35,brace:0.2,impact:force };
             for frame in [91,94,97,100,105,109,114] {
                 let t: f32 = frame/60.0;
-                let take = footfall::perform(actor,ids,shape,kind,mode,t,effort);
+                let take = footfall::perform(actor,ids,shape,kind,mode,t,effort,mode == 3);
                 check_pose(hit,mesh,w,actor,shape,ids,take);
             }
             assert(hit.floor > -0.00001 && hit.slip < 0.00001);

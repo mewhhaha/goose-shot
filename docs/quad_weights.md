@@ -12,6 +12,24 @@ Keep that binding and the rest mesh fixed while the skeleton moves.
 You can repeat the fit after posing the actor. It reads the bind
 transforms independently of the current pose.
 
+## Fit a running animal
+
+For a coat like [Footfall](footfall.md), use
+`weights::quadruped(data,actor,ids,shape,mesh,true)`. Keep this same
+binding for every pose, including when walking. The `long_stride`
+profile spreads rotation farther along the leg, supports the inner
+crease from the torso and softens the transition into the neck. It
+runs 16 smoothing passes. With explicit settings, pass the switch
+after the blend width and pass count, for example
+`weights::quadruped(data,actor,ids,shape,mesh,limits,[],[],0.35,16,true)`.
+
+The profile expects the stock proportions, a tucked belly, separation
+under the shoulder and haunch, and a tail that leaves the back of the
+rump or rises above it. The paw starts bending 3.3% of shoulder height
+above the floor. The sole stays fixed. Check your actual mesh at
+extension, at gathering and after a hit on either lead. Tail placement
+and the distance between the legs matter as much as bone lengths.
+
 ## Bend a boot with the front paw
 
 Save this program as `build/boot.goose` in the checkout. The boot is a
@@ -137,7 +155,7 @@ a vertex unmapped. Fix the alignment, adjust the selection or paint
 a correction. A validation error returns a message and leaves the
 previous binding intact.
 
-The solver tapers the torso into the upper legs, uses the average link
+The default profile tapers the torso into the upper legs, uses the average link
 direction at each bend and keeps a flat sole rigid up to 1.1 times
 `leg.sole` above the floor. The transition into the distal link ends
 at twice that height. When more than four joints contribute, the fifth

@@ -66,7 +66,7 @@ def discovery(tmp):
                        ("automatic skin weights", "pose-biped"),
                        ("muscle strength", "catch-impact"), ("arm impulse", "catch-impact"),
                        ("quadruped", "animate-quadruped"), ("four legged", "animate-quadruped"),
-                       ("horse trot", "animate-quadruped")]:
+                       ("horse trot", "animate-quadruped"), ("dog gallop", "animate-quadruped")]:
         assert json.loads(run(tmp, "recipes", query, "--json"))[0] == tasks[key]
     for query, key in [("biped", "body::build"), ("foot lock", "body::reach"),
                        ("automatic skin weights", "weights::biped"),
@@ -212,6 +212,14 @@ def quadruped(tmp, tasks):
     assert all(doc["accessors"][s["input"]]["count"] == 241 for s in clip["samplers"])
     assert "Coat" in {node.get("name") for node in doc["nodes"] if node.get("skin") == 0}
     assert abs(doc["nodes"][0]["translation"][1] - 1.4) < 0.12
+    # The left-lead transverse gallop starts on the right hind hoof.
+    assert "--set gait=3 --set lead_left=1" in commands[-2]
+    channel, = (c for c in clip["channels"] if c["target"] == {"node": 0, "path": "translation"})
+    root = doc["accessors"][clip["samplers"][channel["sampler"]]["output"]]
+    buffer = doc["bufferViews"][root["bufferView"]]
+    start = 28 + struct.unpack_from("<I", raw, 12)[0] + buffer.get("byteOffset", 0) + root.get("byteOffset", 0)
+    z = [struct.unpack_from("<f", raw, start + i * buffer.get("byteStride", 12) + 8)[0] for i in (0, 27)]
+    assert abs(z[1] - z[0] - 1.4 * 4.1) < 1e-4
 
 
 def all_recipes(tmp, tasks, godot):
