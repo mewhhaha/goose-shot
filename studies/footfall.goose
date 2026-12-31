@@ -3,6 +3,7 @@
 // tall. The bind mesh and every joint in the scene use metres.
 namespace footfall;
 import .footfall_motion;
+import dictionary;
 import shot from "../src";
 
 struct Pattern {
@@ -104,22 +105,93 @@ fn brush(p: float3, a: const Pattern&) -> f32 {
 // flat footprint in every pass so the ground plane stays at exactly y=0.
 fn smooth(m: Mesh&) {
     var sums: float3[>..] = [];
-    var counts: i32[>..] = [];
-    counts.resize(m.positions.len,0);
-    for f in m.faces {
-        for i in [f.x,f.y,f.z] { counts[i]++; }
-    }
     for pass in 3 {
-        sums.clear();
-        sums.resize(m.positions.len,float3_0);
-        for f in m.faces {
-            let p = (m.positions[f.x]+m.positions[f.y]+m.positions[f.z])/3;
-            for i in [f.x,f.y,f.z] { sums[i] += p; }
-        }
+        neighbours(m,sums);
         for &p,i in m.positions {
             let pin = p.y < 0.003;
-            p = lerp(p,sums[i]/counts[i],0.51);
+            p = lerp(p,sums[i],0.51);
             if pin { p.y = 0; }
+        }
+    }
+}
+
+// The mean centre of the faces around each vertex.
+fn neighbours(m: const Mesh&, sums: float3[>..]&) {
+    var counts: i32[>..] = [];
+    counts.resize(m.positions.len,0);
+    sums.clear();
+    sums.resize(m.positions.len,float3_0);
+    for f in m.faces {
+        let p = (m.positions[f.x]+m.positions[f.y]+m.positions[f.z])/3;
+        for i in [f.x,f.y,f.z] { sums[i] += p; counts[i]++; }
+    }
+    for &p,i in sums { p /= counts[i]; }
+}
+
+// Split every edge whose two ends satisfy Keep. A triangle at the edge
+// of the region gets one split or none, so the surface stays closed.
+fn split<Keep>(m: Mesh&) {
+    var mids = dictionary<i64,i32> {};
+    let count = m.faces.len;
+    for i in count {
+        let f = m.faces[i];
+        let ids = [f.x,f.y,f.z];
+        var inside: bool[3] = [false;3];
+        for id,k in ids { inside[k] = Keep(m.positions[id]); }
+        if inside[0] && inside[1] && inside[2] {
+            let a = mesh_midpoint(m,mids,f.x,f.y);
+            let b = mesh_midpoint(m,mids,f.y,f.z);
+            let c = mesh_midpoint(m,mids,f.z,f.x);
+            m.faces[i] = int3 { a,b,c };
+            mesh_face(m,f.x,a,c);
+            mesh_face(m,f.y,b,a);
+            mesh_face(m,f.z,c,b);
+        } else {
+            for j in 3 {
+                let k = (j+1)%3;
+                if !inside[j] || !inside[k] { continue; }
+                let c = ids[(k+1)%3];
+                let mid = mesh_midpoint(m,mids,ids[j],ids[k]);
+                m.faces[i] = int3 { ids[j],mid,c };
+                mesh_face(m,mid,ids[k],c);
+            }
+        }
+    }
+}
+
+// The grooves between toes are narrower than one cell of the sculpting
+// grid and would leave holes in it. Sculpt a closed mitten with this
+// much extra blending first. Then split the feet once and the toes twice,
+// and settle the new points on the surface with separate toes.
+const mitten = 0.028;
+
+fn carve_paws<Field>(m: Mesh&, a: const Pattern&, height: f32) {
+    var sums: float3[>..] = [];
+    for pass in 2 {
+        if pass == 0 { split(m) { p => p.y < height }; }
+        else {
+            split(m) { p =>
+                let foot = a.point[a.ids.legs[if p.z > 0 { 0 } else { 2 }].foot];
+                p.y > 0 && p.y < 0.75*height && p.z > foot.z+0.02
+            };
+        }
+        // Spread the points before each step. They would otherwise pile
+        // up and cross in the corner between a nail and its toe.
+        for step in 3 {
+            neighbours(m,sums);
+            for &p,i in m.positions {
+                if p.y >= height { continue; }
+                let sole = p.y == 0;
+                let grip = 1-fade(p.y,0.75*height,height);
+                p = lerp(p,sums[i],0.45*grip);
+                let e: f32 = 0.0015;
+                let d = Field(p);
+                let n = v(Field(p+v(e,0,0))-Field(p-v(e,0,0)),
+                          Field(p+v(0,e,0))-Field(p-v(0,e,0)),
+                          Field(p+v(0,0,e))-Field(p-v(0,0,e)))/(2*e);
+                p -= n*(grip*clamp(d,-0.006,0.006)/max(length_sq(n),0.25));
+                if sole || p.y < 0.0025 { p.y = 0; }
+            }
         }
     }
 }

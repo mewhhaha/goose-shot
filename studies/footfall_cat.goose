@@ -2,7 +2,6 @@
 // of the nose to the pads and the last dark ring of the tail.
 namespace footfall;
 import .footfall;
-import dictionary;
 import shot from "../src";
 
 // Lay the long axis of a muscle along an oblique line in the side view.
@@ -12,22 +11,25 @@ fn cat_belly(p: float3, a: float3, b: float3, width: f32, depth: f32, reach: f32
     oval(v(q.x,q.y*n.z-q.z*n.y,dot(q,n)),v(width,depth,reach))
 }
 
-fn cat_paw(q: float3, fore: bool) -> f32 {
-    let x = if fore { q } else { q/v(0.94,1,1.04) };
-    // A broad metacarpal pad behind four toes. The inner pair projects
-    // slightly farther forward and stands higher than the outside pair.
-    let heel = oval(x-v(0,-0.009,0.007),v(0.067,0.083,0.079));
-    var foot = add(heel,oval(x-v(0,-0.008,0.054),v(0.073,0.060,0.075)),0.028);
+// A round, low foot. Four plump toes bulge in front of the wrist with a
+// groove between each pair. The nails stay hidden.
+fn cat_paw(q: float3, fore: bool, web: f32) -> f32 {
+    let x = if fore { q } else { q/v(0.93,1,1.05) };
+    let heel = oval(x-v(0,-0.037,0.008),v(0.058,0.043,0.056));
+    var foot = add(heel,link(x,v(0,0,0),v(0,-0.027,0.040),0.050,0.045),0.022);
+    foot = add(foot,oval(x-v(0,-0.060,0.046),v(0.059,0.023,0.056)),0.014);
     for j in [-3,-1,1,3] {
-        let middle = abs(j) == 1;
-        let c = v(j*0.019,if middle { -0.035 } else { -0.043 },if middle { 0.111 } else { 0.088 });
-        let toe = oval(x-c,v(0.024,if middle { 0.054 } else { 0.046 },0.048));
-        foot = add(foot,toe,0.009);
+        let inner = abs(j) == 1;
+        let side: f32 = if j < 0 { -1 } else { 1 };
+        let knuckle = v(side*(if inner { 0.0215 } else { 0.0565 }),-0.004,if inner { 0.069 } else { 0.046 });
+        let end = v(side*(if inner { 0.0235 } else { 0.0635 }),-0.030,if inner { 0.106 } else { 0.077 });
+        let toe = link(x,knuckle,end,0.0290,0.0340);
+        foot = add(foot,add(toe,link(x,knuckle*v(0.6,1,0.3),knuckle,0.028,0.0265),0.01),0.006+web);
     }
     foot
 }
 
-fn cat_leg(p: float3, a: const Pattern&, fore: bool) -> f32 {
+fn cat_leg(p: float3, a: const Pattern&, fore: bool, web: f32) -> f32 {
     let ids = a.ids.legs[if fore { 0 } else { 2 }];
     let top = a.point[ids.root];
     let bend = a.point[ids.bend];
@@ -36,7 +38,7 @@ fn cat_leg(p: float3, a: const Pattern&, fore: bool) -> f32 {
     var d = link(p,heel,foot,if fore { 0.061 } else { 0.066 },0.054);
     let palm = lerp(heel,foot,0.53);
     d = add(d,oval(p-palm,v(0.055,0.081,0.055)),0.014);
-    if p.y < 0.26 { d = add(d,cat_paw(p-foot,fore),0.042); }
+    if p.y < 0.26 { d = add(d,cat_paw(p-foot,fore,web),0.016); }
     // A curved forearm and a prominent calcaneus give different wrists
     // and hocks even when a leg is nearly straight.
     let radius = if fore { 0.076 } else { 0.105 };
@@ -86,7 +88,7 @@ fn cat_skull(x: float3) -> f32 {
     sdf::smooth_intersect(d,-orbit,0.011)
 }
 
-fn cat_contour(pos: float3, a: const Pattern&) -> f32 {
+fn cat_contour(pos: float3, a: const Pattern&, web: f32 = 0) -> f32 {
     let p = v(abs(pos.x),pos.y,pos.z);
     let head = a.point[a.ids.head];
     let chest = a.point[a.ids.chest];
@@ -100,43 +102,8 @@ fn cat_contour(pos: float3, a: const Pattern&) -> f32 {
     d = add(d,nape,0.091);
     if p.z > head.z-0.21 { d = add(d,cat_skull(p-head),0.064); }
     if p.z < rump.z-0.018 { d = add(d,brush(p,a),0.054); }
-    if p.y < 1.32 { d = add(d,cat_leg(p,a,p.z > 0),0.071); }
+    if p.y < 1.32 { d = add(d,cat_leg(p,a,p.z > 0,web),0.071); }
     sdf::smooth_intersect(d,-p.y,0.011)
-}
-
-// Split the head region once to put samples around the eyelids, pads
-// and markings. Split edges whenever both ends are inside the region.
-// A triangle at its boundary gets either one split or none.
-fn cat_detail(m: Mesh&, at: float3) {
-    var mids = dictionary<i64,i32> {};
-    let count = m.faces.len;
-    for i in count {
-        let f = m.faces[i];
-        let ids = [f.x,f.y,f.z];
-        var keep: bool[3] = [false;3];
-        for id,k in ids {
-            let p = m.positions[id]-at;
-            keep[k] = p.z > 0.001 && p.y > -0.216;
-        }
-        if keep[0] && keep[1] && keep[2] {
-            let u = mesh_midpoint(m,mids,f.x,f.y);
-            let v0 = mesh_midpoint(m,mids,f.y,f.z);
-            let w = mesh_midpoint(m,mids,f.z,f.x);
-            m.faces[i] = int3 { u,v0,w };
-            mesh_face(m,f.x,u,w);
-            mesh_face(m,f.y,v0,u);
-            mesh_face(m,f.z,w,v0);
-        } else {
-            for j in 3 {
-                let k = (j+1)%3;
-                if !keep[j] || !keep[k] { continue; }
-                let c = ids[(k+1)%3];
-                let mid = mesh_midpoint(m,mids,ids[j],ids[k]);
-                m.faces[i] = int3 { ids[j],mid,c };
-                mesh_face(m,mid,ids[k],c);
-            }
-        }
-    }
 }
 
 fn cat_mask(q: float3, fleck: f32, fur: float3) -> float3 {
@@ -233,9 +200,12 @@ fn cat_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
     var a = pattern(actor,shape,ids,v(0,0.079,0.15));
     for &p,i in a.brush { p.radius = 0.066-0.021*(i as f32)/16; }
     let grid = sdf::Grid { cells:int3 { 50,148,174 },lipschitz:1.28 };
-    sdf::surface(m,v(-0.394,-0.031,-1.401),v(0.394,2.294,1.338),grid) { p => cat_contour(p,a) };
-    cat_detail(m,a.point[ids.head]);
+    sdf::surface(m,v(-0.394,-0.031,-1.401),v(0.394,2.294,1.338),grid) { p => cat_contour(p,a,mitten) };
+    // Put samples around the eyelids, whisker pads and markings.
+    let face = a.point[ids.head]+v(0,-0.216,0.001);
+    split(m) { p => p.z > face.z && p.y > face.y };
     smooth(m);
+    carve_paws(m,a,0.12) { p => cat_contour(p,a) };
     for &p in m.positions {
         p = cat_tuck(p);
         p = shape.origin+p*shape.fore.height;
@@ -243,7 +213,7 @@ fn cat_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
     recompute_normals(m);
     // Blend over more of the paw than the preset. The metatarsus lies
     // almost flat at a landing and would crease the skin above the heel.
-    let fit = weights::StrideFit { crease_height:0.868,foot_band:double2 { 0.02,0.38 } };
+    let fit = weights::StrideFit { crease_height:0.868,ankle_width:0.27,foot_band:double2 { 0.02,0.38 } };
     let problem = weights::quadruped(binding,actor,ids,shape,m,weights::Settings {},[],[],0.336,64,true,fit);
     if problem != "" { fail(problem); }
     assert(binding.unmapped == 0);

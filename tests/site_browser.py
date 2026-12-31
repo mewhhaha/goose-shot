@@ -425,7 +425,7 @@ def footfall(browser, url):
     assert page.is_disabled("#replay") and page.is_hidden("#bones")
     assert page.get_attribute("#frame", "max") == "18"
     assert page.url.endswith("#cat-1629-span")
-    assert page.inner_text("#recorded") == "Observed 0.356 H" and page.inner_text("#skin") == "Rig 0.427 H"
+    assert page.inner_text("#recorded") == "Observed 0.356 H" and page.inner_text("#skin") == "Rig 0.405 H"
     assert page.is_visible("#marks") and page.is_hidden("#orbit")
     assert page.locator("#marks").evaluate("""c => c.getContext("2d").getImageData(
         0,0,c.width,c.height).data.some(x => x !== 0)""")
@@ -492,7 +492,7 @@ def footfall(browser, url):
         page.evaluate("loss.restoreContext()")
         page.locator("#marks").wait_for(state="visible")
         assert page.inner_text("#key") == "f16" and page.inner_text("#measure") == "Crossover"
-        assert page.inner_text("#skin") == "Rig 1.009 H"
+        assert page.inner_text("#skin") == "Rig 1.007 H"
     page.click('[data-study="0"]')
     page.get_by_role("button", name="View dog frame 6 for Tail lift").click()
     assert page.inner_text("#skin") == "Rig -0.436 H" and page.url.endswith("#dog-245-tail_lift")

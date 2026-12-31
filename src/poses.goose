@@ -410,14 +410,17 @@ fn turned(degrees: float3) -> floatq {
     normalize(mul(spin(v(0,0,1),r.z),mul(spin(v(0,1,0),r.y),spin(v(1,0,0),r.x))))
 }
 
-struct Tip { joint: i32, planted: bool, place: rig::Pose, goal: float3 = float3_0, weight: f32 = 0 }
+struct Tip { joint: i32, planted: bool, place: rig::Pose, goal: float3 = float3_0, weight: f32 = 0, floor: f32 = 0 }
 
 fn layer(s: rig::Skeleton&, sheet: const Sheet&, time: f32, tips: Tip[>..]&) -> const u8[:] {
     if sheet.joints != s.joints.len || !is_finite(time) || !mesh_positive(sheet.scale) {
         return "expected a sheet for this skeleton, a finite time and a positive scale";
     }
     rig::evaluate(s);
-    for joint in sheet.plant { tips.push(Tip { joint,true,s.joints[joint].world }); }
+    for joint in sheet.plant { 
+        let place = s.joints[joint].world;
+        tips.push(Tip { joint:joint,planted:true,place:place,floor:place.translation.y });
+    }
     for track in sheet.tracks {
         let value,weight = at_time(sheet,track,time);
         let joint = track.joint;
@@ -520,6 +523,45 @@ fn compact(s: const rig::Skeleton&, ids: quad::Ids, shape: const quad::Shape&, i
     gait::folded(leg,fold,max(1,leg.ratio)).ratio
 }
 
+// A foreleg that carries weight keeps its wrist in line with the forearm,
+// and the elbow does the folding. This puts the elbow near the ground and the
+// paw far in front in a bow. A lifted paw may hang from a bent wrist.
+fn loaded(s: const rig::Skeleton&, ids: quad::Ids, shape: const quad::Shape&, i: i64, goal: float3, lift: f32) -> f32 {
+    var leg = shape.fore;
+    let hang = compact(s,ids,shape,i,goal);
+    let free = ease(ramp(lift,0,0.15*leg.height),Ease.Smooth);
+    if leg.min_ankle > 0 || free == 1 { return hang; }
+    let span = goal-s.joints[ids.legs[i].root].world.translation;
+    let far = length_sq(double3 { span.x,span.y,span.z });
+    let down: f64 = leg.height-leg.sole;
+    let rest,_ = quad::angles(leg,down*down+(leg.advance as f64)*leg.advance);
+    let flex,_ = quad::angles(leg,far);
+    // Straighten as the elbow folds or as the paw reaches ahead.
+    let nose = rotate(s.joints[ids.chest].world.rotation,v(0,0,1));
+    let ahead = mesh_unit(v(nose.x,0,nose.z),v(0,0,1));
+    let lean = trig::atan2(dot(span,ahead),max(-span.y,0.0))-trig::atan2(leg.advance,down as f32);
+    let hold = (1-ease(ramp(flex,rest+0.05,rest+0.6),Ease.Smooth))*(1-ease(ramp(lean,0.08,0.7),Ease.Smooth));
+    var ratio = leg.ratio*hold;
+    // A paw too close to the shoulder needs some bend at the wrist.
+    var hi = max(ratio,hang);
+    if !within(leg,ratio,far) && within(leg,hi,far) {
+        for step in 24 {
+            let mid = (ratio+hi)*0.5;
+            if within(leg,mid,far) { hi = mid; } else { ratio = mid; }
+        }
+        ratio = hi;
+    }
+    lerp(ratio,hang,free)
+}
+
+// Whether a leg with this wrist ratio can fold as short as the distance.
+fn within(var leg: quad::Leg, ratio: f32, far: f64) -> bool {
+    leg.ratio = ratio;
+    let _,stop = quad::flex_limits(leg,ratio);
+    let y,z = quad::offset(leg,stop);
+    y*y+z*z <= far
+}
+
 // The same for a dog, cat or horse. Paws and hooves use the leg solver.
 // After a gait, pass the ratio of gait::swing_leg for each of the four legs.
 fn apply_quad(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, sheet: const Sheet&, time: f32,
@@ -534,7 +576,9 @@ fn apply_quad(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, sheet: cons
         var leg = -1;
         for limb,i in ids.legs { if limb.foot == tip.joint { leg = i; } }
         if leg < 0 { return Report { "only the four feet can reach or stay planted",tip.joint }; }
-        let ratio = if ratios.len > 0 { ratios[leg] } else { compact(s,ids,shape,leg,place.translation) };
+        let ratio = if ratios.len > 0 { ratios[leg] }
+                    else if leg < 2 && tip.planted { loaded(s,ids,shape,leg,place.translation,place.translation.y-tip.floor) }
+                    else { compact(s,ids,shape,leg,place.translation) };
         let hit = quad::plant_coupled(s,ids,shape,leg,place.translation,place.rotation,ratio);
         if hit.message.len > 0 { return Report { hit.message,tip.joint }; }
         measure(out,s,tip.joint,place.translation);

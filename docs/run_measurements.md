@@ -214,15 +214,15 @@ values. The source measurements are approximate.
 | Dog | Span | 168 | 7 | 2.960 | 2.936 | −0.024 |
 | Dog | Arch | 176 | 9 | −0.018 | −0.010 | +0.008 |
 | Dog | Arch | 209 | 16 | 0.080 | 0.100 | +0.020 |
-| Dog | Crossover | 209 | 16 | 1.120 | 1.009 | −0.111 |
-| Dog | Crossover | 214 | 17 | 0.820 | 0.765 | −0.055 |
+| Dog | Crossover | 209 | 16 | 1.120 | 1.008 | −0.113 |
+| Dog | Crossover | 214 | 17 | 0.820 | 0.764 | −0.056 |
 | Dog | Tail lift | 209 | 16 | 0.333 | 0.334 | +0.000 |
 | Dog | Tail lift | 245 | 6 | −0.552 | −0.435 | +0.117 |
-| Cat | Span | 1597 | 9 | 2.701 | 2.690 | −0.011 |
+| Cat | Span | 1597 | 9 | 2.701 | 2.683 | −0.018 |
 | Cat | Arch | 1597 | 9 | 0.034 | 0.062 | +0.028 |
 | Cat | Tail drop | 1597 | 9 | 0.575 | 0.691 | +0.117 |
 | Cat | Rump rise | 1597 | 9 | 0.276 | 0.169 | −0.107 |
-| Cat | Span | 1629 | 16 | 0.356 | 0.427 | +0.071 |
+| Cat | Span | 1629 | 16 | 0.356 | 0.405 | +0.049 |
 | Cat | Arch | 1629 | 16 | 0.121 | 0.138 | +0.017 |
 | Cat | Tail drop | 1629 | 16 | 0.529 | 0.528 | −0.001 |
 | Cat | Rump rise | 1629 | 16 | 0.011 | −0.096 | −0.108 |
@@ -231,7 +231,7 @@ values. The source measurements are approximate.
 | Horse | Clearance | 0 | 22 | 0.220 | 0.153 | −0.067 |
 
 **Dog.** The turning greyhound crosses its hind toes farther under its
-body than the exported dog. The 1.009 H crossover lies between the
+body than the exported dog. The 1.008 H crossover lies between the
 greyhound's 1.12 H and the roughly 0.78 H in the sixth side exposure of
 [Muybridge's Maggie](https://commons.wikimedia.org/wiki/File:Dog_Maggie_galloping_(rbm-QP301M8-1887-710).jpg).
 Allow roughly 10–15% variation in projected greyhound lengths from the
@@ -241,8 +241,8 @@ the gather and falls below it on the next push. The [16 tail readings](greyhound
 give a mean absolute difference of 0.0586 H.
 
 **Cat.** The browser matches the recording's left lead and measures
-2.6898 H between the toes at key 9. The right lead in the table measures
-2.6902 H. Both gather slightly less tightly than the cat in the footage.
+2.6832 H between the toes at key 9. The right lead in the table measures
+2.6835 H. Both gather slightly less tightly than the cat in the footage.
 In the 480 × 360 source, H is
 about 87 pixels. Changing a contour pick by 3–5 pixels shifts the back
 rise by roughly 0.04–0.06 H. The clearest signal is the increase in arch

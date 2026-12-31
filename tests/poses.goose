@@ -164,7 +164,62 @@ fn check_animals() {
     }
 }
 
+// Angle between two links of a leg in degrees, zero when they line up.
+fn bent(actor: const rig::Skeleton&, a: i64, b: i64, c: i64) -> f32 {
+    let p = actor.joints[a].world.translation;
+    let q = actor.joints[b].world.translation;
+    let r = actor.joints[c].world.translation;
+    let u = normalize(q-p);
+    let w = normalize(r-q);
+    trig::atan2(length(cross(u,w)),dot(u,w))*(180/PI) as f32
+}
+
+// Dogs and cats bow on straight wrists with the paws far in front. Folding
+// every link of the foreleg holds the forearm in the air above a hoof.
+fn check_bow() {
+    for shape in [quad::cat(),quad::dog()] {
+        let h = shape.fore.height;
+        var actor = rig::Skeleton {};
+        let ids,err = quad::build(actor,shape);
+        assert(err == "");
+        let limb = ids.legs[0];
+        let stand = bent(actor,limb.bend,limb.ankle,limb.foot);
+        var sheet = poses::Sheet {};
+        sheet.scale = h;
+        ok(poses::read(sheet,"{\"version\":1,\"plant\":[\"ForeL\",\"ForeR\",\"HindL\",\"HindR\"],\"poses\":[{\"at\":0},{\"at\":30,\"move\":{\"Pelvis\":[0,0.03,-0.05],\"ForeL\":[0,0,0.54],\"ForeR\":[0,0,0.54]},\"turn\":{\"Pelvis\":[18,0,0],\"Spine\":[7,0,0]}},{\"at\":60,\"move\":{\"ForeL\":[0,0.15,0.2]}},{\"at\":90,\"move\":{\"ForeL\":[0,0,0]}}]}",quad::labels(shape)));
+        var before: f32 = stand;
+        for i in 181 {
+            rig::reset(actor);
+            let r = poses::apply_quad(actor,ids,shape,sheet,i/60.0);
+            assert(r.message == "" && r.residual < 1e-4*h);
+            let wrist = bent(actor,limb.bend,limb.ankle,limb.foot);
+            if i == 0 { close(wrist,stand,0.01); }
+            assert(abs(wrist-before) < 6);
+            before = wrist;
+            if i == 60 {
+                assert(wrist < 2);
+                let elbow = actor.joints[limb.bend].world.translation;
+                let paw = actor.joints[limb.foot].world.translation;
+                assert(elbow.y > paw.y && elbow.y < 0.4*h && paw.z-elbow.z > 0.55*h);
+            }
+            // A lifted paw hangs from a bent wrist.
+            if i == 120 { assert(wrist > 20); }
+        }
+        // Paws that stay under a sinking chest still reach the ground.
+        ok(poses::read(sheet,"{\"version\":1,\"plant\":[\"ForeL\",\"ForeR\",\"HindL\",\"HindR\"],\"poses\":[{\"at\":0},{\"at\":30,\"turn\":{\"Pelvis\":[21,0,0],\"Spine\":[12,0,0]}}]}",quad::labels(shape)));
+        for i in 61 {
+            rig::reset(actor);
+            let r = poses::apply_quad(actor,ids,shape,sheet,i/60.0);
+            assert(r.message == "" && r.residual < 1e-4*h);
+            let wrist = bent(actor,limb.bend,limb.ankle,limb.foot);
+            assert(abs(wrist-before) < 6 || i == 0);
+            before = wrist;
+        }
+    }
+}
+
 fn main() {
+    check_bow();
     check_reader();
     check_curves();
     check_biped();

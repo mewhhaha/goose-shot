@@ -49,7 +49,10 @@ fn check_pose(limits: Limits&, m: const Mesh&, w: const weights::Binding&,
                 let offset = v(p.x-bind.x,0,p.z-bind.z-goal.toe);
                 let actual = q-(if goal.toe > 0 { rotate(goal.rotation,offset) } else { offset });
                 clearance[foot] = min(clearance[foot],abs(q.y)/h);
-                limits.slip = max(limits.slip,distance(actual,goal.ground)/h);
+                // A gallop ends 40 m from the origin. Leave out the spacing
+                // of f32 there, which is wider than this limit on a dog.
+                let rounding = length(goal.ground)*(1.0/8388608);
+                limits.slip = max(limits.slip,(distance(actual,goal.ground)-rounding)/h);
             }
         }
     }

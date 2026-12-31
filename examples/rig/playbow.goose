@@ -42,7 +42,7 @@ fn draw(s: Scene&, f: Frame) {
 
 fn main() {
     poses::open(sheet,SHEET,quad::labels(quad::dog()));
-    film(Film { title:"Play bow",frames:91,fps:30,
+    film(Film { title:"Play bow",frames:101,fps:30,
         render:Render { width:540,height:360,spp:8,jobs:2 },
         params:[Param { "animal",0,0,1 },Param { "stage",1,0,1 },
                 Param { "view",0.4,-3.15,3.15 }] },draw);

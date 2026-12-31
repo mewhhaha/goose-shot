@@ -26,21 +26,29 @@ fn dog_muscle(p: float3, a: float3, b: float3, width: f32, depth: f32) -> f32 {
     oval(q,v(width,length(b-a)*0.5,depth))
 }
 
-fn dog_paw(p: float3) -> f32 {
-    let heel = oval(p-v(0,-0.024,0.013),v(0.049,0.063,0.057));
-    let arch = oval(p-v(0,-0.031,0.046),v(0.053,0.047,0.052));
-    var d = add(heel,arch,0.015);
-    for i in 4 {
-        let outer = i == 0 || i == 3;
-        let toe = v((i-1.5)*0.028,-0.05,if outer { 0.071 } else { 0.092 });
-        d = add(d,oval(p-toe,v(0.018,0.035,0.033)),0.006);
+// Four arched toes with their own nails around one metacarpal pad. The
+// inner pair reaches farther. The outer pair sits back and turns out.
+const dog_toes = [v(-0.047,0,0.058),v(-0.0175,0,0.082),v(0.0175,0,0.082),v(0.047,0,0.058)];
+
+fn dog_paw(p: float3, web: f32) -> f32 {
+    let heel = oval(p-v(0,-0.036,0.006),v(0.044,0.039,0.046));
+    var d = add(heel,link(p,v(0,0,0),v(0,-0.024,0.034),0.035,0.036),0.014);
+    d = add(d,oval(p-v(0,-0.058,0.043),v(0.043,0.021,0.054)),0.012);
+    if web > 0 { return add(d,oval(p-v(0,-0.036,0.047),v(0.063,0.037,0.071)),web); }
+    for tip in dog_toes {
+        let base = v(tip.x*0.62,-0.021,tip.z*0.3);
+        let knuckle = v(tip.x*0.94,-0.024,tip.z*0.74);
+        let end = v(tip.x*1.04,-0.053,tip.z+0.017);
+        let toe = add(link(p,base,knuckle,0.026,0.0225),link(p,knuckle,end,0.0225,0.0190),0.008);
+        let nail = link(p,end+v(0,0.002,0.008),end+v(tip.x*0.06,-0.013,0.031),0.0085,0.0035);
+        d = add(d,add(toe,nail,0.002),0.007);
     }
     d
 }
 
 // The carpus and hock are separate from the elbow and stifle. A thin
 // metapodial shaft widens at both ends, above a compact four-toed paw.
-fn dog_leg(p: float3, a: const Pattern&, front: bool) -> f32 {
+fn dog_leg(p: float3, a: const Pattern&, front: bool, web: f32) -> f32 {
     let limb = a.ids.legs[if front { 0 } else { 2 }];
     let hip = a.point[limb.root];
     let knee = a.point[limb.bend];
@@ -69,7 +77,7 @@ fn dog_leg(p: float3, a: const Pattern&, front: bool) -> f32 {
     let heel = oval(p-ankle+v(0,-0.009,spur*0.5),v(0.038,0.047,0.038+0.54*spur));
     let joint = add(heel,link(p,ankle,foot,0.028,0.034),0.016);
     d = add(d,joint,0.017);
-    if p.y < 0.24 { d = add(d,dog_paw(p-foot),0.014); }
+    if p.y < 0.24 { d = add(d,dog_paw(p-foot,web),0.012); }
     d
 }
 
@@ -86,7 +94,7 @@ fn dog_skull(p: float3) -> f32 {
     add(brain,add(add(bridge,muzzle,0.016),chin,0.014),0.03)
 }
 
-fn dog_shape(pos: float3, a: const Pattern&) -> f32 {
+fn dog_shape(pos: float3, a: const Pattern&, web: f32 = 0) -> f32 {
     let p = v(abs(pos.x),pos.y,pos.z);
     let head = a.point[a.ids.head];
     var d = dog_ribs(p);
@@ -97,7 +105,7 @@ fn dog_shape(pos: float3, a: const Pattern&) -> f32 {
         if p.z > head.z-0.166 { d = add(d,dog_skull(p-head),0.032); }
     }
     if p.z < -0.5 { d = add(d,brush(p,a),0.036); }
-    if p.y < 1.28 { d = add(d,dog_leg(p,a,p.z > 0),0.034); }
+    if p.y < 1.28 { d = add(d,dog_leg(p,a,p.z > 0,web),0.034); }
     sdf::smooth_intersect(d,-p.y,0.008)
 }
 
@@ -130,10 +138,14 @@ fn dog_coat(pos: float3, a: const Pattern&) -> float3 {
     if p.y < 0.1 {
         let foot = a.ids.legs[if p.z > 0 { 0 } else { 2 }].foot;
         let toe = p-a.point[foot];
-        let split = 1-fade(min(abs(toe.x),abs(abs(toe.x)-0.028)),0.002,0.012);
-        let claw = fade(toe.z+abs(toe.x)*0.57,0.113,0.129);
+        var claw: f32 = 0;
+        for tip in dog_toes {
+            let nail = link(toe,v(tip.x*1.04,-0.053,tip.z+0.034),v(tip.x*1.1,-0.066,tip.z+0.052),0.009,0.006);
+            claw = max(claw,1-fade(nail,0,0.003));
+        }
+        let split = 1-fade(min(abs(toe.x),abs(abs(toe.x)-0.034)),0.001,0.007);
         let paw_pad = 1-fade(p.y,0.003,0.013);
-        let toe_shade = max(0.53*claw,0.35*split*fade(toe.z,0.044,0.084));
+        let toe_shade = max(0.9*claw,0.3*split*fade(toe.z,0.044,0.074));
         c = lerp(c,dog_seal,max(toe_shade,0.67*paw_pad));
     }
     if p.z < -0.72 {
@@ -173,8 +185,9 @@ fn dog_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
         p.radius = 0.055-0.045*t+0.006*t*t;
     }
     let grid = sdf::Grid { cells:int3 { 50,104,197 },lipschitz:1.75 };
-    sdf::surface(m,v(-0.354,-0.032,-1.571),v(0.354,1.532,1.394),grid) { p => dog_shape(p,a) };
+    sdf::surface(m,v(-0.354,-0.032,-1.571),v(0.354,1.532,1.394),grid) { p => dog_shape(p,a,mitten) };
     smooth(m);
+    carve_paws(m,a,0.12) { p => dog_shape(p,a) };
     for &p in m.positions {
         let c = dog_coat(p,a);
         m.colors.push(float4 { c.x,c.y,c.z,1 });

@@ -98,6 +98,23 @@ limb leaves a residual. List the sheet as a runtime input when you
 `Sheet.scale` converts `move` and `reach` to metres. Set it to the
 shoulder height to share one sheet between animals of different sizes.
 
+## Bow, stretch and crouch on four legs
+
+Compare these poses with a photograph from the side. A dog that
+[stretches](https://www.flickr.com/photos/31579588@N00/3018698244) or
+[bows](https://www.flickr.com/photos/51035597937@N01/3604759449) reaches
+far ahead, and its forearm and wrist form one line that slopes down to a
+flat paw.
+
+- Move the forepaws forward by about half a shoulder height before
+  lowering the chest. Paws left under the shoulders force the leg to fold.
+- `poses::apply_quad` keeps the wrist of a planted foreleg in line with the
+  forearm as the paw reaches ahead or the elbow folds. A paw lifted by its
+  own `move` hangs from a bent wrist. The change is complete at 0.15
+  shoulder heights.
+- Lift one forepaw at a time and give each step about seven frames at 30 fps.
+  Faster steps snap at the wrist in [`motion`](motion.md).
+
 ## Add a pose to a gait
 
 Poses add to the skeleton's current motion. Apply the gait first and the

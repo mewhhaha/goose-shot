@@ -223,7 +223,7 @@ HINTS = {
     "poses::read": "Read a pose sheet from JSON text. The diagnostic names the pose and field.",
     "poses::apply": "Animate a biped from keyed poses at a time in seconds. Feet stay planted, hands reach points and "
                     "poses add to the current motion. Check residual for a goal out of reach.",
-    "poses::apply_quad": "Animate a quadruped from keyed poses. Pass the gait's ankle ratios to layer over a walk or gallop.",
+    "poses::apply_quad": "Animate a quadruped from keyed poses. Planted forelegs bow on straight wrists. Pass the gait's ankle ratios to layer over a walk or gallop.",
     "body::adult": "Start a humanoid biped from standing height in metres. The origin lies on the floor between the heels.",
     "body::build": "Create a named biped skeleton from measurements. Replace the existing character rig only on success.",
     "body::reach": "Two-bone inverse kinematics (IK) with a pole and bend limits. Lock a foot or reach with a hand. "
