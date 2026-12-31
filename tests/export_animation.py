@@ -78,6 +78,35 @@ def hoop(frames, *args):
     return [r["bounds"][0] + r["bounds"][1] + r["depth_range"] for r in rows]
 
 
+def check_substeps(tmp):
+    subprocess.run(["scripts/build", "tests/fixtures/animation_motion.goose",
+                    "build/tests/animation-motion"], check=True)
+    path, report = tmp / "clock.glb", tmp / "clock.json"
+    save = ["--export-animation", path, "--asset-report", report]
+    run(*save, "--at", "f2,f7", "--animation-substeps", "4", film="animation-motion")
+    doc, data = unpack(path)
+    sampler, = doc["animations"][0]["samplers"]
+    acc = doc["accessors"][sampler["output"]]
+    start = doc["bufferViews"][acc["bufferView"]].get("byteOffset", 0) + acc.get("byteOffset", 0)
+    # Frame.time advances continuously and Frame.number rounds down.
+    assert acc["count"] == 5
+    for i, frame in enumerate([2, 3.25, 4.5, 5.75, 7]):
+        assert struct.unpack_from("<3f", data, start + 12*i) == (frame/2, int(frame), 0)
+
+    previous = path.read_bytes(), report.read_bytes()
+    for selection, error in [
+        ([], "512 MiB"),  # count would overflow before the size check
+        (["--range", "0:200000"], "512 MiB"),  # only dense keys exceed the limit
+        (["--range", "8388608:8388609"], "float precision"),
+        (["--range", "0:1"], "sample 32 - animation changed mesh"),  # only the midpoint changes
+    ]:
+        result = subprocess.run(["build/tests/animation-motion", "--allow-files", ".", "--",
+                                 *save, *selection, "--animation-substeps", "64"],
+                                capture_output=True, text=True, timeout=15)
+        assert result.returncode == 2 and error in result.stderr, result
+        assert previous == (path.read_bytes(), report.read_bytes())
+
+
 def check(tmp):
     for suffix, selection, frames in [
         ("glb", ("--range", "6:10"), [6, 7, 8, 9, 10]),
@@ -93,6 +122,15 @@ def check(tmp):
         path.unlink()
         run("--export-animation", path, *selection)
         assert hashlib.sha256(path.read_bytes()).digest() == digest
+        dense = tmp / f"sampled.{suffix}"
+        run(*selection, "--animation-substeps", "1", "--export-animation", dense)
+        assert path.read_bytes() == dense.read_bytes()
+        # The intermediate rotations must follow the film's curved path.
+        n = 3
+        samples = [a + (b-a)*j/n for a, b in zip(frames, frames[1:]) for j in range(n)] + frames[-1:]
+        log = run(*selection, "--animation-substeps", str(n), "--export-animation", dense)
+        assert f"{len(samples)} keys" in log
+        check_keys(dense, samples)
 
         # Rewriting the source under an alias would erase the animation.
         alias = tmp / ("alias." + suffix)
@@ -157,10 +195,20 @@ def check(tmp):
     assert doc["images"][0]["mimeType"] == "image/png"
     run("--input", source, "--clip", "0", "--range", "6:10", "--export-animation", recut)
     check_keys(recut, list(range(6, 11)))
+    dense = tmp / "sampled.glb"
+    run("--input", source, "--clip", "0", "--at", "f6,f8,f10", "--animation-substeps", "2",
+        "--export-animation", dense)
+    assert recut.read_bytes() == dense.read_bytes()
     run("--input", recut, "--clip", "0", "--range", "0:4", "--lint")
 
+    run("--range", "0:1", "--animation-substeps", "64", "--export-animation", recut)
+    check_keys(recut, [i/64 for i in range(65)])
+    run("--animation-substeps", "1", "--lint", ok=False)
+    run("--animation-substeps", "2", "--export-vat", tmp / "bad.gsvat", ok=False)
     path = tmp / "keep.glb"
     path.write_bytes(b"existing")
+    for value in ("0", "-1", "2.5", "65"):
+        run("--export-animation", path, "--animation-substeps", value, ok=False)
     for args in [("--at", "f6"), ("--at", "f7,f6"), ("--at", "f6,f6"),
                  ("--at", "f6,f7", "--pipe"), ("--at", "f6,f7", "--still", tmp / "bad.png"),
                  ("--at", "f6,f7", "--export", tmp / "bad.glb")]:
@@ -176,5 +224,7 @@ def check(tmp):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir="build") as directory:
-        check(Path(directory).resolve().relative_to(Path.cwd()))
+        tmp = Path(directory).resolve().relative_to(Path.cwd())
+        check(tmp)
+        check_substeps(tmp)
     print("animation export CLI tests passed")

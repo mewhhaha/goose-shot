@@ -48,7 +48,7 @@ struct Options {
     matte_paths: bool = false, matte_solo: const u8[:] = "",
     model: const u8[:] = "", godot_bundle: bool = false, decal_bundle: bool = false,
     report: const u8[:] = "", costs: cost::Check = cost::Check {},
-    animation: const u8[:] = "",
+    animation: const u8[:] = "", animation_substeps: i64 = 1,
     factors: MaterialTarget[..64] = [],
     vat_path: const u8[:] = "",
     vat_instance: i64 = 0, vat_limit: i64 = 4096, vat_mib: i64 = 256, vat_substeps: i64 = 1,
@@ -159,6 +159,7 @@ fn help(spec: const Film&) {
     print("  --budget-strict      Block over-budget exports before publishing");
     print("  --lod NAME           Identify this level in the report and log");
     print("  --export-animation FILE  Save moving instance transforms to GLB or glTF");
+    print("  --animation-substeps N   Divide each selected key interval into N steps (1 to 64)");
     print("  --animate-material N.PROPERTY   Include emission or base-color keys");
     print("  --export-vat FILE   Bake a fixed-topology instance to .gsvat");
     print("  --vat-instance N    Zero-based instance to bake (default 0)");
@@ -411,6 +412,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     var preview = false;
     var angle_chosen = false;
     var temporal_chosen = false;
+    var animation_option = false;
     var vat_option = false;
     if opt.json_output {
         for p,i in spec.params {
@@ -553,6 +555,10 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         else if key == "--export-animation" {
             if opt.animation.len > 0 { fail("choose one animation file"); }
             opt.animation = value;
+        }
+        else if key == "--animation-substeps" {
+            opt.animation_substeps = integer(value,1,64);
+            animation_option = true;
         }
         else if key == "--reader-option" {
             if opt.custom.options.len == 16 { fail("too many reader options"); }
@@ -725,6 +731,7 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     } else if opt.costs.profile.len > 0 || opt.costs.budgets.len > 0 || opt.costs.strict || lod_option {
         fail("asset budget options require --asset-report FILE");
     }
+    if animation_option && opt.animation.len == 0 { fail("--animation-substeps requires --export-animation FILE"); }
     if vat_option && opt.vat_path.len == 0 { fail("vertex animation controls require --export-vat FILE"); }
     if opt.pick_lights && !opt.picked { fail("--lights requires --pick X,Y"); }
     if opt.json_output {

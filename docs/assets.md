@@ -217,6 +217,8 @@ with `vat-mib` and `vat-limit`.
 Use an output's `options` for `layers`, `matte-pairs`, `filter-gloss`,
 `variant` or the [camera and light settings](cutscene.md). A material
 animation accepts `"animate-material": ["0.emission", "0.base-color"]`.
+Use `"animation-substeps": 4` on an `animation` output to
+[sample between keys](interchange.md#export-a-transform-animation).
 The film validates these settings using the same rules as its CLI.
 
 To test recovery, remove `build/game/guard.tex-0.png` and run the effects

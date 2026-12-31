@@ -28,6 +28,11 @@ def verify(path):
     report = Path("build/signal-cost.json")
     run(*trim, *select, "--export-animation", path, "--asset-report", report)
     assert json.loads(report.read_bytes())["totals"]["encoded_bytes"] == path.stat().st_size
+    sampled = path.with_stem("sampled-signal")
+    run("--at", "f6,f18", "--animation-substeps", "2", *select, "--export-animation", sampled,
+        "--asset-report", report)
+    assert sampled.read_bytes() == path.read_bytes()
+    assert json.loads(report.read_bytes())["totals"]["encoded_bytes"] == sampled.stat().st_size
     doc, data = unpack(path)
     assert ext in doc["extensionsUsed"] and ext not in doc.get("extensionsRequired", [])
     clip, = doc["animations"]

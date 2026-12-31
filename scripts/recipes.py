@@ -177,11 +177,12 @@ RECIPES = [
            "Keep glow at zero for portable GLB. Add the optional Wayfinder overlay separately in Godot.",
            ["docs/wayfinder.md", "docs/interchange.md", "docs/engine_checks.md"]),
     recipe("export-animation", "Export and replay a transform clip",
-           "glb gltf model animated animation tracks dominoes import roundtrip game", [
+           "glb gltf model animated animation tracks dominoes import roundtrip game subframes", [
                "cascade --export-animation build/dominoes.glb",
                "cascade --input build/dominoes.glb --clip 0 --at f0,f40 --draft --atlas build/dominoes.png --columns 2",
+               "orbit --at f10,f15,f21 --animation-substeps 4 --export-animation build/nine-keys.glb",
            ],
-           "Open build/dominoes.png to check the imported clip at two times.",
+           "Open build/dominoes.png to check the imported clip at two times. Orbit samples nine keys in 11/24 seconds.",
            "Keep the hierarchy stable. Use dedicated rig, morph or VAT export for changing vertices.",
            ["docs/interchange.md", "docs/cascade.md", "docs/vat.md"]),
     recipe("build-assets", "Plan and rebuild one manifest asset",

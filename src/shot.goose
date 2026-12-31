@@ -445,10 +445,32 @@ fn append_pose(poses: Transform[>..]&, scene: const Scene&) {
     for &node in nodes { poses.push(node.local); }
 }
 
+// Subdivide each selected interval, even when --at leaves uneven gaps.
+// Frame.number names the containing frame. Keep the fractional time separate
+// so rebasing a clip to zero does not lose precision on a late selection.
+fn export_sample(opt: const Options&, index: i64, divisions: i64) -> i64, f32 {
+    let slot = index/divisions;
+    let step = index%divisions;
+    let a = if opt.selection.len > 0 { opt.selection[slot] } else { opt.first+slot };
+    if step == 0 { return a,0; }
+    let b = if opt.selection.len > 0 { opt.selection[slot+1] } else { a+1 };
+    // Divide first to avoid overflowing (b-a)*step on a long shot.
+    let span = b-a;
+    let tail = (span%divisions)*step;
+    let whole = (span/divisions)*step+tail/divisions;
+    return a+whole,((tail%divisions) as f32)/divisions;
+}
+
+fn check_animation_sample(issue: const u8[:], number: i64, index: i64, divisions: i64) {
+    if issue.len == 0 { return; }
+    if divisions > 1 { fail_pose(str("sample ",index," - ",issue),number,0,1); }
+    fail_pose(issue,number,0,1);
+}
+
 fn export_animation<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
                           input: asset::Document, overrides: const Scene&, frames: i64) {
     var base = Scene {};
-    draw_pose(base,spec,opt,model,input,overrides,opt.first,0,Draw);
+    var previous = draw_pose(base,spec,opt,model,input,overrides,opt.first,0,Draw);
     // Keep two scenes and a dense array of transforms. Bound the latter
     // before looping over a potentially long user-supplied frame range.
 
@@ -456,26 +478,35 @@ fn export_animation<Draw>(spec: const Film&, opt: const Options&, model: const S
     var poses: Transform[>..] = [];
     append_pose(poses,base);
     let stride = 40*poses.len+4+16*opt.factors.len;
-    if frames > (512*1024*1024)/stride { fail("animation samples exceed 512 MiB"); }
+    let limit = (512*1024*1024)/stride;
+    let divisions = opt.animation_substeps;
+    if limit < 2 || frames-1 > (limit-1)/divisions { fail("animation samples exceed 512 MiB"); }
+    let count = (frames-1)*divisions+1;
     var colors: float4[>..] = [];
     let initial = append_material_pose(colors,base,opt.factors);
     if initial.len > 0 { fail(initial); }
-    for index in 1..frames {
-        let number = if opt.selection.len > 0 { opt.selection[index] } else { opt.first+index };
+    for index in 1..count {
+        let number,fraction = export_sample(opt,index,divisions);
+        let seconds = (number+fraction)/spec.fps;
+        let relative = ((number-opt.first)+fraction)/spec.fps;
+        if divisions > 1 && (seconds <= previous || relative <= times[index-1]) {
+            fail_pose("animation sample times overlap at float precision, reduce --animation-substeps",number,0,1);
+        }
         var s = Scene {};
-        draw_pose(s,spec,opt,model,input,overrides,number,0,Draw);
+        draw_at(s,spec,opt,model,input,overrides,number,0,seconds,Draw);
         let err = check_animation_pose(base,s,opt.factors);
-        if err.len > 0 { fail_pose(err,number,0,1); }
-        times.push(((number-opt.first) as f32)/spec.fps);
+        check_animation_sample(err,number,index,divisions);
+        previous = seconds;
+        times.push(relative);
         append_pose(poses,s);
         let invalid = append_material_pose(colors,s,opt.factors);
-        if invalid.len > 0 { fail_pose(invalid,number,0,1); }
+        check_animation_sample(invalid,number,index,divisions);
     }
     let keys = MaterialKeys { opt.factors[..],colors[..] };
     let problem = if opt.report.len > 0 { cost::save(base,opt.animation,opt.report,opt.costs,times,poses,keys) }
                   else { save_animation(base,opt.animation,times,poses,"",keys) };
     if problem.len > 0 { fail(problem); }
-    if !opt.quiet { print(spec.title,"  ",frames," keys  ",opt.animation); }
+    if !opt.quiet { print(spec.title,"  ",count," keys  ",opt.animation); }
 }
 
 // Extract one selected instance in scene coordinates. The first draw
@@ -488,13 +519,7 @@ fn export_vat<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
     if frames-1 > 268435455/divisions { fail(vat::reason(vat::Status.TextureLimit)); }
     let count = (frames-1)*divisions+1;
     for index in count {
-        let slot = index/divisions;
-        let a = if opt.selection.len > 0 { opt.selection[slot] } else { opt.first+slot };
-        let b = if slot == frames-1 { a } else if opt.selection.len > 0 { opt.selection[slot+1] } else { a+1 };
-        let offset = ((b-a) as f64)*(index%divisions)/divisions;
-        let whole = floor(offset) as i64;
-        let fraction = (offset-whole) as f32;
-        let number = a+whole;
+        let number,fraction = export_sample(opt,index,divisions);
         var s = Scene {};
         draw_at(s,spec,opt,model,input,overrides,number,0,(number+fraction)/spec.fps,Draw);
         if opt.vat_instance >= s.instances.len { fail_pose(str("missing vertex animation instance at sample ",index),number,0,1); }

@@ -97,7 +97,10 @@ stderr before assessing the image.
 ## Hand off
 
 Choose `recipes export-model` for one pose or `recipes export-animation`
-for transform tracks. For changing vertices, choose the [rig, morph or
+for transform tracks. If contacts slip between keys, drive motion with
+`Frame.time`, add [`--animation-substeps 2`](../../docs/interchange.md#export-a-transform-animation)
+and verify the midpoints in the target engine.
+For changing vertices, choose the [rig, morph or
 VAT pipeline](../../docs/game_pipeline.md). Reimport the result, seek
 representative poses and check scale, materials and animation in the
 [target application](../../docs/engine_checks.md).

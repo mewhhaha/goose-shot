@@ -24,6 +24,9 @@ def verify(tmp, suffix):
     path = tmp / f"outfit.{suffix}"
     report = tmp / "cost.json"
     run("--export-animation", path, "--asset-report", report)
+    sampled = tmp / f"sampled.{suffix}"
+    run("--at", "f0,f2", "--animation-substeps", "2", "--export-animation", sampled)
+    assert sampled.read_bytes() == path.read_bytes()
     doc, data = unpack(path)
     totals = json.loads(report.read_bytes())["totals"]
     assert totals["encoded_bytes"] == path.stat().st_size
