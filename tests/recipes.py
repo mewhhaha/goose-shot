@@ -212,14 +212,20 @@ def quadruped(tmp, tasks):
     assert all(doc["accessors"][s["input"]]["count"] == 241 for s in clip["samplers"])
     assert "Coat" in {node.get("name") for node in doc["nodes"] if node.get("skin") == 0}
     assert abs(doc["nodes"][0]["translation"][1] - 1.4) < 0.12
-    # The left-lead transverse gallop starts on the right hind hoof.
-    assert "--set gait=3 --set lead_left=1" in commands[-2]
-    channel, = (c for c in clip["channels"] if c["target"] == {"node": 0, "path": "translation"})
-    root = doc["accessors"][clip["samplers"][channel["sampler"]]["output"]]
-    buffer = doc["bufferViews"][root["bufferView"]]
-    start = 28 + struct.unpack_from("<I", raw, 12)[0] + buffer.get("byteOffset", 0) + root.get("byteOffset", 0)
-    z = [struct.unpack_from("<f", raw, start + i * buffer.get("byteStride", 12) + 8)[0] for i in (0, 27)]
-    assert abs(z[1] - z[0] - 1.4 * 4.1) < 1e-4
+
+    def translation_z(name, frame):
+        node, = (i for i in skin["joints"] if doc["nodes"][i]["name"] == "Skin_0_" + name)
+        channel, = (c for c in clip["channels"] if c["target"] == {"node": node, "path": "translation"})
+        output = doc["accessors"][clip["samplers"][channel["sampler"]]["output"]]
+        view = doc["bufferViews"][output["bufferView"]]
+        start = 28 + struct.unpack_from("<I", raw, 12)[0] + view.get("byteOffset", 0) + output.get("byteOffset", 0)
+        return struct.unpack_from("<f", raw, start + frame * view.get("byteStride", 12) + 8)[0]
+
+    assert abs(translation_z("Pelvis", 27) - translation_z("Pelvis", 0) - 1.4 * 4.1) < 1e-4
+    # In a left lead, the left shoulder reaches forward as the right
+    # retracts just before the last forefoot lands. Check the actual skin.
+    assert translation_z("ShoulderL", 13) > 0 > translation_z("ShoulderR", 13)
+    assert translation_z("ShoulderL", 0) < 0 < translation_z("ShoulderR", 0)
 
 
 def all_recipes(tmp, tasks, godot):
