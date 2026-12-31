@@ -25,6 +25,11 @@ on Postmark’s waving arm. The browser runs the film’s Goose pose solver.
 Choose **Save GLB** to take all 181 poses into a game. The downloadable
 [Godot replay](postmark.md) includes the compact and tall walks.
 
+[Compare the Footfall gallops](https://mewhhaha.github.io/goose-shot/footfall.html).
+The dog and cat use a rotary gallop. The horse leads on the same side
+at the front and back. Check [the recordings and limitations](gallop.md#compare-with-moving-animals)
+before adapting any of the three to a different animal.
+
 | Guide | Issue | Pull request |
 | --- | ---: | ---: |
 | [Build a biped, pin a foot and drive a joint against a load](body.md) | [#236](https://github.com/mewhhaha/goose-shot/issues/236) | [#242](https://github.com/mewhhaha/goose-shot/pull/242) |
@@ -36,6 +41,20 @@ Choose **Save GLB** to take all 181 poses into a game. The downloadable
 | [Limit shoulder swing and twist](body.md#limit-a-shoulder-in-its-bind-frame) | [#248](https://github.com/mewhhaha/goose-shot/issues/248) | [#250](https://github.com/mewhhaha/goose-shot/pull/250) |
 | [Fit clothing and animate two courier builds](postmark.md) | [#239](https://github.com/mewhhaha/goose-shot/issues/239) | [#251](https://github.com/mewhhaha/goose-shot/pull/251) |
 | [Generate editable biped skin weights](body_weights.md) | [#252](https://github.com/mewhhaha/goose-shot/issues/252) | [#253](https://github.com/mewhhaha/goose-shot/pull/253) |
+| [Change a pose in the browser and export the clip](postmark.md) | [#240](https://github.com/mewhhaha/goose-shot/issues/240) | [#257](https://github.com/mewhhaha/goose-shot/pull/257) |
+| [Measure a four-legged skeleton and pin a foot](quad.md) | [#254](https://github.com/mewhhaha/goose-shot/issues/254) | [#261](https://github.com/mewhhaha/goose-shot/pull/261) |
+| [Change from a walk to a trot with planted feet](gait.md) | [#255](https://github.com/mewhhaha/goose-shot/issues/255) | [#262](https://github.com/mewhhaha/goose-shot/pull/262) |
+| [Absorb an impulse through a four-legged stance](gait.md#absorb-a-timed-impact) | [#259](https://github.com/mewhhaha/goose-shot/issues/259) | [#263](https://github.com/mewhhaha/goose-shot/pull/263) |
+| [Generate editable weights for a quadruped](quad_weights.md) | [#258](https://github.com/mewhhaha/goose-shot/issues/258) | [#265](https://github.com/mewhhaha/goose-shot/pull/265) |
+| [Fit a continuous skin to a dog, a cat and a horse](footfall.md) | [#256](https://github.com/mewhhaha/goose-shot/issues/256) | [#266](https://github.com/mewhhaha/goose-shot/pull/266) |
+| [Play three different builds in Godot](footfall.md#replay-a-clip-in-godot) | [#264](https://github.com/mewhhaha/goose-shot/issues/264) | [#269](https://github.com/mewhhaha/goose-shot/pull/269) |
+| [Solve rotary and transverse gallops](gallop.md) | [#268](https://github.com/mewhhaha/goose-shot/issues/268) | [#271](https://github.com/mewhhaha/goose-shot/pull/271) |
+| [Shape the running poses on both leads](footfall.md#examine-a-stride) | [#268](https://github.com/mewhhaha/goose-shot/issues/268) | [#273](https://github.com/mewhhaha/goose-shot/pull/273) |
+| [Sample dense animation keys for slow motion](footfall.md#export-for-slow-motion) | [#272](https://github.com/mewhhaha/goose-shot/issues/272) | [#274](https://github.com/mewhhaha/goose-shot/pull/274) |
+| [Compare the exported soles and coat with recorded strides](run_measurements.md) | [#267](https://github.com/mewhhaha/goose-shot/issues/267) | [#275](https://github.com/mewhhaha/goose-shot/pull/275) |
+| [Run the same motion code in WebAssembly](footfall.md#inspect-a-pose-in-the-browser) | [#260](https://github.com/mewhhaha/goose-shot/issues/260) | [#276](https://github.com/mewhhaha/goose-shot/pull/276) |
+| [Change gaits in a running Godot scene](footfall.md#replay-a-clip-in-godot) | [#270](https://github.com/mewhhaha/goose-shot/issues/270) | [#277](https://github.com/mewhhaha/goose-shot/pull/277) |
+| [Save a custom run and its contact data](footfall.md#inspect-a-pose-in-the-browser) | [#260](https://github.com/mewhhaha/goose-shot/issues/260) | [#278](https://github.com/mewhhaha/goose-shot/pull/278) |
 
 ## Bring a scene into a game
 

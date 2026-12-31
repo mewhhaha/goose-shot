@@ -1,0 +1,365 @@
+[
+  {
+    "animal": "dog",
+    "lead_left": false,
+    "period_frames": 18,
+    "feet": {
+      "ForeL": {
+        "source_duty": 0.2152,
+        "land": {
+          "source_frame": 176,
+          "source_error": 2,
+          "source_phase": 0.481,
+          "key": 9,
+          "delta_keys": 0.342,
+          "tolerance_keys": 1.456
+        },
+        "lift": {
+          "source_frame": 193,
+          "source_error": 2,
+          "source_phase": 0.6962,
+          "key": 13,
+          "delta_keys": 0.468,
+          "tolerance_keys": 1.456
+        },
+        "duty": 0.2222
+      },
+      "ForeR": {
+        "source_duty": 0.2278,
+        "land": {
+          "source_frame": 187,
+          "source_error": 2,
+          "source_phase": 0.6203,
+          "key": 12,
+          "delta_keys": 0.835,
+          "tolerance_keys": 1.456
+        },
+        "lift": {
+          "source_frame": 205,
+          "source_error": 1,
+          "source_phase": 0.8481,
+          "key": 16,
+          "delta_keys": 0.734,
+          "tolerance_keys": 1.228
+        },
+        "duty": 0.2222
+      },
+      "HindL": {
+        "source_duty": 0.2405,
+        "land": {
+          "source_frame": 230,
+          "source_error": 2,
+          "source_phase": 0.1646,
+          "key": 3,
+          "delta_keys": 0.038,
+          "tolerance_keys": 1.456
+        },
+        "lift": {
+          "source_frame": 249,
+          "source_error": 2,
+          "source_phase": 0.4051,
+          "key": 8,
+          "delta_keys": 0.709,
+          "tolerance_keys": 1.456
+        },
+        "duty": 0.2778
+      },
+      "HindR": {
+        "source_duty": 0.2658,
+        "land": {
+          "source_frame": 217,
+          "source_error": 2,
+          "source_phase": 0.0,
+          "key": 0,
+          "delta_keys": 0.0,
+          "tolerance_keys": 1.456
+        },
+        "lift": {
+          "source_frame": 238,
+          "source_error": 1,
+          "source_phase": 0.2658,
+          "key": 5,
+          "delta_keys": 0.215,
+          "tolerance_keys": 1.228
+        },
+        "duty": 0.2778
+      }
+    },
+    "comparison": [
+      {
+        "source_frame": 168,
+        "key": 7,
+        "field": "span",
+        "source_h": 2.96,
+        "skin_h": 2.6518,
+        "delta_h": -0.3082
+      },
+      {
+        "source_frame": 176,
+        "key": 9,
+        "field": "arch",
+        "source_h": -0.018,
+        "skin_h": -0.0223,
+        "delta_h": -0.0043
+      },
+      {
+        "source_frame": 209,
+        "key": 16,
+        "field": "arch",
+        "source_h": 0.08,
+        "skin_h": 0.0916,
+        "delta_h": 0.0116
+      },
+      {
+        "source_frame": 209,
+        "key": 16,
+        "field": "crossover",
+        "source_h": 1.12,
+        "skin_h": 0.8721,
+        "delta_h": -0.2479
+      },
+      {
+        "source_frame": 214,
+        "key": 17,
+        "field": "crossover",
+        "source_h": 0.82,
+        "skin_h": 0.6424,
+        "delta_h": -0.1776
+      }
+    ]
+  },
+  {
+    "animal": "cat",
+    "lead_left": true,
+    "period_frames": 18,
+    "feet": {
+      "ForeL": {
+        "source_duty": 0.2405,
+        "land": {
+          "source_frame": 1607,
+          "source_error": 2,
+          "source_phase": 0.6076,
+          "key": 11,
+          "delta_keys": 0.063,
+          "tolerance_keys": 1.456
+        },
+        "lift": {
+          "source_frame": 1626,
+          "source_error": 3,
+          "source_phase": 0.8481,
+          "key": 16,
+          "delta_keys": 0.734,
+          "tolerance_keys": 1.684
+        },
+        "duty": 0.2778
+      },
+      "ForeR": {
+        "source_duty": 0.2532,
+        "land": {
+          "source_frame": 1590,
+          "source_error": 2,
+          "source_phase": 0.3924,
+          "key": 8,
+          "delta_keys": 0.937,
+          "tolerance_keys": 1.456
+        },
+        "lift": {
+          "source_frame": 1610,
+          "source_error": 2,
+          "source_phase": 0.6456,
+          "key": 12,
+          "delta_keys": 0.38,
+          "tolerance_keys": 1.456
+        },
+        "duty": 0.2222
+      },
+      "HindL": {
+        "source_duty": 0.2658,
+        "land": {
+          "source_frame": 1638,
+          "source_error": 4,
+          "source_phase": 0.0,
+          "key": 0,
+          "delta_keys": 0.0,
+          "tolerance_keys": 1.911
+        },
+        "lift": {
+          "source_frame": 1659,
+          "source_error": 3,
+          "source_phase": 0.2658,
+          "key": 5,
+          "delta_keys": 0.215,
+          "tolerance_keys": 1.684
+        },
+        "duty": 0.2778
+      },
+      "HindR": {
+        "source_duty": 0.2532,
+        "land": {
+          "source_frame": 1649,
+          "source_error": 3,
+          "source_phase": 0.1392,
+          "key": 3,
+          "delta_keys": 0.494,
+          "tolerance_keys": 1.684
+        },
+        "lift": {
+          "source_frame": 1669,
+          "source_error": 2,
+          "source_phase": 0.3924,
+          "key": 8,
+          "delta_keys": 0.937,
+          "tolerance_keys": 1.456
+        },
+        "duty": 0.2778
+      }
+    },
+    "comparison": [
+      {
+        "source_frame": 1597,
+        "key": 9,
+        "field": "span",
+        "source_h": 2.7011,
+        "skin_h": 2.642,
+        "delta_h": -0.0591
+      },
+      {
+        "source_frame": 1597,
+        "key": 9,
+        "field": "arch",
+        "source_h": 0.0338,
+        "skin_h": -0.0061,
+        "delta_h": -0.0399
+      },
+      {
+        "source_frame": 1629,
+        "key": 16,
+        "field": "span",
+        "source_h": 0.3563,
+        "skin_h": 0.2761,
+        "delta_h": -0.0802
+      },
+      {
+        "source_frame": 1629,
+        "key": 16,
+        "field": "arch",
+        "source_h": 0.1207,
+        "skin_h": 0.143,
+        "delta_h": 0.0223
+      }
+    ]
+  },
+  {
+    "animal": "horse",
+    "lead_left": false,
+    "period_frames": 27,
+    "feet": {
+      "ForeL": {
+        "source_duty": 0.2453,
+        "land": {
+          "source_frame": 419,
+          "source_error": 2,
+          "source_phase": 0.3208,
+          "key": 8,
+          "delta_keys": -0.66,
+          "tolerance_keys": 2.019
+        },
+        "lift": {
+          "source_frame": 432,
+          "source_error": 2,
+          "source_phase": 0.566,
+          "key": 15,
+          "delta_keys": -0.283,
+          "tolerance_keys": 2.019
+        },
+        "duty": 0.2593
+      },
+      "ForeR": {
+        "source_duty": 0.283,
+        "land": {
+          "source_frame": 428,
+          "source_error": 2,
+          "source_phase": 0.4906,
+          "key": 14,
+          "delta_keys": 0.755,
+          "tolerance_keys": 2.019
+        },
+        "lift": {
+          "source_frame": 443,
+          "source_error": 2,
+          "source_phase": 0.7736,
+          "key": 21,
+          "delta_keys": 0.113,
+          "tolerance_keys": 2.019
+        },
+        "duty": 0.2593
+      },
+      "HindL": {
+        "source_duty": 0.283,
+        "land": {
+          "source_frame": 402,
+          "source_error": 2,
+          "source_phase": 0.0,
+          "key": 0,
+          "delta_keys": 0.0,
+          "tolerance_keys": 2.019
+        },
+        "lift": {
+          "source_frame": 417,
+          "source_error": 2,
+          "source_phase": 0.283,
+          "key": 8,
+          "delta_keys": 0.358,
+          "tolerance_keys": 2.019
+        },
+        "duty": 0.2963
+      },
+      "HindR": {
+        "source_duty": 0.2642,
+        "land": {
+          "source_frame": 412,
+          "source_error": 2,
+          "source_phase": 0.1887,
+          "key": 5,
+          "delta_keys": -0.094,
+          "tolerance_keys": 2.019
+        },
+        "lift": {
+          "source_frame": 426,
+          "source_error": 2,
+          "source_phase": 0.4528,
+          "key": 12,
+          "delta_keys": -0.226,
+          "tolerance_keys": 2.019
+        },
+        "duty": 0.2593
+      }
+    },
+    "comparison": [
+      {
+        "source_frame": 9,
+        "key": 11,
+        "field": "span",
+        "source_h": 2.2,
+        "skin_h": 2.0193,
+        "delta_h": -0.1807
+      },
+      {
+        "source_frame": 0,
+        "key": 22,
+        "field": "span",
+        "source_h": 0.56,
+        "skin_h": 0.5131,
+        "delta_h": -0.0469
+      },
+      {
+        "source_frame": 0,
+        "key": 22,
+        "field": "clearance",
+        "source_h": 0.22,
+        "skin_h": 0.0978,
+        "delta_h": -0.1222
+      }
+    ]
+  }
+]

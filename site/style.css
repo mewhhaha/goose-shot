@@ -554,7 +554,7 @@ dialog video { display: block; width: 100%; aspect-ratio: 16/9; background: #000
 .game-assets .play-projects { font-size: 15px; margin-top: 34px; max-width: none; text-wrap: balance }
 .play-projects kbd, .play-projects code { color: var(--text); font-size: 14px }
 .asset-examples {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 30px var(--gap); list-style: none; padding: 0; margin-top: 16px;
 }
 .asset-art {
@@ -591,6 +591,9 @@ dialog video { display: block; width: 100%; aspect-ratio: 16/9; background: #000
   .shield-details { padding: 24px }
   .shield-links { gap: 14px }
   .shield-links .button { padding-inline: 13px }
+}
+@media (max-width: 1020px) {
+  .asset-examples { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 }
 @media (max-width: 720px) {
   #shield { grid-template-columns: minmax(0, 1fr) }

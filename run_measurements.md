@@ -1,0 +1,259 @@
+# Measure a Footfall gallop
+
+[Use the interactive comparison](https://mewhhaha.github.io/goose-shot/footfall.html#comparison).
+Choose a frame in **Match a pose** to load the matching side view,
+then step forward or backward through the stride.
+
+The [checker](../tests/run_export.py) reads the animated GLB and compares its
+footfalls with observed landings and releases. It needs Python 3.9 or later
+and the checkout's test helpers. An existing export can be checked offline
+without starting Goose or a 3D application.
+
+## Try a running cat
+
+Run from the checkout root. Export the entire [Footfall](footfall.md) clip
+with its original scale, root travel and 60 Hz clock. This example uses a
+left lead to match the recorded cat.
+
+```sh
+./goose-shot rig/footfall --set animal=1 --set gait=3 --set stage=0 --set lead_left=1 --export-animation build/cat-run.glb
+python3 tests/run_export.py cat build/cat-run.glb --lead-left
+python3 tests/run_export.py cat build/cat-run.glb --lead-left --json > build/cat-run.json
+```
+
+Choose the animal and lead independently of the filename.
+
+| Film setting | Checker argument | Expected keys per stride |
+| --- | --- | ---: |
+| `animal=0` | `dog` | 18 |
+| `animal=1` | `cat` | 18 |
+| `animal=2` | `horse` | 27 |
+
+The default is a right lead. The leading forefoot lands last in the fore
+pair. Use `--lead-left` for exports made with `lead_left=1`. Reversing the
+lead swaps the timing of both pairs. The dog and cat land on opposite
+leads at the hips and shoulders. The horse uses the same side at both.
+
+## Read the result
+
+Each row in `cycle` gives one sampled pose. Key zero is the first hind
+strike. For example, on the left-lead cat, compare keys 9 and 16 for reach
+and gathering. All 241 keys contribute to the contact and drift checks.
+The shape profile takes the median at each phase over complete strides.
+
+| Field | How to read it |
+| --- | --- |
+| `feet` | Each foot's first planted key and first clear key. A positive timing difference is late. Duty is the fraction of a stride in contact. |
+| `flights` | Consecutive samples with all feet clear. A gathered flight ends at a hind strike. An extended flight ends at a fore strike. |
+| `min_ground_m`, `max_slip_m` | Lowest foot vertex relative to the floor and greatest displacement of a sole vertex during one hold, in metres. |
+| `withers_m` | The height H of the upper shoulder contour, measured above the chest during fore support. |
+| `span`, `crossover` | Side-view separation between the outermost toes and the signed distance from the rearmost fore toe to the foremost hind toe. Positive crossover means a hind toe has passed a fore toe. Both are in H. |
+| `arch`, `clearance` | Mid-back rise above the tail-root to withers chord and the height of the lowest foot vertex, in H. |
+| `comparison` | The reference image, nearest exported key, observed value, measured value and signed difference in H. |
+
+The checker composes the exported joint transforms, compares the 25 skin
+joints with their named sockets and applies the inverse bind matrices to
+the coat. It assigns each vertex to its strongest joint for measurement
+and applies all of its skin weights when posing it. Each foot is measured
+against the plane Y = 0. Only its flat sole must be rigid.
+
+A contact requires the lowest point to lie within 0.001% of the bind
+shoulder height of the ground, with the entire sole flat to twice that
+tolerance. Slip during a hold must stay below 0.004% of bind height.
+
+The toe marker is the centroid of the forward tip, within 2% of bind
+shoulder height of the foremost vertex. To measure back rise it blends
+the weighted skin and samples the upper outline above the tail insertion,
+the chest and their midpoint along +Z. Each sample uses a narrow band
+within 2.25% of bind shoulder height of the requested position. Rise is
+the signed perpendicular distance of the middle sample above the chord.
+
+## Match the references
+
+| Source | First hind strike | Observed period | Use |
+| --- | ---: | ---: | --- |
+| [Greyhound in slow motion](https://commons.wikimedia.org/wiki/File:Slow_motion_of_running_greyhound.webm) | 217 | 79 images | Timing and silhouette |
+| [LaSOT](https://huggingface.co/datasets/l-lt/LaSOT), `cat-9` | 1638 | 79 images | Timing and silhouette |
+| [UVG Jockey](https://ultravideo.fi/dataset.html) | 402 | 53 images | Timing |
+| [Muybridge racehorse](https://commons.wikimedia.org/wiki/File:Muybridge_race_horse_animated.gif) | 3 | 15 images | Silhouette |
+
+The greyhound and cat run toward screen right. Jockey runs toward screen
+left in the closer side view. The historical GIF faces right. Measure
+forward along the animal's path, +Z in the export. Use the numbered LaSOT
+images directly, for example `cat-9/img/00001597.jpg`. Count the videos
+and GIF from zero. See the [gallop guide](gallop.md#compare-with-moving-animals)
+for source provenance and the anatomical limits of each preset.
+
+In the JSON, `source_frame` and `source_error` give the observation
+and its uncertainty in source images. A release denotes the first clear
+image after support. For example, the trailing fore hoof in Jockey still
+touches the ground at frame 431, so its release is 432 ±2.
+
+For each reference, subtract its first hind strike from the source image
+number and wrap the result into the observed stride. Divide by the observed
+period and multiply by the exported keys per stride. The checker allows
+one rendered key for sampling plus each event's annotation uncertainty
+converted to rendered keys. For example, cat image 1597 is 38 images into
+the wrapped cycle, or 8.66 keys. The shape comparison uses key 9.
+
+The greyhound and cat playback rates cannot establish physical speed.
+The UVG horse covers 53 frames at 120 Hz, about 0.442 seconds. The horse
+export uses 0.45 seconds. The historical sequence supplies a separate
+side-view comparison. Camera angle, occlusion, body proportions and the
+placement of a toe within the fur affect the measured silhouette. Use
+shape differences to guide inspection. A positive clearance at one key
+does not measure the duration of a flight between keys or the force of a
+landing.
+
+## Compare observed and exported motion
+
+These results use `gait=3`, `stage=0` and the default right lead. The cat
+example above swaps both foot pairs to match the recording. To reproduce
+the table, use the same commands with the corresponding animal index and
+omit both `--set lead_left=1` and `--lead-left`.
+
+Each pair of keys below gives touchdown and the first clear pose.
+The last two columns compare all eight events with the reference.
+The allowed timing error varies with how clearly each event is visible.
+
+| Actor | ForeL | ForeR | HindL | HindR | Largest error in keys | Allowed error in keys |
+| --- | --- | --- | --- | --- | ---: | ---: |
+| Dog | 9–13 | 12–16 | 3–8 | 0–5 | 0.835 | 1.23–1.46 |
+| Cat | 8–12 | 11–16 | 3–8 | 0–5 | 0.937 | 1.46–1.91 |
+| Horse | 8–15 | 14–21 | 0–8 | 5–12 | 0.755 | 2.02 |
+
+Each entry below gives the observed and exported percentages of a stride
+in contact, in that order. The cat's sides are swapped to match the
+default right lead. Each additional 60 Hz key changes duty by about
+5.6 percentage points for the dog or cat and 3.7 for the horse.
+
+| Actor | ForeL | ForeR | HindL | HindR |
+| --- | ---: | ---: | ---: | ---: |
+| Dog | 21.5 / 22.2 | 22.8 / 22.2 | 24.1 / 27.8 | 26.6 / 27.8 |
+| Cat | 25.3 / 22.2 | 24.1 / 27.8 | 25.3 / 27.8 | 26.6 / 27.8 |
+| Horse | 24.5 / 25.9 | 28.3 / 25.9 | 28.3 / 29.6 | 26.4 / 25.9 |
+
+The dog has one sampled extended flight at key 8 and gathers in the air
+at 16–17. The cat goes directly from hind to fore support at key 8 and
+gathers at 16–17. The horse has one flight at 21–26. In the recordings
+the gathered flights occupy roughly 12 images each, about 15% of a stride
+for the dog and cat and 23% for the horse. The cat's close hind-to-fore
+exchange could hide a short second flight.
+
+These checks cover the **241 authored keys**. A player interpolating the
+local joint angles between those keys may move a planted foot slightly
+below ground. Keep this default file for the checker. For a second clip
+intended for slow playback, try [extra animation samples](interchange.md#export-a-transform-animation)
+with `--animation-substeps 2` and inspect the result in the target engine.
+
+The next table follows `comparison` in the JSON report. Each row samples
+the nearest matching phase, which can differ from the pose of maximum
+reach or tightest gathering. The last three columns use visible withers
+heights H. Differences are calculated before rounding the displayed
+values. The source measurements are approximate.
+
+| Actor | Measurement | Source image | Key | Observed | Exported | Difference |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Dog | Span | 168 | 7 | 2.960 | 2.652 | −0.308 |
+| Dog | Arch | 176 | 9 | −0.018 | −0.022 | −0.004 |
+| Dog | Arch | 209 | 16 | 0.080 | 0.092 | +0.012 |
+| Dog | Crossover | 209 | 16 | 1.120 | 0.872 | −0.248 |
+| Dog | Crossover | 214 | 17 | 0.820 | 0.642 | −0.178 |
+| Cat | Span | 1597 | 9 | 2.701 | 2.643 | −0.059 |
+| Cat | Arch | 1597 | 9 | 0.034 | −0.006 | −0.040 |
+| Cat | Span | 1629 | 16 | 0.356 | 0.276 | −0.080 |
+| Cat | Arch | 1629 | 16 | 0.121 | 0.143 | +0.022 |
+| Horse | Span | 9 | 11 | 2.200 | 2.019 | −0.181 |
+| Horse | Span | 0 | 22 | 0.560 | 0.513 | −0.047 |
+| Horse | Clearance | 0 | 22 | 0.220 | 0.098 | −0.122 |
+
+**Dog.** The turning greyhound crosses its hind toes farther under its
+body than the exported dog. The 0.872 H crossover lies between the
+greyhound's 1.12 H and the roughly 0.78 H in the sixth side exposure of
+[Muybridge's Maggie](https://commons.wikimedia.org/wiki/File:Dog_Maggie_galloping_(rbm-QP301M8-1887-710).jpg).
+Allow roughly 10–15% variation in projected greyhound lengths from the
+turn, camera angle and changing shoulder height. The crossover difference
+exceeds that estimate.
+
+**Cat.** The export gathers more tightly. In the 480 × 360 source, H is
+about 87 pixels. Changing a contour pick by 3–5 pixels shifts the back
+rise by roughly 0.04–0.06 H. The clearest signal is the increase in arch
+from extension to gathering, visible in both the recording and the GLB.
+
+**Horse.** The table uses the historical side sequence. The modern UVG
+frames crop part of the stride. Aligning the girth strap across nearby
+views at frames 368, 423 and 477 suggests an extended span of 2.0–2.1 H
+with roughly 0.15 H uncertainty. In frame 447 the gathered hooves span
+about 137 pixels in a 431 × 242 view. The lowest hoof clears the ground
+by about 24 pixels, judging by the adjacent planted frames. A projected
+withers height around 250–265 pixels gives roughly 0.53 H of spread and
+0.10 H of clearance. The saddle and crop make both estimates approximate.
+The export's 0.098 H clearance at key 22 is close to the modern estimate
+and well below the historical 0.22 H.
+
+Jockey frames 402 and 455 are 53 intervals apart. Over ten strides the
+average is closer to 54 intervals, or 0.45 seconds at 120 Hz.
+
+These silhouette estimates describe the recorded poses. Only the contact,
+timing and motion checks determine the command's exit status.
+
+## Try a negative control
+
+The command exits with an error for a wrong actor or lead, lost or slipping
+contacts, an inconsistent stride clock, or a mistimed footfall. A useful
+negative control is a trot exported with the same settings.
+
+```sh
+./goose-shot rig/footfall --set animal=1 --set gait=2 --set stage=0 --export-animation build/cat-trot.glb
+python3 tests/run_export.py cat build/cat-trot.glb
+```
+
+The last command should exit 1. The [regression cases](../tests/run_checks.py)
+also lift one foot in its inverse bind matrix while preserving every animation
+key, then check a separate sideways displacement during stance.
+
+## Check playback in Blender
+
+The optional [Blender check](../tests/engine/footfall_blender.py) measures
+the imported, deformed coat at stored keys and between them. Run it in a
+fresh Blender 4.3.2 background process with one or more GLBs. It uses
+Blender’s bundled NumPy. These commands compare each default right-lead
+run at 60 and 480 Hz.
+
+```sh
+for animal in 0 1 2; do
+  for n in 1 8; do
+    ./goose-shot rig/footfall --set "animal=$animal" --set gait=3 --set stage=0 \
+      --set lead_left=0 --animation-substeps "$n" \
+      --export-animation "build/run-$animal-$n.glb"
+  done
+done
+blender -b --factory-startup -t 1 --python-exit-code 1 \
+  --python tests/engine/footfall_blender.py -- build/run-[012]-[18].glb
+```
+
+Each `Footfall` line reports one file in JSON. The first stride starts at
+frame 0 and ends at 18 for dog and cat or 27 for horse on the 60 Hz
+timeline. Both exports use 32 equal intervals per frame, including every
+stored key and midpoint. This gives 577 samples for dog and cat and 865
+for horse.
+
+All distances below are in millimetres. Minimum is the lowest coat
+vertex along Blender’s world Z axis. Negative means below ground. Slide
+is the largest horizontal displacement of any sole vertex from its first
+position in a hold. An interval counts as held only if every sole vertex
+on that foot is within 0.001% of bind shoulder height of the ground at
+both endpoint keys.
+
+| Animal | Hz | Minimum at keys | Slide at keys | Minimum between | Slide between |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dog | 60 | −0.00012 | 0.00072 | −7.339 | 2.724 |
+| Dog | 480 | −0.00018 | 0.00096 | −0.141 | 0.082 |
+| Cat | 60 | −0.00013 | 0.00024 | −2.497 | 1.188 |
+| Cat | 480 | −0.00015 | 0.00039 | −0.043 | 0.019 |
+| Horse | 60 | −0.00049 | 0.00096 | −9.383 | 2.627 |
+| Horse | 480 | −0.00073 | 0.00146 | −0.276 | 0.171 |
+
+The check fails on a missing contact cycle, wrong strike order, or more
+than 0.05 mm of penetration or slide at stored keys. Between-key values
+describe the sampled playback. They can differ in another importer.

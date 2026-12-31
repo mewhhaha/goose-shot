@@ -219,13 +219,35 @@ move as an instance. You can also [download the clip](gallery/cascade.glb).
 ./goose-shot cascade --input build/dominoes.glb --clip 0 --at f40 --still build/dominoes.png
 ./goose-shot orbit --range 6:10 --export-animation build/five-frames.gltf
 ./goose-shot orbit --at f10,f15,f21 --export-animation build/three-keys.glb
+./goose-shot orbit --at f10,f15,f21 --animation-substeps 4 --export-animation build/nine-keys.glb
 ```
 
-With no selection, the exporter samples every frame, once at the nominal
+By default the exporter samples every frame once at the nominal
 time. The first selected frame sets the default pose and time zero. Gaps
 are preserved. Orbit runs at 24 fps, so the three keys above land at 0,
 5/24 and 11/24 seconds. Playback holds the last key. For a fast spin,
 sample often enough that adjacent rotations differ by less than 180°.
+
+If a planted paw slides between keys, start with `--animation-substeps 2`
+and check the midpoints in the target engine. Try 4 for sharper changes.
+For consecutive frames at 60 fps these settings sample at 120 and 240 Hz.
+Each interval between selected keys gets the same number of subdivisions
+even with uneven `--at` gaps. For K selected frames and N subdivisions
+(1–64, default 1), the clip has `(K-1)*N+1` keys. The nine-key Orbit clip
+above retains all three original times and the same duration.
+
+The film runs again at each new `Frame.time` in seconds. Use that clock
+for continuous motion. `Frame.number` stays at the preceding whole frame,
+so a lookup by frame number alone still moves in steps. Joints, rigid nodes
+and selected material tracks share the same sample times. The larger clip
+counts toward the same memory limit. Reduce N if adjacent times round
+to the same float.
+
+If the engine bakes imported tracks at a fixed rate, use the film's fps
+times N. For example, Godot 4.7.2 at 24 Hz misses the fractional times
+in the nine-key Orbit clip. Calling `GLTFDocument.generate_scene` with
+`bake_fps` set to 96 samples the clip 45 times, including all nine source
+poses. For a 60 fps run with four subdivisions use 240 Hz.
 
 Only changing translation, rotation and scale components get channels.
 Each channel uses glTF `LINEAR` interpolation. Rotations use normalized
@@ -244,7 +266,7 @@ selection or any other mesh edits produce an error and leave the
 destination untouched. Use `--export` for one deformed pose or a [movie](films.md#choose-an-output)
 for the lit shot. For imported animation, combine `--input` and `--clip`
 with `--export-animation` to resample local node transforms at the
-film's frame rate. Parent links, names and extras must stay constant.
+selected times. Parent links, names and extras must stay constant.
 
 The CLI keeps the first scene, the current scene and up to 512 MiB of
 transform and material samples. To write keys directly in Goose, pass increasing

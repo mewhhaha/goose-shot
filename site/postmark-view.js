@@ -1,10 +1,11 @@
-// A small WebGL 2 renderer for the replay's vertex paint, rigid props
-// and 28-joint skin. The same matrices drive the image and rig overlay.
+// Shared WebGL 2 renderer for the two studios' vertex paint, rigid props
+// and skinned characters. The same matrices drive the image and rig overlay.
 const common = `
   precision highp float;
   uniform vec4 turn;
   uniform vec2 projection;
   uniform vec2 follow;
+  uniform float units;
   vec3 camera(vec3 p) {
     vec2 h = mat2(turn.x, -turn.y, turn.y, turn.x) * p.xz;
     return vec3(h.x, mat2(turn.z, turn.w, -turn.w, turn.z) * vec2(p.y, h.y));
@@ -32,7 +33,7 @@ const surface = `#version 300 es
       m = palette[i.x]*weights.x + palette[i.y]*weights.y +
           palette[i.z]*weights.z + palette[i.w]*weights.w;
     }
-    p = camera((m * vec4(position, 1.)).xyz - vec3(0., follow));
+    p = camera(((m * vec4(position, 1.)).xyz - vec3(0., follow))*units);
     if (depthOnly) {
       gl_Position = vec4(lightPoint(p), 1.);
     } else {
@@ -97,10 +98,7 @@ const screen = `#version 300 es
     gl_Position = vec4(xy,0.,1.);
   }`;
 
-const backdrop = `#version 300 es
-  ${common}
-  ${shadows}
-  in vec2 xy;
+const backdrop = `
   uniform vec3 feet[2];
   out vec4 result;
   float boot(vec2 st, vec3 foot) {
@@ -251,19 +249,23 @@ function skeleton(canvas, model, view, activation) {
   });
 }
 
-export function viewport(canvas, overlay, models) {
+export function stage(canvas, overlay, models, floor) {
   const gl = canvas.getContext("webgl2", {alpha: false, antialias: true});
   if (!gl) throw Error("WebGL 2 unavailable");
   const skin = program(gl, surface, material);
   const shadow = program(gl, surface, "#version 300 es\nprecision highp float; void main() {}");
-  const ground = program(gl, screen, backdrop);
+  const ground = program(gl, screen, `#version 300 es
+    ${common}
+    ${shadows}
+    in vec2 xy;
+    ${floor}`);
   const items = new Map(models.map(m => [m, buffers(gl, m)]));
   const map = shadowMap(gl, 768);
   gl.vertexAttrib4f(2, 1, 1, 1, 1);
   gl.enable(gl.CULL_FACE);
   gl.enable(gl.DEPTH_TEST);
 
-  return function draw({model, activation}, {yaw, pitch, rig}) {
+  return function draw(model, {yaw, pitch, width, height, y, z, feet, units = 1}) {
     const {clientWidth, clientHeight} = canvas;
     if (!clientWidth || !clientHeight) return;
     const pixel = Math.min(window.devicePixelRatio || 1, 2, 1152/Math.max(clientWidth, clientHeight));
@@ -272,18 +274,14 @@ export function viewport(canvas, overlay, models) {
       canvas.width = overlay.width = w;
       canvas.height = overlay.height = h;
     }
-    const tall = model === models[1];
-    const y = tall ? 0.695 : 0.616;
-    const z = model.bones[0].world[14];
-    // Keep ears and feet clear of the floating controls on narrow stages.
-    const height = (tall ? 1.77 : 1.60) * (clientWidth < 335 ? 1.17 : w/h < 1.28 ? 1.09 : 1);
-    const sy0 = 2/Math.max(height, 1.73*h/w);
+    const sy0 = 2/Math.max(height, width*h/w);
     const sx = sy0*h/w;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     function setup(p) {
       gl.useProgram(p.id);
       gl.uniform4f(p.turn, cy, sy, cp, sp);
       gl.uniform2f(p.follow, y, z);
+      if (p.units) gl.uniform1f(p.units, units);
       if (p.projection) gl.uniform2f(p.projection, sx, sy0);
     }
     function meshes(p) {
@@ -316,12 +314,27 @@ export function viewport(canvas, overlay, models) {
     gl.bindVertexArray(null);
     gl.bindTexture(gl.TEXTURE_2D, map.depth);
     setup(ground);
-    const left = model.bones[7].world, right = model.bones[10].world;
-    gl.uniform3fv(ground.feet, [left[12], left[13], left[14], right[12], right[13], right[14]]);
+    gl.uniform3fv(ground.feet, feet);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST);
     meshes(skin);
+    return {cy, sy, cp, sp, sx: sx*units, sy0: sy0*units, y, z};
+  };
+}
+
+export function viewport(canvas, overlay, models) {
+  const render = stage(canvas, overlay, models, backdrop);
+  return function draw({model, activation}, {yaw, pitch, rig}) {
+    const tall = model === models[1];
+    const y = tall ? 0.695 : 0.616;
+    const z = model.bones[0].world[14];
+    const {clientWidth: w, clientHeight: h} = canvas;
+    // Keep ears and feet clear of the floating controls on narrow stages.
+    const height = (tall ? 1.77 : 1.60) * (w < 335 ? 1.17 : w/h < 1.28 ? 1.09 : 1);
+    const left = model.bones[7].world, right = model.bones[10].world;
+    const feet = [left[12], left[13], left[14], right[12], right[13], right[14]];
+    const view = render(model, {yaw, pitch, width: 1.73, height, y, z, feet});
     overlay.hidden = !rig;
-    if (rig) skeleton(overlay, model, {cy, sy, cp, sp, sx, sy0, y, z}, activation);
+    if (rig && view) skeleton(overlay, model, view, activation);
   };
 }

@@ -2,7 +2,7 @@
 
 [Read the skill](../skills/goose-shot/SKILL.md) · [Connect an MCP client](mcp.md) · [Try the interactive check](https://mewhhaha.github.io/goose-shot/agents.html) · [Browse game features](game_features.md)
 
-The launcher includes 57 films and 17 searchable recipes. For a character
+The launcher includes 58 films and 18 searchable recipes. For a character
 brief, use `./goose-shot recipes pose-biped --json` to compare two sets
 of leg lengths and reload a walk. Run `./goose-shot catalog weights::biped`
 to [fit starter skin weights](body_weights.md) to a rest mesh.
@@ -10,6 +10,11 @@ Try `./goose-shot recipes catch-impact --json`
 to verify muscle effort, a dip after contact and recovery.
 [Adjust the Postmark rig](https://mewhhaha.github.io/goose-shot/postmark.html)
 in a browser or [read about the character tools](game_features.md#character-animation-in-030).
+
+For four legs, use `./goose-shot recipes animate-quadruped --json`.
+The [Footfall workflow](footfall.md) frames the cat, exports the horse
+and checks a dog's response to an impulse. Apply
+[`weights::quadruped`](quad_weights.md) to a fitted rest mesh.
 
 For a scene, the [Headland library](library.md) shows how to build
 reusable props from seedable Goose functions.

@@ -1,0 +1,229 @@
+# Footfall
+
+[Try the rig](https://mewhhaha.github.io/goose-shot/footfall.html) · [Get all six animations for Godot](https://mewhhaha.github.io/goose-shot/gallery/footfall-godot.zip) · [Check a gallop against the recordings](run_measurements.md)
+
+A dog, a cat and a horse take four seconds to walk, glance over and break
+into a trot. Set `gait=3` for a [gallop on either lead](gallop.md).
+All three use the same 25 joint names. The legs have different
+lengths, bending limits and timing. Try a new animal by starting with the
+nearest skeleton and changing its measurements.
+
+| Dog | Cat | Horse |
+| --- | --- | --- |
+| [![A copper dog with a white bib and teal collar](gallery/footfall-dog.png)](gallery/footfall-dog.png) | [![A blue tabby walking with its striped tail raised](gallery/footfall-cat.png)](gallery/footfall-cat.png) | [![A chestnut horse with a white blaze and dark mane](gallery/footfall-horse.png)](gallery/footfall-horse.png) |
+| 0.55 m at the shoulder pivot | 0.25 m at the shoulder pivot | 1.40 m at the shoulder pivot |
+| `--set animal=0` | `--set animal=1` | `--set animal=2` |
+
+## Inspect a pose in the browser
+
+1. Pick an animal and choose **Gallop**. Select **Side view**, **Bones**
+   and **Loop one stride**. Drag the contact chart or use the arrow keys
+   on it. The upper bars show the recording, the lower bars show the
+   60 Hz export. Dots light up at the current solver time. The preview
+   can show a contact between two keys.
+2. In **Match a pose**, pick a frame to compare the skinned silhouette
+   on the same lead as the source. The cat uses a left lead. The horse
+   uses Jockey for timing and a separate historical sequence for shape.
+3. On the dog, try **Yield** and **Brace** at frame 98. With the same
+   downward impulse, the spine bends 8.11° and 0.73° respectively.
+   The presets change both strength and bracing. Leave one slider fixed
+   to isolate the effect of the other.
+4. Choose **Save GLB** for the complete four-second clip. Choose **Data
+   (CSV)** for the 241 motor and foot readings, even if you selected
+   480 Hz for the model. The file records floor targets in metres,
+   support flags, timing weights and target errors. **Copy** gives the
+   command to reproduce the motion from a checkout.
+
+The browser runs [the same motion code](../studies/footfall_motion.goose)
+through [WebAssembly](../bench/footfall_web.goose). It reads the body
+and blink curves from the Godot project. Its denser download samples
+those blink curves between keys. The command evaluates the eyelids
+directly. The game's lighting, browser lighting and film lighting differ.
+
+## Replay a clip in Godot
+
+Unzip the project, open `project.godot` in Godot 4.7.2 and press **F5**.
+Choose an animal with **1**, **2** or **3**. Press **G** to gallop,
+**C** to inspect contact and **V** to change views. **S** changes speed.
+Press **Space** to pause, then step with the arrow keys.
+
+To try a downloaded dog run, copy the GLB into a fresh project under
+its own filename. Select the Footfall root of `main.tscn`, set **Dog
+Gallop** to that file and enable **Start Galloping**. Keep the original
+files together. Each packaged gallop reads geometry from the corresponding
+walking GLB. See [the project controls](../examples/game/footfall/README.txt).
+
+## Render and export
+
+```sh
+./goose-shot rig/footfall --set animal=1 --at f43 --still build/tabby.png
+./goose-shot rig/footfall --set animal=2 --set stage=0 --export-animation build/horse.glb
+./goose-shot rig/footfall --set animal=2 --set gait=3 --set lead_left=1 --set stage=0 --export-animation build/horse-run.glb
+./goose-shot rig/footfall --set gait=3 --set view=0 --at f0,f4,f8,f12,f16 --draft --atlas build/dog-run.png --columns 5
+./goose-shot rig/footfall --set gait=2 --set impact=0.8 --set strength=0.4 --at f90,f94,f98,f110 --draft --atlas build/dip.png --columns 4
+```
+
+[The film](../examples/rig/footfall.goose) is keyed from 0 to 240 at 60 Hz.
+The character travels forward along +Z in metres. The camera follows the
+integral of that speed so the animal's stride and weight shift remain
+visible. Remove the scenery for use in a game. The GLB contains the
+animated skeleton, one continuous skin with vertex colors and rigid head
+details. Enable vertex colors in a custom material to keep the markings.
+Keep root motion on, or extract it before moving the character with game
+code. Applying both motions will double the forward travel.
+
+| Control | Default | Effect |
+| --- | ---: | --- |
+| `animal` | 0 | Choose 0 for dog, 1 for cat or 2 for horse. |
+| `gait` | 0 | Choose 0 to change from walk to trot between 1.30 and 2.55 s, 1 to walk, 2 to trot or 3 to gallop. |
+| `lead_left` | 0 | Choose 1 to land last on the left forefoot in a gallop. |
+| `strength` | 1 | Scale motor strength from 0.2 to 2. |
+| `brace` | 0.4 | Add support and damping from 0 to 1. |
+| `impact` | 0 | Apply a vertical impulse. Positive pushes down, negative pushes up. Range −1 to 1. |
+| `hit_time` | 1.5 | Choose the impact time in seconds from 0 to 4. |
+| `stage` | 1 | Set to 0 for just the animal. |
+| `view` | 0.44 | Orbit in radians from the side. The distant hills and orchard are on the trail side, within 0.9 radians. |
+
+Strength and bracing affect the response to a hit. With zero impact the
+gait stays the same. `impact` is a fraction of a reference impulse derived
+from body mass and shoulder height. Read the resulting N·s, N·m and
+activation from [the reaction](gait.md#absorb-a-timed-impact). The
+controller solves a bounded spine motor and pins all four feet to the
+moving targets. Its support weights describe timing. They don't estimate
+ground force, injury or biological muscle strength.
+
+## Examine a stride
+
+| Dog | Cat | Horse |
+| --- | --- | --- |
+| [![Dog extending its paws](gallery/footfall-dog-gallop.png)](gallery/footfall-dog-gallop.png) | [![Tabby reaching on a left lead](gallery/footfall-cat-gallop.png)](gallery/footfall-cat-gallop.png) | [![Horse supporting its weight on the trailing foreleg](gallery/footfall-horse-gallop.png)](gallery/footfall-horse-gallop.png) |
+
+Turn the camera to `view=0` for a side profile. With `gait=3` the dog
+and cat take 18 frames per stride and the horse takes 27. The pelvis
+advances one stride per cycle. For a running dog, compare frames 8
+and 16 to see the back flex and the hind paws sweep past the front.
+For a horse, compare frames 11 and 22 to see the hooves gather with
+much less bend in the back. The cat poster uses `lead_left=1` to match
+the [filmed cat](gallop.md#cat).
+
+The [motion checker](run_measurements.md) finds landings and releases
+from the exported soles and compares them with the recordings. Use the
+default 60 Hz clip for this test. Count from frame zero.
+
+```sh
+./goose-shot rig/footfall --set animal=0 --set gait=3 --set stage=0 --export-animation build/dog-run.glb
+python3 tests/run_export.py dog build/dog-run.glb --json
+```
+
+## Export for slow motion
+
+The default GLB has 241 keys. Planted feet stay fixed at those samples.
+Between keys, a viewer interpolates the local transforms on each bone.
+In slow motion the sole can dip a few millimetres below the floor.
+For close views, sample the actual gait eight times per frame. The clip
+still lasts four seconds. Keep all 1,921 keys on import. An engine that
+resamples the animation at 60 Hz can lose the extra detail.
+
+```sh
+./goose-shot rig/footfall --set animal=0 --set gait=3 --set stage=0 --animation-substeps 8 --export-animation build/dog-dense.glb
+```
+
+For the right-lead dog this increases the GLB from 2.02 MB to 3.22 MB.
+In Blender 4.3.2 the deepest sampled dip fell from 7.34 mm to 0.14 mm.
+For exact contact at an arbitrary seek, call the
+[solver](gallop.md) at that time.
+
+## Change the body plan
+
+Within a four-legged body plan, first change the distance between the hips
+and shoulders, then fit each leg's three links and the height of its foot
+pivot. The bent joint above a hind paw is the hock. The knee, called the
+stifle, sits higher and bends in the other direction. Use different
+schedules for a four-beat walk and a two-beat trot. Change the joint graph
+when a creature needs extra joints or limbs. A change of preset alone
+cannot give a lizard a sprawling gait or a bird its wing controls.
+
+Save this small example as `build/long-dog.goose` in the checkout. It
+lengthens the trunk, shortens each stride and reports the pose just after
+a hit. It needs no scene, mesh or previous animation frames.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var shape = quad::dog(0.48);
+    shape.length *= 1.24;
+    var actor = rig::Skeleton {};
+    let ids,error = quad::build(actor,shape);
+    if error != "" { abort(error); }
+    var walk = gait::walk(shape);
+    walk.stride *= 0.88;
+    let t: f32 = 1.6;
+    let step = gait::pose(actor,ids,shape,t,walk);
+    if step.message != "" { abort(step.message); }
+    assert(!step.limited);
+    let response = gait::absorb(actor,ids,shape,step,t,
+        gait::Effort { strength:0.6,brace:0.4,impact:0.7,hit_time:1.5 });
+    if response.message != "" { abort(response.message); }
+    assert(response.angle > 0 && response.residual < 0.00001);
+    print("Shoulder pitch ",response.angle," rad, effort ",response.activation);
+    for foot,i in response.feet {
+        print(quad::labels(shape)[ids.legs[i].foot]," on ground ",foot.planted);
+    }
+}
+```
+
+```sh
+./scripts/build build/long-dog.goose build/long-dog
+build/long-dog --allow-files . --
+```
+
+To animate your own model, keep the same measurements for the bind and
+all sampled frames.
+
+1. [Build the skeleton](quad.md) in metres with +Y up, +Z forward and
+   the right legs on +X. Align the rest mesh to the pre-bent joints.
+2. Run [`weights::quadruped`](quad_weights.md#fit-a-running-animal) once.
+   Footfall uses the long-stride profile for all gaits. Inspect unmapped
+   points, apply a mask or corrections, and check the shoulders, soles
+   and tail at full stride.
+3. [Pose the gait](gait.md) at a time in seconds. Check `message`,
+   `limited` and each foot's `residual`. Shorten an unreachable stride
+   or adjust the measurements. Apply `gait::absorb` once per fresh pose.
+4. Create named nodes in skeleton order and use
+   [`rig::attach`](rigging.md#animate-weighted-surfaces-and-rigid-props).
+   The [model](../studies/footfall_model.goose) shows how to parent
+   blinking eyes, moving ears and a forelock to that hierarchy.
+
+The [sculpt](../studies/footfall.goose) takes its limb positions from
+the measured bind. It extracts one surface from rounded cones and
+ellipsoids, smooths it while pinning the flat soles and paints each
+vertex before binding. Its sampling box, head details and markings are
+tuned to these three characters. When changing proportions, adjust
+the box to surround the entire shape, including the tail. For a very
+different silhouette, keep the controller and replace the sculpt.
+
+## Verify the movement
+
+Run `./goose-shot recipes animate-quadruped --json` for a clean project.
+At the default camera, the dog's nose drops about 13 draft pixels from
+the strike at frame 90 to frame 98 with `strength=0.4` and `impact=0.8`.
+Keep the timing and camera unchanged. Set `impact=0` or `strength=1.8`
+and the same points move less than 3 pixels.
+
+[The surface test](../tests/footfall.goose) checks every key of each
+transition and gallop for a connected closed skin, consistent face orientation,
+edge stretch and contact at the actual sole vertices. It also checks
+upward and downward impulses during each steady gait. To repeat it or
+rebuild the [gallery](gallery/) media, use the commands below. The MP4
+requires FFmpeg and includes frames 0 through 239. Frame 240 is the
+endpoint for the exported animation.
+
+```sh
+./scripts/build tests/footfall.goose build/check-footfall
+build/check-footfall --allow-files . --
+./scripts/footfall-clips dog --poster
+./scripts/footfall-clips dog
+./scripts/footfall-clips dog --gallop --poster
+./scripts/footfall-clips dog --gallop
+```
