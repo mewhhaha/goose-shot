@@ -25,6 +25,7 @@ Goose Shot    Code-first 3D films in Goose
   ./goose-shot compare REF TEST [options] Check images or sequences against tolerances
   ./goose-shot match FILM REF [options]   Try bounded parameter settings against a reference
   ./goose-shot trace INPUT [options]     Trace, rig, track and export an image or clip
+  ./goose-shot carve SHEET --out M.glb   Carve a textured model from drawings of every side
   ./goose-shot direction IMAGE [options]  Measure framing, brightness and color
   ./goose-shot contacts FILM PLAN.json   Check planted motion and contact windows
   ./goose-shot visibility FILM [options] Check rendered coverage and motion
@@ -87,7 +88,7 @@ case "${1:-}" in
         shift
         exec python3 "$root/scripts/sandbox.py" "$@"
         ;;
-    recipes|catalog|library|compare|match|direction|contacts|visibility|motion)
+    recipes|catalog|library|compare|match|direction|contacts|visibility|motion|carve)
         command -v python3 >/dev/null || fail "Install Python 3 to run $1."
         tool=$1
         shift

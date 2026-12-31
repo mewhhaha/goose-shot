@@ -52,6 +52,9 @@ MODULES = {
     "multires": ("multires", "Detail Layer Stack Brush matches begin evaluate capture gain stroke bake"),
     "multires_io": ("multires", "save load"),
     "trace": ("trace", "inflate"),
+    "carve_image": ("carve", "Drawings Key add"),
+    "carve": ("carve", "Settings"),
+    "carve_paint": ("carve", "Paint Report build"),
     "mesh_convert": ("mesh_convert", "Axis Space Corner Builder begin point normal uv color polygon build"),
     "mesh": ("modeling", "rectangle panel plane cyclorama lathe_profile lathe ring uv_sphere sphere "
              "torus cylinder box rounded_box LoftOptions loft SweepPoint sweep spline subdivide "

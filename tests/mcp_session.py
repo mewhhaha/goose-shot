@@ -175,6 +175,14 @@ def workflow(tmp):
         assert c.call("compare", reference=image, candidate=image)["status"] == "pass"
         assert c.call("direction", image=image, luminance=[0, 1])["status"] == "pass"
         assert c.call("match", film=film, reference=image, vary=["glow=0:1:2"])["status"] == "pass"
+        asked = c.call("carve", prompt="a red fox")
+        assert "a red fox" in asked["prompt"] and "8. turned" in asked["prompt"]
+        shutil.copyfile(ROOT / "docs/gallery/carve-sheet.png", tmp / "cat.png")
+        carved = c.call("carve", drawings=["cat.png"], output="out/cat.glb", height=0.38, triangles=4000)
+        assert carved["status"] == "pass" and len(carved["views"]) == 8
+        assert (tmp / "out/cat.glb").read_bytes().startswith(b"glTF")
+        c.call("carve", drawings=["cat.png"], output="out/cat.glb", error=True)
+        c.call("carve", drawings=["cat.png"], prompt="a fox", output="out/fox.glb", error=True)
         minimum = tools["shot_visibility"]["properties"]["min_pixels"]
         assert minimum["type"] == "number" and minimum["exclusiveMinimum"] == 0
         assert tools["shot_inspect"]["properties"]["pixel"]["items"]["maximum"] == 32767

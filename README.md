@@ -17,6 +17,16 @@ Goose Shot takes its code-first workflow from [Bloodshot](https://github.com/ano
 ./goose-shot orbit --input build/tabby.glb --fit --clip 0 --at f12 --still build/tabby.png
 ```
 
+## Carve a model from drawings
+
+Give the carver one sheet with a subject drawn from eight sides. It cuts the shape from the outlines, corrects drawings that are off centre and paints the model with them. The [guide](docs/carve.md) covers how to ask an image maker for the sheet and how close the result gets.
+
+[![Eight drawings of a tabby and the model carved from them](docs/gallery/carve-cat.png)](docs/carve.md)
+
+```sh
+./goose-shot carve docs/gallery/carve-sheet.png --out build/carved.glb --proof build/carved.png
+```
+
 ## First frame
 
 Use Linux on an [x86-64-v2 or newer CPU](https://github.com/mewhhaha/wtime/blob/v0.18.59/docs/wtime-aot/x64-abi.md#1-target-platform--isa-policy).
@@ -365,8 +375,8 @@ tools are outside this release.
   code-first workflow and the Celadon cup study. It is also the renderer
   in our [benchmarks](bench/README.md).
 - [Bloodlathe](https://github.com/Sstobo/bloodlathe) turns drawings of a
-  character into a model. It inspired the carving tool now in development,
-  which is our own implementation in Goose.
+  character into a model. It inspired [`carve`](docs/carve.md), which is our
+  own implementation in Goose.
 - [Blender](https://www.blender.org) is where the [Breakwater](docs/breakwater.md)
   camera move starts. Our [engine checks](docs/engine_checks.md) also import
   models, rigs and render layers into it to test them.

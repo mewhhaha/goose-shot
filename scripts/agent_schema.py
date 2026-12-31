@@ -115,6 +115,12 @@ def tools(allow_edits, searches):
          "color": string("RRGGBB:TOLERANCE, e.g. 884400:10"), "output": output,
          **{k: array(unit, 2, 2) for k in ("area", "center_x", "center_y", "luminance", "shadows", "highlights")}},
         ["image"])
+    add("carve", "Carve a textured GLB from drawings of one subject seen from several sides, or get a prompt that asks an "
+        "image maker for them. Give either prompt, or drawings and output. Findings give status fail.",
+        {"prompt": string("Subject to describe to an image maker"),
+         "drawings": array(string("One sheet, or one PNG or JPEG per view"), 16),
+         "views": array(number(-360, 360), 16, 2), "columns": number(1, 16, True), "height": number(0.001, 1000),
+         "roundness": unit, "triangles": number(200, 200000, True), "output": output, "proof": output})
     add("match", "Try up to 32 draft parameter settings against a reference image without changing the source.",
         {"film": film, "settings": settings, "reference": string("PNG or P6 PPM"), "frame": index,
          "vary": array(string("NAME=LOW:HIGH:COUNT"), 5), "max_mae": number(0, 255), "output": output},

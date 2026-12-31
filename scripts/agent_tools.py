@@ -118,7 +118,7 @@ class Project:
 
     def run(self, *args, accept=(0,)):
         env = os.environ.copy()
-        if args[0] in ("run", "contacts", "visibility", "match", "motion"):
+        if args[0] in ("run", "contacts", "visibility", "match", "motion", "carve"):
             env["SHOT_WORKER"] = self.worker()
             env.pop("SHOT_WASM_CACHE", None)
             env.pop("SHOT_DEPS_FILE", None)
@@ -290,6 +290,25 @@ class Project:
             for key in ("area", "center_x", "center_y", "luminance", "shadows", "highlights"):
                 if key in args:
                     cmd.extend(["--" + key.replace("_", "-"), ":".join(map(str, args[key]))])
+        elif name == "carve":
+            if ("prompt" in args) == ("drawings" in args):
+                raise ValueError("Give either a prompt subject or drawings")
+            cmd = ["carve"]
+            if "views" in args:
+                cmd.append("--views=" + ",".join(map(str, args["views"])))
+            cmd.extend(options(args, "columns"))
+            if "prompt" in args:
+                if args.keys() - {"prompt", "views", "columns"}:
+                    raise ValueError("A prompt only takes views and columns")
+                return json.loads(self.run(*cmd, "--prompt=" + args["prompt"]))
+            if "output" not in args:
+                raise ValueError("Choose a new .glb output")
+            cmd.extend(options(args, "height", "roundness", "triangles"))
+            cmd.extend(["--out", path_for(args["output"], [".glb"], new=True)])
+            if "proof" in args:
+                cmd.extend(["--proof", path_for(args["proof"], [".png"], new=True)])
+            cmd.extend(path_for(p, [".png", ".jpg", ".jpeg"]) for p in args["drawings"])
+            return json.loads(self.run(*cmd, accept=(0, 3)))
         elif name == "match":
             cmd = ["match", film_id(args["film"]), path_for(args["reference"], [".png", ".ppm"]),
                    "--draft", *parameters(args), *options(args, "max_mae")]
@@ -367,7 +386,7 @@ class Project:
             return self.source(name, args)
         if name in ("manifest", "plan", "package", "verify"):
             return agent_assets.operate(name, args, self.run, path_for)
-        if name in ("contacts", "visibility", "compare", "direction", "match", "motion"):
+        if name in ("contacts", "visibility", "compare", "direction", "match", "motion", "carve"):
             return self.review(name, args)
         cmd = ["run", film_id(args["film"]), *parameters(args)]
         if name == "describe":

@@ -20,6 +20,9 @@ To choreograph a character, write [key poses in JSON](poses.md) and check
 the result with [`motion`](motion.md). Both work with bipeds and
 quadrupeds.
 
+To start from a concept picture, ask an image maker for eight views and
+[carve them into a textured model](carve.md) with `carve` or `shot_carve`.
+
 For a scene, the [Headland library](library.md) shows how to build
 reusable props from seedable Goose functions.
 
