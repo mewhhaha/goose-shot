@@ -107,7 +107,8 @@ the dip at 71 and recovery at 90.
 
 [Footfall](docs/footfall.md) fits a dog, a cat and a horse to one
 [25-joint skeleton](docs/quad.md). Start from their measurements, fit
-[skin weights](docs/quad_weights.md) and [change gait](docs/gait.md).
+[skin weights](docs/quad_weights.md), [change gait](docs/gait.md) or
+[gallop on either lead](docs/gallop.md).
 The same feet stay pinned when the shoulders take a hit.
 
 | Dog | Cat | Horse |

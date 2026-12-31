@@ -37,7 +37,7 @@ build/steps
 ./goose-shot catalog gait::Motion
 ```
 
-For steady motion call `gait::pose(s,ids,shape,t,walk)` or pass `trot`.
+For running, use [a gallop on either lead](gallop.md). For steady motion call `gait::pose(s,ids,shape,t,walk)` or pass `trot`.
 In a film call the solver once per pose before building nodes or attaching
 a skin. The call replaces the animal's joint deltas and refreshes the
 world poses of any added sockets. Apply extra gestures afterward. You can
@@ -102,7 +102,7 @@ plane, so this model does not detect stairs or sample terrain meshes.
 
 ## Absorb a timed impact
 
-After each fresh `gait::pose` or `gait::transition`, call `gait::absorb`
+After each fresh `gait::pose`, `gait::transition` or `gait::run`, call `gait::absorb`
 once. This example compares two strengths during the same change of pace.
 An 80% downward hit arrives at 1.5 seconds. At 1.6 seconds both dogs
 are resisting it.

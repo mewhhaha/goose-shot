@@ -23,6 +23,20 @@ struct Foot {
     rotation: floatq = floatq_identity,
     residual: f32 = 0,
     limited: bool = false,
+    fold: f32 = 0, // wrist bend in recovery, 0 follows the standing ratio
+}
+
+// Keep the same carpal coupling when the shoulder reacts to a hit.
+fn recovery(var shape: quad::Shape, i: i64, foot: Foot) -> quad::Shape {
+    if i < 2 && foot.fold > 0 {
+        let leg = shape.fore;
+        // A custom ankle can have a smaller range than the elbow.
+        let cap = if leg.min_flex > leg.max_ankle {
+            max(leg.ratio,0.999999*leg.max_ankle/leg.min_flex)
+        } else { 1.0 };
+        shape.fore.ratio = lerp(leg.ratio,cap,foot.fold);
+    }
+    shape
 }
 
 // Horizontal travel along +Z from the floor origin and actual IK errors.

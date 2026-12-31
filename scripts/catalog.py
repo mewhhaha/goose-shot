@@ -115,6 +115,7 @@ MODULES = {
     "skin_bind": ("skin", "Paint Settings Status Report Basis Pin Binding bind bytes"),
     "skin": ("skin", "Driver Change Target response sculpt deform"),
     "gait": ("gait", "Motion Foot Report walk trot pose transition"),
+    "gait_run": ("gallop", "Run gallop run"),
     "gait_impact": ("gait", "Effort Reaction absorb"),
     "arm_limb": ("skin", "Layout elbow_v limb crease padding cover"),
     "viseme": ("dialogue", "Diagnostic Cue Track Rule Timing Performance parse load bind sample drive"),

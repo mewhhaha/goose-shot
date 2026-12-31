@@ -86,12 +86,13 @@ fn replant(work: rig::Skeleton&, base: const rig::Skeleton&, ids: quad::Ids,
     }
     r.residual = 0;
     for &foot,i in r.feet {
-        let pin = quad::plant(work,ids,shape,i,foot.target,foot.rotation);
+        let adjusted = recovery(shape,i,foot);
+        let pin = quad::plant(work,ids,adjusted,i,foot.target,foot.rotation);
         if pin.message != "" { r.message = pin.message; return false; }
         // Compare radii before the rounded world translations of the three
         // links accumulate. A reachable step far from the origin may have
         // a larger residual even with no change in available reach.
-        let leg = if i < 2 { shape.fore } else { shape.hind };
+        let leg = if i < 2 { adjusted.fore } else { adjusted.hind };
         let root = work.joints[ids.legs[i].root].world.translation;
         let radius = length(rig::pin_vector(foot.target-root));
         let y,z = quad::offset(leg,pin.flex);
@@ -122,7 +123,7 @@ fn absorb(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, pose: Report,
         let joint = base.joints[ids.legs[i].foot].world;
         let leg = if i < 2 { shape.fore } else { shape.hind };
         f.residual = distance(joint.translation,f.target);
-        if f.limited || !(f.load >= 0 && f.load <= 1) || !mesh_finite(f.ground) ||
+        if f.limited || !(f.load >= 0 && f.load <= 1 && f.fold >= 0 && f.fold <= 1) || !mesh_finite(f.ground) ||
            !(f.phase >= 0 && f.phase < 1 && f.residual <= 1e-5*leg.height) ||
            !(min(length(joint.rotation-f.rotation),length(joint.rotation+f.rotation)) <= 1e-5) {
             return Reaction { "gait targets do not match this pose" };

@@ -1,0 +1,150 @@
+# Gallop on either lead
+
+Use `gait::gallop(shape)` for a right lead. Pass `true` for the left.
+The **leading forefoot** is the last forefoot to land. The rear pair
+takes the opposite lead in the dog and cat presets (rotary gallop)
+and the same lead in the horse preset (transverse gallop).
+
+Build the [skeleton](quad.md) once. A call to `gait::run` samples the
+whole pose at an absolute time in seconds. You can scrub backwards.
+To add a hit, call [`gait::absorb`](gait.md#absorb-a-timed-impact)
+on that fresh pose. This example samples a left-lead cat just after
+a downward impulse.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    let shape = quad::cat();
+    var s = rig::Skeleton {};
+    let ids,error = quad::build(s,shape);
+    assert(error == "");
+    let run = gait::gallop(shape,true);
+    let time: f32 = 1.59;
+    let step = gait::run(s,ids,shape,time,run);
+    assert(step.message == "" && !step.limited);
+    let hit = gait::absorb(s,ids,shape,step,time,
+        gait::Effort { impact:0.6,hit_time:1.5,strength:0.7,brace:0.25 });
+    assert(hit.message == "");
+    print(step.travel," m, ",hit.activation," activation");
+}
+```
+
+Save as `build/run.goose` in the checkout.
+
+```sh
+./scripts/build build/run.goose build/run
+build/run --allow-files . --allow-fork --
+./goose-shot catalog gait::Run
+```
+
+## Edit a stride
+
+The default clock starts at the first hind strike. Array order is
+`ForeL ForeR HindL HindR`. The table shows fractions of a full stride on
+the default right lead. A left lead swaps both pairs of columns.
+
+| Profile | Period at default size | ForeL | ForeR | HindL | HindR | Airborne portion |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Dog | 0.30 s | .481 | .620 | .165 | 0 | 7.5% extended, 15.2% gathered |
+| Cat | 0.30 s | .392 | .608 | .139 | 0 | 15.1% gathered |
+| Horse | 0.45 s | .290 | .490 | 0 | .175 | 25% gathered |
+
+- Set `phases[i]` in [0, 1) to choose when each foot lands. A foot
+  supports the body for `duty[i]` cycles, strictly between zero and one.
+  Check the overlap after editing either value. `Foot.load` peaks in
+  mid-stance and `Foot.fold` increases as the wrist bends in recovery.
+- `stride` gives the distance travelled along +Z in metres. `period` is
+  seconds per cycle. Changing period alone retimes every limb without
+  changing reach. Track the camera with `Report.travel`. Apply root
+  travel once in a game.
+- `flex` adds lumbar rotation in radians per segment at gathering.
+  Start small and keep it in [0, π/2). The solver preserves the two
+  spine links and the three fixed lengths of each leg. The fore
+  shoulder can glide relative to the chest.
+- The presets scale stride with shoulder height and cycle time with its
+  square root. A hoofed shape uses the horse recovery path. A paw with
+  distal segment under 19% of shoulder height uses the cat path. Other
+  paws use the dog path. Check proportion changes before reusing a take.
+
+Check `message` for invalid input, then look at `limited` and each
+foot's `residual` in metres. Shorten the stride if a target lies beyond
+a joint limit. See [the gait report](gait.md) for the distinction
+between a pivot and the sole. Running assumes a flat floor at
+`shape.origin.y`. Keep long shots near the origin. A seek is limited to
+65,536 cycles. Support timing, spine motion and clearance paths are
+authored. The solver has no terrain, self-collision or balance simulation.
+
+## Compare with moving animals
+
+The presets describe three observed strides. Species, speed, breed,
+surface and turning can all change the gait. Foot contacts below are
+visual estimates, including the final part of a roll onto the toe.
+They do not measure ground reaction forces.
+
+| Source | Hind 1 | Hind 2 | Fore 1 | Fore 2 | Stride |
+| --- | --- | --- | --- | --- | --- |
+| [Greyhound](https://commons.wikimedia.org/wiki/File:Slow_motion_of_running_greyhound.webm) | R 217–238 | L 230–249 | L 176–193 | R 187–205 | ~79 frames |
+| [LaSOT cat-9](https://huggingface.co/datasets/l-lt/LaSOT/tree/a97464600e8c1ab91eb91a47332a20732830585e) | L 1638–1659 | R 1649–1669 | R 1590–1610 | L 1607–1626 | ~79 images |
+| [UVG Jockey](https://ultravideo.fi/dataset.html) | 402–416 | 412–425 | 419–431 | 428–442 | ~54 frames |
+
+The first two rows use touchdown and first clear image. Their recorded
+fore pair lands **before** the hind pair in the table. To put the camera
+and solver on the same clock, subtract the first hind strike, divide
+by the stride length in frames and wrap into [0, 1). The cat footage
+uses the left lead. The horse row lists first and last visible support,
+with the second hind hoof leaving the crop at toe-off. Its front and
+rear leads agree. Left and right in an oblique view can be ambiguous.
+
+### Dog
+
+Supreme Chungus, *Slow motion of running greyhound* (2020, CC BY-SA 4.0).
+Count from zero in the 30 fps playback. Follow the white toes against
+nearby grass through the turn. The first forepaw holds about 17 frames
+and the second about 18, with an uncertainty of 1–2 frames at each end.
+There is a long gathered flight after frame 204. The next interval
+between hind release and fore contact is shorter. A real greyhound
+rounding a corner reaches farther under its body than many other dogs.
+
+The playback clock cannot establish actual speed. The default 0.30 s
+period is near the slower end of the 3.3–3.5 Hz race frequencies in
+[Hayati, Mahdavi and Eager, table 3](https://pmc.ncbi.nlm.nih.gov/articles/PMC6832749/).
+For an independent view of reach and gathering, see
+[Muybridge, plate 710](https://commons.wikimedia.org/wiki/File:Dog_Maggie_galloping_(rbm-QP301M8-1887-710).jpg).
+
+### Cat
+
+Fan et al., [LaSOT](https://arxiv.org/abs/1809.07845) (CVPR 2019).
+Use the one-based filenames in `cat.zip`, `cat-9/img`, images
+1450–1689. The near forepaw appears to land at 1590 and again
+at 1669. The far forepaw follows the first landing by 17 images.
+That gap is about 22% of a stride, compared with 14% for the dog.
+Grass, a moving camera and the occluded far hind paw make estimates
+uncertain by 2–4 images. Fore catch and the last hind release are close
+enough that a short flight or overlap cannot be resolved. The preset
+uses a direct handoff.
+
+The source JPEGs have no acquisition timestamps. The 0.30 s period is
+an animation choice. An independent historical sequence of a running
+cat has approximately nine 35 ms intervals per cycle, with irregular
+timing. The [1899 caption on page 189](https://archive.org/details/e.-muybridge-animals-in-motion.-an-electro-photographic-investigation-of-consecu/page/189/mode/1up)
+describes a transverse gallop. Only the time scale informs this preset.
+See [Muybridge, plate 718](https://wellcomecollection.org/works/ku7faefm).
+
+### Horse
+
+Mercat, Viitanen and Vanne, *UVG dataset* (ACM MMSys 2020).
+Use the [Jockey sequence](https://github.com/ultravideo/UVG-4K-Dataset#jockey)
+at 120 fps, zero-based. The first hind contact goes from frame 25 to
+about 563 over ten strides. That gives 0.448 s per cycle. Check the
+first full view around frames 25–79, then toe-off in the closer
+side view around frames 402–455. Allow about two frames for a visible
+contact boundary. The saddle hides part of the topline and the closest
+view crops the widest reach. The [Muybridge racehorse sequence](https://commons.wikimedia.org/wiki/File:Muybridge_race_horse_animated.gif)
+provides a separate full side view. Its replay delay is arbitrary.
+
+No reference footage is bundled. Compare projected shapes in units
+of visible withers height, the distance from the ground to the top of
+the shoulder during fore support. The shoulder pivot inside the mesh
+is lower. Perspective, coat thickness and different body proportions
+limit the precision of silhouette comparisons.

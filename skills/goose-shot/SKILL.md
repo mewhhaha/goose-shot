@@ -61,7 +61,8 @@ and read the closest working example.
   or `strength=1` as separate controls with the same camera.
 
 - For a [quadruped](../../docs/footfall.md), run `recipes animate-quadruped`.
-  Fit the standing mesh with `weights::quadruped`, apply the gait, then
+  For a [gallop](../../docs/gallop.md) set the lead with `gait::gallop` and
+  seek with `gait::run`. Fit the standing mesh with `weights::quadruped`, apply the gait, then
   call `gait::absorb` once. Check all four contact residuals and inspect
   the armature and skin in an export with `stage=0`.
 
