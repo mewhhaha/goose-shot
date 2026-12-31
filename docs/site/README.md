@@ -152,6 +152,46 @@ fractional effort, both joint torques and the guard angle in radians.
 Time is measured on the original three-second clock, including the
 first 0.8 seconds omitted from the comparison clip.
 
+## Rebuild Footfall
+
+[Footfall](../footfall.html) reads the three bodies and blink tracks from
+[the Godot project](../gallery/footfall-godot.zip). Each seek runs the
+[Goose pose function](../../bench/footfall_web.goose) in an 8 MiB
+WebAssembly instance. Each animal has the same 25 joint names. The solver
+also drives the ears and the horse’s forelock and three sections of mane.
+
+Run these commands from the checkout root with the pinned tools, Python
+and Node.js. The film build uses goose-to-wasm and wtime. The browser
+solver uses the 32-bit WebAssembly target.
+
+```sh
+mkdir -p build
+GOOSEW_DAEMON=0 .tools/goose-to-wasm-v2026.6-35/bin/goosew bench/footfall_web.goose \
+    --target wasm-direct --wasm-max-pages 128 --wasm-fixed-regions -O2 -o build/footfall.wasm
+python3 scripts/footfall_game.py --zip build/footfall-godot.zip
+cmp build/footfall.wasm docs/site/footfall.wasm
+cmp build/footfall-godot.zip docs/gallery/footfall-godot.zip
+python3 tests/footfall_web.py
+python3 tests/footfall_download.py
+```
+
+If you change a body, the gait or an attachment, inspect [the rendered
+poses](../footfall.md#verify-the-movement) and [the exported skin in
+Blender](../engine_checks.md#inspect-the-footfall-coat-in-blender).
+Update the matching site files together and rerun both Python checks.
+A change to the mesh can move the toe or back outline even when every
+joint is identical. Compare the new GLB with the [observations](../run_measurements.md)
+before updating the [viewer measurements](footfall-reference.json).
+The viewer uses the left lead for the recorded cat and the right lead for
+the dog and horse.
+
+The first check rebuilds the solver and compares 1,470 poses. It covers
+all 241 keys of six clips and eight poses apiece from three custom takes.
+The second reads back 11 browser downloads, including both leads, impact
+controls and 480 Hz files. It checks all four feet and 18 silhouette
+measurements. Test the live controls with the browser check above. Use
+**Head** or F with the canvas focused to inspect the muzzle and ears.
+
 ## Publish an update
 
 Preview the page on a phone-sized screen and a desktop. Play the reel,
