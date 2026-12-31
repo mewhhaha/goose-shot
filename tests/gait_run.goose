@@ -3,18 +3,25 @@
 import shot from "../src";
 import binary;
 
-fn sole(s: const rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, i: i64) -> float3 {
+fn sole(s: const rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, i: i64, edge: f32 = 0) -> float3 {
     let pose = s.joints[ids.legs[i].foot].world;
     let height = if i < 2 { shape.fore.sole } else { shape.hind.sole };
-    pose.translation+rotate(pose.rotation,v(0,-height,0))
+    pose.translation+rotate(pose.rotation,v(0,-height,edge))
 }
 
-fn stride(shape: quad::Shape, kind: i64, left: bool) {
+fn profile(shape: quad::Shape, left: bool, roll: bool) -> gait::Run {
+    var r = gait::gallop(shape,left);
+    assert(r.toe == float2_0);
+    if roll { r.toe = float2 { 0.05730,0.05168 }*shape.fore.height; }
+    r
+}
+
+fn stride(shape: quad::Shape, kind: i64, left: bool, roll: bool = false) {
     var actor = rig::Skeleton {};
     let ids,error = quad::build(actor,shape);
     assert(error == "");
     let h = shape.fore.height;
-    let r = gait::gallop(shape,left);
+    let r = profile(shape,left,roll);
     let lead: i64 = if left { 0 } else { 1 };
     let trailing = 1-lead;
     let first = if shape.hoof { trailing+2 } else { lead+2 };
@@ -40,7 +47,10 @@ fn stride(shape: quad::Shape, kind: i64, left: bool) {
         var front: f32 = -100;
         var back: f32 = 100;
         for f,i in a.feet {
-            let toe = sole(actor,ids,shape,i);
+            let edge = if i < 2 { r.toe.x } else { r.toe.y };
+            assert(f.toe == edge);
+            let toe = sole(actor,ids,shape,i,edge);
+            if roll { assert(distance(v(toe.x,shape.origin.y,toe.z),f.ground) < 1e-5*h); }
             let leg = ids.legs[i];
             assert(abs(dot(actor.joints[leg.foot].world.rotation,f.rotation)) > 0.99999);
             assert(distance(actor.joints[leg.foot].world.translation,f.target) < 1e-5*h);
@@ -156,12 +166,12 @@ fn seek_and_hit(shape: quad::Shape) {
     }
 }
 
-fn horse_swing(left: bool) {
+fn horse_swing(left: bool, roll: bool = false) {
     let shape = quad::horse();
     var s = rig::Skeleton {};
     let ids,error = quad::build(s,shape);
     assert(error == "");
-    let run = gait::gallop(shape,left);
+    let run = profile(shape,left,roll);
     let lead: i64 = if left { 0 } else { 1 };
     var previous: float2[2] = [float2_0;2];
     var velocity: float2[2] = [float2_0;2];
@@ -203,10 +213,14 @@ fn horse_swing(left: bool) {
                     previous[i] = angle;
                     velocity[i] = step;
                 }
-                // Yield at the wrist and hock without tipping a planted shoe.
+                // Late support raises the heel only with breakover enabled.
                 if (k == 14 && i == 1-lead) || (k == 0 && i == 3-lead) {
                     assert(f.planted && f.fold == 0 && f.cushion > 0.30);
-                    assert(leg.ratio > (if i < 2 { 0.7 } else { 1.0 }) && abs(tip.rotation.w) > 0.99999);
+                    assert(leg.ratio > (if i < 2 { 0.7 } else { 1.0 }));
+                    if roll && i < 2 {
+                        let toe = rotate(tip.rotation,v(0,0,1));
+                        assert(toe.y < -0.2 && toe.y > -0.35);
+                    } else { assert(abs(tip.rotation.w) > 0.99999); }
                 }
                 // The leading foreleg reaches forward before contact,
                 // then each cannon folds nearly horizontal in recovery.
@@ -231,6 +245,70 @@ fn horse_swing(left: bool) {
     custom.hind.max_ankle = 0.151;
     let hock = gait::swing_leg(custom,2,gait::Foot { cushion:1 });
     assert(hock.ratio > 1 && hock.min_flex*hock.ratio <= hock.max_ankle);
+}
+
+// Inspect the late push and the exact boundary, which need not coincide
+// with any stored animation key. Use a scaled, translated bind as well.
+fn breakover(left: bool) {
+    var shape = quad::horse(1.13);
+    shape.origin = v(-0.5,0.3,-1.2);
+    var s = rig::Skeleton {};
+    let ids,error = quad::build(s,shape);
+    assert(error == "");
+    let h = shape.fore.height;
+    let r = profile(shape,left,true);
+    for value in [-0.1 as f32,binary::f32_of_bits(0x7fc00000),binary::f32_of_bits(0x7f800000)] {
+        var bad = r;
+        bad.toe.y = value;
+        assert(gait::run(s,ids,shape,0,bad).message != "");
+        var pose = gait::run(s,ids,shape,0,r);
+        pose.feet[0].toe = value;
+        assert(gait::absorb(s,ids,shape,pose,0).message != "");
+    }
+    for start,i in r.phases {
+        let sole_height = if i < 2 { shape.fore.sole } else { shape.hind.sole };
+        let edge = if i < 2 { r.toe.x } else { r.toe.y };
+        let center = quad::neutral(shape,i)-v(0,sole_height,0);
+        let patch = [center-v(0,0,edge),center+v(0,0,edge),center+v(0,edge,2*edge)];
+        assert(abs(gait::toe_edge(shape,i,patch)-edge) < 1e-6*h);
+        assert(gait::toe_edge(shape,i,patch[2..]) == 0);
+        let t = (1+start)*r.period;
+        let end = (1+start+r.duty[i])*r.period;
+        let strike = gait::run(s,ids,shape,t,r);
+        let anchor = strike.feet[i].ground;
+        assert(strike.feet[i].planted && strike.feet[i].rotation == floatq_identity);
+        var heel: f32 = 0;
+        for k in 33 {
+            let time = lerp(t,end,(k as f32)/32);
+            let pose = gait::run(s,ids,shape,time,r);
+            let f = pose.feet[i];
+            assert(pose.message == "" && !pose.limited && f.planted == (k < 32));
+            assert(f.ground == anchor && f.fold == 0 && f.toe == edge);
+            assert(distance(anchor,sole(s,ids,shape,i,edge)) < 1e-5*h);
+            let lift = sole(s,ids,shape,i,-0.02*h).y-shape.origin.y;
+            assert(lift >= heel-1e-5*h);
+            if k <= 21 { assert(abs(lift) < 1e-5*h); }
+            heel = lift;
+        }
+        assert(heel > 0.018*h);
+        let dt = r.period*0.0001;
+        let a = gait::run(s,ids,shape,end-dt,r).feet[i];
+        let b = gait::run(s,ids,shape,end,r).feet[i];
+        let c = gait::run(s,ids,shape,end+dt,r).feet[i];
+        assert(a.planted && !b.planted && !c.planted);
+        // The pivot keeps moving while the toe leaves at zero speed.
+        assert(distance(a.target,b.target) > 2e-5*h);
+        assert(distance(b.target-a.target,c.target-b.target) < 1e-5*h);
+        assert(distance(anchor,sole(s,ids,shape,i,edge)) < 1e-5*h);
+        for force in [-1,1] {
+            let time = end-0.01;
+            let pose = gait::run(s,ids,shape,time,r);
+            let effort = gait::Effort { impact:force,hit_time:time-0.1,strength:0.35,brace:0.2 };
+            let hit = gait::absorb(s,ids,shape,pose,time,effort);
+            assert(hit.message == "" && hit.feet[i].toe == edge && hit.feet[i].ground == anchor);
+            assert(distance(anchor,sole(s,ids,shape,i,edge)) < 1e-5*h);
+        }
+    }
 }
 
 fn invalid() {
@@ -263,6 +341,11 @@ fn invalid() {
         bad.stride = x;
         assert(gait::run(s,ids,shape,1,bad).message != "");
     }
+    for x in [-1 as f32,nan,inf,0.05] {
+        var bad = r;
+        bad.toe.x = x;
+        assert(gait::run(s,ids,shape,1,bad).message != "");
+    }
     assert(gait::run(s,ids,quad::cat(),1,r).message != "");
     assert(first == s.joints);
     var long = r;
@@ -272,7 +355,12 @@ fn invalid() {
 }
 
 fn main() {
-    for left in [false,true] { horse_swing(left); }
+    for left in [false,true] {
+        horse_swing(left);
+        horse_swing(left,true);
+        stride(quad::horse(),2,left,true);
+        breakover(left);
+    }
     for shape,i in [quad::dog(),quad::cat(),quad::horse()] {
         for left in [false,true] { stride(shape,i,left); }
         edges(shape);

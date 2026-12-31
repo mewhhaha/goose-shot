@@ -25,6 +25,7 @@ struct Foot {
     limited: bool = false,
     fold: f32 = 0, // wrist or hock bend in recovery
     cushion: f32 = 0, // ankle flexion through landing and lift-off
+    toe: f32 = 0, // forward offset of sole contact from the pivot, metres
 }
 
 // A custom ankle can have a smaller range than the elbow or stifle.

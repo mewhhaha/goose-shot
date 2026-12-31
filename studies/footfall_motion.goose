@@ -59,9 +59,14 @@ fn perform(actor: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, kind: i64,
            mode: i64, t: f32, effort: gait::Effort, lead_left: bool = false) -> Take {
     let walk = gait::walk(shape);
     let trot = gait::trot(shape);
-    let report = if mode == 3 { gait::run(actor,ids,shape,t,gait::gallop(shape,lead_left)) }
-                 else if mode == 0 { gait::transition(actor,ids,shape,t,walk,trot,1.3,1.25) }
-                 else { gait::pose(actor,ids,shape,t,if mode == 1 { walk } else { trot }) };
+    let report = if mode == 3 {
+        var profile = gait::gallop(shape,lead_left);
+        // Flat toe edges measured in the bind pose, averaged over each
+        // pair. Keep them here so the live solver needs no coat geometry.
+        if shape.hoof { profile.toe = float2 { 0.05730,0.05168 }*shape.fore.height; }
+        gait::run(actor,ids,shape,t,profile)
+    } else if mode == 0 { gait::transition(actor,ids,shape,t,walk,trot,1.3,1.25) }
+      else { gait::pose(actor,ids,shape,t,if mode == 1 { walk } else { trot }) };
     if report.message != "" { return Take { report,gait::Reaction { report.message } }; }
     let hit = gait::absorb(actor,ids,shape,report,t,effort);
     var take = Take { report,hit };

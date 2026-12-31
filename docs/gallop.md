@@ -81,6 +81,58 @@ between a pivot and the sole. Running assumes a flat floor at
 65,536 cycles. Support timing, spine motion and clearance paths are
 authored. The solver has no terrain, self-collision or balance simulation.
 
+## Roll a hoof onto its toe
+
+In the Footfall horse gallop, the sole lands flat and the heel rises
+late in support. The toe leaves the trail last. The turn continues
+through release as the leg folds. This keeps the original strike and
+release times on each lead.
+
+For your own hoofed rig, set `Run.toe.x` for the front pair and
+`Run.toe.y` for the rear pair. Each is a nonnegative distance in metres
+along +Z from the foot pivot to the **front edge of the flat sole**.
+A zero distance keeps that pair flat throughout support. Both default to
+zero. Pawed rigs reject nonzero distances.
+
+Measure once in the bind pose. Pass the positions belonging to one rigid
+hoof to `gait::toe_edge`. The helper takes the farthest forward vertex
+within a millionth of the shoulder height of the floor. It returns zero
+if it finds no forward contact. This example uses a 7 cm front lever.
+The raised bevel projects farther, so measuring the bounding box would
+give the wrong pivot.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    let shape = quad::horse();
+    let centre = quad::neutral(shape,0)-v(0,shape.fore.sole,0);
+    let hoof = [centre-v(0,0,0.03),centre+v(0,0,0.07),centre+v(0,0.02,0.08)];
+    var profile = gait::gallop(shape);
+    profile.toe.x = gait::toe_edge(shape,0,hoof);
+
+    var s = rig::Skeleton {};
+    let ids,error = quad::build(s,shape);
+    assert(error == "");
+    let t = profile.period*(profile.phases[0]+0.95*profile.duty[0]);
+    let pose = gait::run(s,ids,shape,t,profile);
+    assert(pose.message == "" && !pose.limited);
+    let f = pose.feet[0];
+    let foot = s.joints[ids.legs[0].foot].world;
+    let toe = foot.translation+rotate(foot.rotation,v(0,-shape.fore.sole,f.toe));
+    assert(f.planted && distance(toe,f.ground) < 1e-5);
+}
+```
+
+Check that the two hooves of a pair agree. Footfall caches the mean
+of each pair. The front lever is 5.730% of shoulder pivot height and
+the rear lever is 5.168%.
+Verify the [animated skin](run_measurements.md) after changing the mesh.
+A projecting wall or a low bevel can hit the ground as the heel rises.
+At the default horse duty fractions the front shoe turns about 36° by
+release and the rear about 19°. A new mesh may need a different bevel
+or a flat contact profile.
+
 ## Compare with moving animals
 
 [Scrub the comparison](https://mewhhaha.github.io/goose-shot/footfall.html#comparison)
@@ -166,10 +218,36 @@ turns up, then unrolls before the long reach. The leading hind leg
 draws forward earlier than the trailing hind leg, and each hock
 compresses on landing. The head tips down around fore support.
 
-The preset holds the whole sole flat through support. In the film the
-heel can lift while the toe still bears weight, particularly around
-frames 432 and 442. Compare
-[100 angle measurements in 52 Jockey frames](run_measurements.md#trace-the-horse-in-52-images).
+### Compare the shoe angles
+
+The heel lifts around frames 432 and 442. To inspect the turn separately
+from the [100 leg and head measurements](run_measurements.md#trace-the-horse-in-52-images),
+compare the projected sole direction in 11 close-ups. The checker reads
+[26 hand-marked segments](../tests/fixtures/jockey-shoes.csv) offline.
+
+```sh
+./goose-shot rig/footfall --set animal=2 --set gait=3 --set stage=0 --export-animation build/horse-run.glb
+python3 tests/jockey.py build/horse-run.glb --shoes
+```
+
+Mark the visible shoe rim from heel to toe, with the origin at the
+top left of the 960 × 540 image. The horse faces left. Pitch is
+`atan2(y1−y0, x0−x1)`, positive as the heel rises. Compare it with the
+projected +Z direction of the rigid sole in the skin. Use the same
+stride clock and angular interpolation as for the other measurements.
+Pass `--lead-left` for a mirrored clip or `--json` for each observation.
+
+| Visible rim | Pairs | Mean absolute difference with flat support | With breakover |
+| --- | ---: | ---: | ---: |
+| Front | 15 | 63.21° | 27.28° |
+| Rear | 11 | 50.81° | 42.30° |
+
+Both runs use the same coat. The first uses `Run.toe` at zero.
+These measurements sample the visible part of recovery. Grass hides
+the planted sole, and blur and camera angle make short segments hard
+to place. The front shoes still turn later than the filmed horse's.
+The hind shoes rotate less in recovery to keep the skin around the
+fetlock from folding through itself.
 
 No reference footage is bundled. Compare projected shapes in units
 of visible withers height, the distance from the ground to the top of

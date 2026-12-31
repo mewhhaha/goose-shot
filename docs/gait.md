@@ -71,10 +71,16 @@ and the same distance behind. Check that the joints can reach both ends.
 
 `Report.feet` follows the same order as `phases`. Each foot's `phase`
 starts at zero on touchdown. `planted` is true until lift-off at the
-duty fraction. `ground` is the world point on the plane. `target` and
-`rotation` describe the requested paw or hoof pivot. To measure actual
-contact, transform the local sole offset `v(0,-leg.sole,0)` by the foot's
-world pose. The result should stay fixed at `ground` throughout stance.
+duty fraction. `target` and `rotation` describe the requested paw or
+hoof pivot. To check a foot `f`, transform `v(0,-leg.sole,f.toe)` by
+the foot joint's world pose. The result should stay fixed at `f.ground`
+throughout stance, including after an impact.
+
+`Foot.toe` is a forward distance in metres. Its default of zero tracks
+the centre of the sole. With [hoof breakover](gallop.md#roll-a-hoof-onto-its-toe)
+enabled, `ground` tracks the front edge instead. The heel can lift
+while the toe still supports the horse. During a gallop swing, `ground`
+is the vertical projection of that same landmark onto the floor.
 
 A nonempty `message` signals an invalid request and leaves the rig alone.
 An unreachable goal produces the closest permitted pose and sets `limited`.
@@ -84,7 +90,7 @@ pelvic sway, spine roll and shoulder motion. The blades glide toward the
 next step while the neck and tail lag the body. These are animation
 controls. They do not calculate forces, dynamic balance or collisions.
 
-A horse can yield at the carpus or hock while its sole stays fixed.
+A horse can yield at the carpus or hock while its foot stays planted.
 `Foot.cushion` controls this bend into and out of stance. It ranges from
 0 to 1 and defaults to zero. `Foot.fold` controls the bend in recovery
 and is always zero in stance. Both are animation weights. The walk,

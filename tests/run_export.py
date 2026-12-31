@@ -187,6 +187,10 @@ def sample(path, animal=None):
     # skin can blend into other bones, even near the floor.
     soles = [[p for p, _ in points if abs(p[1]) < 1e-6*h] for points in paws.values()]
     require(all(len(sole) >= 5 for sole in soles), "missing rigid sole vertices")
+    # Keep one immutable toe landmark per foot, chosen in the bind pose.
+    # Choosing the lowest vertex anew each frame could hide a sliding foot.
+    for sole in soles:
+        sole.sort(key=lambda p: -p[2])
     toes = []
     for points in paws.values():
         end = max(p[2] for p, _ in points)
@@ -210,10 +214,22 @@ def sample(path, animal=None):
             tips.append(z/len(toes[i]))
             if abs(y) <= 1e-5*h:
                 plate = [tuple(component(palette[j], p, r) for r in (0, 4, 8)) for p in soles[i]]
-                require(max(abs(p[1]) for p in plate) <= 2e-5*h, f"{FEET[i]} tilted sole at f{k}")
+                flat = max(abs(p[1]) for p in plate) <= 2e-5*h
                 if previous[i] is None:
+                    require(flat, f"{FEET[i]} tilted at landing f{k}")
                     previous[i] = plate
-                drift = max(drift, max(map(math.dist, plate, previous[i])))
+                expected = previous[i]
+                if not flat:
+                    # Only the horse can raise its heel. Reconstruct the
+                    # entire patch by rotating its landing pose about the
+                    # original forward edge, never the current foot position.
+                    pitch = math.atan2(-palette[j][6], palette[j][10])
+                    require(animal == "horse" and 0 < pitch < math.pi/2
+                            and abs(plate[0][1]) <= 1e-5*h, f"{FEET[i]} tilted sole at f{k}")
+                    toe = expected[0][2]
+                    sine, cosine = math.sin(pitch), math.cos(pitch)
+                    expected = [(x, sine*(toe-z), toe+cosine*(z-toe)) for x, _, z in expected]
+                drift = max(drift, max(map(math.dist, plate, expected)))
             else:
                 previous[i] = None
 
