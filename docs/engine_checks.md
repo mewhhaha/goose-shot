@@ -85,3 +85,33 @@ testing gameplay with `--render`. To inspect editor startup on a display
 too, use `python3 tests/engine/downloads.py --render --graphical-editor`.
 The [OpenGL preview comparison](gpu_preview.md) has separate platform
 requirements.
+
+## Inspect the Footfall coat in Blender
+
+A foreleg can fold through the chest even when its paw stays planted.
+Run the optional [coat check](../tests/engine/footfall_coat.py) on one or
+more animated GLBs, separately from the
+[stride measurements](run_measurements.md#check-playback-in-blender).
+
+```sh
+./goose-shot rig/footfall --set animal=0 --set gait=3 --set stage=0 \
+  --export-animation build/dog-run.glb
+blender -b --factory-startup -t 1 --python-exit-code 1 \
+  --python tests/engine/footfall_coat.py -- --self-test --substeps 2 build/dog-run.glb
+```
+
+`--self-test` can run alone. It checks a closed cube and catches a
+missing face, two shells touching at a single vertex, disconnected
+shells and a corner pushed through the opposite face.
+
+The checker requires one closed, connected, consistently wound manifold
+for the `Coat` bind. It evaluates Blender’s skinned triangles at every
+armature key across the clip. `--substeps 2` adds each midpoint, giving
+481 poses for a 241-key export. Omit it for keys alone. Each passing file
+prints a `Footfall coat` JSON summary. A failure exits nonzero. The first
+intersection identifies the file, frame on the 60 Hz timeline, time in
+seconds and two zero-based Blender polygon indices.
+
+Only triangles with no shared vertex count as a pair. Blender’s BVH
+can miss exactly coplanar overlaps. The check excludes separate
+meshes such as ears and cannot rule out crossings between samples.
