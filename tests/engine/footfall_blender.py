@@ -17,6 +17,16 @@ FEET = ("ForeL", "ForeR", "HindL", "HindR")
 BREEDS = {0.55: ("dog", 18), 0.25: ("cat", 18), 1.4: ("horse", 27)}
 
 
+def fcurves(animation):
+    """Blender 4.4 moved curves into slotted actions. Blender 5 dropped the old list."""
+    action = animation.action
+    if hasattr(action, "fcurves"):
+        return action.fcurves
+    return [c for layer in action.layers for strip in layer.strips
+            for bag in strip.channelbags if bag.slot_handle == animation.action_slot_handle
+            for c in bag.fcurves]
+
+
 def soles(coat, rig, height):
     # The importer maps glTF Y to Blender Z. In the rest mesh each flat
     # contact patch lies at Z = 0 and belongs to just one foot. Allow
@@ -88,7 +98,7 @@ def measure(path):
     if height not in BREEDS:
         raise ValueError("expected Footfall's default scale")
     animal, stride = BREEDS[height]
-    curves = rig.animation_data.action.fcurves
+    curves = fcurves(rig.animation_data)
     keys = len(curves[0].keyframe_points)
     density, extra = divmod(keys - 1, 240)
     if extra or not 1 <= density <= 64 or any(len(c.keyframe_points) != keys for c in curves):
@@ -126,8 +136,10 @@ def measure(path):
     z = np.array(lowest)
     return dict(file=path.name, animal=animal, keys=keys, hz=60 * density,
                 end_frame=stride, intervals_per_frame=rate,
-                key_min_mm=1000 * z[stored].min(), between_min_mm=1000 * z[~stored].min(),
-                key_slide_mm=1000 * max(key_slide), between_slide_mm=1000 * max(interior_slide))
+                key_min_mm=1000 * float(z[stored].min()),
+                between_min_mm=1000 * float(z[~stored].min()),
+                key_slide_mm=1000 * float(max(key_slide)),
+                between_slide_mm=1000 * float(max(interior_slide)))
 
 
 if __name__ == "__main__":

@@ -82,6 +82,39 @@ cmp tests/fixtures/cat9-fore.csv build/cat9-fore.csv
 cmp tests/fixtures/cat9-legs.csv build/cat9-legs.csv
 ```
 
+## Read the current fit
+
+The left-lead Footfall cat gives these mean absolute differences. The
+[regression check](../tests/run_checks.py) guards the angles and heights
+that separate a folded wrist and a low heel from a leg swinging as one piece.
+
+| Group | What it compares | Picks | Mean | Largest |
+|---|---|---:|---:|---:|
+| `fore_fold_deg` | Wrist-to-toe direction as the paw folds back | 5 | 14.8° | 48.3° |
+| `fore_reach_deg` | Wrist-to-toe direction at reach | 10 | 3.1° | 9.1° |
+| `fore_shaft_deg` | Forearm pitch at landing and under load | 6 | 16.5° | 25.5° |
+| `fore_support_deg` | Wrist-to-toe direction under load | 6 | 3.4° | 7.7° |
+| `hind_height_h` | Hock height at landing | 6 | 0.030 H | 0.045 H |
+| `hind_land_deg` | Hock-to-toe direction at landing | 6 | 5.3° | 7.0° |
+| `hind_shaft_deg` | Shank pitch at landing | 6 | 7.2° | 9.8° |
+| `hind_swing_deg` | Hock-to-toe direction in the swing | 11 | 1.2° | 3.0° |
+
+Several differences remain:
+
+- **Chest.** The front outline falls short of the footage by 0.24 H under
+  load, 0.31 H in the fold and 0.50 H at reach, on average. The breast is
+  0.19 H too shallow. The filmed cat carries its forequarters farther
+  forward and lower.
+- **First fold.** In image 1613 the filmed paw has already folded to 147°
+  while the model reaches 99°. The next four images agree within 11°.
+- **Pads.** The heel side of a planted paw sits higher than in the
+  footage. Pad pitch differs by 26° over three fore picks and 18° over six
+  hind picks. One pixel changes these picks by about 9°.
+- **Shank.** The visible centre of the lower shank lies 0.10 H from the
+  pick, although its angle and the hock height agree.
+- **Hidden limbs.** Grass and the near leg cover the far hind paw through
+  much of the stride. Those poses have no picks.
+
 ## Check the hind leg against another cat
 
 Muybridge's 1887 [plate 718](https://wellcomecollection.org/works/ku7faefm)
@@ -104,3 +137,7 @@ The GLB report gives the key before right hind support and divides support
 into load, rise and push. It separates pitch to the paw base from pitch
 to the end of the fur. Compare the order of the poses. The two cats
 need not share a stride rate or an exact sequence of contacts.
+
+The model's right hock measures 0.18 H on approach, 0.14–0.15 H under load,
+0.21 H as it rises and 0.34 H in the push. The first two sit just below the
+picks, within the reading error.

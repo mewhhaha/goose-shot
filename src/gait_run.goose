@@ -58,11 +58,11 @@ fn stroke(fore: bool, hoof: bool, u: f32, half: f32, speed: f32, cat: bool = fal
     let start = v(0,0,-half);
     let end = v(0,0,half);
     let p: float3[9] = if cat && fore {
-        [start,v(0.82,0.291,-0.819),v(1.11,0.375,-0.778),v(1.22,0.39,-0.484),
-         v(0.924,0.37,-0.024),v(0.22,0.385,0.357),v(-0.058,0.423,0.715),v(-0.067,0.282,0.847),end]
+        [start,v(2.433,0.297,-0.592),v(2.041,0.35,-0.697),v(1.827,0.401,-0.573),
+         v(1.109,0.289,-0.103),v(-0.411,0.444,0.572),v(-0.468,0.514,0.879),v(-0.466,0.3,0.963),end]
     } else if cat {
-        [start,v(0.84,0.331,-0.761),v(1.24,0.482,-0.736),v(0.916,0.405,-0.425),
-         v(0.69,0.325,0.02),v(0.402,0.278,0.328),v(-0.013,0.286,0.628),v(-0.18,0.306,0.823),end]
+        [start,v(1.018,0.328,-1.056),v(1.373,0.491,-1.027),v(1.103,0.309,-0.693),
+         v(0.859,0.241,-0.122),v(0.575,0.22,0.298),v(0.138,0.212,0.537),v(0.049,0.161,0.571),end]
     } else if fore && hoof {
         [start,v(0.71,0.238,-0.58),v(1.05,0.238,-0.44),v(1.07,0.244,-0.309),
          v(0.89,0.286,-0.081),v(0.63,0.288,0.212),v(0.33,0.226,0.516),v(-0.02,0.123,0.656),end]
@@ -86,6 +86,33 @@ fn stroke(fore: bool, hoof: bool, u: f32, half: f32, speed: f32, cat: bool = fal
     lerp(p[i],p[i+1],t*t*(3-2*t))+t*(1-t)*((1-t)*a-t*b)
 }
 
+// Eight values spaced evenly around one leg's cycle, from its touchdown.
+fn around(values: f32[8], phase: f32) -> f32 {
+    let x = 8*(phase-floor(phase));
+    let i = min(floor(x) as i64,7);
+    let t = x-i;
+    let a = values[(i+7)%8];
+    let b = values[i];
+    let c = values[(i+1)%8];
+    let d = values[(i+2)%8];
+    lerp(b,c,t*t*(3-2*t))+0.5*t*(1-t)*((1-t)*(c-a)-t*(d-b))
+}
+
+// Bend of a cat's carpus or hock per radian of elbow or stifle flexion.
+// The paw folds back past the forearm in recovery. The hock sinks as
+// the hind leg takes the weight, then opens into the push.
+fn cat_ankle(fore: bool, phase: f32) -> f32 {
+    let bend: f32[8] = if fore { [0.139,-0.189,-0.021,2.058,1.649,0.34,0.32,0.308] }
+                       else { [0.936,1.226,0.378,0.635,0.444,0.136,0.837,1.19] };
+    clamp(around(bend,phase),0.02,2)
+}
+
+// The shoulder glides forwards to meet the ground and holds there while
+// the body passes over the paw. Offsets are in shoulder heights.
+fn cat_blade(phase: f32) -> f32 {
+    around([0.173,0.183,-0.144,0.042,-0.045,0.021,0.088,0.2],phase)
+}
+
 fn hoof_ease(x: f32) -> f32 {
     let t = clamp(x,0,1);
     t*t*(3-2*t)
@@ -104,15 +131,20 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     let plant = phase < duty;
     let mid = count+r.phases[i]+0.5*duty;
     let leading = r.phases[i] > r.phases[if i%2 == 0 { i+1 } else { i-1 }];
-    let bias: f32 = if leading { 0.035 } else { -0.035 };
     let side: f32 = if i%2 == 0 { 1 } else { -1 };
     let cat = quad::feline(shape);
     let dog = !shape.hoof && !cat;
+    // A cat's two forepaws reach equally far from the chest.
+    let bias: f32 = if cat && fore { 0 } else if leading { 0.035 } else { -0.035 };
     // In a deep gather the paws pass each other. Keep each track at a
     // fixed lateral offset through support, including the first catch.
-    let track = if !dog { 0.0 } else if fore { -0.058 } else { 0.139 };
+    let track = if cat { if fore { -0.03 } else { 0.11 } }
+                else if !dog { 0.0 } else if fore { -0.058 } else { 0.139 };
     // Set the feet under the body to support the longer sighthound push.
-    let support = if !dog { 0.0 } else if fore { -0.12 } else { 0.04 };
+    // A cat's hind paws land well ahead of its hips.
+    let support = if cat { if fore { -0.081 } else { 0.28 } }
+                  else if !dog { 0.0 } else if fore { -0.12 } else { 0.04 };
+    let coupling = if cat { fit_coupling(leg,cat_ankle(fore,phase as f32)) } else { AUTO_COUPLING };
     let base = quad::neutral(shape,i)+v(h*side*track,-leg.sole,h*(bias+support));
     let u = clamp(((phase-duty)/(1-duty)) as f32,0,1);
     let toe = if fore { r.toe.x } else { r.toe.y };
@@ -157,6 +189,7 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
             }
         }
         f.cushion = cushion;
+        f.coupling = coupling;
         return f;
     }
     var stroke = stroke(fore,shape.hoof,u,0.5*r.stride*duty/h,r.stride*(1-duty)/h,cat);
@@ -188,11 +221,12 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
         stroke.x = lerp(stroke.x,roll,hoof_ease((0.60-u)/0.37));
     }
     let reach = if fore { -stroke.z } else { stroke.z };
-    let across = clamp((reach-(if dog { -0.20 } else { 0.038 }))*3,0,1);
+    let across = clamp((reach-(if dog { -0.20 } else if cat && !fore { -0.35 } else { 0.038 }))*3,0,1);
     let clear = across*across*(3-2*across);
     let angle = trig::sin(PI*u);
     let open = if cat { clamp((0.823-u)/0.352,0,1) } else { 1.0 };
     let width: f32 = if dog { if fore { -0.007 } else { 0.069 } }
+                     else if cat { if fore { -0.05 } else { 0.08 } }
                      else if fore { -0.065 } else { 0.15 };
     let spread = min(1 as f32,12*min(u,1-u));
     var out = if shape.hoof { 0.0 } else { side*width*clear*spread*spread*(3-2*spread) };
@@ -223,7 +257,7 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     }
     // Report the same landmark throughout the cycle, including swing.
     if toe > 0 { ground.z = target.z+rotate(turn,v(0,-leg.sole,toe)).z; }
-    Foot { phase as f32,false,0,ground,target,turn,0,false,fold,cushion,toe }
+    Foot { phase as f32,false,0,ground,target,turn,0,false,fold,cushion,toe,coupling }
 }
 fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, report: Report) {
     let h = shape.fore.height;
@@ -259,6 +293,7 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
         let root = ids.legs[i].root;
         let slide = if hoof { 0.091 } else { 0.151 };
         var blade = v(0,h*(-0.017-0.037*f.load),h*slide*reach);
+        if cat { blade = v(0,-0.028*h,h*cat_blade(f.phase)); }
         // The trailing blade keeps retracting while the first forepaw
         // sweeps back under the body. Ease in and out during recovery so
         // the elbow stays soft at full reach without moving the paw.

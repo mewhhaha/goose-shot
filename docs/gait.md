@@ -108,6 +108,10 @@ call rejects incompatible values. Before applying an impact,
 `gait::absorb` checks the actual elbow and wrist or stifle and hock
 against the report, even when the tip lands at the expected point.
 
+The cat's gallop already sets this ratio on every foot. Its wrist folds
+back past the forearm in recovery and its hock sinks under load. Read
+the reported value before replacing it.
+
 If you move a shoulder after sampling a [gallop](gallop.md), use the
 same coupling when placing the foot again. For leg index `i` and
 its reported foot `f`, read `gait::swing_leg(shape,i,f).ratio` and pass

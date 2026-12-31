@@ -45,8 +45,8 @@ fn scaled_leg(var leg: Leg, height: f32) -> Leg {
 fn cat(height: f32 = 0.25) -> Shape {
     Shape {
         1.18*height,0.085*height,
-        scaled_leg(Leg { 1,0.17,0.415,0.475,0.16,0.08,0.04,0.30 },height),
-        scaled_leg(Leg { 1.045,0.18,0.43,0.475,0.305,0.08,-0.035,0.85 },height),
+        scaled_leg(Leg { 1,0.17,0.415,0.475,0.16,0.08,0.04,0.30,0.08,2.45,0,2.35 },height),
+        scaled_leg(Leg { 1.045,0.18,0.43,0.475,0.305,0.08,-0.035,0.85,0.08,2.45,0,2.20 },height),
         v(0,0.05,0.10)*height,v(0,0.14,0.19)*height,
         [v(0,0.07,-0.14)*height,v(0,0.16,-0.27)*height,
          v(0,0.32,-0.11)*height,v(0,0.30,0.11)*height],

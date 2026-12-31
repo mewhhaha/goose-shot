@@ -116,3 +116,4 @@ seconds and two zero-based Blender polygon indices.
 Only triangles with no shared vertex count as a pair. Blender’s BVH
 can miss exactly coplanar overlaps. The check excludes separate
 meshes such as ears and cannot rule out crossings between samples.
+Both Footfall checks also run in Blender 5.3.1.

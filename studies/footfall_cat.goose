@@ -40,9 +40,9 @@ fn cat_leg(p: float3, a: const Pattern&, fore: bool) -> f32 {
     // A curved forearm and a prominent calcaneus give different wrists
     // and hocks even when a leg is nearly straight.
     let radius = if fore { 0.076 } else { 0.105 };
-    d = add(d,link(p,bend,heel,radius,if fore { 0.061 } else { 0.063 }),0.025);
+    d = add(d,link(p,bend,heel,radius,if fore { 0.077 } else { 0.066 }),0.025);
     if fore {
-        let flexor = cat_belly(p,bend,lerp(bend,heel,0.66),0.065,0.081,0.193);
+        let flexor = cat_belly(p,bend,lerp(bend,heel,0.66),0.062,0.081,0.193);
         d = add(d,flexor,0.021);
         let shoulder = top+v(-0.027,-0.023,0.015);
         d = add(d,link(p,shoulder,bend,0.124,0.073),0.042);
@@ -91,7 +91,7 @@ fn cat_contour(pos: float3, a: const Pattern&) -> f32 {
     let head = a.point[a.ids.head];
     let chest = a.point[a.ids.chest];
     let rump = a.point[a.ids.pelvis];
-    let rib = oval(p-chest+v(0,0.041,0.245),v(0.207,0.263,0.44));
+    let rib = oval(p-chest+v(0,0.055,0.235),v(0.207,0.28,0.45));
     let flank = oval(p-v(0,1.034,-0.089),v(0.179,0.228,0.528));
     var d = add(rib,flank,0.097);
     let hip = oval(p-rump+v(0,0.022,-0.048),v(0.203,0.237,0.336));
@@ -241,7 +241,10 @@ fn cat_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
         p = shape.origin+p*shape.fore.height;
     }
     recompute_normals(m);
-    let problem = weights::quadruped(binding,actor,ids,shape,m,weights::Settings {},[],[],0.336,32,true);
+    // Blend over more of the paw than the preset. The metatarsus lies
+    // almost flat at a landing and would crease the skin above the heel.
+    let fit = weights::StrideFit { crease_height:0.868,foot_band:double2 { 0.02,0.38 } };
+    let problem = weights::quadruped(binding,actor,ids,shape,m,weights::Settings {},[],[],0.336,64,true,fit);
     if problem != "" { fail(problem); }
     assert(binding.unmapped == 0);
     follow_brush(binding,m,shape,a);

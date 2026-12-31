@@ -59,6 +59,16 @@ def check_pose(xyz, triangles, frame):
                          f"nonadjacent Coat triangles {pair[0]} and {pair[1]} intersect")
 
 
+def fcurves(animation):
+    """Blender 4.4 moved curves into slotted actions. Blender 5 dropped the old list."""
+    action = animation.action
+    if hasattr(action, "fcurves"):
+        return action.fcurves
+    return [c for layer in action.layers for strip in layer.strips
+            for bag in strip.channelbags if bag.slot_handle == animation.action_slot_handle
+            for c in bag.fcurves]
+
+
 def samples(keys, substeps):
     for start, end in zip(keys, keys[1:]):
         for i in range(substeps):
@@ -84,7 +94,7 @@ def check(path, substeps):
     animation = rigs[0].animation_data
     if not animation or not animation.action:
         raise ValueError("expected an animated Coat armature")
-    keys = sorted({p.co.x for c in animation.action.fcurves for p in c.keyframe_points})
+    keys = sorted({p.co.x for c in fcurves(animation) for p in c.keyframe_points})
     if len(keys) < 2:
         raise ValueError("expected at least two armature keys")
 
