@@ -54,6 +54,8 @@ func verify(game: Node, clip: int, seconds: int, left_lead := false) -> String:
     var low := 0.0
     var airborne := 0
     var samples := {}
+    game.sample_at(0)
+    var start_z: float = game.roots[clip].position.z
     var travel := 0.0
     var joint_error := 0.0
     for tick in (seconds * 240 + 1):
@@ -68,7 +70,7 @@ func verify(game: Node, clip: int, seconds: int, left_lead := false) -> String:
             if (joint_error > 0.00002
                 or absf(pose.basis.get_rotation_quaternion().dot(logical.basis.get_rotation_quaternion())) < 0.99999):
                 return "Skin and %s diverged at %.4f seconds" % [sockets[bone].name, t]
-        var z: float = game.roots[clip].position.z - game.start_z[clip]
+        var z: float = game.roots[clip].position.z - start_z
         if tick > 0 and z <= travel:
             return "Root stalled or reversed at %.4f seconds" % t
         travel = z
@@ -123,7 +125,7 @@ func framing(game: Node, clip: int) -> String:
     var size := root.get_visible_rect().size
     for view in 3:
         game.view = view
-        for frame in 241:
+        for frame in (roundi(game.durations[clip] * 60) + 1):
             game.sample_at(frame / 60.0)
             for foot in game.feet[clip]:
                 var sole: float = game.HEIGHTS[species] * game.SOLES[species]
@@ -188,6 +190,8 @@ func run() -> void:
         quit(1)
         return
     var problem := verify(custom, 3, 2, true)
+    if not problem:
+        problem = framing(custom, 3)
     if problem:
         printerr("Custom left lead failed: ", problem)
         quit(1)

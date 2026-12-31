@@ -84,9 +84,12 @@ def check(render):
         models = [project / (name + ".glb") for name in ANIMALS]
         gallops = [project / (name + "-gallop.gltf") for name in ANIMALS]
         custom, left = project / "dip.glb", project / "left.glb"
-        args = [film, "--allow-files", ".", "--", "--set", "stage=0", "--set", "animal=0", "--range", "0:120"]
-        sp.run([*args, "--set", "strength=0.4", "--set", "impact=0.8", "--export-animation", custom], check=True)
-        sp.run([*args, "--set", "gait=3", "--set", "lead_left=1", "--export-animation", left], check=True)
+        args = [film, "--allow-files", ".", "--", "--set", "stage=0", "--set", "animal=0"]
+        sp.run([*args, "--set", "strength=0.4", "--set", "impact=0.8",
+                "--range", "0:120", "--export-animation", custom], check=True)
+        # Three dog strides in, the timeline resets to zero but the root is over six metres down the trail.
+        sp.run([*args, "--set", "gait=3", "--set", "lead_left=1",
+                "--range", "54:174", "--export-animation", left], check=True)
         sp.run(["node", HERE / "validate.cjs", VALIDATOR, *models, *gallops, custom, left], check=True)
         joints = check_clip(custom, 2)
         assert check_clip(left, 2) == joints

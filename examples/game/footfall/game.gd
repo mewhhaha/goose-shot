@@ -11,6 +11,7 @@ extends Node3D
 @export var start_galloping := false
 
 const HEIGHTS := [0.55, 0.25, 1.40]
+const LENGTHS := [1.08, 1.18, 1.06] # Pelvis to chest in shoulder heights
 const SOLES := [0.075, 0.08, 0.085]
 const VIEWS := [0.38, 0.0, 1.08]
 const SPEEDS := [1.0, 0.5, 0.25]
@@ -23,7 +24,6 @@ var roots: Array[Node3D] = []
 var players: Array[AnimationPlayer] = []
 var feet: Array[Array] = []
 var durations: Array[float] = []
-var start_z: Array[float] = []
 var camera := Camera3D.new()
 var meadow := preload("meadow.gd").new()
 var controls := preload("controls.gd").new()
@@ -98,7 +98,6 @@ func add_clip(path: String) -> bool:
     feet.append(pivots)
     players.append(player)
     durations.append(player.get_animation(names[0]).length)
-    start_z.append(root.position.z)
     return true
 
 
@@ -170,9 +169,10 @@ func sample_at(seconds: float) -> void:
     time = clampf(seconds, 0, durations[clip])
     var h: float = HEIGHTS[animal]
     seek(h * SOLES[animal])
-    var travel := roots[clip].position.z - start_z[clip]
-    # Follow the horizontal travel. Preserve the gait's bounce and sway.
-    var aim := Vector3(0, [0.82, 0.985, 0.92][animal] * h, travel + 0.11 * h)
+    # A trimmed take can start far down the trail. Follow the pelvis with
+    # a fixed look-ahead so the gait keeps its vertical bounce and sway.
+    var center: float = roots[clip].position.z + 0.5 * LENGTHS[animal] * h
+    var aim := Vector3(0, [0.82, 0.985, 0.92][animal] * h, center + 0.11 * h)
     var yaw: float = VIEWS[view]
     var span: float = [2.95, 3.54, 3.22][animal] + (0.18 if view == 2 else 0.0)
     var distance := span * h / (2 * tan(deg_to_rad(camera.fov) * 0.5))
