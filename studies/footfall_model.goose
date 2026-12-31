@@ -139,12 +139,15 @@ fn muzzle_details(s: Scene&, head: i64, c: Palette, kind: i64) {
 fn ear_section(s: Scene&, profile: const float2[:], cat: bool) -> i32 {
     var m = Mesh {};
     lathe(m,profile,32);
+    let k: f32 = if cat { 0.63 } else { 0.25 };
+    let bend: f32 = if cat { 0 } else { 0.12 };
     for &p,i in m.positions {
         let n = m.normals[i];
-        let k: f32 = if cat { 0.63 } else { 0.25 };
         let w = 1+k*p.z;
-        m.normals[i] = normalize(v(n.x/w,-n.z+k*p.x*n.x/w,n.y));
-        p = v(p.x*w,-p.z,p.y+(if cat { 0.0 } else { 0.12*p.z*p.z }));
+        // Apply the inverse transpose of both the taper and the forward bend.
+        let y = -n.z+k*p.x*n.x/w+2*bend*p.z*n.y;
+        m.normals[i] = normalize(v(n.x/w,y,n.y));
+        p = v(p.x*w,-p.z,p.y+bend*p.z*p.z);
     }
     add_mesh(s,m)
 }
