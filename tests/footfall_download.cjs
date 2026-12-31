@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {sample} = require("./footfall_web.cjs");
+const {checkStrides} = require("./footfall_strides.cjs");
 
 const folder = process.argv[2];
 const file = name => path.join(folder, name);
@@ -84,6 +85,7 @@ async function main() {
   // Match the endpoints used to draw each dimension on the actual skin.
   const {measure} = await import(pathToFileURL(file("footfall-marks.js")).href);
   const reports = JSON.parse(fs.readFileSync("docs/site/footfall-reference.json"));
+  checkStrides(reports);
   for (const [animal, report] of reports.entries()) {
     const settings = {...defaults, animal, lead_left: +report.lead_left};
     for (const row of report.comparison) {
