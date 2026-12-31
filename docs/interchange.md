@@ -241,7 +241,13 @@ for continuous motion. `Frame.number` stays at the preceding whole frame,
 so a lookup by frame number alone still moves in steps. Joints, rigid nodes
 and selected material tracks share the same sample times. The larger clip
 counts toward the same memory limit. Reduce N if adjacent times round
-to the same float or if the importing engine resamples to a lower rate.
+to the same float.
+
+If the engine bakes imported tracks at a fixed rate, use the film's fps
+times N. For example, Godot 4.7.2 at 24 Hz misses the fractional times
+in the nine-key Orbit clip. Calling `GLTFDocument.generate_scene` with
+`bake_fps` set to 96 samples the clip 45 times, including all nine source
+poses. For a 60 fps run with four subdivisions use 240 Hz.
 
 Only changing translation, rotation and scale components get channels.
 Each channel uses glTF `LINEAR` interpolation. Rotations use normalized
