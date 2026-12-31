@@ -83,7 +83,8 @@ def section(points, faces, axis, station):
 def readout(spans, field, elbow_x):
     if field == "bridge":
         return 25 - sum(max(0, min(hi, 50)-max(lo, 25)) for lo, hi in spans)
-    require(spans, f"missing {field} contour")
+    if not spans:
+        return None  # The coat falls short of this station.
     if field == "arm":
         return spans[-1][1]  # beneath the chin
     # Ignore detached patches such as a muzzle ahead of the chest.
@@ -137,17 +138,24 @@ def compare(path, report=None):
             actual = readout(section(points, faces, axis, station), field, elbow_x)
             rows.append(dict(image=image, key=round(phase, 3), stage=record["stage"], field=field,
                              station_h=round(station/H, 4), source_h=round(observed/H, 4),
-                             skin_h=round(actual/H, 4), delta_h=round((actual-observed)/H, 4)))
+                             skin_h=None if actual is None else round(actual/H, 4),
+                             delta_h=None if actual is None else round((actual-observed)/H, 4)))
     return rows
 
 
 def summary(rows):
     for stage, field in sorted({(r["stage"], r["field"]) for r in rows}):
-        errors = [abs(r["delta_h"]) for r in rows if (r["stage"], r["field"]) == (stage, field)]
-        yield stage, field, len(errors), statistics.mean(errors), max(errors)
+        group = [r for r in rows if (r["stage"], r["field"]) == (stage, field)]
+        errors = [abs(r["delta_h"]) for r in group if r["delta_h"] is not None]
+        if errors:
+            yield stage, field, len(errors), statistics.mean(errors), max(errors)
+        else:
+            yield stage, field, 0, None, None
 
 
 def self_test():
+    require(readout([], "arm", 0) is None, "missing edge must be explicit")
+    require(readout([], "bridge", 0) == 25, "missing strip must report full gap")
     # The outer bounds stay put, but a missing chest-to-arm bridge must register.
     faces = [(0, 1, 2), (1, 2, 3), (4, 5, 6), (5, 6, 7)]
     for y, gap in ((32, 0), (35, 0), (48, 13)):
@@ -179,4 +187,8 @@ if __name__ == "__main__":
     else:
         print("stage     field      samples   mean |Δ| H    max |Δ| H")
         for stage, field, n, mean, largest in summary(rows):
-            print(f"{stage:10s}{field:10s}{n:7d} {mean:12.4f} {largest:12.4f}")
+            error = f"{mean:12.4f} {largest:12.4f}" if n else "  unavailable"
+            print(f"{stage:10s}{field:10s}{n:7d} {error}")
+        for row in rows:
+            if row["skin_h"] is None:
+                print(f"No coat at {row['field']} station {row['station_h']:.4f} H in image {row['image']}")
