@@ -33,8 +33,9 @@ new key. **Undo** restores the original.
    Step through the result, including where two limbs cross. Amber marks
    indicate a confidence below 50%. Even green points can follow the wrong
    leg or moving background. Correct an estimate by dragging a joint in
-   **Pose**. Manual keys survive the next tracking pass. Place a key before
-   and after an occlusion. Track again from a reliable frame.
+   **Pose**. If two marks coincide, choose the one to move in **Joint**
+   before dragging. Manual keys survive the next tracking pass. Place a key
+   before and after an occlusion. Track again from a reliable frame.
 6. **Save project** downloads the mask, skeleton, settings and motion.
    Reopen the JSON and attach the original media to keep tracing. **Export
    GLB** saves a single model with its skin and animation when present.
@@ -85,7 +86,9 @@ compiler or media decoder is needed to export the saved sample as clay.
 
 For a new subject, choose an exposed rest frame and check the suggested
 rig before tracking the rest of the clip. CLI times are seconds. Editor
-frame numbers are zero-based at the selected sample rate.
+frame numbers are zero-based at the selected sample rate. Changing FPS
+keeps saved keys at their original times. Use the **← Key** and **Key →**
+buttons to reach keys between frames or beyond the last regular sample.
 
 ```sh
 ./goose-shot trace walk.mp4 --rest 1 --rig quadruped --height 0.582 --project-out build/first.json

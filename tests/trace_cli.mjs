@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
-import {readFileSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {parseProject} from '../docs/site/trace-core.mjs'
 
-const root = process.cwd(), dir = mkdtempSync(resolve(root, 'build/trace-cli-'))
+const root = process.cwd()
+mkdirSync(resolve(root, 'build'), {recursive: true})
+const dir = mkdtempSync(resolve(root, 'build/trace-cli-'))
 const guide = resolve('docs/site/trace-cat.json')
 const photo = resolve('docs/gallery/trace-cat.png')
 const clip = resolve('docs/gallery/trace-cat.mp4')
