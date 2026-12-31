@@ -118,6 +118,42 @@ for (let i = 0; i < height; i++) {
 assert.throws(() => buildModel(p, {...frame(), width: 4}))
 assert.throws(() => exportGLB(buildModel({...p, joints: []}), p))
 
+// A straight chain can stay in a false equilibrium when folded back onto
+// itself. A reachable drag must hit the cursor as well as preserving lengths.
+for (const [links, goal, expected] of [
+  [[50, 50], 20, 20], [[50, 50], 99, 99], [[40, 40, 40], 0, 0],
+  [[20, 24, 34], 20, 20], [[15, 70, 25], 10, 30]
+]) {
+  const short = createProject(frame())
+  short.joints = [joint('Base', -1, 25, 50)]
+  let x = 25
+  for (const [i, length] of links.entries()) {
+    x += length
+    short.joints.push(joint('Bone ' + i, i, x, 50))
+  }
+  const points = pose(short, 0), pin = links.length
+  points[pin] = [(25 + goal) / width, 50 / height]
+  const tip = setPose(short, 1, points, {pin}).points[pin]
+  close(tip[0] * width, 25 + expected, .001)
+  close(tip[1] * height, 50, .001)
+  checkLengths(short, 1)
+  checkLengths(short, .5)
+}
+
+// Detail caps above the source size must preserve the same connected
+// weighting field as well as the same mesh.
+const icon = createProject({width: 32, height: 32, data: new Uint8Array(32 * 32 * 4)})
+for (let y = 4; y < 26; y++) for (let x = 5; x < 26; x++)
+  if (y < 10 || x !== 15) icon.mask[y * 32 + x] = 1
+icon.joints = [{name: 'Root', parent: -1, x: 15/32, y: 6/32},
+               {name: 'Left', parent: 0, x: 12/32, y: 25/32},
+               {name: 'Right', parent: 0, x: 19/32, y: 25/32}]
+const low = buildModel({...icon, resolution: 48})
+const high = buildModel({...icon, resolution: 192})
+assert.deepEqual(low.positions, high.positions)
+assert.deepEqual(low.jointIds, high.jointIds)
+assert.deepEqual(low.weights, high.weights)
+
 const track = createProject(frame())
 track.joints = p.joints.slice(0, 3)
 const key = pose(track, 0).map(([x, y]) => [x + 5 / width, y])

@@ -15,7 +15,9 @@ export async function initTrace(bytes) {
 // Geodesic costs inside the silhouette keep nearby separated limbs from
 // sharing weights across air. Use a padded grid with the mesh's sample pitch.
 function field(p, joints, size) {
-  const scale = size / Math.max(p.width, p.height)
+  // The mesher never upscales. Skipping cells between source pixels here
+  // would disconnect a small image and let influences cross gaps between legs.
+  const scale = Math.min(1, size / Math.max(p.width, p.height))
   const w = Math.ceil(p.width * scale) + 2, h = Math.ceil(p.height * scale) + 2
   const cells = new Uint8Array(w * h)
   for (let i = 0; i < p.mask.length; i++) {

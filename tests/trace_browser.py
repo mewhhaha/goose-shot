@@ -107,6 +107,24 @@ def video(page):
     page.click("#review")
     page.locator("#joint-info", has_text="Check pose").wait_for()
 
+    # The last 12 Hz key rounds up to frame 18 at 6 Hz, just beyond this
+    # three-second clip. It remains editable, but tracking ends at frame 17.
+    page.click("#go-rest")
+    set_number(page, "#fps", initial["fps"] // 2)
+    assert page.get_attribute("#frame", "max") == page.input_value("#to") == "17"
+    page.click("#prev-key")
+    assert page.inner_text("#time") == "2.92 s"
+    page.click("#set-to")
+    assert page.input_value("#to") == "17"
+    page.click("#track")
+    page.locator("#status", has_text="Tracking complete").wait_for()
+    reduced = project(page)
+    assert reduced["poses"][-1] == initial["poses"][-1]
+    assert math.isclose(reduced["poses"][-2]["time"], 17 / 6)
+    page.click("#undo")
+    page.click("#undo")
+    assert project(page) == initial
+
     # Insert a correction strictly between two tracked keys. Existing keys,
     # including low-confidence observations, must remain byte-for-byte intact.
     page.click("#go-rest")
@@ -229,6 +247,23 @@ def still(page):
     page.click("#clear")
     page.locator("#confirm button[value=cancel]").click()
     assert len(project(page)["joints"]) == 4
+
+    # Two paws can coincide at a crossing. Prefer the one the user selected
+    # explicitly, and leave the other branch at its original pose.
+    overlap = project(page)
+    overlap["poses"] = []
+    overlap["joints"].append(dict(overlap["joints"][-1], name="Hidden paw", z=-.05))
+    page.set_input_files("#file", {"name": "overlap.json", "mimeType": "application/json",
+                                   "buffer": json.dumps(overlap).encode()})
+    page.locator("#filename", has_text="overlap.json").wait_for()
+    page.select_option("#joint", "4")
+    paw = overlap["joints"][-1]
+    origin = (paw["x"], paw["y"])
+    drag(page, origin, (.35, .45))
+    points = project(page)["poses"][0]["points"]
+    assert math.dist(points[3], origin) < 1e-6 and math.dist(points[4], origin) > .05
+    page.click("#undo")
+    assert project(page) == overlap
 
 
 def check(browser, url):

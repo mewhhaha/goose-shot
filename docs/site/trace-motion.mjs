@@ -100,6 +100,48 @@ export function samplePose(p, time) {
   return interpolate(p, k[next - 1], k[next], time)
 }
 
+// Near a fully folded or extended chain, FABRIK can still miss a reachable
+// target by many pixels. Finish from the tip, choosing the closest direction
+// for each link that leaves its parent within reach of the fixed base.
+function finishDrag(p, bones, chain, q, target) {
+  const base = q[chain.at(-1)]
+  const relative = a => [(a[0] - base[0]) * p.width, (a[1] - base[1]) * p.height]
+  const point = (x, y) => [base[0] + x / p.width, base[1] + y / p.height]
+  const reach = []
+  let span = 0, longest = 0
+  for (let k = chain.length - 2; k >= 0; k--) {
+    const length = bones[chain[k]].length
+    span += length
+    longest = Math.max(longest, length)
+    reach[k] = [Math.max(0, 2 * longest - span), span]
+  }
+  let [x, y] = relative(target)
+  if (Math.hypot(x, y) < reach[0][0]) {
+    const [u, v] = relative(q[chain[0]])
+    const a = x || y ? Math.atan2(y, x) : Math.atan2(v, u)
+    x = reach[0][0] * Math.cos(a)
+    y = reach[0][0] * Math.sin(a)
+  }
+  q[chain[0]] = point(x, y)
+  for (let k = 0; k < chain.length - 2; k++) {
+    const parent = chain[k + 1], length = bones[chain[k]].length
+    const [px, py] = relative(q[parent])
+    const d = Math.hypot(x, y)
+    let a = Math.atan2(py - y, px - x)
+    if (d > 1e-8) {
+      // Law of cosines bounds the turn by the remaining chain's two radii.
+      const [min, max] = reach[k + 1], radial = Math.atan2(y, x)
+      const cosine = r => (r * r - d * d - length * length) / (2 * d * length)
+      const turn = angle(a - radial)
+      const c = Math.max(cosine(min), Math.min(cosine(max), Math.cos(turn)))
+      a = radial + (turn > 0 ? 1 : -1) * Math.acos(Math.max(-1, Math.min(1, c)))
+    }
+    x += length * Math.cos(a)
+    y += length * Math.sin(a)
+    q[parent] = point(x, y)
+  }
+}
+
 // FABRIK for a dragged tip. Stop at a branching joint so correcting a wrist
 // leaves the other leg in place. Preserve descendants' local rotations.
 function drag(p, time, points, pin, bones) {
@@ -137,6 +179,7 @@ function drag(p, time, points, pin, bones) {
       q[i][0] += (target[1] - base[1]) * .005
       q[i][1] -= (target[0] - base[0]) * .005
     }
+    let error
     for (let it = 0; it < 36; it++) {
       q[pin] = target
       for (let k = 1; k < chain.length; k++)
@@ -144,8 +187,10 @@ function drag(p, time, points, pin, bones) {
       q[chain.at(-1)] = base
       for (let k = chain.length - 2; k >= 0; k--)
         reach(chain[k], chain[k + 1], bones[chain[k]].length)
-      if (Math.hypot((target[0] - q[pin][0]) * p.width, (target[1] - q[pin][1]) * p.height) < .001) break
+      error = Math.hypot((target[0] - q[pin][0]) * p.width, (target[1] - q[pin][1]) * p.height)
+      if (error < .001) break
     }
+    if (chain.length > 2 && error >= .001) finishDrag(p, bones, chain, q, target)
   }
   const adjusted = rotations(p, q, bones).local
   for (const i of chain.slice(0, -1)) local[i] = adjusted[i]

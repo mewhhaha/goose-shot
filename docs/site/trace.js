@@ -17,8 +17,14 @@ const undo = [], redo = [];
 let p, media, restFrame, model, task, saved, name, playing, drag, cursor, statusTimer;
 let selected = -1, tool = "pose", overlay = true, ink = 1, time = 0, stillTime = 2;
 const frame = () => Math.round(time * p.fps);
-const last = () => Math.max(0, Math.ceil(Math.min(86400, media?.duration || stillTime) * p.fps - 1e-6) - 1,
-  Math.round(Math.max(p.restTime, p.poses.at(-1)?.time || 0) * p.fps));
+function last() {
+  // A saved key can round up to the duration when the rate drops. Keep its
+  // exact time for key navigation, but only offer decodable frame numbers.
+  const duration = Math.min(86400, media?.video ? media.duration : stillTime);
+  const end = Math.max(0, Math.ceil(duration * p.fps - 1e-6) - 1);
+  const key = Math.max(p.restTime, p.poses.at(-1)?.time || 0);
+  return media?.video ? end : Math.max(end, Math.round(key * p.fps));
+}
 const currentKey = () => p.poses.find(k => Math.abs(k.time-time) < 1e-6);
 const radius = () => +el("size").value / 2;
 
@@ -168,7 +174,11 @@ function refresh() {
   el("track").title = !media?.video ? "Open or attach a video to track" :
     n ? "Track the frame range, in either direction" : "Draw a skeleton before tracking";
   el("auto").disabled = !media;
-  for (const id of ["from","to"]) el(id).max = media?.video ? last() : Math.floor(86400*p.fps);
+  for (const id of ["from","to"]) {
+    const max = media?.video ? last() : Math.floor(86400*p.fps);
+    el(id).max = max;
+    if (+el(id).value > max) el(id).value = max;
+  }
   for (const key of ["fps","depth","color"]) el(key).value = p[key];
   el("height").value = p.heightM;
   if (![...el("resolution").options].some(o => +o.value === p.resolution))
@@ -405,8 +415,8 @@ el("prev").onclick = () => step(-1);
 el("next").onclick = () => step(1);
 el("frame").oninput = e => seek(+e.target.value/p.fps);
 el("go-rest").onclick = () => seek(p.restTime);
-el("set-from").onclick = () => { stop(); el("from").value = frame(); };
-el("set-to").onclick = () => { stop(); el("to").value = frame(); };
+el("set-from").onclick = () => { stop(); el("from").value = Math.min(frame(),last()); };
+el("set-to").onclick = () => { stop(); el("to").value = Math.min(frame(),last()); };
 for (const id of ["from","to"]) el(id).onchange = e => {
   const max = +e.target.max;
   const n = clamp(Math.round(+e.target.value),0,max);
@@ -632,7 +642,7 @@ canvas.onpointerdown = e => {
   const point = source.point(e);
   if (!point) return;
   stop();
-  const hit = source.hit(e);
+  const hit = source.hit(e,selected);
   if ((tool==="pose" || tool==="move") && hit < 0) return;
   if (hit >= 0 && tool !== "mask") select(hit);
   canvas.setPointerCapture(e.pointerId);

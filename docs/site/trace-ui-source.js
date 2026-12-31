@@ -117,14 +117,17 @@ export function sourceView(canvas) {
       if (!limit && (x < 0 || y < 0 || x > 1 || y > 1)) return null;
       return [clamp(x,1),clamp(y,1)];
     },
-    hit(e) {
+    hit(e, selected) {
       const rect = canvas.getBoundingClientRect();
-      let nearest = e.pointerType === "touch" ? 19 : 12, hit = -1;
+      const radius = e.pointerType === "touch" ? 19 : 12;
+      let nearest = radius, hit = -1, chosen = Infinity;
       points.forEach(([x,y],i) => {
         const d = Math.hypot(e.clientX-rect.left-x,e.clientY-rect.top-y);
+        if (i === selected) chosen = d;
         if (d < nearest) { hit = i; nearest = d; }
       });
-      return hit;
+      // When paws overlap, the joint picker decides which one to drag.
+      return chosen < radius && chosen <= nearest + 1 ? selected : hit;
     }
   };
 }
