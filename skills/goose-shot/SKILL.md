@@ -66,6 +66,10 @@ and read the closest working example.
   apply the gait, then call `gait::absorb` once. In Footfall use `gait=3`
   and `lead_left=1` for the left lead. Check all four contact residuals
   and inspect the armature and skin in an export with `stage=0`.
+  [Compare the stride](../../docs/run_measurements.md) with the observed
+  landings before retiming. Use the complete 60 Hz clip for this check.
+  For slow motion, export a second file with `--animation-substeps 8`
+  and preserve the 480 Hz samples in the receiving tool.
 
 ## Inspect a change
 

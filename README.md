@@ -105,11 +105,16 @@ the dip at 71 and recovery at 90.
 ./goose-shot rig/catch --draft --at f60,f71,f90 --atlas build/recovery.png --columns 3 --jobs 1
 ```
 
-[Footfall](docs/footfall.md) fits a dog, a cat and a horse to one
+[Try Footfall in the browser](https://mewhhaha.github.io/goose-shot/footfall.html).
+Step through a gallop, compare paw and hoof contacts with
+[recorded strides](docs/run_measurements.md) and save your own animated GLB.
+The [film](docs/footfall.md) fits a dog, a cat and a horse to one
 [25-joint skeleton](docs/quad.md). Start from their measurements, fit
 [skin weights](docs/quad_weights.md), [change gait](docs/gait.md) or
 [gallop on either lead](docs/gallop.md).
-The same feet stay pinned when the shoulders take a hit.
+The same feet stay pinned when the shoulders take a hit. In the
+[Godot project](https://mewhhaha.github.io/goose-shot/gallery/footfall-godot.zip),
+press **1**, **2** or **3** to switch animals and **G** to gallop.
 
 | Dog | Cat | Horse |
 | --- | --- | --- |
@@ -118,6 +123,8 @@ The same feet stay pinned when the shoulders take a hit.
 ```sh
 ./goose-shot recipes animate-quadruped
 ./goose-shot rig/footfall --set animal=2 --set stage=0 --export-animation build/horse.glb
+./goose-shot rig/footfall --set animal=2 --set gait=3 --set stage=0 --export-animation build/gallop.glb
+python3 tests/run_export.py horse build/gallop.glb
 ```
 
 [See the character tools added in 0.3.0](docs/game_features.md#character-animation-in-030).
