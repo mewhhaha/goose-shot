@@ -175,10 +175,16 @@ rise by roughly 0.04–0.06 H. The clearest signal is the increase in arch
 from extension to gathering, visible in both the recording and the GLB.
 
 **Horse.** The table uses the historical side sequence. The modern UVG
-frames crop part of the stride. Nearby views suggest a peak spread of
-2.0–2.1 H with roughly 0.15 H uncertainty, gathered span near 0.53 H and
-lowest hoof height near 0.10 H. The export's 0.098 H clearance at key 22
-is close to that modern estimate and well below the historical 0.22 H.
+frames crop part of the stride. Aligning the girth strap across nearby
+views at frames 368, 423 and 477 suggests an extended span of 2.0–2.1 H
+with roughly 0.15 H uncertainty. In frame 447 the gathered hooves span
+about 137 pixels in a 431 × 242 view. The lowest hoof clears the ground
+by about 24 pixels, judging by the adjacent planted frames. A projected
+withers height around 250–265 pixels gives roughly 0.53 H of spread and
+0.10 H of clearance. The saddle and crop make both estimates approximate.
+The export's 0.098 H clearance at key 22 is close to the modern estimate
+and well below the historical 0.22 H.
+
 Jockey frames 402 and 455 are 53 intervals apart. Over ten strides the
 average is closer to 54 intervals, or 0.45 seconds at 120 Hz.
 
