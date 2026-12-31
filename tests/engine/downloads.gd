@@ -9,7 +9,7 @@ func screenshot(label: String) -> void:
     var image := root.get_texture().get_image()
     var red := 0
     var green := 0
-    for y in range(80, 460, 4):
+    for y in range(80, mini(image.get_height(), 460), 4):
         for x in range(0, image.get_width(), 4):
             var c := image.get_pixel(x, y)
             if c.r > 0.6 and c.r > c.g + 0.3:
@@ -78,6 +78,50 @@ func courier(scene: Node) -> String:
     return ""
 
 
+func animals(scene: Node) -> String:
+    if scene.players.size() != 3 or not scene.playing or scene.animal != 0:
+        return "Footfall did not start in the dog view"
+    press(KEY_SPACE)
+    scene.controls.slider.value = 96
+    press(KEY_RIGHT)
+    if scene.playing or scene.controls.slider.value != 97:
+        return "Footfall frame step failed"
+    press(KEY_LEFT)
+    press(KEY_2)
+    if scene.animal != 1 or scene.models[0].visible or not scene.models[1].visible:
+        return "Footfall did not switch to the cat"
+    press(KEY_3)
+    if scene.animal != 2 or not scene.models[2].visible or absf(scene.time - 1.6) > 0.00001:
+        return "Footfall lost the requested pose during a switch"
+    press(KEY_V)
+    press(KEY_S)
+    press(KEY_C)
+    if scene.view != 1 or scene.speed != 1 or not scene.contacts:
+        return "Footfall review shortcuts failed"
+    scene.controls.tabs[0].pressed.emit()
+    if scene.animal != 0 or not scene.controls.tabs[0].button_pressed:
+        return "Footfall button did not switch back to the dog"
+    if "--render" in OS.get_cmdline_user_args():
+        var tab: Button = scene.controls.tabs[2]
+        var slider: HSlider = scene.controls.slider
+        if tab.size.y < 60 or slider.size.x < 260 or tab.get_global_rect().end.x > 1152:
+            return "Footfall compact controls do not fit"
+    await screenshot("footfall-game")
+    scene.controls.slider.value = 240
+    press(KEY_RIGHT)
+    if scene.time != 4.0:
+        return "Footfall exceeded the last frame"
+    scene.controls.toggle.pressed.emit()
+    await process_frame
+    await process_frame
+    if not scene.playing or scene.time >= 1:
+        return "Footfall did not loop"
+    press(KEY_R)
+    if scene.time != 0 or not scene.playing:
+        return "Footfall failed to replay"
+    return ""
+
+
 func run():
     var main := str(ProjectSettings.get_setting("application/run/main_scene"))
     var packed := load(main) as PackedScene
@@ -90,6 +134,8 @@ func run():
     var problem := ""
     if main == "res://postmark.tscn":
         problem = await courier(scene)
+    elif main == "res://main.tscn":
+        problem = await animals(scene)
     elif main == "res://valley.tscn":
         for i in 18:
             await physics_frame
