@@ -41,8 +41,11 @@ nearest skeleton and changing its measurements.
 4. Choose **Save GLB** for the complete four-second clip. Choose **Data
    (CSV)** for the 241 motor and foot readings, even if you selected
    480 Hz for the model. The file records floor targets in metres,
-   support flags, timing weights and target errors. **Copy** gives the
-   command to reproduce the motion from a checkout.
+   support flags, timing weights and target errors. The green points
+   in **Bones** show those targets during stance. On the galloping horse,
+   follow the toe at the front of each flat sole as the heel rises.
+   The other clips use the middle of the sole. **Copy** gives the command
+   to reproduce the motion from a checkout.
 
 The browser runs [the same motion code](../studies/footfall_motion.goose)
 through [WebAssembly](../bench/footfall_web.goose). It reads the body
@@ -128,7 +131,7 @@ python3 tests/run_export.py dog build/dog-run.glb --json
 
 ## Export for slow motion
 
-The default GLB has 241 keys. Planted feet stay fixed at those samples.
+The default GLB has 241 keys. Each planted contact stays fixed at those samples.
 Between keys, a viewer interpolates the local transforms on each bone.
 In slow motion the sole can dip below the floor even when every key is level.
 For close views, sample the actual gait eight times per frame. The clip

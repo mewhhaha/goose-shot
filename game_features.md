@@ -55,6 +55,17 @@ before adapting any of the three to a different animal.
 | [Run the same motion code in WebAssembly](footfall.md#inspect-a-pose-in-the-browser) | [#260](https://github.com/mewhhaha/goose-shot/issues/260) | [#276](https://github.com/mewhhaha/goose-shot/pull/276) |
 | [Change gaits in a running Godot scene](footfall.md#replay-a-clip-in-godot) | [#270](https://github.com/mewhhaha/goose-shot/issues/270) | [#277](https://github.com/mewhhaha/goose-shot/pull/277) |
 | [Save a custom run and its contact data](footfall.md#inspect-a-pose-in-the-browser) | [#260](https://github.com/mewhhaha/goose-shot/issues/260) | [#278](https://github.com/mewhhaha/goose-shot/pull/278) |
+| [Inspect contacts and compare recorded strides](footfall.md#inspect-a-pose-in-the-browser) | [#260](https://github.com/mewhhaha/goose-shot/issues/260) | [#279](https://github.com/mewhhaha/goose-shot/pull/279) |
+| [Measure slide at and between keys in Blender](run_measurements.md#check-playback-in-blender) | [#267](https://github.com/mewhhaha/goose-shot/issues/267) | [#280](https://github.com/mewhhaha/goose-shot/pull/280) |
+| [See how a silhouette measurement is drawn](https://mewhhaha.github.io/goose-shot/footfall.html#dog-209-crossover) | [#260](https://github.com/mewhhaha/goose-shot/issues/260) | [#281](https://github.com/mewhhaha/goose-shot/pull/281) |
+| [Check footfalls on an earlier stride](run_measurements.md#check-an-earlier-stride-in-each-recording) | [#282](https://github.com/mewhhaha/goose-shot/issues/282) | [#283](https://github.com/mewhhaha/goose-shot/pull/283) |
+| [Compare a local recording and a new render side by side](run_measurements.md#step-through-the-footage-beside-the-render) | [#282](https://github.com/mewhhaha/goose-shot/issues/282) | [#285](https://github.com/mewhhaha/goose-shot/pull/285) |
+| [Trace a cat’s tail, back and stride through 26 images](run_measurements.md#trace-the-cat-in-26-images) | [#284](https://github.com/mewhhaha/goose-shot/issues/284) | [#287](https://github.com/mewhhaha/goose-shot/pull/287) |
+| [Choose the lead and check the left and right limbs](gallop.md) | [#288](https://github.com/mewhhaha/goose-shot/issues/288) | [#290](https://github.com/mewhhaha/goose-shot/pull/290) |
+| [Tune the weights around a running animal’s joints](quad_weights.md#fit-a-running-animal) | [#289](https://github.com/mewhhaha/goose-shot/issues/289) | [#291](https://github.com/mewhhaha/goose-shot/pull/291) |
+| [Find holes or intersections in an animated skin](engine_checks.md#inspect-the-footfall-coat-in-blender) | [#292](https://github.com/mewhhaha/goose-shot/issues/292) | [#293](https://github.com/mewhhaha/goose-shot/pull/293) |
+| [Model a greyhound, tabby and racehorse around shared joints](footfall.md#change-the-body-plan) | [#286](https://github.com/mewhhaha/goose-shot/issues/286) | [#296](https://github.com/mewhhaha/goose-shot/pull/296) |
+| [Time dense animation exports and compare exact GLBs](https://github.com/mewhhaha/goose-shot/blob/main/bench/results/skin-export.md) | [#294](https://github.com/mewhhaha/goose-shot/issues/294) | [#297](https://github.com/mewhhaha/goose-shot/pull/297) |
 
 ## Bring a scene into a game
 

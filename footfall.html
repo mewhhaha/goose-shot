@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="site/style.css?v=7">
   <link rel="stylesheet" href="site/postmark.css?v=1">
   <link rel="stylesheet" href="site/footfall.css?v=3">
-  <script type="module" src="site/footfall.js?v=5"></script>
+  <script type="module" src="site/footfall.js?v=6"></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -215,7 +215,7 @@
     </details>
     <details>
       <summary>What does the rig calculate?</summary>
-      <p>The Goose solver controls a 25-joint skeleton and plants each leg with inverse kinematics. Choose Head to follow the face through a stride. Drag to rotate and press Home on the viewer to return to the whole animal. Turn on Bones to see grounded feet in green. The spine changes from yellow to red as effort rises. The motor applies a limited torque to absorb a vertical impulse. Strength and bracing change its response to a hit.</p>
+      <p>The Goose solver controls a 25-joint skeleton and plants each leg with inverse kinematics. Choose Head to follow the face through a stride. Drag to rotate and press Home on the viewer to return to the whole animal. Turn on Bones to see each planted contact in green. On the galloping horse, the heel lifts while the toe stays put. The spine changes from yellow to red as effort rises. The motor applies a limited torque to absorb a vertical impulse. Strength and bracing change its response to a hit.</p>
       <p>The <a href="https://github.com/mewhhaha/goose-shot/blob/main/docs/gait.md">gait guide</a> explains the numbers in the 60 Hz CSV. The contact weights track the stance phase. They do not measure force or injury.</p>
       <p>The preview solves every seek in WebAssembly. A player interpolates the GLB’s joint keys and can move a sole a few millimetres between frames. Select 480 Hz for denser keys and match that sample rate on import. The blink curves keep the original 60 Hz timing.</p>
     </details>
