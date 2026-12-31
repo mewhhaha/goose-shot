@@ -1,0 +1,120 @@
+// Match tests/run_export.py on the current skinned pose. This runs only
+// when selecting a reference image. Coordinates are forward (Z), up (Y).
+const paws = [12, 16, 20, 24];
+
+export function measure(model, field) {
+  const {doc, nodes, bones, palette, bytes} = model;
+  const mesh = nodes.find(n => n.name === "Coat").mesh;
+  const {attributes} = doc.meshes[mesh].primitives[0];
+  const bind = model.attribute(doc.skins[0].inverseBindMatrices);
+  const inverse = new Float32Array(bytes.buffer, bytes.byteOffset + bind.offset);
+  const h = -inverse[2*16+13];
+  const zones = paws.map(() => []);
+  const top = [-Infinity, -Infinity, -Infinity];
+  const a = bones[5].world[14], b = bones[2].world[14];
+  function fieldData(name, Type) {
+    const {offset, stride, width} = model.attribute(attributes[name]);
+    const values = new Type(bytes.buffer, bytes.byteOffset + offset);
+    const step = stride ? stride / Type.BYTES_PER_ELEMENT : width;
+    return i => values.subarray(i*step, i*step+width);
+  }
+  const pos = fieldData("POSITION", Float32Array);
+  const skin = fieldData("JOINTS_0", Uint16Array);
+  const weights = fieldData("WEIGHTS_0", Float32Array);
+  const n = model.attribute(attributes.POSITION).count;
+  for (let i=0; i<n; ++i) {
+    const [x,y,z] = pos(i);
+    const trunk = y > .95*h && Math.abs(z) < .79*h && Math.abs(x) < .18*h;
+    if (field === "arch" && !trunk) continue;
+    const ids = skin(i), ws = weights(i);
+    let joint = 0;
+    for (let j=1; j<4; ++j) if (ws[j] > ws[joint]) joint = j;
+    const foot = paws.indexOf(ids[joint]);
+    if (field !== "arch" && foot < 0) continue;
+    let total = 0, up = 0, forward = 0;
+    for (let j=0; j<4; ++j) {
+      if (!ws[j]) continue;
+      const m = ids[j]*16;
+      up += ws[j]*(palette[m+1]*x + palette[m+5]*y + palette[m+9]*z + palette[m+13]);
+      forward += ws[j]*(palette[m+2]*x + palette[m+6]*y + palette[m+10]*z + palette[m+14]);
+      total += ws[j];
+    }
+    up /= total;
+    forward /= total;
+    if (field === "arch") {
+      const t = 2*(forward-a)/(b-a), band = Math.round(t);
+      if (band >= 0 && band <= 2 && Math.abs(t-band)*(b-a) <= .045*h)
+        top[band] = Math.max(top[band], up);
+    } else zones[foot].push({z, up, forward});
+  }
+  if (field === "arch") {
+    const rise = top[2]-top[0], run = b-a;
+    const length = Math.hypot(run,rise);
+    const value = (top[1]-(top[0]+top[2])/2)*run/length;
+    const tip = [(a+b)/2, top[1]];
+    const base = [tip[0]+rise*value/length, tip[1]-run*value/length];
+    return {value, base, tip, chord:[[a,top[0]],[b,top[2]]]};
+  }
+  if (field === "clearance") {
+    const p = zones.flat().reduce((p,q) => q.up < p.up ? q : p);
+    return {value:p.up, base:[p.forward,0], tip:[p.forward,p.up]};
+  }
+  const toes = zones.map(zone => {
+    const end = Math.max(...zone.map(p => p.z));
+    const tip = zone.filter(p => p.z >= end-.02*h);
+    return [tip.reduce((sum,p) => sum+p.forward,0)/tip.length,
+            tip.reduce((sum,p) => sum+p.up,0)/tip.length];
+  });
+  const min = (p,q) => p[0] < q[0] ? p : q;
+  const max = (p,q) => p[0] > q[0] ? p : q;
+  const crossover = field === "crossover";
+  const base = crossover ? min(toes[0],toes[1]) : toes.reduce(min);
+  const tip = crossover ? max(toes[2],toes[3]) : toes.reduce(max);
+  return {value:tip[0]-base[0],base,tip,horizontal:true};
+}
+
+export function annotate(canvas, view, mark) {
+  const {width:w, height:h} = canvas;
+  const {sx, sy0, y, z} = view;
+  const ctx = canvas.getContext("2d");
+  const scale = Math.max(1.25, h/310);
+  function point([f,u]) {
+    return [w*(1+sx*(f-z))/2, h*(1-sy0*(u-y))/2];
+  }
+  const base = point(mark.base), tip = point(mark.tip);
+  const bottom = point([z,0])[1]+5*scale;
+  ctx.save();
+  ctx.clearRect(0,0,w,h);
+  ctx.lineCap = "round";
+  function line(a,b,muted=false) {
+    ctx.beginPath();
+    ctx.moveTo(...a);
+    ctx.lineTo(...b);
+    ctx.setLineDash(muted ? [3*scale,3*scale] : []);
+    ctx.strokeStyle = "#13212ecc";
+    ctx.lineWidth = scale*(muted ? 2 : 3.8);
+    ctx.stroke();
+    ctx.strokeStyle = muted ? "#f8fbff" : "#ffad70";
+    ctx.lineWidth = scale*(muted ? .95 : 1.65);
+    ctx.stroke();
+  }
+  if (mark.chord) line(...mark.chord.map(point),true);
+  if (mark.horizontal) {
+    for (const p of [base,tip]) {
+      line(p,[p[0],bottom],true);
+      line([p[0],bottom-2.5*scale],[p[0],bottom+2.5*scale]);
+    }
+    line([base[0],bottom],[tip[0],bottom]);
+  } else line(base,tip);
+  for (const p of [base,tip]) {
+    ctx.beginPath();
+    ctx.arc(...p,3*scale,0,Math.PI*2);
+    ctx.fillStyle = "#ffad70";
+    ctx.fill();
+    ctx.lineWidth = scale*1.35;
+    ctx.strokeStyle = "#14242f";
+    ctx.setLineDash([]);
+    ctx.stroke();
+  }
+  ctx.restore();
+}

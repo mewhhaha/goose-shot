@@ -2,7 +2,11 @@
 
 [Use the interactive comparison](https://mewhhaha.github.io/goose-shot/footfall.html#comparison).
 Choose a frame in **Match a pose** to load the matching side view,
-then step forward or backward through the stride.
+then step forward or backward through the stride. Orange dots mark
+the points on the skinned mesh used in the calculation. The dotted
+line across the back joins the two outer samples. The back rise is
+the signed distance from that line to the middle sample. A negative
+value means the middle falls below the line.
 
 The [checker](../tests/run_export.py) reads the animated GLB and compares its
 footfalls with observed landings and releases. It needs Python 3.9 or later
@@ -175,7 +179,10 @@ Allow roughly 10–15% variation in projected greyhound lengths from the
 turn, camera angle and changing shoulder height. The crossover difference
 exceeds that estimate.
 
-**Cat.** The export gathers more tightly. In the 480 × 360 source, H is
+**Cat.** The browser matches the recording's left lead and measures
+2.642 H between the toes at key 9. The right lead in the table gives
+2.643 H. Both gather more tightly than the cat in the footage.
+In the 480 × 360 source, H is
 about 87 pixels. Changing a contour pick by 3–5 pixels shifts the back
 rise by roughly 0.04–0.06 H. The clearest signal is the increase in arch
 from extension to gathering, visible in both the recording and the GLB.

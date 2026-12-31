@@ -16,7 +16,7 @@ def verify(tmp):
             name = actor + ".glb"
             (tmp / name).write_bytes(archive.read(name))
     (tmp / "package.json").write_text('{"type":"module"}')
-    for module in ("postmark-model.js", "footfall-model.js"):
+    for module in ("postmark-model.js", "footfall-model.js", "footfall-marks.js"):
         shutil.copyfile(site / module, tmp / module)
     subprocess.run(["node", "tests/footfall_download.cjs", tmp], check=True)
 
@@ -28,6 +28,7 @@ def verify(tmp):
         data = measure(tmp / (actor + "-run.glb"), actor, row["lead_left"])
         assert data["period_frames"] == row["period_frames"]
         assert data["feet"] == row["feet"]
+        assert data["withers_m"] == row["withers_m"]
         assert len(row["comparison"]) == len(data["comparison"])
         for src, actual in zip(row["comparison"], data["comparison"]):
             for key, value in actual.items():

@@ -1,6 +1,7 @@
 import {clipName, command, csv, defaults, fps, last, loadRig, samples} from "./footfall-model.js";
-import {chart, comparison, contactState, references} from "./footfall-study.js";
-import {viewport} from "./footfall-view.js";
+import {chart, comparison, contactState, fields as labels, references} from "./footfall-study.js?v=2";
+import {annotate, measure} from "./footfall-marks.js";
+import {viewport} from "./footfall-view.js?v=2";
 
 const el = id => document.getElementById(id);
 const surface = el("surface");
@@ -15,7 +16,7 @@ const takes = {
   yield: {strength: .5, brace: .15, impact: .8, hit_time: 1.5},
   brace: {strength: 1.6, brace: .85, impact: .8, hit_time: 1.5},
 };
-let rig, draw, reports, pointer, copied, tick;
+let rig, draw, reports, pointer, copied, tick, matched;
 let frame = 8, chartStart = 0, looping = false, saving = false;
 const substeps = () => el("dense").checked ? 8 : 1;
 const gallop = () => settings.gait === 3;
@@ -35,7 +36,8 @@ function render() {
   if (!draw) return;
   const time = frame / fps;
   const state = rig.seek(time, settings);
-  draw(state, view, settings.gait);
+  const projection = draw(state, view, settings.gait);
+  if (matched && projection) dimension(state.model, projection);
   slider.value = Math.round(frame);
   fraction(slider);
   el("key").textContent = "f"+slider.value;
@@ -148,10 +150,53 @@ function configure() {
   render();
 }
 
-function match(animal, key) {
+function poseId(animal, row) {
+  return "#" + reports[animal].animal + "-" + row.source_frame + "-" + row.field;
+}
+
+function clearMatch() {
+  if (!matched) return;
+  if (location.hash === poseId(matched.animal, matched.row))
+    history.replaceState(null, "", location.pathname + location.search);
+  el("reading").hidden = el("marks").hidden = true;
+  el("orbit").hidden = false;
+  matched = undefined;
+}
+
+function dimension(model, projection) {
+  const {animal, row} = matched;
+  if (animal !== settings.animal || !gallop() || settings.impact || frame !== row.key ||
+      settings.lead_left !== +study().lead_left || view.rig || view.pitch || view.yaw !== Math.PI/2)
+    return clearMatch();
+  // Reproject on resize. Sample the coat only once for this matched pose.
+  if (!matched.mark) {
+    matched.mark = measure(model, row.field);
+    const length = matched.mark.value / study().withers_m;
+    el("measure").textContent = labels[row.field];
+    el("image").textContent = (animal === 2 ? "Muybridge" : "Image") + " " + row.source_frame;
+    el("recorded").textContent = "Observed " + row.source_h.toFixed(3) + " H";
+    el("skin").textContent = "Rig " + length.toFixed(3) + " H";
+    el("reading").hidden = false;
+    el("orbit").hidden = true;
+  }
+  const canvas = el("marks");
+  canvas.width = surface.width;
+  canvas.height = surface.height;
+  annotate(canvas, projection, matched.mark);
+  canvas.hidden = false;
+}
+
+el("clear").onclick = () => {
+  clearMatch();
+  surface.focus({preventScroll: true});
+};
+
+function match(animal, row) {
   pause();
   Object.assign(settings, defaults, {animal, lead_left: +reports[animal].lead_left});
-  frame = key;
+  frame = row.key;
+  matched = {animal, row};
+  history.replaceState(null, "", poseId(animal, row));
   view.yaw = Math.PI/2;
   view.pitch = 0;
   view.rig = false;
@@ -318,6 +363,16 @@ el("bake").onclick = async () => {
   }
 };
 
+function findPose() {
+  if (!draw || (matched && poseId(matched.animal, matched.row) === location.hash)) return;
+  for (const [animal, report] of reports.entries()) {
+    const row = report.comparison.find(row => poseId(animal, row) === location.hash);
+    if (row) return match(animal, row);
+  }
+  clearMatch();
+  if (location.hash === "#comparison") el("comparison").scrollIntoView();
+}
+
 function fallback() {
   pause();
   draw = null;
@@ -331,6 +386,8 @@ function activate() {
     el("studio").hidden = el("source").hidden = el("comparison").hidden = false;
     el("fallback").hidden = true;
     configure();
+    // A pose link may have changed while the WebGL context was lost.
+    findPose();
   } catch (error) {
     console.warn("Footfall", error);
     fallback();
@@ -345,6 +402,6 @@ el("status").textContent = "Loading the animals and the Goose animation solverâ€
 Promise.all([loadRig(), references()]).then(loaded => {
   [rig, reports] = loaded;
   activate();
-  if (draw && location.hash === "#comparison") el("comparison").scrollIntoView();
+  window.addEventListener("hashchange", findPose);
   new ResizeObserver(render).observe(surface);
 }).catch(fallback);

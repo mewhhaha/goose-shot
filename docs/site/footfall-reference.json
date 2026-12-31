@@ -1,6 +1,7 @@
 [
   {
     "animal": "dog",
+    "withers_m": 0.625831,
     "lead_left": false,
     "period_frames": 18,
     "feet": {
@@ -130,6 +131,7 @@
   },
   {
     "animal": "cat",
+    "withers_m": 0.274919,
     "lead_left": true,
     "period_frames": 18,
     "feet": {
@@ -251,6 +253,7 @@
   },
   {
     "animal": "horse",
+    "withers_m": 1.747488,
     "lead_left": false,
     "period_frames": 27,
     "feet": {

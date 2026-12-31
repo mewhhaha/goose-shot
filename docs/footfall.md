@@ -24,6 +24,12 @@ nearest skeleton and changing its measurements.
 2. In **Match a pose**, pick a frame to compare the skinned silhouette
    on the same lead as the source. The cat uses a left lead. The horse
    uses Jockey for timing and a separate historical sequence for shape.
+   Follow the orange marks to see [where the dog's paws cross](https://mewhhaha.github.io/goose-shot/footfall.html#dog-209-crossover),
+   [how far the cat reaches](https://mewhhaha.github.io/goose-shot/footfall.html#cat-1597-span)
+   or [how high the lowest hoof rises](https://mewhhaha.github.io/goose-shot/footfall.html#horse-0-clearance).
+   H is the height of the shoulder outline while it carries weight.
+   Share the address for this pose. Rotate the view or advance a frame
+   to hide the measurement.
 3. On the dog, try **Yield** and **Brace** at frame 98. With the same
    downward impulse, the spine bends 8.11° and 0.73° respectively.
    The presets change both strength and bracing. Leave one slider fixed

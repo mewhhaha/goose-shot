@@ -11,8 +11,8 @@
   <link rel="canonical" href="https://mewhhaha.github.io/goose-shot/footfall.html">
   <link rel="stylesheet" href="site/style.css?v=7">
   <link rel="stylesheet" href="site/postmark.css?v=1">
-  <link rel="stylesheet" href="site/footfall.css?v=1">
-  <script type="module" src="site/footfall.js?v=1"></script>
+  <link rel="stylesheet" href="site/footfall.css?v=2">
+  <script type="module" src="site/footfall.js?v=2"></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -46,6 +46,7 @@
         <div class="scene">
           <canvas id="surface" tabindex="0" role="img" aria-describedby="orbit" aria-label="Dog in 3D"></canvas>
           <canvas id="bones" aria-hidden="true" hidden></canvas>
+          <canvas id="marks" aria-hidden="true" hidden></canvas>
           <div class="scene-top">
             <div class="switch" role="group" aria-label="Animal">
               <button data-animal="0" aria-pressed="true">Dog</button>
@@ -81,6 +82,16 @@
           </select>
         </div>
         <div class="sheet">
+          <div id="reading" hidden>
+            <div role="status">
+              <strong id="measure"></strong>
+              <span id="image"></span>
+              <span id="recorded"></span>
+              <span id="skin"></span>
+              <small>H = shoulder height</small>
+            </div>
+            <button id="clear" aria-label="Hide measurement" title="Hide measurement">×</button>
+          </div>
           <div class="row">
             <h2>Ground contact</h2>
             <button id="stride" aria-pressed="false">Loop one stride</button>
@@ -175,7 +186,7 @@
           <thead><tr><th>Measure</th><th>Image</th><th>Observed</th><th>Rig</th><th>Show</th></tr></thead>
           <tbody id="results"></tbody>
         </table>
-        <p class="fine">Lengths use the visible shoulder height in each side view. Choose a frame to load that gallop with the reference lead and no impact.</p>
+        <p class="fine">Lengths use the visible shoulder height in each side view. Choose a frame to see the measurement on the rig with the recorded lead and no impact. Copy the page address to share the pose.</p>
       </div>
     </section>
     <section id="source" aria-labelledby="command-title" hidden>
