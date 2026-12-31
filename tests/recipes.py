@@ -50,6 +50,7 @@ def discovery(tmp):
     items = json.loads(run(tmp, "recipes", "--json"))
     tasks = {item["id"]: item for item in items}
     assert len(items) == len(tasks)
+    assert f"include {len(tasks)} tasks" in (ROOT / "docs/llms.txt").read_text(encoding="utf-8")
     overview = run(tmp, "recipes")
     for key, row in tasks.items():
         assert key in overview and row["directory"] in ("project", "checkout")

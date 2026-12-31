@@ -8,7 +8,7 @@
 - [Skill](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/skills/goose-shot/SKILL.md) gives the working sequence and recovery steps.
 - [Project guidance](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/AGENTS.md) covers editing the repository.
 - [Setup and examples](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/README.md) lists the supported host and toolchain.
-- [Recipes](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/recipes.md) include 21 tasks with runnable commands, expected results and recovery steps.
+- [Recipes](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/recipes.md) include 22 tasks with runnable commands, expected results and recovery steps.
 - [Local MCP](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/mcp.md) explains stdio transport, source edits and output paths.
 - [Sandbox](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/sandbox.md) compiles and runs untrusted Goose or Wasm films without access to the project.
 
