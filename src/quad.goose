@@ -34,8 +34,8 @@ fn scaled_leg(var leg: Leg, height: f32) -> Leg {
 fn cat(height: f32 = 0.25) -> Shape {
     Shape {
         1.18*height,0.085*height,
-        scaled_leg(Leg { 1,0.17,0.415,0.475,0.16,0.08,0.04,0.30,0.08,2.45,-1.23,2.10 },height),
-        scaled_leg(Leg { 1.045,0.18,0.43,0.475,0.305,0.08,-0.035,0.85,0.08,2.45,0,2.39 },height),
+        scaled_leg(Leg { 1,0.17,0.415,0.475,0.16,0.08,0.04,0.30 },height),
+        scaled_leg(Leg { 1.045,0.18,0.43,0.475,0.305,0.08,-0.035,0.85 },height),
         v(0,0.05,0.10)*height,v(0,0.14,0.19)*height,
         [v(0,0.07,-0.14)*height,v(0,0.16,-0.27)*height,
          v(0,0.32,-0.11)*height,v(0,0.30,0.11)*height],
@@ -125,6 +125,17 @@ fn flex_limits(leg: const Leg&, ratio: f32) -> f64, f64 {
     } else if ratio < 0 {
         lo = max(lo,(leg.max_ankle as f64)/ratio);
         hi = min(hi,min((leg.min_ankle as f64)/ratio,PI/(1.0-(ratio as f64))));
+    }
+    if lo > hi {
+        // A stop authored as flex*ratio is rounded to f32. Dividing
+        // it in f64 can miss a shared endpoint. Check the actual angle
+        // applied by plant_coupled without widening either limit.
+        let stop = if lo > leg.max_flex { leg.max_flex } else { leg.min_flex };
+        let ankle = stop*ratio;
+        if ankle >= leg.min_ankle && ankle <= leg.max_ankle &&
+           abs((1.0-(ratio as f64))*stop) <= PI {
+            return stop as f64,stop as f64;
+        }
     }
     return lo,hi;
 }

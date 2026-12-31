@@ -42,6 +42,9 @@ fn fit_coupling(leg: const quad::Leg&, requested: f32) -> f32 {
     if quad::valid_coupling(leg,outside) { return outside; }
     if outside < 0 && leg.min_ankle == 0 { return 0; }
     var inside = leg.ratio;
+    // If zero is feasible, stay on the requested side of straight
+    // even when the allowed extension is smaller than the search step.
+    if outside < 0 && leg.min_ankle < 0 { inside = 0; }
     for step in 26 {
         let trial = 0.5*(inside+outside);
         if quad::valid_coupling(leg,trial) { inside = trial; }

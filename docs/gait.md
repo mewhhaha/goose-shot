@@ -99,11 +99,14 @@ trot and pawed gallops leave `cushion` at zero.
 Use `gait::fit_coupling(leg,requested)` when generating a profile for
 different rigs. It clips a finite ratio to the range allowed by that
 leg. A negative request can produce extension only if `min_ankle` is
-negative. Leave `Foot.coupling` at `gait::AUTO_COUPLING` to use the usual
-fold and cushion curves. Explicit IK calls still reject incompatible
-values. Before applying an impact, `gait::absorb` checks the actual
-elbow and wrist or stifle and hock against the report, even when the
-tip still lands at the expected point.
+negative. The reserved value `gait::AUTO_COUPLING` passes through
+unchanged and selects the usual fold and cushion curves.
+
+To override the ratio, set `pose.feet[i].coupling` and use the same
+value to place the foot with `quad::plant_coupled`. An explicit IK
+call rejects incompatible values. Before applying an impact,
+`gait::absorb` checks the actual elbow and wrist or stifle and hock
+against the report, even when the tip lands at the expected point.
 
 If you move a shoulder after sampling a [gallop](gallop.md), use the
 same coupling when placing the foot again. For leg index `i` and

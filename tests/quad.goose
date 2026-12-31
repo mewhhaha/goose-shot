@@ -202,6 +202,21 @@ fn swing_limits() {
     for ratio in [0 as f32,2] {
         assert(quad::plant_coupled(s,ids,tight,0,goal,q,ratio).message != "");
     }
+    // A rounded wrist stop can coincide exactly with the smallest
+    // elbow bend. Test the same endpoint on either side of straight.
+    var lock = quad::dog().fore;
+    lock.ratio = 0.30;
+    lock.max_ankle = lock.min_flex*lock.ratio;
+    lock.min_ankle = -lock.max_ankle;
+    assert(quad::valid_leg(lock));
+    for ratio in [lock.ratio,-lock.ratio] {
+        let lo,hi = quad::flex_limits(lock,ratio);
+        assert(lo == lock.min_flex && hi == lo && quad::valid_coupling(lock,ratio));
+    }
+    lock.max_ankle *= 0.999;
+    lock.min_ankle = -lock.max_ankle;
+    assert(!quad::valid_leg(lock) && !quad::valid_coupling(lock,-lock.ratio));
+
     // The bind still fits, but the requested extension violates either
     // the ankle stop or the radius monotonicity bound at minimum flex.
     var restricted = shape;

@@ -166,9 +166,13 @@ fn late_hit() {
 
 fn profile_limits() {
     var leg = quad::cat().fore;
+    leg.min_ankle = -1.23;
     assert(gait::fit_coupling(leg,-0.5) == -0.5);
     leg.min_ankle = 0;
     assert(gait::fit_coupling(leg,-0.5) == 0);
+    leg.min_ankle = -1e-12;
+    let tiny = gait::fit_coupling(leg,-1);
+    assert(tiny <= 0 && quad::valid_coupling(leg,tiny));
     leg.min_ankle = -0.003;
     let slight = gait::fit_coupling(leg,-1);
     assert(quad::valid_coupling(leg,slight) && abs(slight-leg.min_ankle/leg.min_flex) < 1e-6);
@@ -186,7 +190,8 @@ fn profile_limits() {
 }
 
 fn coupling() {
-    let shape = quad::cat();
+    var shape = quad::cat();
+    shape.fore.min_ankle = -1.23;
     var s = rig::Skeleton {};
     let ids,error = quad::build(s,shape);
     assert(error == "");
