@@ -63,6 +63,9 @@ session. Start in a project without the output files shown.
 | `shot_visibility` | `{"film":"props/shield.goose","frames":[0],"object":"Enamel","min_visible":0.9,"output":"review/mattes"}` |
 | `shot_export` | `{"film":"props/shield.goose","settings":{"glow":0},"output":"out/shield.glb"}` |
 | `shot_motion` | `{"clip":"out/walk.glb","planted":["FootL:0-12"],"loop":true}` |
+| `shot_carve` | `{"prompt":"a red fox"}` |
+| `shot_carve` | `{"drawings":["fox.png"],"height":0.5,"output":"out/fox.glb","proof":"review/fox.png"}` |
+| `shot_bind` | `{"model":"out/fox.glb","like":"dog","output":"out/fox-walk.glb","proof":"review/steps.png"}` |
 
 `shot_new` copies declared runtime inputs with the template. The project
 directory is the base for all paths. Output destinations must be new.
@@ -76,6 +79,11 @@ does not establish that the consumer supports every extension.
 - Pass `settings` to try changes without editing source. Invalid controls
   return diagnostics in `details` when the film supplies them. Try
   `{"glow":5}` on Wayfinder and recover using the reported range of 0 to 2.
+- Use `shot_carve` to [turn drawings of every side into a model](carve.md).
+  Ask for a prompt first, get the sheet from an image maker, then carve it.
+- Use `shot_bind` to [give that model a skeleton and a walk](bind.md).
+  `shelf` sets how many metres a cat leaps up. Review
+  each clip with `shot_motion` and its number in `animation`.
 - Use `shot_motion` to [review an animation](motion.md) in a film or an
   exported GLB. It finds jumps, sliding feet and loop seams. With a film
   it can also save a sheet of the key poses.

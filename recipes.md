@@ -108,6 +108,20 @@ the planted feet and renders the key poses.
 on an exported GLB and on a film. Append `--planted ForeL` as a control.
 The dog steps into its bow, so the check should fail with exit 3.
 
+## Carve a model from drawings
+
+Use `./goose-shot recipes carve-drawings --json` in the checkout to print a
+request for an image maker, [carve](carve.md) the sample sheet and render
+the result. Open the proof and compare the drawings with the model below
+them before replacing the sheet with your own.
+
+## Make a model walk
+
+Use `./goose-shot recipes walk-model --json` in the checkout to carve the
+sample cat, [give it a skeleton](bind.md) and review its walk. Swap in your
+own standing person or animal for the carved file. A cat also gets a run
+and a [leap onto a shelf](feline.md).
+
 ## Rig and check a four-legged animal
 
 Use `./goose-shot recipes trace-video --json` in the checkout to turn a

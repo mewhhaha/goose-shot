@@ -18,7 +18,7 @@ exits 0 on a pass, 3 on findings and 2 when it cannot read the motion.
 | `flash` | The joint leaves for a single frame and returns. | A state that is not cleared, or a wrong branch at a contact. |
 | `slide` | A joint named with `--planted` left its place. | Body motion without inverse kinematics, or a target out of reach. |
 | `loop` | With `--loop`, the last frame differs from the first. | The range misses the frame that repeats the first pose. |
-| `loop_speed` | The poses match but the joint changes speed or direction there. | An ease at the seam. |
+| `loop_speed` | The poses match but the joint changes speed or direction there, more abruptly than in the frames beside it. | An ease at the seam. |
 
 Each finding has a joint, a frame and a size in degrees or metres.
 `--planted JOINT` covers the whole clip and `--planted JOINT:A-B` covers
