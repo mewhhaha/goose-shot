@@ -1,7 +1,7 @@
-import {clipName, command, csv, defaults, fps, last, loadRig, samples} from "./footfall-model.js?v=14";
-import {chart, comparison, contactState, fields as labels, references} from "./footfall-study.js?v=14";
-import {annotate, measure} from "./footfall-marks.js?v=14";
-import {viewport} from "./footfall-view.js?v=14";
+import {clipName, command, csv, defaults, fps, last, loadRig, samples} from "./footfall-model.js?v=15";
+import {chart, comparison, contactState, fields as labels, references} from "./footfall-study.js?v=15";
+import {annotate, measure} from "./footfall-marks.js?v=15";
+import {viewport} from "./footfall-view.js?v=15";
 
 const el = id => document.getElementById(id);
 const surface = el("surface");
@@ -9,7 +9,8 @@ const slider = el("frame");
 const fields = [...document.querySelectorAll("#settings input")];
 const names = ["Dog","Cat","Horse"];
 const start = {yaw: Math.PI/2 - .23, pitch: .155};
-const view = {...start, rig: false, portrait: false};
+const view = {...start, rig: false};
+const landing = {key: 13, focus: "foot", id: "#dog-paw"};
 const settings = {...defaults};
 const takes = {
   free: {strength: 1, brace: .4, impact: 0, hit_time: 1.5},
@@ -151,6 +152,7 @@ function configure() {
 }
 
 function poseId(animal, row) {
+  if (row.id) return row.id;
   return "#" + reports[animal].animal + "-" + row.source_frame + "-" + row.field;
 }
 
@@ -166,11 +168,12 @@ function clearMatch() {
 function dimension(model, projection) {
   const {animal, row} = matched;
   if (animal !== settings.animal || !gallop() || settings.impact || frame !== row.key ||
-      settings.lead_left !== +study().lead_left || view.rig || view.portrait || view.pitch || view.yaw !== Math.PI/2)
+      settings.lead_left !== +study().lead_left || view.rig || view.focus !== row.focus || view.pitch || view.yaw !== Math.PI/2)
     return clearMatch();
+  if (row.focus) return; // A close-up has no reference dimension to draw.
   // Reproject on resize. Sample the coat only once for this matched pose.
   if (!matched.mark) {
-    matched.mark = measure(model, row.field);
+    matched.mark = measure(model, row.field, study().lead_left);
     const length = matched.mark.value / study().withers_m;
     el("measure").textContent = labels[row.field];
     el("image").textContent = (animal === 2 ? "Muybridge" : "Image") + " " + row.source_frame;
@@ -193,11 +196,13 @@ el("clear").onclick = () => {
 
 function match(animal, row) {
   pause();
+  clearMatch();
   Object.assign(settings, defaults, {animal, lead_left: +reports[animal].lead_left});
   frame = row.key;
   matched = {animal, row};
   history.replaceState(null, "", poseId(animal, row));
-  setPortrait(false);
+  previousView = start;
+  setFocus(row.focus);
   view.yaw = Math.PI/2;
   view.pitch = 0;
   view.rig = false;
@@ -294,26 +299,29 @@ el("side").onclick = () => {
   if (view.pitch === 0 && view.yaw === Math.PI/2) rotate(start.yaw, start.pitch);
   else rotate(Math.PI/2, 0);
 };
-function setPortrait(value) {
-  view.portrait = value;
-  el("portrait").setAttribute("aria-pressed", value);
+function setFocus(subject) {
+  view.focus = subject;
+  el("portrait").setAttribute("aria-pressed", subject === "portrait");
+  el("foot").setAttribute("aria-pressed", subject === "foot");
 }
 function resetCamera() {
-  setPortrait(false);
+  setFocus();
   rotate(start.yaw, start.pitch);
 }
 let previousView;
-el("portrait").onclick = () => {
-  if (view.portrait) {
-    setPortrait(false);
+function follow(subject, yaw, pitch) {
+  if (view.focus === subject) {
+    setFocus();
     rotate(previousView.yaw, previousView.pitch);
   } else {
-    previousView = {yaw:view.yaw, pitch:view.pitch};
-    setPortrait(true);
-    rotate(.64, .095);
+    if (!view.focus) previousView = {yaw:view.yaw, pitch:view.pitch};
+    setFocus(subject);
+    rotate(yaw, pitch);
   }
   surface.focus({preventScroll: true});
-};
+}
+el("portrait").onclick = () => follow("portrait", .64, .095);
+el("foot").onclick = () => follow("foot", Math.PI/2, 0);
 el("reset-view").onclick = resetCamera;
 surface.onpointerdown = e => {
   if (!e.isPrimary || e.button !== 0) return;
@@ -389,6 +397,7 @@ el("bake").onclick = async () => {
 
 function findPose() {
   if (!draw || (matched && poseId(matched.animal, matched.row) === location.hash)) return;
+  if (location.hash === landing.id) return match(0, landing);
   for (const [animal, report] of reports.entries()) {
     const row = report.comparison.find(row => poseId(animal, row) === location.hash);
     if (row) return match(animal, row);

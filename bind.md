@@ -69,10 +69,16 @@ model's height. Necks and tails can bend anywhere, so they are left out.
 
 | Model | Farthest joint |
 | --- | --- |
-| Footfall dog, cat and horse | 1.8 |
+| Footfall dog | 2.6 |
+| Footfall cat and horse | 1.8 |
 | Mannequin | 1.6 |
 | The same mannequin, carved from eight drawings | 2.5 |
 | Simple figures with arms from 11° to a T-pose | 2.7 |
+
+On a dog, `bind` follows the centre of each front leg down to the pad.
+If the paw slopes forward it places the wrist lower and the ball farther
+forward. The [binding test](../tests/stance_animals.goose) checks both
+joints against the model within 1% of shoulder height.
 
 We also bound four cats, two dogs and a horse. All 25 clips pass the motion
 review. To see how close they come to a real animal, put them

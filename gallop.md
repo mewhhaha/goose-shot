@@ -176,11 +176,26 @@ folds as the paw comes off the ground. The hind legs swing wide to clear
 the front ones. The white tail tip sweeps up in the gather and down on
 the next push. [Trace that motion in 16 frames](greyhound.md).
 
+At image 153 both paws hang close together. Step through images 161, 168
+and 173. The first paw extends while the second still hangs below its
+wrist. The second then swings forward and flattens before it lands.
+To check the same poses on either lead, use
+`run.period * (image - 138) / 79` seconds. Measure from the wrist to
+the toe tip in side view. Check this angle separately from the forearm
+and the planted paw.
+
+For the landing, [follow the right forepaw](footfall.md#render-and-export)
+at frames 11–14. The main pad lands with the four toe pads. The wrist sinks
+toward the trail and rises as the chest passes over the paw. At frame 13
+on the 0.55 m dog, about 24 cm² of skin lies flat. The [surface test](../tests/footfall.goose)
+adds up the area of triangles touching the ground under each pad. This
+measures contact area. The force on each pad is unknown.
+
 Watch the foreleg that lands first. As the paw sweeps back under the
-body, the shoulder blade slides back by up to an extra 3.5% of standing
+body, the shoulder blade slides back by up to an extra 10.4% of standing
 shoulder height. This keeps the elbow bent. On either lead the
 [stride test](../tests/gait_run.goose) samples 240 intervals per cycle.
-The smallest elbow bend in the first half of recovery is about 34°
+The smallest elbow bend in the first half of recovery is about 40°
 from straight. This angle comes from the rig. The far elbow is largely
 hidden in the recording.
 

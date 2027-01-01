@@ -1,11 +1,11 @@
-import {feet, fps, last, samples} from "./footfall-model.js?v=14";
+import {feet, fps, last, samples} from "./footfall-model.js?v=15";
 
 const el = id => document.getElementById(id);
 const studies = [
   {
     title: "A greyhound on a turn",
     timing: "The front paws land 11 images apart in a 79-image stride. The dog clears the ground twice, once at full reach and again as the paws pass under the chest. The slow-motion replay lacks a capture clock, so the rig uses a 0.30 s stride.",
-    shape: "At image 209 the hind toes cross the front ones by 1.12 shoulder heights. Our greyhound crosses by 1.01. Follow the white tail tip as it rises above the root at the gather and drops below it on the next push.",
+    shape: "Compare Paw drop at f5 and f7. The first front paw reaches forward while the second hangs down, then the second swings forward to land. As the dog gathers, the hind toes pass the front paws and the white tail tip rises.",
     label: "Greyhound video",
     link: "https://commons.wikimedia.org/wiki/File:Slow_motion_of_running_greyhound.webm",
     second: "Muybridge · Maggie",
@@ -31,13 +31,14 @@ const studies = [
   },
 ];
 export const fields = {
+  paw_drop: "Paw drop",
   tail_drop: "Tail drop", tail_lift: "Tail lift", rump_rise: "Rump rise",
   arch: "Back rise", span: "Toe span", crossover: "Crossover", clearance: "Clearance",
 };
 const live = [...document.querySelectorAll(".feet span")];
 
 export async function references() {
-  const request = await fetch(new URL("./footfall-reference.json?v=14", import.meta.url));
+  const request = await fetch(new URL("./footfall-reference.json?v=15", import.meta.url));
   if (!request.ok) throw Error("Missing comparisons");
   return request.json();
 }

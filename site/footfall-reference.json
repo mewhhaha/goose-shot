@@ -1,7 +1,7 @@
 [
   {
     "animal": "dog",
-    "withers_m": 0.551898,
+    "withers_m": 0.551859,
     "lead_left": false,
     "period_frames": 18,
     "feet": {
@@ -88,44 +88,60 @@
     },
     "comparison": [
       {
+        "source_frame": 161,
+        "key": 5,
+        "field": "paw_drop",
+        "source_h": 0.3203,
+        "skin_h": 0.3017,
+        "delta_h": -0.0186
+      },
+      {
+        "source_frame": 168,
+        "key": 7,
+        "field": "paw_drop",
+        "source_h": 0.2092,
+        "skin_h": 0.1949,
+        "delta_h": -0.0143
+      },
+      {
         "source_frame": 168,
         "key": 7,
         "field": "span",
         "source_h": 2.96,
-        "skin_h": 2.9732,
-        "delta_h": 0.0132
+        "skin_h": 2.9211,
+        "delta_h": -0.0389
       },
       {
         "source_frame": 176,
         "key": 9,
         "field": "arch",
         "source_h": -0.018,
-        "skin_h": -0.006,
-        "delta_h": 0.012
+        "skin_h": -0.0059,
+        "delta_h": 0.0121
       },
       {
         "source_frame": 209,
         "key": 16,
         "field": "arch",
         "source_h": 0.08,
-        "skin_h": 0.1031,
-        "delta_h": 0.0231
+        "skin_h": 0.1029,
+        "delta_h": 0.0229
       },
       {
         "source_frame": 209,
         "key": 16,
         "field": "crossover",
         "source_h": 1.12,
-        "skin_h": 1.0501,
-        "delta_h": -0.0699
+        "skin_h": 1.1585,
+        "delta_h": 0.0385
       },
       {
         "source_frame": 214,
         "key": 17,
         "field": "crossover",
         "source_h": 0.82,
-        "skin_h": 0.7927,
-        "delta_h": -0.0273
+        "skin_h": 0.8817,
+        "delta_h": 0.0617
       },
       {
         "source_frame": 209,

@@ -22,12 +22,17 @@ nearest skeleton and changing its measurements.
    60 Hz export. Dots light up at the current solver time. The preview
    can show a contact between two keys.
    Choose **Head** or press **F** on the viewer to follow the face.
-   Drag to look around. Press **F** again to restore the previous angle
-   or **Home** to reset the camera.
+   Choose **Foot** to follow the right front foot. At the
+   [dog’s landing](https://mewhhaha.github.io/goose-shot/footfall.html#dog-paw),
+   step back and forward to see the wrist yield over the planted pads.
+   Drag to look around. Select the same close-up again to restore
+   the previous angle or press **Home** to reset the camera.
 2. In **Match a pose**, pick a frame to compare the skinned silhouette
    on the same lead as the source. The cat uses a left lead. The horse
    uses Jockey for timing and a separate historical sequence for shape.
-   Follow the orange marks to see [where the dog's paws cross](https://mewhhaha.github.io/goose-shot/footfall.html#dog-209-crossover),
+   Follow the orange marks to see [the second front paw hang](https://mewhhaha.github.io/goose-shot/footfall.html#dog-161-paw_drop),
+   [how it swings forward](https://mewhhaha.github.io/goose-shot/footfall.html#dog-168-paw_drop),
+   [where the dog's paws cross](https://mewhhaha.github.io/goose-shot/footfall.html#dog-209-crossover),
    [when the white tail tip lifts](https://mewhhaha.github.io/goose-shot/footfall.html#dog-209-tail_lift),
    [how far the cat reaches](https://mewhhaha.github.io/goose-shot/footfall.html#cat-1597-span)
    or [how high the lowest hoof rises](https://mewhhaha.github.io/goose-shot/footfall.html#horse-0-clearance).
@@ -73,6 +78,7 @@ walking GLB. See [the project controls](../examples/game/footfall/README.txt).
 ./goose-shot rig/footfall --set animal=2 --set stage=0 --export-animation build/horse.glb
 ./goose-shot rig/footfall --set animal=2 --set gait=3 --set lead_left=1 --set stage=0 --export-animation build/horse-run.glb
 ./goose-shot rig/footfall --set gait=3 --set view=0 --at f0,f4,f8,f12,f16 --draft --atlas build/dog-run.png --columns 5
+./goose-shot rig/footfall --set gait=3 --set view=0 --set follow_foot=1 --at f11,f12,f13,f14 --atlas build/paw.png --columns 2
 ./goose-shot rig/footfall --set gait=2 --set impact=0.8 --set strength=0.4 --at f90,f94,f98,f110 --draft --atlas build/dip.png --columns 4
 ```
 
@@ -90,6 +96,7 @@ code. Applying both motions will double the forward travel.
 | `animal` | 0 | Choose 0 for dog, 1 for cat or 2 for horse. |
 | `gait` | 0 | Choose 0 to change from walk to trot between 1.30 and 2.55 s, 1 to walk, 2 to trot 3 to gallop or -1 to stand still. Exported alone, a standing animal has no bones, ready to try [`bind`](bind.md). |
 | `lead_left` | 0 | Choose 1 to land last on the left forefoot in a gallop. |
+| `follow_foot` | −1 | Frame the whole animal or follow one foot up close. Use 0 for front left, 1 for front right, 2 for hind left and 3 for hind right. |
 | `strength` | 1 | Scale motor strength from 0.2 to 2. |
 | `brace` | 0.4 | Add support and damping from 0 to 1. |
 | `impact` | 0 | Apply a vertical impulse. Positive pushes down, negative pushes up. Range −1 to 1. |
@@ -115,6 +122,11 @@ Turn the camera to `view=0` for a side profile. With `gait=3` the dog
 and cat take 18 frames per stride and the horse takes 27. The pelvis
 advances one stride per cycle. For a running dog, compare frames 8
 and 16 to see the back flex and the hind paws sweep past the front.
+At frames 5, 7 and 8, look at the second forepaw. It hangs down, swings
+through under the first paw and opens just before landing. Use
+`follow_foot=1` to see the wrist settle at frames 12 and 13. At frame
+14 the wrist rises while the pads still hold their place on the trail.
+
 For a horse, compare frames 11 and 22 to see the hooves gather with
 much less bend in the back. The cat poster uses `lead_left=1` to match
 the [filmed cat](gallop.md#cat).
@@ -142,8 +154,8 @@ resamples the animation at 60 Hz can lose the extra detail.
 ./goose-shot rig/footfall --set animal=0 --set gait=3 --set stage=0 --animation-substeps 8 --export-animation build/dog-dense.glb
 ```
 
-For the right-lead dog this increases the GLB from 3.74 MB to 4.82 MB.
-In Blender 4.3.2 the deepest sampled dip fell from 11.84 mm to 0.25 mm.
+For the right-lead dog this increases the GLB from 4.14 MB to 5.21 MB.
+In Blender 5.3.1 the deepest sampled dip fell from 11.84 mm to 0.25 mm.
 For exact contact at an arbitrary seek, call the
 [solver](gallop.md) at that time.
 
@@ -231,13 +243,22 @@ grooves between them read as a paw. A smooth block on a tall ankle reads
 as a hoof, even when every joint is right. So do toes that stay square to
 the leg in the air, a white sock on a thin shaft, and a wrist that stands
 straight above a loaded forefoot. [Slope the foot forward](gait.md#check-the-contacts)
-so the heel stays up and the toes lie flat. Put the front foot joint low, about
+and seat both the main pad and the toe pads. Put the front foot joint low, about
 4% of the shoulder height above the ground. The grooves are narrower than
 a cell of the sculpting grid, so `carve_paws` starts from a closed mitten,
 adds detail below the ankle and settles it on the separate toes. The
 shapes follow photographs of [a standing cat](https://www.flickr.com/photos/60858939@N00/540004427),
 [a cat's toes](https://www.flickr.com/photos/37581407@N05/5005538040) and
 [a dog's forefeet](https://www.flickr.com/photos/37601098@N03/14003430702).
+
+The [greyhound](../studies/footfall_dog.goose) starts with its front
+paws lying flat. Shape and weight the paw in that pose so you can see
+the outline that will carry the dog's weight. Set [`fore_ankle` and
+`fore_ball`](quad_weights.md#adjust-a-running-skin-to-the-mesh) to keep
+the wrist and toe bends separate. `dog_stand` reverses the skinning
+transform at each vertex to recover the standing mesh. Check the
+[triangles touching the ground](../tests/footfall.goose) on both sides.
+A correctly placed joint can still leave part of the paw floating.
 
 When changing proportions, adjust the sampling box to surround the
 entire shape, including the tail. Check the [coat in Blender](engine_checks.md)
@@ -254,6 +275,7 @@ and the same points move less than 3 pixels.
 [The surface test](../tests/footfall.goose) checks every key of each
 transition and gallop for a connected closed skin, consistent face orientation,
 edge stretch and contact at the actual sole vertices. It also checks
+the midpoints between keys during the dog's first gallop stride and
 upward and downward impulses during each steady gait. To repeat it or
 rebuild the [gallery](gallery/) media, use the commands below. The MP4
 requires FFmpeg and includes frames 0 through 239. Frame 240 is the

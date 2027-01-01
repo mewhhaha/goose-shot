@@ -25,7 +25,7 @@ recorded value, in withers heights (H).
 | ---: | ---: | ---: | ---: | ---: |
 | 209 | 16 | +0.3333 | +0.3357 | +0.0024 |
 | 225 | 2 | +0.0915 | +0.0567 | −0.0348 |
-| 230 | 3 | −0.1601 | −0.1030 | +0.0571 |
+| 230 | 3 | −0.1601 | −0.1031 | +0.0570 |
 | 241 | 5 | −0.5000 | −0.3730 | +0.1270 |
 | 245 | 6 | −0.5523 | −0.4382 | +0.1141 |
 
@@ -55,7 +55,7 @@ Z is less than the rearmost coat Z plus 1.7% of the bind shoulder height
 (0.55 m). Average the skinned Y coordinates of those 23 vertices and
 subtract the Y of `TailBase`. For each key take the median over 13 complete
 strides. Divide by the median height of the withers during forepaw
-support (0.551898 m).
+support (0.551859 m).
 
 The dog turns away from the camera, its apparent size changes and fur
 partly hides the root. Allow roughly ±0.08–0.15 H for reading these
