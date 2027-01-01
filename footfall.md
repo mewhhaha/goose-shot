@@ -231,7 +231,8 @@ grooves between them read as a paw. A smooth block on a tall ankle reads
 as a hoof, even when every joint is right. So do toes that stay square to
 the leg in the air, a white sock on a thin shaft, and a wrist that stands
 straight above a loaded forefoot. [Slope the foot forward](gait.md#check-the-contacts)
-so the heel stays up and the toes lie flat. The grooves are narrower than
+so the heel stays up and the toes lie flat. Put the front foot joint low, about
+4% of the shoulder height above the ground. The grooves are narrower than
 a cell of the sculpting grid, so `carve_paws` starts from a closed mitten,
 adds detail below the ankle and settles it on the separate toes. The
 shapes follow photographs of [a standing cat](https://www.flickr.com/photos/60858939@N00/540004427),

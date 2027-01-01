@@ -109,10 +109,11 @@ call rejects incompatible values. Before applying an impact,
 against the report, even when the tip lands at the expected point.
 
 A dog already sets it in the walk and trot, and on its front legs in the
-gallop. The front foot lands sloping forward by 45 to 65° from upright, so
-the dog rests on its toes with the wrist behind them. The wrist straightens
-as the leg passes over the paw. An upright wrist makes any paw read as a
-hoof. The slopes follow the dogs measured for [bound clips](gaits.md).
+gallop. The front leg comes down to the ground in nearly one line, at 40 to
+50° from upright, and only the toes turn forward. Then the wrist sinks under
+the weight and straightens as the leg passes over the paw. An upright wrist
+makes any paw read as a hoof. A lower leg that runs level leaves the paw
+hanging from its end. The slopes follow [photos of a running dog](gaits.md).
 
 The cat's gallop already sets this ratio on every foot. Its wrist folds
 back past the forearm in recovery and its hock sinks under load. Read
