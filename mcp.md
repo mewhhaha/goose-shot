@@ -65,6 +65,8 @@ session. Start in a project without the output files shown.
 | `shot_motion` | `{"clip":"out/walk.glb","planted":["FootL:0-12"],"loop":true}` |
 | `shot_carve` | `{"prompt":"a red fox"}` |
 | `shot_carve` | `{"drawings":["fox.png"],"height":0.5,"output":"out/fox.glb","proof":"review/fox.png"}` |
+| `shot_footage` | `{"source":"dog.mp4","from":2.1,"to":2.62,"facing":"left","name":"Trot","output":"review/dog"}` |
+| `shot_beside` | `{"clip":"out/fox-walk.glb","animation":"Walk","reference":"review/dog","output":"review/beside.png"}` |
 | `shot_bind` | `{"model":"out/fox.glb","like":"dog","output":"out/fox-walk.glb","proof":"review/steps.png"}` |
 
 `shot_new` copies declared runtime inputs with the template. The project
@@ -84,8 +86,13 @@ does not establish that the consumer supports every extension.
 - Use `shot_bind` to [give that model a skeleton and a walk](bind.md).
   `shelf` sets how many metres a cat leaps up. Review
   each clip with `shot_motion` and its number in `animation`.
+- Use `shot_footage` to [copy the steps of a filmed animal](footage.md). Look
+  at the frames it saves, then call it again with `folder` and the joints
+  you see as `poses`. Pass its `stride.json` to `shot_bind` as `stride`.
+  `shot_beside` tells how far each leg bone is from that film.
 - Use `shot_motion` to [review an animation](motion.md) in a film or an
-  exported GLB. It finds jumps, sliding feet and loop seams. With a film
+  exported GLB. It finds jumps, sliding feet, impossible
+  bends in animal legs and loop seams. With a film
   it can also save a sheet of the key poses.
 - Inspect `shot_contacts` for [world-space contact windows](qa.md#check-a-planted-pose-in-world-space).
   `shot_compare`, `shot_direction` and `shot_match` check two images, measure

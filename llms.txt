@@ -8,7 +8,7 @@
 - [Skill](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/skills/goose-shot/SKILL.md) gives the working sequence and recovery steps.
 - [Project guidance](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/AGENTS.md) covers editing the repository.
 - [Setup and examples](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/README.md) lists the supported host and toolchain.
-- [Recipes](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/recipes.md) include 24 tasks with runnable commands, expected results and recovery steps.
+- [Recipes](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/recipes.md) include 25 tasks with runnable commands, expected results and recovery steps.
 - [Local MCP](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/mcp.md) explains stdio transport, source edits and output paths.
 - [Sandbox](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/sandbox.md) compiles and runs untrusted Goose or Wasm films without access to the project.
 
@@ -34,7 +34,9 @@
 
 - [Character tools in 0.3.0](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/game_features.md) include guides and links to the pull requests.
 - [Key poses](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/poses.md) animate a biped or quadruped from an editable JSON sheet. Run `./goose-shot recipes keyframe-character` first.
-- [Motion review](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/motion.md) finds single-frame jumps, sliding feet and loop seams in a film or GLB.
+- [Footage](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/footage.md) turns a video or photos of a real animal into steps for bind and compares any animal clip with them, bone by bone. Run `./goose-shot recipes copy-stride` first.
+- [Dog and horse gaits](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/gaits.md) lists the measured walk, trot and gallop that bind gives dogs and horses, with their sources.
+- [Motion review](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/motion.md) finds single-frame jumps, sliding feet, impossible bends in animal legs and loop seams in a film or GLB.
 - [Body controls](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/body.md) cover measured bipeds, planted feet, joint limits, torque and impacts.
 - [Starter skin weights](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/body_weights.md) shows how to fit a mesh to the biped, isolate a garment and correct both sides of a UV seam.
 - [Rigging](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/rigging.md) shows how to combine weighted clothing with rigid accessories.

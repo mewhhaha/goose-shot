@@ -122,6 +122,14 @@ sample cat, [give it a skeleton](bind.md) and review its walk. Swap in your
 own standing person or animal for the carved file. A cat also gets a run
 and a [leap onto a shelf](feline.md).
 
+## Copy the steps of a real animal
+
+Use `./goose-shot recipes copy-stride --json` in the checkout to solve the
+marks on ten photos of a trotting horse, [give those steps to a
+model](footage.md) and measure the result against the photos. Replace the
+photos with frames from your own video. The control compares the trot with
+the model's walk and should fail with exit 3.
+
 ## Rig and check a four-legged animal
 
 Use `./goose-shot recipes trace-video --json` in the checkout to turn a

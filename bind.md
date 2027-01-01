@@ -14,10 +14,11 @@ It works on a [carved model](carve.md), a scan or a sculpture.
 
 Binding takes about two seconds and the proof another ten. The new GLB keeps
 the materials and textures and adds a named skeleton with skin weights.
-An animal gets the clips `Walk`, `Trot` and `Gallop`, each one stride that
-loops. A person gets `Walk`. A cat gets `Walk`, `Trot`, `Run` and a `Leap`
-onto a shelf, with [muscles, breath and weight](feline.md) in the motion. Its
-loops hold two strides.
+A dog or horse gets the clips `Walk`, `Trot` and `Gallop`, with legs that
+move [as measured on real ones](gaits.md). A cat gets `Walk`, `Trot`, `Run`
+and a `Leap` onto a shelf. All of them get [muscles, breath and
+weight](feline.md) in the motion, as 12 extra joints. Each animal loop holds two strides. A person gets `Walk`, one
+stride that loops.
 
 ## Prepare the model
 
@@ -37,6 +38,7 @@ loops hold two strides.
 | `--turn` | Degrees to turn the model until it faces +Z. |
 | `--clips` | Any of `walk,trot,run,leap`. The default is everything the model can do. `gallop` is another word for `run`, and only a cat can `leap`. |
 | `--shelf` | How many metres a cat leaps up. By default 2.6 times its shoulder height. |
+| `--stride` | A `stride.json` [traced from a film](footage.md). Adds a clip with those steps. |
 | `--in-place` | Keep the hips over one spot. Use this in a game that moves the character, at the reported `speed`. Without it the clip travels. A leap always does. |
 | `--proof` | A PNG with six moments of the first clip. |
 | `--detail` | Cells over the height, 150 by default. Raise it for thin legs or a narrow gap between the arms and the body. |
@@ -50,7 +52,8 @@ use `shot_bind` over MCP.
 each clip you get the `stride` in metres, the `speed` in metres per
 second, and `miss`, the farthest a foot on the ground strays from its
 footprint. `check` is a finished [motion review](motion.md) command that
-includes the frames where each foot must stay still. Run it, then look at
+includes the frames where each foot lies flat and must stay still. Above
+1.25 m the allowed slide grows with the model. Run it, then look at
 the proof and play the file.
 
 A leap has the front `edge` of its shelf instead of a stride. [Put a shelf
@@ -71,9 +74,9 @@ model's height. Necks and tails can bend anywhere, so they are left out.
 | The same mannequin, carved from eight drawings | 2.5 |
 | Simple figures with arms from 11° to a T-pose | 2.7 |
 
-Nine models made 27 clips. All feet held their footprints within a
-hundredth of a millimetre. 26 clips pass the motion review. The gallop of
-a greyhound that was carved in mid-step has two abrupt frames.
+We also bound four cats, two dogs and a horse. All 25 clips pass the motion
+review. To see how close they come to a real animal, put them
+[beside a film](footage.md#compare).
 
 ## What it can't do
 
