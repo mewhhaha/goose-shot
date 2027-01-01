@@ -27,7 +27,7 @@ Give the carver one sheet with a subject drawn from eight sides. It cuts the sha
 ./goose-shot carve docs/gallery/carve-sheet.jpg --out build/carved.glb --proof build/carved.png
 ```
 
-Then give it a skeleton. [`bind`](docs/bind.md) finds the joints of any standing person or four-legged animal in a GLB and exports a walk, plus a trot and gallop for animals. A cat also [leaps onto a shelf](docs/feline.md), with muscles that swell, a belly that swings and breath that quickens.
+Then give it a skeleton. [`bind`](docs/bind.md) finds the joints of any standing person or four-legged animal in a GLB and exports a walk, plus a trot and gallop for animals. A cat also [leaps onto a shelf](docs/feline.md), with muscles that swell, a belly that swings and breath that quickens. Dogs and horses take [steps measured on real ones](docs/gaits.md), and [`footage`](docs/footage.md) copies the steps of an animal you filmed.
 
 [![The carved tabby crouches, leaps and lands on a shelf](docs/gallery/cat-leap.webp)](docs/feline.md) [![The carved tabby running](docs/gallery/cat-run.webp)](docs/feline.md)
 
@@ -325,7 +325,7 @@ gives the exact frame ranges for each shot.
 ## Guides
 
 - [Agent workflow index](docs/agent_features.md), [machine-readable diagnostics](docs/diagnostics.md), [rendered visibility](docs/visibility.md), [image comparison](docs/compare.md) and [art direction](docs/direction.md)
-- [Game pipeline and sample projects](docs/game_pipeline.md), [key poses in JSON](docs/poses.md), [animation review](docs/motion.md), [character actions](docs/actions.md), [materials](docs/channel_bake.md), [shaders](docs/shader.md) and [engine checks](docs/engine_checks.md)
+- [Game pipeline and sample projects](docs/game_pipeline.md), [key poses in JSON](docs/poses.md), [animation review](docs/motion.md), [steps from a film](docs/footage.md), [character actions](docs/actions.md), [materials](docs/channel_bake.md), [shaders](docs/shader.md) and [engine checks](docs/engine_checks.md)
 - [Port a 3D shot from Bloodshot with Celadon](docs/from-bloodshot.md)
 - [Breakwater cutscene from Blender to Godot](docs/breakwater.md), [vertex animation textures](docs/vat.md), [impact spray and foam](docs/splash.md)
 - [Film controls, cameras and rendering](docs/films.md), [glTF cameras and lighting](docs/cutscene.md), [framing and continuity checks](docs/qa.md)

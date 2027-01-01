@@ -26,6 +26,12 @@ walk, and a trot and gallop for animals. A cat also runs and leaps onto a
 shelf with [`feline`](../../docs/feline.md). Run the `check` command from its
 report for every clip and look at the proof.
 
+With a video of the real animal, use [`footage`](../../docs/footage.md).
+Look at the frames it cuts out, fill in the joints you see and pass the
+solved stride to `bind --stride`. Put any dog, cat or horse clip next to the
+film with `beside` before you call it realistic. Dogs and horses move [as
+measured](../../docs/gaits.md) without a film.
+
 ## Start small
 
 Use a trusted checkout and project. A film can read project files and
@@ -132,7 +138,7 @@ stderr before assessing the image.
 | --- | --- |
 | Which part is it? | `--scout --json` gives paths. `--pick X,Y --lights --json` samples one ray. Copy an exact object path when labels repeat. |
 | Is the framing safe? | [QA](../../docs/qa.md) projects geometry. Read the last JSON line for counts and inspect earlier findings. Strict checks exit 3 on issues. |
-| Does it move cleanly? | [Motion](../../docs/motion.md) reads the joints. Fix every finding, then judge timing and weight by eye. `recipes review-motion` includes a failing control. |
+| Does it move cleanly? | [Motion](../../docs/motion.md) reads the joints. Fix every finding, then judge timing and weight by eye, for an animal next to [a film](../../docs/footage.md#compare). `recipes review-motion` includes a failing control. |
 | Is it visible and moving? | [Visibility](../../docs/visibility.md) compares sampled coverage with an isolated render. Check failure previews and blockers. Camera movement and occlusion affect centroid motion. For a planted foot use `recipes check-contact`. |
 | Did the image improve? | [Direction](../../docs/direction.md) measures masked color, brightness and framing. [Compare and match](../../docs/compare.md) show changes or try bounded controls against a reference. Inspect the final beauty at delivery resolution. |
 

@@ -27,11 +27,37 @@ const RUN_HIND: f32[14][3] = [[42,35,24,6,-18,-37,-41,-31,-19,-6,12,28,40,46],
 // Turn of the shoulder blade in the same walking cats.
 const BLADE: f32[10] = [39,33,25,19,14,7,4,11,24,35];
 
+// Values spaced evenly around one stride, any number of them, as a table.
+const TICKS: i64 = 40;
+
+fn even(values: const f32[:]) -> f32[TICKS] {
+    var out: f32[TICKS] = [0;TICKS];
+    for &x,i in out { x = wave(values,(i as f32)/TICKS); }
+    out
+}
+
+// What the bones of one stride do. Fill it from your own measurements,
+// or trace a film of an animal with ./goose-shot footage.
+struct Bones {
+    fore: f32[TICKS][3], hind: f32[TICKS][3], // degrees from straight down, upper, middle and lower bone
+    down: float2, // share of the tables spent on the ground, fore and hind
+    roll: float2 = float2 { 0.10,0.10 }, // lean of the last bone at which the toes peel off, fore and hind, radians
+    fold: float2 = float2_0, // extra bend of elbows and stifles for other proportions, radians
+    lean: f32 = 0, // turns the upper arm forwards, and the forearm most of the way, radians
+    placed: bool = false, // lean until the forepaws stand this far
+    ahead: f32 = 0, // in front of the shoulder on average, over its leg's length
+    blade: f32 = 1, // glide of the shoulder blades, against a cat's
+    back: bool = false, // take the trunk from the next three tables, which start at the first hind touchdown
+    bow: f32[TICKS] = [0;TICKS], // half the bend of the back in degrees
+    hips: f32[TICKS] = [0;TICKS], shoulders: f32[TICKS] = [0;TICKS], // height of each girdle
+    rise: float2[2] = [float2 { 0,1 };2], // offset and scale that turn hips and shoulders into metres
+}
+
 // How far that carries the shoulder along the ribs, over shoulder height.
 fn blade_slide(w: const Walk&, phase: f32) -> f32 {
     let own = phase-floor(phase);
     let beat = if own < w.duty.x { own*0.6/w.duty.x } else { 0.6+(own-w.duty.x)*0.4/(1-w.duty.x) };
-    0.29*trig::sin(sample(BLADE[..],beat)-0.366)
+    w.bones.blade*0.29*trig::sin(sample(BLADE[..],beat)-0.366)
 }
 
 fn sample(t: const f32[:], phase: f32) -> f32 { 0.01745329*wave(t,phase) }
@@ -66,12 +92,14 @@ struct Walk {
     track: float2 = float2 { 0.62,0.60 }, // paws' distance from the middle, against standing
     toes: float2 = float2_0, // foot joint to the edge a paw rolls over
     dip: f32 = 0.42, // how much a leg gives between landing and push-off
-    run: bool = false, // arch and stretch the back as in a gallop
+    bones: Bones,
+    supple: f32 = 1, // sway and twist of the trunk, against a cat's
+    head: f32 = 0.60, // how steeply the neck rises, 0 level and 1 upright
+    tail: f32[4] = [0.30,0.02,0.05,0.75], // rise of each tail link over the line of the back, radians
+    stiff: f32 = 158, // degrees an elbow or stifle may open before the steps get shorter
+    natural: f32 = 0, // stride the bones would make, 0 to leave them be. A shorter one swings the legs less
+    middle: float2 = float2_0, // where a foot swings about, ahead of the shoulder and the hip
 }
-
-// Share of the stride that the tables spend on the ground.
-const WALK_DOWN: float2 = float2 { 0.62,0.62 };
-const RUN_DOWN: float2 = float2 { 0.35,0.42 };
 
 // Angles of the three bones and the paw's pitch, at a phase of the leg's
 // own stride. Longer or shorter support stretches the same motion.
@@ -79,19 +107,21 @@ struct Bend { bones: float3, pitch: f32 }
 
 fn bend_at(w: const Walk&, fore: bool, phase: f32) -> Bend {
     let duty = if fore { w.duty.x } else { w.duty.y };
-    let down = if w.run { if fore { RUN_DOWN.x } else { RUN_DOWN.y } } else if fore { WALK_DOWN.x } else { WALK_DOWN.y };
+    let down = if fore { w.bones.down.x } else { w.bones.down.y };
     let own = phase-floor(phase);
     // The tables keep their own share of support. Run through them faster
     // or slower without a jolt where the paw lands and leaves.
     let rate = min(0.5*(down/duty+(1-down)/(1-duty)),2.5*min(down/duty,(1-down)/(1-duty)));
     let beat = if own < duty { glide_to(0,rate*duty,down,rate*duty,own/duty) }
                else { glide_to(down,rate*(1-duty),1,rate*(1-duty),(own-duty)/(1-duty)) };
-    let a = if w.run {
-        if fore { v(sample(RUN_FORE[0][..],beat),sample(RUN_FORE[1][..],beat),sample(RUN_FORE[2][..],beat)) }
-        else { v(sample(RUN_HIND[0][..],beat),sample(RUN_HIND[1][..],beat),sample(RUN_HIND[2][..],beat)) }
-    } else if fore { v(sample(WALK_FORE[0][..],beat),sample(WALK_FORE[1][..],beat),sample(WALK_FORE[2][..],beat)) }
-    else { v(sample(WALK_HIND[0][..],beat),sample(WALK_HIND[1][..],beat),sample(WALK_HIND[2][..],beat)) };
-    Bend { a,toes_up((if w.run { 0.55 } else { 0.10 })-a.z) }
+    let t = if fore { w.bones.fore } else { w.bones.hind };
+    var a = v(sample(t[0][..],beat),sample(t[1][..],beat),sample(t[2][..],beat));
+    // An elbow folds backwards and a stifle forwards.
+    let fold = if fore { -w.bones.fold.x } else { w.bones.fold.y };
+    let lean = if fore { w.bones.lean } else { 0.0 };
+    a.x += fold+lean;
+    a.y += 0.7*lean-fold;
+    Bend { a,toes_up((if fore { w.bones.roll.x } else { w.bones.roll.y })-a.z) }
 }
 
 // The toes trail the last bone. They lie flat until it passes upright.

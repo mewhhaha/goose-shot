@@ -14,6 +14,22 @@ fn draw(s: Scene&, f: Frame) {
     if err != "" { fail(err); }
     if coat.positions.len == 0 { footfall::sculpt(coat,binding,actor,shape,ids,kind); }
     let mode = floor(f.param("gait")+0.5) as i64;
+    if mode < 0 {
+        // Stand still without any bones, as a model to try bind on.
+        footfall::show(s,coat,binding,actor,shape);
+        let still = footfall::Take { gait::Report {},gait::Reaction {} };
+        footfall::portrait(s,kind,ids,h,0,still);
+        let refused = evaluate_nodes(s);
+        if refused != "" { fail(refused); }
+        s.nodes.clear();
+        s.node_text.clear();
+        s.attachments.clear();
+        s.palettes.clear();
+        s.inverse_binds.clear();
+        s.camera = Camera { eye:v(-4,0.9,0)*h,aim:v(0,0.9,0)*h,ortho_height:2.4*h,aspect:1.777778 };
+        s.environment = v(0.5,0.6,0.7);
+        return;
+    }
     let effort = gait::Effort { strength:f.param("strength"),brace:f.param("brace"),
         impact:f.param("impact"),hit_time:f.param("hit_time") };
     let take = footfall::perform(actor,ids,shape,kind,mode,f.time,effort,f.param("lead_left") > 0.5);
@@ -37,7 +53,7 @@ fn draw(s: Scene&, f: Frame) {
 fn main() {
     film(Film { title:"Footfall",frames:footfall::LAST+1,fps:footfall::HZ,
         render:Render { width:640,height:360,spp:8,jobs:2 },
-        params:[Param { "animal",0,0,2 },Param { "gait",0,0,3 },Param { "stage",1,0,1 },
+        params:[Param { "animal",0,0,2 },Param { "gait",0,-1,3 },Param { "stage",1,0,1 },
                 Param { "lead_left",0,0,1 },
                 Param { "view",0.44,-3.15,3.15 },Param { "strength",1,0.2,2 },
                 Param { "brace",0.4,0,1 },Param { "impact",0,-1,1 },Param { "hit_time",1.5,0,4 }],

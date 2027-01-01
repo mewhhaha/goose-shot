@@ -235,8 +235,12 @@ fn check_refusals() {
     say(err);
     var t = feline::Take {};
     assert(feline::play(actor,t,0) != "");
-    assert(feline::stroll(t,actor,shape,feline::walk(shape)) != "");
-    assert(feline::stroll(t,actor,shape,feline::run(shape)) != "");
+    // Steps need no muscles, and the shape has to belong to the actor.
+    say(feline::stroll(t,actor,shape,feline::walk(shape)));
+    let other = quad::dog();
+    assert(feline::stroll(t,actor,other,feline::walk(shape)) != "");
+    var w = feline::walk(shape);
+    assert(feline::read_stride(w,shape,"tests/missing.json") != "");
     assert(feline::spring(t,actor,shape,feline::Leap { 0.6 }).message != "");
     say(feline::build(actor,shape));
     assert(feline::build(actor,shape) != "");

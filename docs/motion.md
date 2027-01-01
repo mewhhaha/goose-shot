@@ -44,7 +44,8 @@ A pass means that none of these faults were found. It does not judge
 timing, weight or anatomy. Look at the atlas and play the clip. Then
 check [planted feet against the floor](qa.md#check-a-planted-pose-in-world-space),
 [rendered movement](visibility.md) and the
-[receiving engine](engine_checks.md).
+[receiving engine](engine_checks.md). To see whether an animal moves like a
+real one, put its clip [beside a film](footage.md#compare).
 
 The [regression test](../tests/motion.py) builds small clips with one
 fault each. The check also covers the [running cat](cat_measurements.md#read-the-current-fit),

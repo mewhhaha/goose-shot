@@ -118,7 +118,7 @@ class Project:
 
     def run(self, *args, accept=(0,)):
         env = os.environ.copy()
-        if args[0] in ("run", "contacts", "visibility", "match", "motion", "carve", "bind"):
+        if args[0] in ("run", "contacts", "visibility", "match", "motion", "carve", "bind", "footage", "beside"):
             env["SHOT_WORKER"] = self.worker()
             env.pop("SHOT_WASM_CACHE", None)
             env.pop("SHOT_DEPS_FILE", None)
@@ -199,6 +199,35 @@ class Project:
             result.update(first=start + 1, total_lines=len(lines),
                           text="".join(lines[start:start + args.get("count", 120)]))
         return result
+
+    def footage(self, args):
+        if ("source" in args) == ("folder" in args):
+            raise ValueError("Give a source and an output, or the folder that made")
+        if "folder" in args:
+            if args.keys() - {"folder", "poses"}:
+                raise ValueError("A folder only takes poses")
+            folder = path_for(args["folder"], directory=True)
+            path = path_for(str(folder / "marks.json"))
+            if "poses" in args:
+                marks = json.loads(path.read_text())
+                if len(marks.get("frames", [])) != len(args["poses"]):
+                    raise ValueError(f"Give one pose for each of the {len(marks.get('frames', []))} frames")
+                marks["frames"] = [{"frame": k + 1, **pose} for k, pose in enumerate(args["poses"])]
+                path.write_text(json.dumps(marks) + "\n")
+            return json.loads(self.run("footage", folder))
+        if "output" not in args or "poses" in args:
+            raise ValueError("Choose a new output directory first. Poses come after you have seen the frames")
+        source = path_for(args["source"], directory=Path(args["source"]).is_dir())
+        cmd = ["footage", source, "--out", path_for(args["output"], new=True),
+               *options(args, "from", "to", "count", "seconds", "facing")]
+        cmd.extend(f"--{key}={args[key]}" for key in ("name", "cells") if key in args)
+        if "grid" in args:
+            cmd.append("--grid=" + "x".join(map(str, args["grid"])))
+        if "crop" in args:
+            cmd.append("--crop=" + ",".join(map(str, args["crop"])))
+        if args.get("half"):
+            cmd.append("--half")
+        return json.loads(self.run(*cmd))
 
     def inspect(self, cmd, args):
         switches = ["--at", "f" + str(args.get("frame", 0)), "--json", "--scout"]
@@ -324,11 +353,27 @@ class Project:
                 cmd.extend(["--clips", ",".join(args["clips"])])
             if "shelf" in args:
                 cmd.append(f"--shelf={args['shelf']}")
+            if "stride" in args:
+                cmd.extend(["--stride", path_for(args["stride"], [".json"])])
             if args.get("in_place"):
                 cmd.append("--in-place")
             if "proof" in args:
                 cmd.extend(["--proof", path_for(args["proof"], [".png"], new=True)])
             return json.loads(self.run(*cmd))
+        elif name == "footage":
+            return self.footage(args)
+        elif name == "beside":
+            if ("film" in args) == ("clip" in args):
+                raise ValueError("Give either a film or a GLB clip")
+            if "clip" in args and "settings" in args or "film" in args and "animation" in args:
+                raise ValueError("Settings belong to a film and animation to a GLB")
+            subject = path_for(args["clip"], [".glb"]) if "clip" in args else film_id(args["film"])
+            cmd = ["beside", subject, path_for(args["reference"], directory=True), *parameters(args),
+                   *options(args, "max_degrees", "shift")]
+            if "animation" in args:
+                cmd.append("--clip=" + args["animation"])
+            if args.get("bones"):
+                cmd.append("--bones")
         elif name == "match":
             cmd = ["match", film_id(args["film"]), path_for(args["reference"], [".png", ".ppm"]),
                    "--draft", *parameters(args), *options(args, "max_mae")]
@@ -406,7 +451,7 @@ class Project:
             return self.source(name, args)
         if name in ("manifest", "plan", "package", "verify"):
             return agent_assets.operate(name, args, self.run, path_for)
-        if name in ("contacts", "visibility", "compare", "direction", "match", "motion", "carve", "bind"):
+        if name in ("contacts", "visibility", "compare", "direction", "match", "motion", "carve", "bind", "footage", "beside"):
             return self.review(name, args)
         cmd = ["run", film_id(args["film"]), *parameters(args)]
         if name == "describe":

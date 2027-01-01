@@ -13,3 +13,19 @@ bench/bloodshot/BLOODSHOT-LICENSE.
 
 The benchmark builds that revision of the Bloodshot CPU renderer
 separately. The Goose Shot library and films build without Bloodshot.
+
+The leg angles, footfalls and trunk movement of dogs in src/canine.goose
+are averages computed from the dataset in
+
+Catavitello G, Ivanenko YP, Lacquaniti F (2015) Planar Covariation of
+Hindlimb and Forelimb Elevation Angles during Terrestrial and Aquatic
+Locomotion of Dogs. PLoS ONE 10(7): e0133936.
+https://doi.org/10.1371/journal.pone.0133936
+
+It is licensed under Creative Commons Attribution 4.0,
+https://creativecommons.org/licenses/by/4.0/. We averaged, smoothed and
+resampled the data.
+
+The photographs in docs/gallery/horse-trot and beside the animated models
+in docs/gallery, and the angles in src/equine.goose, come from Eadweard
+Muybridge, Animal Locomotion, 1887, which is in the public domain.

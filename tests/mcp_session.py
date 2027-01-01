@@ -189,6 +189,24 @@ def workflow(tmp):
         strict = c.call("motion", clip="out/walk.glb", animation=1, bend=[90, 120])
         assert {f["kind"] for f in strict["findings"]} == {"bend"}
         c.call("bind", model="out/cat.glb", output="out/walk.glb", error=True)
+        trot = ROOT / "docs/gallery/horse-trot"
+        marks = json.loads((trot / "marks.json").read_text())
+        sp.run(["ffmpeg", "-v", "error", "-i", trot / "f%d.png", "-vf", "tile=5x2", "-frames:v", "1", tmp / "plate.png"], check=True)
+        cut = c.call("footage", source="plate.png", grid=[5, 2], cells="1-10", facing=marks["facing"], name="Trot", output="review/trot")
+        assert cut["frames"] == 10 and "marks.json" in cut["marks"]
+        c.call("footage", source="plate.png", grid=[5, 2], output="review/trot", error=True)
+        c.call("footage", folder="review/trot", error=True)
+        poses = [{k: v for k, v in f.items() if k not in ("frame", "size") and v is not None} for f in marks["frames"]]
+        c.call("footage", folder="review/trot", poses=poses[:9], error=True)
+        traced = c.call("footage", folder="review/trot", poses=poses)
+        assert json.loads((tmp / traced["stride"]).read_text())["duty"] == json.loads((trot / "stride.json").read_text())["duty"]
+        filmed = c.call("bind", model="out/cat.glb", output="out/filmed.glb", like="horse", clips=["walk"], stride=traced["stride"])
+        assert filmed["clips"][1]["name"] == "Filmed Trot"
+        near = c.call("beside", clip="out/filmed.glb", animation="Filmed Trot", reference="review/trot", bones=True, output="review/beside.png")
+        assert near["status"] == "pass" and (tmp / near["sheet"]).read_bytes()[:4] == b"\x89PNG"
+        strict = c.call("beside", clip="out/filmed.glb", animation="Walk", reference="review/trot", max_degrees=1)
+        assert strict["status"] == "fail" and strict["findings"][0]["kind"] == "pose"
+        c.call("beside", clip="out/filmed.glb", film=film, reference="review/trot", error=True)
         c.call("bind", model="out/cat.glb", output="out/side.glb", turn=90, error=True)
         c.call("carve", drawings=["cat.png"], prompt="a fox", output="out/fox.glb", error=True)
         minimum = tools["shot_visibility"]["properties"]["min_pixels"]

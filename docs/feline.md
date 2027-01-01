@@ -68,6 +68,7 @@ fn main() {
 | Function | What it works out |
 | --- | --- |
 | `feline::walk`, `feline::trot`, `feline::run` | Steps for this cat's size. Change `stride`, `period`, `duty` or `phases` before you pass them on |
+| `feline::read_stride` | Steps traced from [your own film](footage.md) |
 | `feline::stroll` | A loop of two strides. It shortens the steps for legs that can't reach that far |
 | `feline::spring` | One leap. `look` is the time spent aiming, `lean` tilts the launch forward and `gap` starts it farther from the shelf |
 | `feline::play` | The pose at any second |
@@ -106,8 +107,11 @@ Run the `check` command that `bind` prints for each clip. The tabby and
 three other cats pass all four. Then look at the frames. A review
 finds slips and snaps, but it can't tell whether a move looks like a cat.
 
-The moves need a cat's joints from `bind` or `quad::cat()`. Other animals
-keep their [walk, trot and gallop](gallop.md). The skin has no fur that
+Put any clip [next to a film of a real cat](footage.md) to see where it
+differs, or give your cat the steps from that film.
+
+The leap needs a cat's joints from `bind` or `quad::cat()`. Dogs and horses
+have their own [walk, trot and gallop](gaits.md). The skin has no fur that
 slides and no claws that come out. One breath is fitted to each pair of
 walking strides so the loop closes.
 

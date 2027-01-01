@@ -68,7 +68,8 @@ def discovery(tmp):
                        ("muscle strength", "catch-impact"), ("arm impulse", "catch-impact"),
                        ("quadruped", "animate-quadruped"), ("four legged", "animate-quadruped"),
                        ("feline paw profile", "animate-quadruped"),
-                       ("untrusted wasm", "run-untrusted"), ("optical flow", "trace-video"), ("horse trot", "animate-quadruped"), ("dog gallop", "animate-quadruped")]:
+                       ("untrusted wasm", "run-untrusted"), ("optical flow", "trace-video"), ("horse trot", "animate-quadruped"), ("dog gallop", "animate-quadruped"),
+                       ("real animal", "copy-stride"), ("motion capture", "copy-stride"), ("beside photo", "copy-stride")]:
         assert json.loads(run(tmp, "recipes", query, "--json"))[0] == tasks[key]
     for query, key in [("key poses", "keyframe-character"), ("jerky animation", "review-motion"),
                        ("foot slide loop", "review-motion")]:
@@ -281,6 +282,8 @@ def all_recipes(tmp, tasks, godot):
             sample = Path("docs/gallery/carve-sheet.jpg")
             (directory / sample.parent).mkdir(parents=True)
             shutil.copyfile(ROOT / sample, directory / sample)
+        if key == "copy-stride":
+            shutil.copytree(ROOT / "docs/gallery/horse-trot", directory / "docs/gallery/horse-trot")
         if key == "run-untrusted":
             if not shutil.which("bwrap"):
                 continue
@@ -296,6 +299,10 @@ def all_recipes(tmp, tasks, godot):
             if "--godot" in command and not godot:
                 continue
             execute(directory, command)
+        if key == "copy-stride":
+            # The walk is the control. It doesn't match a trot.
+            report = json.loads(execute(directory, row["commands"][-1].replace("--clip 1", "--clip 0").replace("trot.png", "walk.png"), status=3))
+            assert report["findings"][0]["kind"] == "pose"
 
 
 if __name__ == "__main__":

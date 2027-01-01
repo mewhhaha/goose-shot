@@ -79,6 +79,7 @@ fn main() {
     if refused != "" { fail(refused); }
     let person = fit.kind == stance::Kind.Person;
     let cat = fit.kind == stance::Kind.Animal && fit.like == stance::Like.Cat;
+    let dog = fit.kind == stance::Kind.Animal && fit.like == stance::Like.Dog;
     let in_place = option("place") == "1";
 
     print("{\"kind\":\"",(if person { "person" } else if fit.like == stance::Like.Cat { "cat" }
@@ -91,9 +92,9 @@ fn main() {
     }
     print("},\"clips\":[");
 
-    let names = ["Walk","Trot",if cat { "Run" } else { "Gallop" },"Leap"];
-    let words = ["walk","trot","run","leap"];
-    let gaits = [stance::Gait.Walk,stance::Gait.Trot,stance::Gait.Gallop];
+    let names = ["Walk","Trot",if cat { "Run" } else { "Gallop" },"Leap",option("name")];
+    let words = ["walk","trot","run","leap","stride"];
+    let gaits = [stance::Gait.Walk,stance::Gait.Trot,stance::Gait.Gallop,stance::Gait.Walk,stance::Gait.Walk];
     let feet = if person { ["FootL","FootR","",""] } else { ["ForeL","ForeR","HindL","HindR"] };
     var times: f32[>..] = [];
     var poses: Transform[>..] = [];
@@ -101,7 +102,9 @@ fn main() {
     let last_node = s.nodes.len;
     for word,g in words {
         let asked = chosen(word) || (g == 2 && chosen("gallop"));
-        if !(if option("clips") == "auto" { cat || g == 0 || (!person && g < 3) } else { asked }) { continue; }
+        if g == 4 { if option("stride") == "" { continue; } }
+        else if !(if option("clips") == "auto" { cat || g == 0 || (!person && g < 3) } else { asked }) { continue; }
+        if g == 4 && person { fail("a traced stride is for an animal on four legs"); }
         if g == 3 && !cat { fail("only a cat can leap for now"); }
         let first = times.len;
         let begin: f32 = if first == 0 { 0 } else { times[first-1]+1.0/FPS };
@@ -109,23 +112,28 @@ fn main() {
         var worst: f32 = 0;
         var down: bool[4][>..] = [];
         if actions.len > 0 { print(","); }
-        if cat {
+        if !person {
             // Bones, flesh and breath are worked out together, then sampled.
             var take = feline::Take {};
             var flight = feline::Flight {};
             var issue: const u8[:] = "";
             var stride: f32 = 0;
-            if g == 0 { issue = feline::stroll(take,actor,fit.animal,feline::walk(fit.animal)); }
-            if g == 1 { issue = feline::stroll(take,actor,fit.animal,feline::trot(fit.animal)); }
-            if g == 2 { issue = feline::stroll(take,actor,fit.animal,feline::run(fit.animal)); }
+            if g == 0 { issue = feline::stroll(take,actor,fit.animal,if dog { canine::walk(fit.animal) } else if cat { feline::walk(fit.animal) } else { equine::walk(fit.animal) }); }
+            if g == 1 { issue = feline::stroll(take,actor,fit.animal,if dog { canine::trot(fit.animal) } else if cat { feline::trot(fit.animal) } else { equine::trot(fit.animal) }); }
+            if g == 2 { issue = feline::stroll(take,actor,fit.animal,if dog { canine::gallop(fit.animal) } else if cat { feline::run(fit.animal) } else { equine::gallop(fit.animal) }); }
             if g == 3 {
                 let shelf = number("shelf");
                 flight = feline::spring(take,actor,fit.animal,feline::Leap { if shelf > 0 { shelf } else { 2.6*fit.animal.fore.height } });
                 issue = flight.message;
             }
+            if g == 4 {
+                var steps_of = feline::walk(fit.animal);
+                issue = feline::read_stride(steps_of,fit.animal,option("stride"));
+                if issue == "" { issue = feline::stroll(take,actor,fit.animal,steps_of); }
+            }
             if issue != "" { fail(issue); }
             let span = feline::seconds(take);
-            steps = max(if g == 3 { 24 } else if g == 2 { 72 } else { 48 },floor(span*FPS+0.5) as i64);
+            steps = max(if g == 3 { 24 } else if g == 2 || g == 4 { 72 } else { 48 },floor(span*FPS+0.5) as i64);
             worst = take.miss;
             let travel = take.travel.z;
             for k in steps+1 {

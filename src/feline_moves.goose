@@ -96,6 +96,10 @@ fn walk(shape: const quad::Shape&) -> Walk {
     Walk {
         stride:1.68*h,period:0.70*sqrt(h/0.24),
         sink:float2 { 0.125,0.095 }*h,toes:float2 { 0.09,0.10 }*h,
+        bones:Bones {
+            fore:[even(WALK_FORE[0][..]),even(WALK_FORE[1][..]),even(WALK_FORE[2][..])],hind:[even(WALK_HIND[0][..]),even(WALK_HIND[1][..]),even(WALK_HIND[2][..])],
+            down:float2 { 0.62,0.62 },
+        },
     }
 }
 
@@ -106,13 +110,17 @@ fn trot(shape: const quad::Shape&) -> Walk {
         stride:2.15*h,period:0.42*sqrt(h/0.24),
         duty:float2 { 0.46,0.45 },phases:[0.5,0,0,0.5],
         sink:float2 { 0.135,0.110 }*h,toes:float2 { 0.09,0.10 }*h,dip:0,
+        bones:Bones {
+            fore:[even(WALK_FORE[0][..]),even(WALK_FORE[1][..]),even(WALK_FORE[2][..])],hind:[even(WALK_HIND[0][..]),even(WALK_HIND[1][..]),even(WALK_HIND[2][..])],
+            down:float2 { 0.62,0.62 },
+        },
     }
 }
 
 // Trunk at one moment. Cycle counts strides from the first touchdown of
 // the left hind paw.
 fn walking(shape: const quad::Shape&, w: const Walk&, cycle: f32, heights: const f32[BEATS][2]&) -> Trunk {
-    if w.run { return running(shape,w,cycle); }
+    if w.bones.back { return running(shape,w,cycle); }
     let h = shape.fore.height;
     var reach: f32[4] = [0;4];
     for &r,i in reach {
@@ -122,35 +130,40 @@ fn walking(shape: const quad::Shape&, w: const Walk&, cycle: f32, heights: const
     let fore = 0.5*(reach[0]-reach[1]);
     let hind = 0.5*(reach[2]-reach[3]);
     // Each girdle turns with its leading leg, so the spine snakes.
-    let hips = -0.150*hind;
-    let ribs = -0.095*fore;
+    let hips = -0.150*w.supple*hind;
+    let ribs = -0.095*w.supple*fore;
     var t = Trunk {};
     t.bend = (ribs-hips)/2.4;
     t.yaw = hips+t.bend;
     // The side without a leg under it drops.
     let lean = 6.2831853;
-    let hip_roll = 0.075*trig::sin(lean*(cycle-w.phases[2]-0.02));
-    let rib_roll = 0.055*trig::sin(lean*(cycle-w.phases[0]-0.02));
+    let hip_roll = 0.075*w.supple*trig::sin(lean*(cycle-w.phases[2]-0.02));
+    let rib_roll = 0.055*w.supple*trig::sin(lean*(cycle-w.phases[0]-0.02));
     t.twist = rib_roll-hip_roll;
     t.roll = 0.5*(rib_roll+hip_roll);
-    t.bow = 0.05+0.02*trig::cos(2*lean*(cycle-0.1));
+    t.bow = w.supple*(0.05+0.02*trig::cos(2*lean*(cycle-0.1)));
     let shoulders = shape.fore.height-w.sink.x+wave(heights[0][..],cycle);
     let haunches = shape.hind.height-w.sink.y+wave(heights[1][..],cycle);
     hang(shape,t,shape.origin.y+haunches,shape.origin.y+shoulders);
-    t.centre.x = shape.origin.x+h*0.022*(trig::sin(lean*(cycle-w.phases[2]-0.02))+trig::sin(lean*(cycle-w.phases[0]-0.02)));
+    t.centre.x = shape.origin.x+h*0.022*w.supple*(trig::sin(lean*(cycle-w.phases[2]-0.02))+trig::sin(lean*(cycle-w.phases[0]-0.02)));
     t.centre.z = shape.origin.z+cycle*w.stride;
     for i in 2 {
         let phase = cycle-w.phases[i];
         t.glide[i] = v(0,h*(0.010*trig::cos(6.2831853*(phase-0.36))),h*blade_slide(w,phase));
     }
-    t.tail = [0.30,0.02,0.05,0.75];
+    t.tail = w.tail;
     t
 }
 
 // Where the bones put the foot joint, in the trunk's moving frame.
 fn hung_paw(actor: const rig::Skeleton&, shape: const quad::Shape&, w: const Walk&, i: i64, phase: f32, travel: f32) -> float3 {
     let leg = leg_of(shape,i);
-    let at = place_of(actor,quad::Ids {}.legs[i].root)+swing_of(leg,bend_at(w,i < 2,phase).bones);
+    var hang = swing_of(leg,bend_at(w,i < 2,phase).bones);
+    if w.natural > 0 {
+        let middle = if i < 2 { w.middle.x } else { w.middle.y };
+        hang.z = middle+(hang.z-middle)*min(w.stride/w.natural,1);
+    }
+    let at = place_of(actor,quad::Ids {}.legs[i].root)+hang;
     v(0,at.y,at.z-travel)
 }
 
@@ -184,6 +197,11 @@ fn mark_steps(actor: rig::Skeleton&, shape: const quad::Shape&, w: const Walk&, 
     out
 }
 
+fn ease01(x: f32) -> f32 { let t = clamp(x,0,1); t*t*(3-2*t) }
+
+// Share of the swing in which a paw leaves its print, or finds the next.
+const EASE: f32 = 0.5;
+
 // Place the paws for a trunk that carry() has set.
 fn place_paws(s: Stance&, actor: const rig::Skeleton&, shape: const quad::Shape&, w: const Walk&, cycle: f32, marks: const Mark[4]&) {
     for &p,i in s.paws {
@@ -204,13 +222,24 @@ fn place_paws(s: Stance&, actor: const rig::Skeleton&, shape: const quad::Shape&
         } else {
             let u = (phase-duty)/(1-duty);
             p.at = hung_paw(actor,shape,w,i,phase,travel);
-            p.at.y += glide_to(m.off.y,m.off_rate.y,m.on.y,m.on_rate.y,u);
-            p.at.z += glide_to(m.off.z,m.off_rate.z,m.on.z,m.on_rate.z,u);
+            // Mid-swing the leg is the one in the tables.
+            let go = min(u/EASE,1);
+            let come = max((u-1)/EASE+1,0);
+            p.at.y += glide_to(m.off.y,m.off_rate.y*EASE,0,0,go)+glide_to(0,0,m.on.y,m.on_rate.y*EASE,come);
+            p.at.z += glide_to(m.off.z,m.off_rate.z*EASE,0,0,go)+glide_to(0,0,m.on.z,m.on_rate.z*EASE,come);
             // Toes clear the ground.
             let low = grounded(shape,w,i,b.pitch,0).y+0.05*shape.fore.height*4*u*(1-u);
             let room = 0.02*shape.fore.height;
             let x = p.at.y-low;
             if x < room { p.at.y = low+(if x <= -room { 0.0 } else { (x+room)*(x+room)/(4*room) }); }
+        }
+        if w.natural > 0 && fore && phase > duty {
+            // A forefoot in the air that is lower than the bones hang it takes
+            // the last one along, so that the elbow keeps its bend.
+            let u = (phase-duty)/(1-duty);
+            let lag = max(hung_paw(actor,shape,w,i,phase,travel).y-p.at.y,0)/leg.distal*ease01(min(u,1-u)/0.15);
+            let lean = trig::sin(b.bones.z);
+            p.tilt += lag*lean/(lean*lean+0.15);
         }
         p.at.z += travel;
         p.at.x = shape.origin.x+side*leg.width*(if fore { w.track.x } else { w.track.y });
@@ -266,22 +295,48 @@ fn fit_steps(actor: rig::Skeleton&, shape: const quad::Shape&, w: Walk&, heights
         }
         heights[g] = ride(load,w.period);
     }
-    for trial in 20 {
+    let low = w.sink;
+    let asked = w.stride;
+    for trial in 60 {
         marks = mark_steps(actor,shape,w,heights);
         var miss: f32 = 0;
-        var open: f32 = 0;
+        var open: f32[2] = [0;2];
+        var press: f32[2] = [0;2]; // the same while the paw is down
         for k in 60 {
             var s = Stance { walking(shape,w,k/60.0,heights) };
             carry(actor,shape,s.trunk);
             place_paws(s,actor,shape,w,k/60.0,marks);
             miss = max(miss,stand(actor,shape,s));
-            for i in 4 { open = max(open,angles(actor,i).y); }
+            for i in 4 {
+                let bent = angles(actor,i).y;
+                let phase = k/60.0-w.phases[i];
+                open[i/2] = max(open[i/2],bent);
+                if phase-floor(phase) < (if i < 2 { w.duty.x } else { w.duty.y }) { press[i/2] = max(press[i/2],bent); }
+            }
         }
         // A leg that locks straight snaps when it bends again.
-        if miss < 0.001*shape.fore.height && open < 158 { return ""; }
+        let reaches = miss < 0.001*shape.fore.height;
+        if reaches && open[0] < w.stiff && open[1] < w.stiff { return ""; }
+        // Crouch a little before taking shorter steps, as far as tables
+        // from another animal leave open.
+        var crouched = false;
+        if w.natural > 0 {
+            let drop = 0.01*shape.fore.height;
+            if (!reaches || press[0] >= w.stiff) && w.sink.x < low.x+4.5*drop { w.sink.x += drop; crouched = true; }
+            if (!reaches || press[1] >= w.stiff) && w.sink.y < low.y+4.5*drop { w.sink.y += drop; crouched = true; }
+        }
+        if crouched { continue; }
         w.stride *= 0.97;
+        if w.stride < 0.5*asked { break; }
     }
-    "the legs are too short or too straight for a cat's steps"
+    "the legs are too short or too straight for these steps"
+}
+
+// Mean height of the shoulders over a stride that moves them.
+fn withers(w: const Walk&) -> f32 {
+    var sum: f32 = 0;
+    for x in w.bones.shoulders { sum += x/TICKS; }
+    w.bones.rise[0].x+w.bones.rise[0].y*sum-w.sink.x
 }
 
 // Pose one moment of fitted steps. Returns how far the worst planted paw
@@ -291,28 +346,142 @@ fn step_at(s: Stance&, actor: rig::Skeleton&, shape: const quad::Shape&, w: cons
     let h = shape.fore.height;
     s.trunk = walking(shape,w,cycle,heights);
     s.trunk.glance = -s.trunk.yaw;
-    if w.run {
+    if w.bones.back {
         // The eyes stay on the goal while the shoulders pitch.
         s.trunk.gaze = 0.10+0.05*trig::sin(6.2831853*(cycle-0.06));
-        hold(actor,shape,s.trunk,shape.origin.y+0.76*h+shape.neck.y+0.20*length(shape.head));
+        hold(actor,shape,s.trunk,shape.origin.y+withers(w)-0.035*h+shape.neck.y+(w.head-(if shape.hoof { 0.15 } else { 0.40 }))*length(shape.head));
     } else {
         s.trunk.gaze = 0.13+0.025*trig::sin(12.5663706*(cycle-0.12));
-        hold(actor,shape,s.trunk,shape.origin.y+h-w.sink.x+shape.neck.y+0.60*length(shape.head)+0.012*h*trig::sin(12.5663706*(cycle-0.05)));
+        hold(actor,shape,s.trunk,shape.origin.y+h-w.sink.x+shape.neck.y+w.head*length(shape.head)+0.012*h*trig::sin(12.5663706*(cycle-0.05)));
     }
     carry(actor,shape,s.trunk);
     place_paws(s,actor,shape,w,cycle,marks);
     stand(actor,shape,s)
 }
 
+// Carry the head and the tail as this animal does when it stands, and
+// bend the trunk less than a cat.
+fn manner(shape: const quad::Shape&, w: Walk&) {
+    w.head = shape.head.y/length(shape.head);
+    for link,i in shape.tail { w.tail[max(i-1,0)] = trig::atan2(link.y,-link.z); }
+    w.tail[3] = w.tail[2];
+    w.supple = if shape.hoof { 0.25 } else { 0.55 };
+}
+
+// What one pair of legs asks for while its paws are down: the height of
+// its girdle, or how far the trunk tables are above that, the stride and
+// how far ahead of the joint the paws stand on average.
+fn support(shape: const quad::Shape&, w: const Walk&, fore: bool) -> float3 {
+    let leg = if fore { shape.fore } else { shape.hind };
+    let duty = if fore { w.duty.x } else { w.duty.y };
+    let g = if fore { 0 } else { 1 };
+    var tall: f32 = 0;
+    var slope: f32 = 0;
+    var spread: f32 = 0;
+    var ahead: f32 = 0;
+    for k in 24 {
+        // The middle of the support, where the paw is surely still.
+        let x = 0.6*((k+0.5)/24.0-0.5) as f32;
+        let phase = duty*(x+0.5);
+        let b = bend_at(w,fore,phase);
+        let at = swing_of(leg,b.bones);
+        let sole = rolled(leg.sole,if fore { w.toes.x } else { w.toes.y },b.pitch);
+        var high = sole.y-at.y;
+        if w.bones.back {
+            let cycle = w.phases[2*g]+phase;
+            let t = if fore { wave(w.bones.shoulders[..],cycle) } else { wave(w.bones.hips[..],cycle) };
+            high = w.bones.rise[g].x+w.bones.rise[g].y*t-high;
+        }
+        tall += high/24;
+        let z = at.z-sole.x+(if fore { shape.fore.height*blade_slide(w,phase) } else { 0.0 });
+        slope += z*x;
+        ahead += z/24;
+        spread += x*x;
+    }
+    v(tall,-slope/spread/duty,ahead)
+}
+
+// Take the stride and the height of the trunk from what the legs do, for
+// tables that come from another animal.
+fn suit(shape: const quad::Shape&, w: Walk&) {
+    w.stride = 0;
+    for g in 2 {
+        let fore = g == 0;
+        let leg = if fore { shape.fore } else { shape.hind };
+        var level: f32 = 0; // mean height the trunk tables ask for
+        if w.bones.back {
+            for k in TICKS { level += (w.bones.rise[g].x+w.bones.rise[g].y*(if fore { w.bones.shoulders[k] } else { w.bones.hips[k] }))/TICKS; }
+        }
+        if fore && w.bones.placed {
+            // This shoulder joint can sit higher than the measured one. Swing
+            // the arm until the paws stand under it as they did there.
+            for k in 6 {
+                let off = w.bones.ahead*(leg.upper+leg.lower+leg.distal)-support(shape,w,true).z;
+                w.bones.lean = clamp(w.bones.lean+off/(leg.upper+0.7*leg.lower),-0.6,0.6);
+            }
+        }
+        var need = float3_0;
+        for k in 25 {
+            // Bend legs that would lift the body above where it stands.
+            if fore { w.bones.fold.x = 0.02*k; } else { w.bones.fold.y = 0.02*k; }
+            need = support(shape,w,fore);
+            if (if w.bones.back { level-need.x } else { need.x }) < 0.975*leg.height { break; }
+        }
+        let down = if w.bones.back { need.x } else { leg.height-need.x };
+        if fore { w.sink.x = down; } else { w.sink.y = down; }
+        w.stride += 0.5*need.y;
+        if fore { w.middle.x = need.z; } else { w.middle.y = need.z; }
+    }
+    w.stride = max(w.stride,0.2*shape.fore.height);
+    w.natural = w.stride;
+}
+
+// Tables of 20 angles per bone, measured on another animal. The blade is
+// how far the shoulder slides along the ribs, against a cat's.
+fn traced(fore: const f32[20][3]&, hind: const f32[20][3]&, duty: float2, blade: f32) -> Bones {
+    Bones {
+        fore:[even(fore[0][..]),even(fore[1][..]),even(fore[2][..])],
+        hind:[even(hind[0][..]),even(hind[1][..]),even(hind[2][..])],
+        down:duty,blade:blade,
+    }
+}
+
+// Steps for a shape from such tables, ready for stroll(). The carriage,
+// stride and height of the trunk follow from the shape.
+fn paced(shape: const quad::Shape&, b: const Bones&, period: f32, phases: f32[4], track: float2, dip: f32) -> Walk {
+    let h = shape.fore.height;
+    var w = Walk {
+        stride:h,period:period,duty:b.down,phases:phases,track:track,
+        toes:(if shape.hoof { float2 { 0.05,0.05 } } else { float2 { 0.09,0.09 } })*h,dip:dip,bones:b,stiff:162,
+    };
+    manner(shape,w);
+    suit(shape,w);
+    w
+}
+
 // Work out a loop of two strides with a walk, trot or run.
 fn stroll(out: Take&, actor: rig::Skeleton&, shape: const quad::Shape&, var w: Walk) -> const u8[:] {
-    if actor.joints.len != 25+FLESH || !quad::matches(actor,shape) { return "expected a cat with flesh, call feline::build"; }
+    let soft_body = actor.joints.len >= 25+FLESH;
+    if !quad::matches(actor,shape) { return "the actor and the shape are not the same animal"; }
     clear(out,true);
     rig::reset(actor);
     let list = flesh(shape,actor);
     var heights: f32[BEATS][2] = [[0;BEATS];2];
     var marks: Mark[4] = [Mark {};4];
-    let issue = fit_steps(actor,shape,w,heights,marks);
+    var issue: const u8[:] = "";
+    for trial in 4 {
+        var fitted = w;
+        issue = fit_steps(actor,shape,fitted,heights,marks);
+        if issue == "" { w = fitted; break; }
+        if !(w.natural > 0) { break; }
+        // Photos show a foot on the ground up to a frame after it has let
+        // go, and that asks the leg for more than it reaches.
+        w.duty *= 0.94;
+        w.bones.down *= 0.94;
+        let far = w.stride;
+        suit(shape,w);
+        w.stride = min(w.stride,far);
+    }
     if issue != "" { return issue; }
     let steps = max(48,floor(240*w.period+0.5) as i64);
     let dt = w.period/steps;
@@ -324,18 +493,18 @@ fn stroll(out: Take&, actor: rig::Skeleton&, shape: const quad::Shape&, var w: W
         turns.push(bones_of(actor));
     }
     var soft = Soft {};
-    let from = (if w.run { 12 } else { 6 })*steps+calmest(turns[..],if w.run { steps/36 } else { 3 });
+    let from = (if w.bones.back { 12 } else { 6 })*steps+calmest(turns[..],if w.bones.back { steps/36 } else { 3 });
     for k in from+2*steps+1 {
         // The pose repeats, so a long warm-up costs no precision.
         let cycle = (k as f32)/steps;
         var s = Stance {};
         let miss = step_at(s,actor,shape,w,cycle,heights,marks);
         // Two strides hold whole breaths and heartbeats and close the loop.
-        soft.vitals = if w.run { Vitals { 0.9,90/w.period,60/w.period,cycle*1.5,cycle+0.35 } }
+        soft.vitals = if w.bones.back { Vitals { 0.9,90/w.period,60/w.period,cycle*1.5,cycle+0.35 } }
                       else { Vitals { 0.08,60/(w.period*0.4),30/w.period,cycle*2.5,cycle*0.5 } };
         var force: f32[4] = [0;4];
         for p,i in s.paws { force[i] = p.force; }
-        settle(soft,actor,shape,list,force,dt);
+        if soft_body { settle(soft,actor,shape,list,force,dt); }
         if k < from { continue; }
         out.miss = max(out.miss,miss);
         record(out,actor,s,soft);

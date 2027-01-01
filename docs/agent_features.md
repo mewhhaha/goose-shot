@@ -26,6 +26,12 @@ Then [`bind`](bind.md) finds a skeleton inside the model and exports a walk.
 It works on any standing person or four-legged animal. A cat also
 [runs and leaps onto a shelf](feline.md).
 
+To copy how an animal moves, cut one stride out of a video with
+[`footage`](footage.md), mark the joints you see in its frames and pass the
+stride to `bind`. `beside` then measures how far each leg bone is from the
+film. Dogs and horses already walk, trot and gallop [as measured on real
+ones](gaits.md).
+
 For a scene, the [Headland library](library.md) shows how to build
 reusable props from seedable Goose functions.
 

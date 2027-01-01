@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -32,6 +33,7 @@ def bind():
     p.add_argument("--turn", type=float, default=0, help="degrees to turn the model so it faces +Z")
     p.add_argument("--clips", help="any of walk,trot,run,leap (default: all the model can do)")
     p.add_argument("--shelf", type=float, default=0, help="metres a cat leaps up (default: 2.6 times its shoulder height)")
+    p.add_argument("--stride", type=Path, metavar="STRIDE.json", help="add a clip with the steps footage traced from a film")
     p.add_argument("--in-place", action="store_true", help="keep the hips over one spot, for games that move the actor")
     p.add_argument("--proof", type=Path, help="new PNG with six moments of the first clip")
     p.add_argument("--detail", type=int, default=150, help="cells over the height, 64 to 320")
@@ -48,6 +50,13 @@ def bind():
     require(args.clips is None or set(clips) <= set(CLIPS) and len(set(clips)) == len(clips),
             "clips expects any of walk,trot,run,leap, each once")
     require(0 <= args.shelf <= 10, "the shelf is at most 10 metres high")
+    title = ""
+    if args.stride:
+        require(args.stride.is_file() and args.stride.stat().st_size < 1 << 20, f"no stride file at {args.stride}")
+        title = json.loads(args.stride.read_text()).get("name", "Moving")
+        require(isinstance(title, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9 _-]{0,31}", title), "the stride's name has up to 32 letters or digits")
+        while title in ("Walk", "Trot", "Run", "Gallop", "Leap"):
+            title = f"Filmed {title}"
     outputs = [args.out] + ([args.proof] if args.proof else [])
     for path in outputs:
         require(path.resolve() != args.model.resolve(), "choose an output other than the model")
@@ -61,6 +70,9 @@ def bind():
         (folder / "in.glb").write_bytes(args.model.read_bytes())
         options = ["in=in.glb", "out=out.glb", f"like={args.like}", f"turn={args.turn:.6f}",
                    f"detail={args.detail}", f"shelf={args.shelf:.6f}", f"clips={','.join(clips)}", f"place={int(args.in_place)}"]
+        if args.stride:
+            (folder / "stride.json").write_bytes(args.stride.read_bytes())
+            options += ["stride=stride.json", f"name={title}"]
         if args.proof:
             options.append("proof=proof.png")
         done = subprocess.run([exe, "--allow-files", ".", "--allow-fork", "--", *options],
@@ -70,11 +82,13 @@ def bind():
         report = json.loads(done.stdout)
         for name, path in zip(["out.glb", "proof.png"], outputs):
             (folder / name).replace(path)
+    # Half a centimetre is a slide for a cat and nothing for a horse.
+    slack = [f"--max-slide {.004*report['height']:.4f}"] if report["height"] > 1.25 else []
     for index, clip in enumerate(report["clips"]):
         flags = [f"--planted {foot}:{a}-{b}" for foot, runs in clip.pop("planted").items() for a, b in runs]
         # Feet slide under a body that stays in place, as they should.
         clip["check"] = " ".join(["./goose-shot motion", str(args.out), f"--clip {index}", *(["--loop"] if clip["loop"] else []),
-                                  *([] if args.in_place and clip["loop"] else flags)])
+                                  *([] if args.in_place and clip["loop"] else flags+slack)])
     result = {"status": "pass", "model": str(args.out), "in_place": args.in_place, **report}
     if args.proof:
         result["proof"] = str(args.proof)

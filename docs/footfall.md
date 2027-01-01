@@ -88,7 +88,7 @@ code. Applying both motions will double the forward travel.
 | Control | Default | Effect |
 | --- | ---: | --- |
 | `animal` | 0 | Choose 0 for dog, 1 for cat or 2 for horse. |
-| `gait` | 0 | Choose 0 to change from walk to trot between 1.30 and 2.55 s, 1 to walk, 2 to trot or 3 to gallop. |
+| `gait` | 0 | Choose 0 to change from walk to trot between 1.30 and 2.55 s, 1 to walk, 2 to trot 3 to gallop or -1 to stand still. Exported alone, a standing animal has no bones, ready to try [`bind`](bind.md). |
 | `lead_left` | 0 | Choose 1 to land last on the left forefoot in a gallop. |
 | `strength` | 1 | Scale motor strength from 0.2 to 2. |
 | `brace` | 0.4 | Add support and damping from 0 to 1. |

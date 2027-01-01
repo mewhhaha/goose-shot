@@ -50,7 +50,7 @@ def main(tmp):
     def review(item):
         index, clip = item
         words = clip["check"].split()
-        assert words[:2] == ["./goose-shot", "motion"] and any(w.startswith("ForeL:") for w in words)
+        assert words[:2] == ["./goose-shot", "motion"] and any(w.startswith("Fore") and ":" in w for w in words)
         assert run("motion", *words[2:], worker=f"bind-{index}")["status"] == "pass"
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(review, enumerate(report["clips"])))
@@ -68,6 +68,22 @@ def main(tmp):
     assert [clip["name"] for clip in low["clips"]] == ["Run", "Leap"] and abs(low["clips"][1]["shelf"] - 0.5) < 1e-5
     assert "--planted" not in low["clips"][0]["check"] and "--planted" in low["clips"][1]["check"]
     assert "--loop" not in low["clips"][1]["check"]
+
+    # A standing horse without bones gets a horse's gaits and the steps of
+    # a film. The bones stay close to the photos those steps came from.
+    horse, filmed, trot = tmp / "horse.glb", tmp / "filmed.glb", "docs/gallery/horse-trot"
+    subprocess.run([ROOT / "goose-shot", "rig/footfall", "--set", "animal=2", "--set", "gait=-1", "--export", horse], cwd=ROOT, check=True, capture_output=True)
+    gaits = run("bind", horse, "--like", "horse", "--out", filmed, "--stride", f"{trot}/stride.json")
+    assert gaits["kind"] == "horse" and [clip["name"] for clip in gaits["clips"]] == ["Walk", "Trot", "Gallop", "Filmed Trot"]
+    assert gaits["clips"][0]["speed"] < gaits["clips"][1]["speed"] < gaits["clips"][2]["speed"]
+    assert all("--max-slide" in clip["check"] for clip in gaits["clips"])
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(review, enumerate(gaits["clips"])))
+    for clip in ("Trot", "Filmed Trot"):
+        near = run("beside", filmed, trot, "--clip", clip)
+        assert near["status"] == "pass" and near["measured"] > 20, near
+    assert run("beside", filmed, trot, "--clip", "Walk", expected=3)["findings"]
+    assert "stride" in run("bind", horse, "--out", tmp / "no.glb", "--stride", f"{trot}/marks.json", expected=2)["message"]
 
     # Say what to change, and leave the files alone.
     old = out.read_bytes()

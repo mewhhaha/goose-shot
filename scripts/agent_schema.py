@@ -128,9 +128,35 @@ def tools(allow_edits, searches):
          "like": {**string("Whose joints and gaits an animal gets. Name a horse"), "enum": ["auto", "dog", "cat", "horse"]},
          "turn": {**number(-360, 360), "description": "Degrees that make the model face +Z"},
          "clips": array({**string("Clip"), "enum": ["walk", "trot", "run", "gallop", "leap"]}, 4),
+         "stride": string("stride.json from shot_footage. Adds a clip with the steps of that film"),
          "shelf": {**number(0.01, 10), "description": "Metres a cat leaps up. The report gives the edge of that shelf"},
          "in_place": {"type": "boolean", "description": "Keep the hips over one spot, for games that move the actor"},
          "output": output, "proof": output}, ["model", "output"])
+    pixel = array(number(-100000, 100000), 2, 2)
+    limb = {**array(pixel, 3, 3), "description": "Elbow, wrist and last joint, or knee, hock and last joint. Omit a hidden leg"}
+    pose = {"type": "object", "additionalProperties": False, "properties": {
+        **{key: pixel for key in ("hip", "shoulder", "far_hip", "far_shoulder", "back")}, "ground": number(-100000, 100000),
+        **{leg: limb for leg in ("near_fore", "far_fore", "near_hind", "far_hind")},
+        "down": {**array({**string("Leg"), "enum": ["near_fore", "far_fore", "near_hind", "far_hind"]}, 4, 0),
+                 "description": "Legs on the ground"}}}
+    add("footage", "Turn a video or photos of a walking or running animal into steps. First give source and output to save the frames of one "
+        "stride. Look at them, then give folder and the joints you see as poses. That writes stride.json for shot_bind and bones.png to check.",
+        {"source": string("Project-relative video, or a sheet of photos with grid"), "output": output,
+         "from": number(0, 1000000), "to": {**number(0, 1000000), "description": "Second when the pose at from comes back, one stride later"},
+         "count": number(4, 48, True), "grid": {**array(number(1, 48, True), 2, 2), "description": "Columns and rows of photos on a sheet"},
+         "cells": string("Photos that make one stride, such as 1-12"), "crop": array(number(0, 100000, True), 4, 4),
+         "seconds": {**number(0.02, 20), "description": "Length of the stride, when the source doesn't tell"},
+         "half": {"type": "boolean", "description": "The frames show half a stride of a walk or trot"},
+         "facing": {**string("Where the animal is heading"), "enum": ["left", "right"]}, "name": string("Name of the clip", 32),
+         "folder": string("Directory a first call made"),
+         "poses": {**array(pose, 48, 4), "description": "One per frame, in pixels from the upper left. Omit it when marks.json is filled in"}})
+    add("beside", "Compare an animal's animation with the marked frames from shot_footage. Reports how many degrees each leg bone is off. "
+        "Give a film or an animated GLB. Findings give status fail.",
+        {"film": film, "settings": settings, "clip": string("Project-relative animated GLB"),
+         "animation": {**string("Name or number of the animation in the GLB", 64)}, "reference": string("Directory made by shot_footage"),
+         "max_degrees": number(0, 180), "shift": {**number(0, 0.9999), "description": "Share of a stride before the first photo, found by default"},
+         "bones": {"type": "boolean", "description": "Draw the bones over both"},
+         "output": {**output, "description": "New PNG with the photos above the animation"}}, ["reference"])
     add("match", "Try up to 32 draft parameter settings against a reference image without changing the source.",
         {"film": film, "settings": settings, "reference": string("PNG or P6 PPM"), "frame": index,
          "vary": array(string("NAME=LOW:HIGH:COUNT"), 5), "max_mae": number(0, 255), "output": output},

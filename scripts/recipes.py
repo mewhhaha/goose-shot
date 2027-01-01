@@ -198,6 +198,17 @@ RECIPES = [
            "A refusal names the fix, such as --turn 90 or arms away from the body. Name a horse with --like horse. "
            "Run the check command of each clip to review the planted feet as well.",
            ["docs/bind.md", "docs/feline.md", "docs/carve.md", "docs/motion.md", "docs/gallery/carve-sheet.jpg"], "checkout"),
+    recipe("copy-stride", "Copy the steps of a real animal from photos or a video",
+           "footage video film photo reference real animal stride gait dog horse cat realistic realism compare beside "
+           "side by side bones angle trace motion capture mocap muybridge", [
+               "rig/footfall --set animal=2 --set gait=-1 --export build/horse.glb",
+               "footage docs/gallery/horse-trot",
+               "bind build/horse.glb --like horse --clips walk --stride docs/gallery/horse-trot/stride.json --out build/horse-moves.glb",
+               "beside build/horse-moves.glb docs/gallery/horse-trot --clip 1 --bones --out build/trot.png",
+           ],
+           "The last report passes, with every leg bone within 20 degrees of the photos on average. The sheet shows each photo above the model in the same pose.",
+           "Replace --clip 1 with --clip 0, its walk. The report should fail with exit 3 and name the bones.",
+           ["docs/footage.md", "docs/gaits.md", "docs/bind.md", "docs/gallery/horse-trot/marks.json"], "checkout"),
     recipe("check-contact", "Check planted feet against a floor",
            "plant slide foot contact motion world space gap penetration walk", [
                "contacts rig/plant examples/rig/plant.contacts.json",
