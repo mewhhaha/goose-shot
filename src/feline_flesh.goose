@@ -1,4 +1,4 @@
-// The soft half of a cat. Muscles swell with the force they make, the
+// The soft half of an animal, tuned on a cat. Muscles swell with the force they make, the
 // chest breathes, the belly and the thighs swing on springs, and the tail
 // drags behind the hips. Everything follows from the bones' motion.
 namespace feline;
@@ -69,7 +69,7 @@ fn build(actor: rig::Skeleton&, shape: const quad::Shape&) -> const u8[:] {
 // as long as the flesh stays put.
 fn share(weights: rig::Weights[:], points: const float3[:], shape: const quad::Shape&,
          actor: const rig::Skeleton&) -> const u8[:] {
-    if weights.len != points.len || actor.joints.len != 25+FLESH { return "expected weights for every point and a cat with flesh"; }
+    if weights.len != points.len || actor.joints.len != 25+FLESH { return "expected weights for every point and an animal with flesh"; }
     let list = flesh(shape,actor);
     for &w,i in weights {
         var row: f32[25+FLESH] = [0;25+FLESH];
@@ -184,7 +184,8 @@ fn settle(s: Soft&, actor: rig::Skeleton&, shape: const quad::Shape&, list: cons
         m.rate = rate;
         // The mass keeps going while the bone under it speeds up or stops.
         let a = rotate(conjugate(rest.rotation),-push);
-        let w = 6.2831853*f.hz;
+        // Springs are tuned on a cat. Larger masses swing slower.
+        let w = 6.2831853*f.hz*sqrt(min(1,0.30/shape.fore.height));
         m.speed += (a-m.offset*(w*w)-m.speed*(2*f.damping*w))*dt;
         m.offset += m.speed*dt;
         s.parts[k] = m;
@@ -228,12 +229,14 @@ fn drag(s: Soft&, actor: rig::Skeleton&, shape: const quad::Shape&, dt: f32) {
     // Damp against the hips' own speed. A steady walk leaves no lag.
     let carried = (goal[0]-s.root)/dt;
     s.root = goal[0];
+    // A cat's tail drags. Others carry theirs stiffer.
+    let firm: f32 = if quad::feline(shape) { 1 } else { 2 };
     let hz: f32[4] = [8.5,5.6,4.0,3.0];
     let ground = shape.origin.y+0.07*shape.fore.height;
     var anchor = goal[0];
     for i in 4 {
         let before = s.tail[i];
-        let w = 6.2831853*hz[i];
+        let w = 6.2831853*hz[i]*firm;
         s.drift[i] += ((goal[i+1]-before)*(w*w)+(carried-s.drift[i])*(2*0.42*w))*dt;
         var p = anchor+unit(before+s.drift[i]*dt-anchor)*size[i];
         p.y = max(p.y,min(ground,anchor.y));

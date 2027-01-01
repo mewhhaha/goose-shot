@@ -111,7 +111,8 @@ Put any clip [next to a film of a real cat](footage.md) to see where it
 differs, or give your cat the steps from that film.
 
 The leap needs a cat's joints from `bind` or `quad::cat()`. Dogs and horses
-have their own [walk, trot and gallop](gaits.md). The skin has no fur that
+have their own [walk, trot and gallop](gaits.md), with the same muscles,
+belly and ribs. The skin has no fur that
 slides and no claws that come out. One breath is fitted to each pair of
 walking strides so the loop closes.
 

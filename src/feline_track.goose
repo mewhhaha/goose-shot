@@ -50,6 +50,7 @@ struct Bones {
     back: bool = false, // take the trunk from the next three tables, which start at the first hind touchdown
     bow: f32[TICKS] = [0;TICKS], // half the bend of the back in degrees
     hips: f32[TICKS] = [0;TICKS], shoulders: f32[TICKS] = [0;TICKS], // height of each girdle
+    curl: f32 = 0, // drop of slack toes under an upright last bone in the air, radians. 0 holds them up
     rise: float2[2] = [float2 { 0,1 };2], // offset and scale that turn hips and shoulders into metres
 }
 
@@ -121,7 +122,15 @@ fn bend_at(w: const Walk&, fore: bool, phase: f32) -> Bend {
     let lean = if fore { w.bones.lean } else { 0.0 };
     a.x += fold+lean;
     a.y += 0.7*lean-fold;
-    Bend { a,toes_up((if fore { w.bones.roll.x } else { w.bones.roll.y })-a.z) }
+    var pitch = toes_up((if fore { w.bones.roll.x } else { w.bones.roll.y })-a.z);
+    if w.bones.curl > 0 && own > duty {
+        // Toes that carry nothing go slack and trail the last bone. They
+        // level out again just before they land.
+        let u = (own-duty)/(1-duty);
+        let slack = soft(u/0.30)*(1-soft((u-0.72)/0.24));
+        pitch = lerp(pitch,max(pitch,min(w.bones.curl-a.z,1.65)),slack);
+    }
+    Bend { a,pitch }
 }
 
 // The toes trail the last bone. They lie flat until it passes upright.

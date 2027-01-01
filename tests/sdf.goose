@@ -106,10 +106,38 @@ fn check_boolean() {
     assert(empty.active_tiles == 0 && empty.vertices == 0 && empty.triangles == 0);
 }
 
+// Coarse cells through a maze of thin walls hold two sheets of it again and
+// again. One vertex per cell pinched 3.4% of these edges. A vertex for each
+// sheet leaves only cells where one sheet folds back through the same face.
+fn check_sheets() {
+    var pinched = 0;
+    var total = 0;
+    for k in 12 {
+        var m = Mesh {};
+        let shift: f32 = 0.037*k;
+        let report = sdf::surface(m, -float3_1, float3_1, 22) { p =>
+            let q = p * 7.0 + float3_1 * shift;
+            let maze = trig::sin(q.x) * trig::cos(q.y) + trig::sin(q.y) * trig::cos(q.z) + trig::sin(q.z) * trig::cos(q.x);
+            sdf::intersect(0.14 * (abs(maze) - 0.5), sdf::sphere(p, 0.86))
+        };
+        assert(report.vertices == m.positions.len && report.vertices > 500);
+        var edges = dictionary<i64, EdgeUse> {};
+        for f in m.faces {
+            edge(edges, f.x, f.y);
+            edge(edges, f.y, f.z);
+            edge(edges, f.z, f.x);
+        }
+        edges.each() { key, usage => assert(usage.balance == 0); if usage.count != 2 { pinched += 1; } total += 1; };
+    }
+    if pinched*300 >= total { print(pinched, " of ", total, " edges are pinched"); }
+    assert(pinched*300 < total);
+}
+
 fn main() {
     check_distances();
     check_sphere();
     check_pruning();
     check_boolean();
+    check_sheets();
     print("SDF tests passed");
 }

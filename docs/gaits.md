@@ -2,7 +2,9 @@
 
 [`bind`](bind.md) gives dogs and horses a walk, a trot and a gallop that
 follow real ones. Each leg bone turns as it did in the animals below. The
-feet are then placed on the ground and the legs adapt to the model.
+feet are then placed on the ground and the legs adapt to the model. Shoulder
+and thigh muscles swell as a leg takes the weight, and the belly and ribs
+move with the steps.
 
 ![A walking horse in photos and as a model](gallery/horse-walk.webp)
 ![A galloping horse in photos and as a model](gallery/horse-gallop.webp)
@@ -59,7 +61,7 @@ models, after the feet are placed.
 | Horse walk, plate 576 | 7.6° | 2.1 m/s |
 | Horse trot, plate 601 | 10.9° | 4.0 m/s |
 | Horse gallop, plate 626 | 8.4° | 13.3 m/s |
-| Dog gallop, [plate 707](https://wellcomecollection.org/works/x353z8n2) | 13.6° | 5.5 m/s |
+| Dog gallop, [plate 707](https://wellcomecollection.org/works/x353z8n2) | 13.4° | 5.3 m/s |
 
 The speeds are for a horse 1.41 m and a dog 0.55 m tall at the withers. That
 dog also walks at 1.3 m/s and trots at 2.2 m/s. Plate 707 shows another
@@ -74,7 +76,8 @@ dog that had no part in the tables, in only seven photos.
   plausible speed.
 - A dog's paw has no marker between wrist and toe tip. We work out that
   bone from both.
-- Tails, heads and the sway of the trunk are ours.
+- Tails, heads and the sway of the trunk are ours. So are the muscles, and
+  the way a dog's toes hang slack while its paw is in the air.
 
 A gait fits animals built like these. A cow, a deer or a fox gets by with
 the nearest one, but a real film of it is better. The [dog](../src/canine.goose)

@@ -83,8 +83,8 @@ fn bind(s: Scene&, actor: rig::Skeleton&, fit: Fit&, like: Like = Like.Auto, tur
         weights.append(data.weights);
     }
 
-    // A cat gets muscles, a belly and ribs on top of its bones.
-    if found.kind == Kind.Animal && found.like == Like.Cat {
+    // An animal gets muscles, a belly and ribs on top of its bones.
+    if found.kind == Kind.Animal {
         let issue = feline::build(next,found.animal);
         if issue != "" { return issue; }
         let err = feline::share(weights[..],parts.positions[..],found.animal,next);

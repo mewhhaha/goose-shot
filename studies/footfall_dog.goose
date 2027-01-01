@@ -28,56 +28,91 @@ fn dog_muscle(p: float3, a: float3, b: float3, width: f32, depth: f32) -> f32 {
 
 // Four arched toes with their own nails around one metacarpal pad. The
 // inner pair reaches farther. The outer pair sits back and turns out.
-const dog_toes = [v(-0.047,0,0.058),v(-0.0175,0,0.082),v(0.0175,0,0.082),v(0.047,0,0.058)];
+const dog_toes = [v(-0.051,0,0.083),v(-0.0195,0,0.113),v(0.0195,0,0.113),v(0.051,0,0.083)];
 
+// The foot widens and flattens forwards from the end of the shaft, so it
+// runs on from the leg instead of hanging under it.
 fn dog_paw(p: float3, web: f32) -> f32 {
-    let heel = oval(p-v(0,-0.036,0.006),v(0.044,0.039,0.046));
-    var d = add(heel,link(p,v(0,0,0),v(0,-0.024,0.034),0.035,0.036),0.014);
-    d = add(d,oval(p-v(0,-0.058,0.043),v(0.043,0.021,0.054)),0.012);
-    if web > 0 { return add(d,oval(p-v(0,-0.036,0.047),v(0.063,0.037,0.071)),web); }
+    let heel = oval(p-v(0,-0.033,0.000),v(0.049,0.040,0.050));
+    var d = add(heel,link(p,v(0,0.030,-0.006),v(0,-0.020,0.050),0.044,0.041),0.020);
+    d = add(d,oval(p-v(0,-0.055,0.052),v(0.049,0.022,0.066)),0.014);
+    if web > 0 { return add(d,oval(p-v(0,-0.038,0.064),v(0.070,0.036,0.088)),web); }
     for tip in dog_toes {
-        let base = v(tip.x*0.62,-0.021,tip.z*0.3);
-        let knuckle = v(tip.x*0.94,-0.024,tip.z*0.74);
-        let end = v(tip.x*1.04,-0.053,tip.z+0.017);
-        let toe = add(link(p,base,knuckle,0.026,0.0225),link(p,knuckle,end,0.0225,0.0190),0.008);
-        let nail = link(p,end+v(0,0.002,0.008),end+v(tip.x*0.06,-0.013,0.031),0.0085,0.0035);
-        d = add(d,add(toe,nail,0.002),0.007);
+        let base = v(tip.x*0.58,-0.012,tip.z*0.28);
+        // An arched knuckle in front of the pad and a round tip below it.
+        let knuckle = v(tip.x*0.98,-0.016,tip.z*0.78);
+        let end = v(tip.x*1.07,-0.047,tip.z+0.012);
+        let toe = add(link(p,base,knuckle,0.027,0.0265),link(p,knuckle,end,0.0265,0.0255),0.006);
+        let nail = link(p,end+v(0,0.006,0.014),end+v(tip.x*0.06,-0.014,0.044),0.0095,0.0040);
+        d = add(d,add(toe,nail,0.002),0.004);
     }
     d
 }
 
-// The carpus and hock are separate from the elbow and stifle. A thin
-// metapodial shaft widens at both ends, above a compact four-toed paw.
+// Join two muscles with a shallow groove between them.
+fn dog_seam(a: f32, b: f32) -> f32 { add(a,b,0.010) }
+
+// The blade, the triceps behind it and the biceps in front.
+fn dog_arm(p: float3, top: float3, knee: float3) -> float3 {
+    let blade = dog_muscle(p,top+v(0.006,0.170,-0.040),top+v(0.016,-0.065,0.070),0.066,0.066);
+    let triceps = dog_muscle(p,top+v(0.008,0.100,-0.135),knee+v(0.004,-0.022,-0.020),0.084,0.098);
+    let biceps = dog_muscle(p,top+v(0.012,0.020,0.092),knee+v(0,-0.060,0.030),0.066,0.064);
+    v(blade,triceps,biceps)
+}
+
+// The rump over the hip, and the front and back of the thigh.
+fn dog_thigh(p: float3, top: float3, knee: float3) -> float3 {
+    let rump = dog_muscle(p,top+v(-0.040,0.165,-0.020),top+v(0.020,-0.090,-0.070),0.094,0.130);
+    let front_thigh = dog_muscle(p,top+v(0.000,0.090,0.040),knee+v(0.002,0.020,-0.004),0.088,0.096);
+    let back_thigh = dog_muscle(p,top+v(-0.004,0.070,-0.130),knee+v(0.004,-0.075,-0.085),0.088,0.104);
+    v(rump,front_thigh,back_thigh)
+}
+
+// Where two of those muscles meet under the skin, 0 to 1.
+fn dog_groove(m: float3) -> f32 {
+    var out: f32 = 0;
+    for pair in [float2 { m.x,m.y },float2 { m.y,m.z },float2 { m.x,m.z }] {
+        let near = 1-fade(max(pair.x,pair.y),0.012,0.045);
+        out = max(out,near*(1-fade(abs(pair.x-pair.y),0.002,0.020)));
+    }
+    out
+}
+
+// Blade, arm and thigh carry separate muscles that taper into tendons
+// above the carpus and the hock. The shafts below keep the thickness of
+// bone, tendon and skin down to the toes.
 fn dog_leg(p: float3, a: const Pattern&, front: bool, web: f32) -> f32 {
     let limb = a.ids.legs[if front { 0 } else { 2 }];
     let hip = a.point[limb.root];
     let knee = a.point[limb.bend];
     let ankle = a.point[limb.ankle];
     let foot = a.point[limb.foot];
-    let radius = if front { 0.053 } else { 0.066 };
     let top = hip-v(0.023,0,0);
-    var d = link(p,top,knee,0.091,radius);
+    var d = link(p,top,knee,0.091,if front { 0.060 } else { 0.066 });
     if front {
-        let blade = dog_muscle(p,top+v(0,0.138,-0.073),knee+v(-0.002,-0.042,0.022),0.087,0.111);
-        let biceps = dog_muscle(p,top+v(0.009,0.037,0.086),knee+v(0,-0.028,0.026),0.071,0.076);
-        d = add(d,add(blade,biceps,0.034),0.028);
+        let m = dog_arm(p,top,knee);
+        d = add(d,dog_seam(dog_seam(m.x,m.y),m.z),0.020);
     } else {
-        let thigh = dog_muscle(p,top+v(-0.024,0.131,-0.09),knee+v(0,-0.029,-0.023),0.097,0.155);
-        let rump = dog_muscle(p,top+v(-0.015,0.09,-0.105),knee+v(0,0.009,-0.161),0.085,0.111);
-        d = add(d,add(thigh,rump,0.034),0.032);
+        let m = dog_thigh(p,top,knee);
+        d = add(d,dog_seam(dog_seam(m.x,m.y),m.z),0.020);
     }
-    let shaft = link(p,knee,ankle,radius*0.88,0.027);
-    let tendon = if front {
-        dog_muscle(p,knee+v(0,0.018,-0.028),lerp(knee,ankle,0.81),0.047,0.048)
+    // Forearm or shank: a belly of muscle high up, tendons lower down.
+    let shaft = link(p,knee,ankle,if front { 0.055 } else { 0.062 },if front { 0.041 } else { 0.038 });
+    if front {
+        let extensor = dog_muscle(p,knee+v(0.006,0.035,0.020),lerp(knee,ankle,0.80)+v(0.004,0,0.012),0.052,0.054);
+        let flexor = dog_muscle(p,knee+v(0.000,0.030,-0.016),lerp(knee,ankle,0.84)+v(0,0,0.002),0.049,0.046);
+        d = add(d,add(shaft,dog_seam(extensor,flexor),0.016),0.022);
     } else {
-        dog_muscle(p,knee+v(0,0.047,-0.067),ankle+v(0,0.044,-0.015),0.051,0.069)
-    };
-    d = add(d,add(shaft,tendon,0.019),0.022);
-    let spur = if front { 0.013 } else { 0.038 };
-    let heel = oval(p-ankle+v(0,-0.009,spur*0.5),v(0.038,0.047,0.038+0.54*spur));
-    let joint = add(heel,link(p,ankle,foot,0.028,0.034),0.016);
-    d = add(d,joint,0.017);
-    if p.y < 0.24 { d = add(d,dog_paw(p-foot,web),0.012); }
+        let calf = dog_muscle(p,knee+v(0.002,0.050,-0.085),lerp(knee,ankle,0.72)+v(0,0.030,-0.030),0.060,0.078);
+        let shin = dog_muscle(p,knee+v(0.004,-0.020,-0.012),lerp(knee,ankle,0.74)+v(0.002,0,0.010),0.050,0.052);
+        let cord = link(p,lerp(knee,ankle,0.50)+v(0,0.022,-0.038),ankle+v(0,0.026,-0.036),0.028,0.025);
+        d = add(d,add(add(shaft,dog_seam(calf,shin),0.016),cord,0.020),0.022);
+    }
+    let spur = if front { 0.012 } else { 0.040 };
+    let heel = oval(p-ankle+v(0,-0.006,spur*0.5),v(0.047,0.058,0.046+0.50*spur));
+    let joint = add(heel,link(p,ankle,foot,if front { 0.044 } else { 0.041 },0.045),0.030);
+    d = add(d,joint,0.034);
+    if p.y < 0.26 { d = add(d,dog_paw(p-foot,web),0.020); }
     d
 }
 
@@ -131,21 +166,28 @@ fn dog_coat(pos: float3, a: const Pattern&) -> float3 {
     c = lerp(c,dog_seal,0.194*ankle);
     let belly = fade(0.865-p.y-0.103*trig::sin(p.z*4)-p.x*0.82,0.002,0.077);
     c = lerp(c,v(0.68,0.414,0.216),belly*fade(p.z,-0.55,-0.33)*fade(p.y,0.23,0.48));
+    // Short hair shows the seams between the muscles.
+    if p.y > 0.5 && p.x > 0.12 {
+        let limb = a.ids.legs[if p.z > 0 { 0 } else { 2 }];
+        let top = a.point[limb.root]-v(0.023,0,0);
+        let m = if p.z > 0 { dog_arm(p,top,a.point[limb.bend]) } else { dog_thigh(p,top,a.point[limb.bend]) };
+        c *= 1-0.42*dog_groove(m);
+    }
     let bib = fade(p.z-1.16*(p.y-0.84)+grain,0.467,0.508)*(1-fade(p.x,0.061,0.124));
     c = lerp(c,dog_pale,bib*fade(p.y,0.59,0.73));
-    let sock = if p.z > 0 { 0.194+pos.x*0.28 } else { 0.158-pos.x*0.25 };
-    c = lerp(c,dog_pale,1-fade(p.y+grain,sock-0.012,sock+0.012));
+    // Paler towards the toes, without a hard edge.
+    c = lerp(c,v(0.62,0.40,0.235),0.75*(1-fade(p.y+grain,0.05,0.30)));
     if p.y < 0.1 {
         let foot = a.ids.legs[if p.z > 0 { 0 } else { 2 }].foot;
         let toe = p-a.point[foot];
         var claw: f32 = 0;
         for tip in dog_toes {
-            let nail = link(toe,v(tip.x*1.04,-0.053,tip.z+0.034),v(tip.x*1.1,-0.066,tip.z+0.052),0.009,0.006);
+            let nail = link(toe,v(tip.x*1.07,-0.044,tip.z+0.034),v(tip.x*1.13,-0.062,tip.z+0.058),0.010,0.007);
             claw = max(claw,1-fade(nail,0,0.003));
         }
-        let split = 1-fade(min(abs(toe.x),abs(abs(toe.x)-0.034)),0.001,0.007);
+        let split = 1-fade(min(abs(toe.x),abs(abs(toe.x)-0.036)),0.001,0.007);
         let paw_pad = 1-fade(p.y,0.003,0.013);
-        let toe_shade = max(0.9*claw,0.3*split*fade(toe.z,0.044,0.074));
+        let toe_shade = max(0.9*claw,0.42*split*fade(toe.z,0.060,0.100));
         c = lerp(c,dog_seal,max(toe_shade,0.67*paw_pad));
     }
     if p.z < -0.72 {
@@ -204,19 +246,13 @@ fn dog_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
         let breast = (1-fade(abs(q.x),0.0,0.125))*fade(q.z,0.03,0.18)*fade(q.y,0.3,0.62);
         fit.positions.push(pos+v(0,max(0.0,0.868-q.y)*shape.fore.height*breast,0));
     }
-    let problem = weights::quadruped(binding,actor,ids,shape,fit,weights::Settings {},[],[],0.318,37,true);
+    let problem = weights::quadruped(binding,actor,ids,shape,fit,weights::Settings {},[],[],0.36,45,true);
     if problem != "" { fail(problem); }
     assert(binding.unmapped == 0);
-    // Give skin at the wrist and the hock some thickness in a deep fold.
     // Ease a little length into the forearm between the foot and elbow.
     for &p,i in m.positions {
         let q = (p-shape.origin)/shape.fore.height;
-        let front = q.z > 0;
-        if !front { dog_follow(binding.weights[i],ids,0.82); }
-        let ankle = a.point[ids.legs[if front { 0 } else { 2 }].ankle].y;
-        let limb = fade(q.y,0.062,0.141)*(1-fade(q.y,0.326,0.454));
-        let padding = (if front { 0.0083 } else { 0.0058 })*fade(abs(q.y-ankle),0.002,0.064);
-        p += m.normals[i]*limb*padding*shape.fore.height;
+        if q.z <= 0 { dog_follow(binding.weights[i],ids,0.82); }
         let foreleg = fade(q.z,0.04,0.24)*(1-fade(q.z,0.586,0.76));
         let arm = fade(q.y,0.093,0.358)*(1-fade(q.y,0.81,1.14));
         p.y += 0.022*(2*fade(q.y,0.307,0.90)-1)*foreleg*arm*shape.fore.height;

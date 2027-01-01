@@ -10,7 +10,7 @@ nearest skeleton and changing its measurements.
 
 | Dog | Cat | Horse |
 | --- | --- | --- |
-| [![A fawn greyhound with white paws and a narrow blaze](gallery/footfall-dog.png)](gallery/footfall-dog.png) | [![A brown and white tabby walking with its striped tail raised](gallery/footfall-cat.png)](gallery/footfall-cat.png) | [![A bay horse with a white blaze and black mane](gallery/footfall-horse.png)](gallery/footfall-horse.png) |
+| [![A fawn greyhound with strong thighs and a narrow blaze](gallery/footfall-dog.png)](gallery/footfall-dog.png) | [![A brown and white tabby walking with its striped tail raised](gallery/footfall-cat.png)](gallery/footfall-cat.png) | [![A bay horse with a white blaze and black mane](gallery/footfall-horse.png)](gallery/footfall-horse.png) |
 | 0.55 m at the shoulder pivot | 0.25 m at the shoulder pivot | 1.40 m at the shoulder pivot |
 | `--set animal=0` | `--set animal=1` | `--set animal=2` |
 
@@ -216,7 +216,8 @@ soles flat, and paints the coat at the vertices. A different animal can
 keep the controller and replace the surface and head attachments.
 
 - The [greyhound](../studies/footfall_dog.goose) has a deep rib cage,
-  tucked flank, long forearms and rose ears. Its hind paws pass outside
+  tucked flank, rose ears and separate muscles over the shoulder and
+  thigh, with darker hair in the grooves between them. Its hind paws pass outside
   the front paws during the gather.
 - The [tabby](../studies/footfall_cat.goose) has a shorter muzzle, whisker
   pads and a long curved tail. Measure along the curve to spread a bend
@@ -227,7 +228,8 @@ keep the controller and replace the surface and head attachments.
 
 Look at the feet up close before accepting a body. Four toes with
 grooves between them read as a paw. A smooth block on a tall ankle reads
-as a hoof, even when every joint is right. The grooves are narrower than
+as a hoof, even when every joint is right. So do toes that stay square to
+the leg in the air, and a white sock on a thin shaft. The grooves are narrower than
 a cell of the sculpting grid, so `carve_paws` starts from a closed mitten,
 adds detail below the ankle and settles it on the separate toes. The
 shapes follow photographs of [a standing cat](https://www.flickr.com/photos/60858939@N00/540004427),

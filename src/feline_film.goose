@@ -85,6 +85,7 @@ fn read_stride(w: Walk&, shape: const quad::Shape&, path: const u8[:]) -> const 
         for x,i in t[0] { w.stiff = max(w.stiff,min(166,183-abs(x-t[1][i]))); }
     }
     if !quad::feline(shape) {
+        if !shape.hoof { w.bones.curl = 0.85; }
         manner(shape,w);
         w.stiff = 162;
         if shape.hoof { w.toes = float2 { 0.05,0.05 }*h; }

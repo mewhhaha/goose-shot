@@ -245,7 +245,7 @@ HINTS = {
     "body::pose": "Pose a walking biped at any second. The feet land on the heel and leave from the ball.",
     "stance::bind": "Find a skeleton inside a standing person or four-legged animal and skin every surface of the scene to it.",
     "stance::plan": "Choose a walk, trot or gallop that a bound model's legs can reach.",
-    "feline::build": "Add muscles, ribs and a belly to a cat's 25 bones. Call it before any other cat move.",
+    "feline::build": "Add muscles, ribs and a belly to the 25 bones of a cat, dog or horse. Call it before any move.",
     "feline::stroll": "Work out a looping walk, trot or run for a cat, dog or horse from steps such as feline::walk, canine::trot or equine::gallop.",
     "feline::read_stride": "Steps of a real animal from a stride.json that ./goose-shot footage traced from a film. Pass them to feline::stroll.",
     "feline::paced": "Steps for a shape from measured bone angles, with stride and height fitted to its legs.",

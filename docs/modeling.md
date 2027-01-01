@@ -165,7 +165,8 @@ print(report.vertices, " vertices, ", report.triangles, " triangles");
   `sdf::shell(distance, thickness)` builds a shell centered on the surface.
 - `sdf::surface` uses surface nets. It samples eight-cell tiles near the
   surface, places one vertex per mixed-sign cell and joins them across
-  sign-changing edges. Temporary storage uses two layers of cell indices
+  sign-changing edges. Where two sheets pass through one cell, each gets
+  its own vertex. Temporary storage uses two layers of cell indices
   and pairs of sample planes for active tiles. The returned report contains
   `tiles`, `active_tiles`, `samples`, `vertices` and `triangles`.
 - For independent axis counts, replace `96` with

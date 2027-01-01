@@ -61,6 +61,14 @@ fn main() {
         let pace = sqrt(dog.fore.height/0.57);
         check(dog,canine::walk(dog),"a walking dog",float2 { 0.5*pace,1.7*pace });
         check(dog,canine::trot(dog),"a trotting dog",float2 { 1.3*pace,3.2*pace });
+        // Toes lie flat under the weight and hang along the leg in the air.
+        let slack = canine::trot(dog);
+        var held = canine::trot(dog);
+        held.bones.curl = 0;
+        for fore in [true,false] {
+            assert(feline::bend_at(slack,fore,0.05).pitch < 0.1);
+            assert(feline::bend_at(slack,fore,0.65).pitch > feline::bend_at(held,fore,0.65).pitch+0.5);
+        }
         check(dog,canine::gallop(dog),"a galloping dog",float2 { 3.2*pace,8*pace });
     }
     let horse = quad::horse();

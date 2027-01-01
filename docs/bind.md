@@ -16,8 +16,8 @@ Binding takes about two seconds and the proof another ten. The new GLB keeps
 the materials and textures and adds a named skeleton with skin weights.
 A dog or horse gets the clips `Walk`, `Trot` and `Gallop`, with legs that
 move [as measured on real ones](gaits.md). A cat gets `Walk`, `Trot`, `Run`
-and a `Leap` onto a shelf, with [muscles, breath and weight](feline.md) in
-the motion. Each animal loop holds two strides. A person gets `Walk`, one
+and a `Leap` onto a shelf. All of them get [muscles, breath and
+weight](feline.md) in the motion, as 12 extra joints. Each animal loop holds two strides. A person gets `Walk`, one
 stride that loops.
 
 ## Prepare the model

@@ -76,6 +76,7 @@ def main(tmp):
     gaits = run("bind", horse, "--like", "horse", "--out", filmed, "--stride", f"{trot}/stride.json")
     assert gaits["kind"] == "horse" and [clip["name"] for clip in gaits["clips"]] == ["Walk", "Trot", "Gallop", "Filmed Trot"]
     assert gaits["clips"][0]["speed"] < gaits["clips"][1]["speed"] < gaits["clips"][2]["speed"]
+    assert {"HaunchL", "ArmR", "Belly"} <= set(gaits["joints"]) and len(gaits["joints"]) == 37
     assert all("--max-slide" in clip["check"] for clip in gaits["clips"])
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(review, enumerate(gaits["clips"])))

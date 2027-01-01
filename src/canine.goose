@@ -35,6 +35,9 @@ const RUN_HIPS: f32[20] = [-0.091,-0.098,-0.102,-0.091,-0.064,-0.030,0.006,0.038
 const RUN_SHOULDERS: f32[20] = [0.028,0.038,0.048,0.055,0.059,0.058,0.050,0.034,0.012,-0.014,-0.038,-0.054,-0.065,-0.071,-0.068,-0.053,-0.032,-0.012,0.004,0.017];
 const RUN_BOW: f32[20] = [14,12,9,6,4,2,0,-1,-2,-2,-1,0,2,5,8,12,16,18,18,16];
 
+// In the air the toes hang 50 degrees under an upright metatarsus.
+const TOES: f32 = 0.85;
+
 // Seconds of a stride. The retrievers stood 57 cm at the withers, and
 // longer legs swing slower.
 fn pace(shape: const quad::Shape&, seconds: f32) -> f32 { seconds*sqrt(shape.fore.height/0.57) }
@@ -42,12 +45,14 @@ fn pace(shape: const quad::Shape&, seconds: f32) -> f32 { seconds*sqrt(shape.for
 // Each hind paw lands 14% of a stride before the forepaw on its side.
 fn walk(shape: const quad::Shape&) -> feline::Walk {
     var b = feline::traced(WALK_FORE,WALK_HIND,float2 { 0.594,0.576 },0.7);
+    b.curl = TOES;
     b.roll.y = -0.15;
     feline::paced(shape,b,pace(shape,0.69),[0.14,0.64,0,0.5],float2 { 0.70,0.70 },0.30)
 }
 
 fn trot(shape: const quad::Shape&) -> feline::Walk {
     var b = feline::traced(TROT_FORE,TROT_HIND,float2 { 0.455,0.425 },0.7);
+    b.curl = TOES;
     b.roll.y = -0.15;
     feline::paced(shape,b,pace(shape,0.50),[0.45,0.95,0,0.5],float2 { 0.55,0.55 },0)
 }
@@ -56,11 +61,15 @@ fn trot(shape: const quad::Shape&) -> feline::Walk {
 fn gallop(shape: const quad::Shape&) -> feline::Walk {
     var b = feline::traced(RUN_FORE,RUN_HIND,float2 { 0.243,0.253 },0.7);
     let h = shape.fore.height;
+    b.curl = TOES;
     b.roll = float2 { 0.25,0.25 };
     b.back = true;
     b.bow = feline::even(RUN_BOW[..]);
     b.hips = feline::even(RUN_HIPS[..]);
     b.shoulders = feline::even(RUN_SHOULDERS[..]);
     b.rise = [float2 { h,h };2];
-    feline::paced(shape,b,pace(shape,0.385),[0.61,0.44,0,0.17],float2 { 0.45,0.50 },0)
+    var w = feline::paced(shape,b,pace(shape,0.385),[0.61,0.44,0,0.17],float2 { 0.45,0.50 },0);
+    // The tail streams out behind and its tip turns up.
+    for &x,i in w.tail { x += 0.8*((if i == 3 { 0.12 } else if i == 2 { 0.04 } else { -0.05 })-x); }
+    w
 }

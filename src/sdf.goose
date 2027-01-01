@@ -80,6 +80,65 @@ fn crossing(sum: float3&, count: i64&, a: f32, b: f32, start: float3, direction:
     }
 }
 
+// The twelve edges of a cell as pairs of corners, along X, Y and Z, and the
+// four edges around each of its six faces.
+const EDGES: u8[2][12] = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+const SIDES: u8[4][6] = [[4,6,8,10],[5,7,9,11],[0,2,8,9],[1,3,10,11],[0,1,4,5],[2,3,6,7]];
+
+// Which sheet of the surface crosses each edge of a cell. Two sheets can
+// pass through one cell. Joined in one vertex they would pinch the mesh.
+struct Sheets { edge: u8[12] = [0;12], count: u8 = 0 }
+
+// On a face whose corners alternate, the surface goes around each inside
+// corner. Both cells next to the face see the same corners and agree.
+fn sheets(bits: i64) -> Sheets {
+    var out = Sheets {};
+    var open: bool[12] = [false;12];
+    for e,i in EDGES { open[i] = ((bits >> e[0])&1) != ((bits >> e[1])&1); out.edge[i] = i as u8; }
+    for side in SIDES {
+        var crossed = 0;
+        for i in side { if open[i] { crossed += 1; } }
+        for i in side { for j in side {
+            if i >= j || !open[i] || !open[j] { continue; }
+            var joined = crossed == 2;
+            if crossed == 4 {
+                for a in EDGES[i] { for b in EDGES[j] { if a == b && ((bits >> a)&1) != 0 { joined = true; } } }
+            }
+            if !joined { continue; }
+            let from = max(out.edge[i],out.edge[j]);
+            let to = min(out.edge[i],out.edge[j]);
+            for &x in out.edge { if x == from { x = to; } }
+        } }
+    }
+    // Number the sheets from zero.
+    var label: u8[12] = [255;12];
+    for &x,i in out.edge {
+        if !open[i] { x = 0; continue; }
+        if label[x] == 255 { label[x] = out.count; out.count += 1; }
+        x = label[x];
+    }
+    out
+}
+
+// The mean crossing of one sheet.
+fn sheet_vertex(d: f32[8], split: const Sheets&, n: u8) -> float3 {
+    var sum = float3_0;
+    var count = 0;
+    for e,i in EDGES {
+        if split.edge[i] != n { continue; }
+        let a: i64 = e[0];
+        let axis = if i < 4 { v(1,0,0) } else if i < 8 { v(0,1,0) } else { v(0,0,1) };
+        crossing(sum,count,d[e[0]],d[e[1]],v(a&1,(a >> 1)&1,a >> 2),axis);
+    }
+    let p = sum/count;
+    v(clamp(p.x,0.0001,0.9999),clamp(p.y,0.0001,0.9999),clamp(p.z,0.0001,0.9999))
+}
+
+// A cell's first vertex and the signs of its corners.
+struct Spot { first: i32 = 0, bits: u8 = 0 }
+
+fn through(table: const Sheets[256]&, s: Spot, edge: i64) -> i32 { s.first+table[s.bits].edge[edge] }
+
 // Average crossing points on the twelve edges of a mixed-sign cell.
 // Corner number is x + 2y + 4z. Keep the vertex slightly inside its cell
 // so an exact grid-corner zero cannot collapse adjacent quads.
@@ -157,6 +216,37 @@ fn cell(m: Mesh&, ids: i32[:], nx: i64, ny: i64, x: i64, y: i64, z: i64,
     }
 }
 
+// The same with a vertex for each sheet, so that two sheets in one cell
+// stay apart. A sheet that folds back through a face can still pinch.
+fn sheet_cell(m: Mesh&, ids: Spot[:], table: const Sheets[256]&, nx: i64, ny: i64, x: i64, y: i64, z: i64,
+        lo: float3, step: float3, d: f32[8]) {
+    let inside = d[0] < 0.0;
+    var bits = 0;
+    for value,i in d { if value < 0.0 { bits |= 1 << i; } }
+    let me = Spot { m.positions.len as i32,bits as u8 };
+    let count = table[bits].count;
+    for n in count {
+        let p = if count == 1 { vertex(d) } else { sheet_vertex(d,table[bits],n) };
+        let coord = v(x, y, z) + p;
+        let uv = float2 { coord.x / nx, coord.y / ny };
+        mesh_vertex(m, lo + coord * step, normal(d, p, step), uv);
+    }
+
+    let layer = nx * ny;
+    let here = (z & 1) * layer + y * nx + x;
+    let prev = ((z + 1) & 1) * layer + y * nx + x;
+    ids[here] = me;
+    if y > 0 && z > 0 && crosses(d[0], d[1]) {
+        quad(m, through(table,me,0), through(table,ids[here - nx],1), through(table,ids[prev - nx],3), through(table,ids[prev],2), inside);
+    }
+    if z > 0 && x > 0 && crosses(d[0], d[2]) {
+        quad(m, through(table,me,4), through(table,ids[prev],6), through(table,ids[prev - 1],7), through(table,ids[here - 1],5), inside);
+    }
+    if x > 0 && y > 0 && crosses(d[0], d[4]) {
+        quad(m, through(table,me,8), through(table,ids[here - 1],9), through(table,ids[here - nx - 1],11), through(table,ids[here - nx],10), inside);
+    }
+}
+
 // Stream slabs in ascending Z. Within a slab, tiles are ordered by Y and X,
 // so all four cells around a crossing have been visited when we emit its quad.
 fn surface<F>(m: Mesh&, lo: float3, hi: float3, grid: Grid) -> Stats {
@@ -169,8 +259,10 @@ fn surface<F>(m: Mesh&, lo: float3, hi: float3, grid: Grid) -> Stats {
     if !mesh_positive(step.x) || !mesh_positive(step.y) || !mesh_positive(step.z) { return stats; }
     let first = m.positions.len;
     let start_faces = m.faces.len;
-    var ids: i32[>..] = [];
-    ids.resize(2 * nx * ny, 0);
+    var ids: Spot[>..] = [];
+    ids.resize(2 * nx * ny, Spot {});
+    var table: Sheets[256] = [Sheets {};256];
+    for &row,bits in table { row = sheets(bits); }
     var tiles: Tile[>..] = [];
     for kz in 0..((nz + 7) / 8) {
         let z0 = 8 * kz;
@@ -233,7 +325,7 @@ fn surface<F>(m: Mesh&, lo: float3, hi: float3, grid: Grid) -> Stats {
                         let b = top + j * 9 + i;
                         let d = [s[a], s[a + 1], s[a + 9], s[a + 10],
                                  s[b], s[b + 1], s[b + 9], s[b + 10]];
-                        cell(m, ids, nx, ny, tile.x + i, tile.y + j, z - 1, lo, step, d);
+                        sheet_cell(m, ids, table, nx, ny, tile.x + i, tile.y + j, z - 1, lo, step, d);
                     }
                 }
             }

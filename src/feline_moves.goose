@@ -197,8 +197,6 @@ fn mark_steps(actor: rig::Skeleton&, shape: const quad::Shape&, w: const Walk&, 
     out
 }
 
-fn ease01(x: f32) -> f32 { let t = clamp(x,0,1); t*t*(3-2*t) }
-
 // Share of the swing in which a paw leaves its print, or finds the next.
 const EASE: f32 = 0.5;
 
@@ -237,7 +235,7 @@ fn place_paws(s: Stance&, actor: const rig::Skeleton&, shape: const quad::Shape&
             // A forefoot in the air that is lower than the bones hang it takes
             // the last one along, so that the elbow keeps its bend.
             let u = (phase-duty)/(1-duty);
-            let lag = max(hung_paw(actor,shape,w,i,phase,travel).y-p.at.y,0)/leg.distal*ease01(min(u,1-u)/0.15);
+            let lag = max(hung_paw(actor,shape,w,i,phase,travel).y-p.at.y,0)/leg.distal*soft(min(u,1-u)/0.15);
             let lean = trig::sin(b.bones.z);
             p.tilt += lag*lean/(lean*lean+0.15);
         }
