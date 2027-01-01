@@ -67,7 +67,8 @@ and read the closest working example.
   again without compiling. Set the extremes and contacts first. A sheet
   also adds a look or a gesture to a [gait](../../docs/poses.md#add-a-pose-to-a-gait).
 - After every change run [`motion`](../../docs/motion.md) on the film or
-  GLB. It lists frames that snap, feet that slide and seams in a loop.
+  GLB. It lists frames that snap, feet that slide, animal legs that fold shut
+  or lock straight and seams in a loop.
   Stills cannot show these. Render its key poses with `--atlas`.
 - [Build a biped](../../docs/body.md) from `body::adult(height)` or an
   editable `body::Shape`. Use the IDs returned by `body::build`. Apply

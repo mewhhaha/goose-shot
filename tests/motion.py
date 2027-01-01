@@ -18,7 +18,7 @@ def turn(degrees):
     return math.sin(half), 0, 0, math.cos(half)
 
 
-def write(path, knee, *, root=None, foot=None):
+def write(path, knee, *, root=None, foot=None, names=("Hip", "Knee", "Foot")):
     """Hip, knee and foot in a chain at 30 keys per second. knee gives degrees at each key."""
     data, views, accessors, samplers, channels = bytearray(), [], [], [], []
 
@@ -37,9 +37,9 @@ def write(path, knee, *, root=None, foot=None):
             samplers.append({"input": clock, "output": add(rows, kind)})
             channels.append({"sampler": len(samplers)-1, "target": {"node": node, "path": name}})
     doc = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
-           "nodes": [{"name": "Hip", "translation": [0, 1, 0], "children": [1]},
-                     {"name": "Knee", "translation": [0, -.5, 0], "children": [2]},
-                     {"name": "Foot", "translation": [0, -.5, 0]}],
+           "nodes": [{"name": names[0], "translation": [0, 1, 0], "children": [1]},
+                     {"name": names[1], "translation": [0, -.5, 0], "children": [2]},
+                     {"name": names[2], "translation": [0, -.5, 0]}],
            "buffers": [{"byteLength": len(data)}], "bufferViews": views, "accessors": accessors,
            "animations": [{"samplers": samplers, "channels": channels}]}
     text = json.dumps(doc).encode()
@@ -102,6 +102,19 @@ def synthetic(tmp):
     report = motion(clip, "--planted", "Foot", status=3)
     assert kinds(report) == [("slide", "Foot", KEYS-1)] and abs(report["findings"][0]["metres"]-.06) < 1e-4
     assert motion(clip, "--planted", "Foot", "--max-slide", ".07")["status"] == "pass"
+
+    # A stifle folds and opens like a cat's, then locks straight and folds shut.
+    leg = tmp / "leg.glb"
+    def stifle(low, high):
+        write(leg, [180 - (low+high)/2 + (high-low)/2*math.cos(math.tau*i/(KEYS-1)) for i in range(KEYS)],
+              names=("HipL", "StifleL", "HockL"))
+    stifle(55, 150)
+    report = motion(leg)
+    assert report["status"] == "pass" and report["joints"][1]["bend_deg"] == [55, 150]
+    stifle(25, 178)
+    assert sorted(kinds(motion(leg, status=3))) == [("bend", "StifleL", 0), ("bend", "StifleL", 15)]
+    assert motion(leg, "--bend", "20", "180")["status"] == "pass"
+    motion(leg, "--bend", "90", "20", status=2)
 
     assert "Joints: Hip Knee Foot" in motion(clip, "--planted", "Toe", status=2)["message"]
     assert "0-30" in motion(clip, "--planted", "Foot:0-99", status=2)["message"]

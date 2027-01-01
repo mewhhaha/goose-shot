@@ -1,4 +1,4 @@
-"""Review an animation: single-frame jumps and flashes, sliding feet, loop seams, holds and key poses."""
+"""Review an animation: single-frame jumps and flashes, sliding feet, impossible bends, loop seams, holds and key poses."""
 
 from array import array
 from bisect import bisect_right
@@ -17,6 +17,9 @@ from review_image import Parser, command, require
 SHOT = Path(__file__).resolve().parents[1] / "goose-shot"
 IDENTITY = {"translation": (0.0, 0.0, 0.0), "rotation": (0.0, 0.0, 0.0, 1.0), "scale": (1.0, 1.0, 1.0)}
 PLANTED = re.compile(r"(.+?)(?::(\d+)-(\d+))?")
+# Flesh stops the elbow and the stifle of a cat, dog or horse before they
+# fold shut, and neither locks straight. Real cats use 54 to 151 degrees.
+LEGS = ("Shoulder", "Elbow", "Carpus"), ("Hip", "Stifle", "Hock")
 
 
 def read_glb(path):
@@ -218,6 +221,22 @@ def key_poses(energy, count):
     return sorted({0, last, *(i + (energy[i] < energy[i-1]) for i in chosen)})
 
 
+def bends(clip):
+    """The angle inside each elbow and stifle of a four-legged animal, at every key."""
+    names = {clip.name[i]: i for i in clip.joints}
+    for leg in LEGS:
+        for side in "LR":
+            limb = [names.get(part + side) for part in leg]
+            if None in limb:
+                continue
+            angles = []
+            for root, bend, end in zip(*(clip.world[i] for i in limb)):
+                a, b = ([x-y for x, y in zip(p[0], bend[0])] for p in (root, end))
+                spread = math.hypot(*a) * math.hypot(*b)
+                angles.append(math.degrees(math.acos(max(-1, min(1, sum(x*y for x, y in zip(a, b))/spread)))) if spread else 90)
+            yield limb[1], angles
+
+
 def review(clip, args):
     times, joints = clip.times, clip.joints
     last = len(times) - 1
@@ -247,6 +266,15 @@ def review(clip, args):
                      "low": round(min(w[0][1] for w in world), 4), "high": round(max(w[0][1] for w in world), 4),
                      "turn_deg": round(max(angle(local[0][1], p[1]) for p in local), 1),
                      "peak_deg_per_s": round(turns[quickest]*rate, 1), "peak_frame": frame(quickest+1)})
+
+    least, most = args.bend
+    for i, angles in bends(clip):
+        row = next(r for r in rows if r["joint"] == clip.name[i])
+        row["bend_deg"] = [round(min(angles), 1), round(max(angles), 1)]
+        for worst, wrong in ((min(angles), min(angles) < least), (max(angles), max(angles) > most)):
+            if wrong:
+                findings.append({"kind": "bend", "joint": clip.name[i], "frame": frame(angles.index(worst)),
+                                 "degrees": round(worst, 1)})
 
     for text in args.planted:
         name, start, end = PLANTED.fullmatch(text).groups()
@@ -313,12 +341,15 @@ def motion(argv=None):
     parser.add_argument("--max-slide", type=float, default=.005, metavar="METRES")
     parser.add_argument("--max-jump", type=float, default=6, metavar="DEGREES",
                         help="smallest single-frame turn to report when it stands out from its neighbours")
+    parser.add_argument("--bend", type=float, nargs=2, default=(30, 170), metavar=("LEAST", "MOST"),
+                        help="degrees inside an animal's elbow or stifle, folded and straight")
     parser.add_argument("--loop", action="store_true", help="the last frame must lead into the first")
     parser.add_argument("--poses", type=int, default=8, help="key poses to pick for the contact sheet")
     parser.add_argument("--atlas", type=Path, metavar="PNG", help="render the key poses of a film")
     args = parser.parse_args(argv)
     require(2 <= args.poses <= 24, "choose 2 to 24 key poses")
     require(args.max_slide >= 0 and args.max_jump > 0, "limits must be positive")
+    require(0 <= args.bend[0] < args.bend[1] <= 180, "expected --bend LEAST MOST within 0 to 180")
     require(all(PLANTED.fullmatch(p) for p in args.planted), "expected --planted JOINT or JOINT:A-B")
     settings = [part for item in args.set for part in ("--set", item)]
     args.fps = 0

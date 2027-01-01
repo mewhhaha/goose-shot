@@ -87,7 +87,7 @@ RECIPES = [
            "Edit examples/rig/mannequin.json in the project and rerun without compiling. Errors name the pose and joint. "
            "Repeat the last command with --planted FootL for the whole clip. The jump should fail it with exit 3.",
            ["docs/poses.md", "docs/motion.md", "examples/rig/mannequin.goose", "examples/rig/playbow.goose"]),
-    recipe("review-motion", "Find jumps, sliding feet and loop seams in an animation",
+    recipe("review-motion", "Find jumps, sliding feet, wrong leg bends and loop seams in an animation",
            "motion animation jerky snap pop jitter foot slide loop seam hold key poses glb clip review", [
                "new films/bow.goose rig/playbow --with-assets",
                "films/bow.goose --set stage=0 --export-animation build/bow.glb",

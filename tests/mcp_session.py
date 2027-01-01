@@ -186,6 +186,8 @@ def workflow(tmp):
         assert bound["kind"] == "cat" and [clip["name"] for clip in bound["clips"]] == ["Walk", "Trot", "Leap"]
         assert abs(bound["clips"][2]["shelf"] - 0.5) < 1e-5
         assert c.call("motion", clip="out/walk.glb", animation=1, loop=True)["status"] == "pass"
+        strict = c.call("motion", clip="out/walk.glb", animation=1, bend=[90, 120])
+        assert {f["kind"] for f in strict["findings"]} == {"bend"}
         c.call("bind", model="out/cat.glb", output="out/walk.glb", error=True)
         c.call("bind", model="out/cat.glb", output="out/side.glb", turn=90, error=True)
         c.call("carve", drawings=["cat.png"], prompt="a fox", output="out/fox.glb", error=True)

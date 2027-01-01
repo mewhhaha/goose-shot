@@ -85,7 +85,8 @@ does not establish that the consumer supports every extension.
   `shelf` sets how many metres a cat leaps up. Review
   each clip with `shot_motion` and its number in `animation`.
 - Use `shot_motion` to [review an animation](motion.md) in a film or an
-  exported GLB. It finds jumps, sliding feet and loop seams. With a film
+  exported GLB. It finds jumps, sliding feet, impossible
+  bends in animal legs and loop seams. With a film
   it can also save a sheet of the key poses.
 - Inspect `shot_contacts` for [world-space contact windows](qa.md#check-a-planted-pose-in-world-space).
   `shot_compare`, `shot_direction` and `shot_match` check two images, measure

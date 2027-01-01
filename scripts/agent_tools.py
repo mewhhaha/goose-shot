@@ -279,6 +279,8 @@ class Project:
             if args.get("loop"):
                 cmd.append("--loop")
             cmd.extend(options(args, "max_jump", "max_slide"))
+            if "bend" in args:
+                cmd.extend(["--bend", *map(str, args["bend"])])
             if "output" in args:
                 cmd.extend(["--atlas", path_for(args["output"], [".png"], new=True)])
             return json.loads(self.run(*cmd, accept=(0, 3)))
