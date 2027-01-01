@@ -1,7 +1,7 @@
 [
   {
     "animal": "dog",
-    "withers_m": 0.551859,
+    "withers_m": 0.552199,
     "lead_left": false,
     "period_frames": 18,
     "feet": {
@@ -92,72 +92,72 @@
         "key": 5,
         "field": "paw_drop",
         "source_h": 0.3203,
-        "skin_h": 0.3017,
-        "delta_h": -0.0186
+        "skin_h": 0.3114,
+        "delta_h": -0.0089
       },
       {
         "source_frame": 168,
         "key": 7,
         "field": "paw_drop",
         "source_h": 0.2092,
-        "skin_h": 0.1949,
-        "delta_h": -0.0143
+        "skin_h": 0.2007,
+        "delta_h": -0.0085
       },
       {
         "source_frame": 168,
         "key": 7,
         "field": "span",
         "source_h": 2.96,
-        "skin_h": 2.9211,
-        "delta_h": -0.0389
+        "skin_h": 2.9247,
+        "delta_h": -0.0353
       },
       {
         "source_frame": 176,
         "key": 9,
         "field": "arch",
         "source_h": -0.018,
-        "skin_h": -0.0059,
-        "delta_h": 0.0121
+        "skin_h": 0.004,
+        "delta_h": 0.022
       },
       {
         "source_frame": 209,
         "key": 16,
         "field": "arch",
         "source_h": 0.08,
-        "skin_h": 0.1029,
-        "delta_h": 0.0229
+        "skin_h": 0.1109,
+        "delta_h": 0.0309
       },
       {
         "source_frame": 209,
         "key": 16,
         "field": "crossover",
         "source_h": 1.12,
-        "skin_h": 1.1585,
-        "delta_h": 0.0385
+        "skin_h": 1.1656,
+        "delta_h": 0.0456
       },
       {
         "source_frame": 214,
         "key": 17,
         "field": "crossover",
         "source_h": 0.82,
-        "skin_h": 0.8817,
-        "delta_h": 0.0617
+        "skin_h": 0.891,
+        "delta_h": 0.071
       },
       {
         "source_frame": 209,
         "key": 16,
         "field": "tail_lift",
         "source_h": 0.3333,
-        "skin_h": 0.3357,
-        "delta_h": 0.0024
+        "skin_h": 0.3364,
+        "delta_h": 0.0031
       },
       {
         "source_frame": 245,
         "key": 6,
         "field": "tail_lift",
         "source_h": -0.5523,
-        "skin_h": -0.4382,
-        "delta_h": 0.1141
+        "skin_h": -0.4388,
+        "delta_h": 0.1135
       }
     ],
     "source_origin": 217,
@@ -281,8 +281,8 @@
         "key": 0,
         "field": "span",
         "source_h": 0.2477,
-        "skin_h": 0.2735,
-        "delta_h": 0.0258
+        "skin_h": 0.2824,
+        "delta_h": 0.0347
       },
       {
         "source_frame": 115,
@@ -313,8 +313,8 @@
         "key": 9,
         "field": "span",
         "source_h": 2.578,
-        "skin_h": 2.2651,
-        "delta_h": -0.3129
+        "skin_h": 2.2749,
+        "delta_h": -0.3031
       },
       {
         "source_frame": 148,
@@ -462,8 +462,8 @@
         "key": 11,
         "field": "span",
         "source_h": 2.2,
-        "skin_h": 2.1825,
-        "delta_h": -0.0175
+        "skin_h": 2.1846,
+        "delta_h": -0.0154
       },
       {
         "source_frame": 0,

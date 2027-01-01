@@ -65,10 +65,12 @@ fn check_animals() {
         say(err);
         var coat = Mesh {};
         var binding = weights::Binding {};
-        footfall::sculpt(coat,binding,truth,shape,ids,kind);
         let still = footfall::Take { gait::Report {},gait::Reaction {} };
         var s = Scene {};
-        footfall::show(s,coat,binding,truth,shape);
+        // Use the exported surface, including coincident points on UV seams.
+        var pixels: float3[>..] = [];
+        let image = footfall::prepare(s,coat,binding,pixels,truth,shape,ids,kind);
+        footfall::show(s,coat,binding,truth,shape,image);
         footfall::portrait(s,kind,ids,shape.fore.height,0,still);
         // Drop the old joints. Turn the animal, then let the
         // tool turn it back.

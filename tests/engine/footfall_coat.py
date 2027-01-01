@@ -83,7 +83,9 @@ def check(path, substeps):
     scene.render.fps_base = 1
     if not path.is_file():
         raise ValueError("clip does not exist")
-    if bpy.ops.import_scene.gltf(filepath=str(path.resolve())) != {"FINISHED"}:
+    # glTF stores one vertex per UV island. Rejoin coincident corners
+    # with matching normals and weights before checking skin continuity.
+    if bpy.ops.import_scene.gltf(filepath=str(path.resolve()), merge_vertices=True) != {"FINISHED"}:
         raise ValueError("could not import clip")
     coat = scene.objects.get("Coat")
     if not coat or coat.type != "MESH":

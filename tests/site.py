@@ -160,6 +160,7 @@ def game_assets(page):
             if project == "cascade":
                 assert archive.read("cascade.glb") == (DOCS / "gallery/cascade.glb").read_bytes()
             if project == "footfall":
+                assert archive.read("meadow.jpg") == Path("examples/game/footfall/meadow.jpg").read_bytes()
                 for name in ("dog", "cat", "horse"):
                     assert archive.read(name + ".glb")[:4] == b"glTF"
                     assert json.loads(archive.read(name + "-gallop.gltf"))["animations"]

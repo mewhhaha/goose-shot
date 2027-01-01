@@ -6,13 +6,13 @@ import .footfall_motion;
 import dictionary;
 import shot from "../src";
 
-struct Pattern {
+struct Anatomy {
     point: float3[25], ids: quad::Ids,
     brush: SweepPoint[17] = [SweepPoint { float3_0,0 };17],
 }
 
-fn pattern(actor: const rig::Skeleton&, shape: quad::Shape, ids: quad::Ids, curl: float3) -> Pattern {
-    var p = Pattern { [float3_0;25],ids };
+fn pattern(actor: const rig::Skeleton&, shape: quad::Shape, ids: quad::Ids, curl: float3) -> Anatomy {
+    var p = Anatomy { [float3_0;25],ids };
     for &joint,i in actor.joints {
         p.point[i] = (joint.world.translation-shape.origin)/shape.fore.height;
     }
@@ -26,7 +26,7 @@ fn pattern(actor: const rig::Skeleton&, shape: quad::Shape, ids: quad::Ids, curl
 // Measure distance along the curved bind tail in fractions of a link.
 // Adjacent sections share the same dividing plane, including inside the
 // curl where a nearest-segment lookup would jump between two links.
-fn brush_station(p: float3, a: const Pattern&) -> f32 {
+fn brush_station(p: float3, a: const Anatomy&) -> f32 {
     var before = dot(p-a.brush[0].center,unit(a.brush[1].center-a.brush[0].center));
     if before < 0 { return 0; }
     for i in 1..17 {
@@ -54,7 +54,7 @@ fn follow_limb(w: rig::Weights&, ids: quad::Ids, bias: f32) {
 // Along a curled tail or the flowing hair behind the hocks, blend
 // between neighbouring links along the curve. This distributes large
 // turns and prevents a nearby leg from tugging on the tip.
-fn follow_brush(binding: weights::Binding&, m: const Mesh&, shape: quad::Shape, a: const Pattern&) {
+fn follow_brush(binding: weights::Binding&, m: const Mesh&, shape: quad::Shape, a: const Anatomy&) {
     let ids = a.ids.tail;
     let settings = weights::Settings {};
     for &w,i in binding.weights {
@@ -104,7 +104,7 @@ fn link(p: float3, a: float3, b: float3, r: f32, end: f32) -> f32 {
 
 fn add(a: f32, b: f32, k: f32) -> f32 { sdf::smooth_union(a,b,k) }
 
-fn brush(p: float3, a: const Pattern&) -> f32 {
+fn brush(p: float3, a: const Anatomy&) -> f32 {
     var d: f32 = 1;
     for i in 16 {
         let hi = a.brush[i+1];
@@ -172,44 +172,13 @@ fn split<Keep>(m: Mesh&) {
     }
 }
 
-// The grooves between toes are narrower than one cell of the sculpting
-// grid and would leave holes in it. Sculpt a closed mitten with this
-// much extra blending first. Then split the feet once and the toes twice,
-// and settle the new points on the surface with separate toes.
-const mitten = 0.028;
-
-fn carve_paws<Field>(m: Mesh&, a: const Pattern&, height: f32, fore_step: f32 = 1) {
-    let toes = a.point[a.ids.legs[0].foot].z+0.04;
-    var sums: float3[>..] = [];
-    for pass in 2 {
-        if pass == 0 { split(m) { p => p.y < height }; }
-        else {
-            split(m) { p =>
-                let foot = a.point[a.ids.legs[if p.z > 0 { 0 } else { 2 }].foot];
-                p.y > 0 && p.y < 0.75*height && p.z > foot.z+0.02
-            };
-        }
-        // Spread the points before each step. They would otherwise pile
-        // up and cross in the corner between a nail and its toe.
-        for step in 3 {
-            neighbours(m,sums);
-            for &p,i in m.positions {
-                if p.y >= height { continue; }
-                let sole = p.y == 0;
-                let grip = 1-fade(p.y,0.75*height,height);
-                p = lerp(p,sums[i],0.45*grip);
-                let e: f32 = 0.0015;
-                let d = Field(p);
-                let n = v(Field(p+v(e,0,0))-Field(p-v(e,0,0)),
-                          Field(p+v(0,e,0))-Field(p-v(0,e,0)),
-                          Field(p+v(0,0,e))-Field(p-v(0,0,e)))/(2*e);
-                // Short steps keep the surface from crossing itself in
-                // the narrow grooves between a greyhound's front nails.
-                let step_size = if p.z > toes { fore_step } else { 1 };
-                p -= n*(step_size*grip*clamp(d,-0.006,0.006)/max(length_sq(n),0.25));
-                if sole || p.y < 0.0025 { p.y = 0; }
-            }
-        }
+// A single sole carries the load across the ball and under the toes.
+// Keep the lower edge round, with a plane of contact in the middle.
+fn finish_paws(m: Mesh&) {
+    split(m) { p => p.y < 0.118 };
+    smooth(m);
+    for &p in m.positions {
+        if p.y < 0.0025 { p.y = 0; }
     }
 }
 

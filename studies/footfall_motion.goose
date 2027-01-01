@@ -31,14 +31,17 @@ fn expression(take: Take&, kind: i64, t: f32) {
         let side: f32 = 1-2*i;
         if kind == DOG {
             let bob = trig::sin(2*angle-0.79+0.31*side);
-            take.ears[i] = mul(roll(side*(0.095+0.087*bob)),pitch(0.124+0.106*bob));
+            let alert = fade(take.report.speed,5.1,0.9);
+            let fold = mul(roll(side*(0.095+0.087*bob)),pitch(0.157+0.127*bob+0.22*alert));
+            take.ears[i] = mul(yaw(-side*(0.032+0.319*alert)),fold);
         } else {
             let cock = 0.083*trig::sin(7*t+side)+0.26*fade(abs(t-1.11),0.29,0);
             take.ears[i] = mul(yaw((0.42+cock)*side),roll(-side*(0.293+0.042*trig::sin(angle))));
         }
     }
     if kind == CAT {
-        let back = pitch(-0.48-0.08*trig::cos(angle-2.7));
+        let wind = fade(take.report.speed,0.57,3.21);
+        let back = pitch(0.055-0.391*wind-0.074*trig::cos(angle-2.7));
         for &ear in take.ears { ear = mul(back,ear); }
     }
     take.fringe = pitch(0.025*trig::sin(2*angle-0.45));

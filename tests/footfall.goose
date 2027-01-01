@@ -14,32 +14,44 @@ fn edge(limits: Limits&, a: float3, b: float3, x: float3, y: float3) {
 
 // A pinned joint can hide a paw balancing on its toes. Measure the
 // planted triangles of the posed coat in units of shoulder height.
-fn loaded_paw(points: const float3[:], faces: const int3[:], ground: float3, h: f32, cat: bool) {
+fn loaded_paw(points: const float3[:], faces: const int3[:], ground: float3, h: f32, cat: bool, fore: bool) {
     var palm: f32 = 0;
-    var toes: f32[4] = [0;4];
+    var zones: f32[4] = [0;4];
+    var supported = [false;5];
     var wrist: f32 = 1;
     let split = if cat { 0.043 } else { 0.026 };
     for f in faces {
         let a = (points[f.x]-ground)/h;
-        if abs(a.x) > 0.10 || a.z < -0.21 || a.z > 0.18 { continue; }
+        if abs(a.x) > 0.10 || a.z < -0.21 || a.z > 0.21 { continue; }
         if a.z < -0.12 { wrist = min(wrist,a.y); }
         let b = (points[f.y]-ground)/h;
         let c = (points[f.z]-ground)/h;
         if max(a.y,max(b.y,c.y)) > 1e-5 { continue; }
         let area = 0.5*abs(cross(b-a,c-a).y);
         let p = (a+b+c)/3;
-        // The cat's two outer toes sit behind the middle pair.
+        // Probe a row all the way across the ball, including between
+        // the toe markings. Pads by themselves can leave a gap here.
+        for &covered,i in supported {
+            let q = v((i-2)*0.014,0,0.065);
+            let u = cross(b-a,q-a).y;
+            let v0 = cross(c-b,q-b).y;
+            let w = cross(a-c,q-c).y;
+            if area > 0 && (min(u,min(v0,w)) >= 0 || max(u,max(v0,w)) <= 0) { covered = true; }
+        }
+        // Split the front of the solid print into four areas. The
+        // outer marks on a cat sit behind the middle pair.
         let outer = abs(p.x) >= split;
         let edge = if !cat { 0.055 } else if outer { 0.042 } else { 0.061 };
         if p.z < edge { palm += area; }
         else {
             let i = (if p.x < 0 { 0 } else { 2 })+(if outer { 1 } else { 0 });
-            toes[i] += area;
+            zones[i] += area;
         }
     }
-    if !cat { assert(wrist < 0.005); }
+    if !cat && fore { assert(wrist < 0.005); }
+    for hit in supported { assert(hit); }
     assert(palm > 0.003);
-    for area in toes { assert(area > 0.0003); }
+    for area in zones { assert(area > 0.0003); }
 }
 
 fn check_pose(limits: Limits&, m: const Mesh&, w: const weights::Binding&,
@@ -95,7 +107,7 @@ fn check_pose(limits: Limits&, m: const Mesh&, w: const weights::Binding&,
     if loaded >= 0 {
         let foot = take.hit.feet[loaded];
         assert(foot.planted);
-        loaded_paw(points,m.faces,foot.ground,h,quad::feline(shape));
+        loaded_paw(points,m.faces,foot.ground,h,quad::feline(shape),loaded < 2);
     }
     if gathering {
         // A side profile hides a toe passing through the other paw or
@@ -173,8 +185,7 @@ fn animal(kind: i64) {
     var fast = Limits {};
     if !shape.hoof {
         let run = gait::gallop(shape);
-        let count = if kind == footfall::CAT { 4 } else { 2 };
-        for i in count {
+        for i in 4 {
             let t = run.period*(run.phases[i]+0.34*run.duty[i]);
             let take = footfall::perform(actor,ids,shape,kind,3,t,gait::Effort {});
             check_pose(fast,mesh,w,actor,shape,ids,take,false,i);

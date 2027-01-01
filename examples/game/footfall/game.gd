@@ -78,20 +78,24 @@ func add_clip(path: String) -> bool:
         return false
     # Goose exports linear vertex paint. The Compatibility renderer shades
     # in sRGB, so only that backend needs a transfer before lighting.
-    # The body, ears, cat face and the horse's mane and tail all use
-    # COLOR_0. Keep solid materials such as the nose and catchlights.
+    # The fur map is sRGB. Multiply it by the soft shadow at each vertex.
+    # Ears and eyes have just vertex paint, so their sampler stays white.
     var shader := Shader.new()
     shader.code = """
         shader_type spatial;
         uniform float roughness;
         uniform vec4 tint : source_color;
+        uniform sampler2D coat_map : source_color, hint_default_white, filter_linear_mipmap_anisotropic;
         void vertex() {
             if (OUTPUT_IS_SRGB) {
                 vec3 c = COLOR.rgb;
                 COLOR.rgb = mix(12.92*c, 1.055*pow(c, vec3(1./2.4))-0.055, step(0.0031308, c));
             }
         }
-        void fragment() { ALBEDO = COLOR.rgb * tint.rgb; ROUGHNESS = roughness; }
+        void fragment() {
+            ALBEDO = texture(coat_map, UV).rgb * COLOR.rgb * tint.rgb;
+            ROUGHNESS = roughness;
+        }
     """
     for node in model.find_children("*", "MeshInstance3D", true, false):
         var part := node as MeshInstance3D
@@ -105,8 +109,10 @@ func add_clip(path: String) -> bool:
             var paint := ShaderMaterial.new()
             paint.shader = shader
             paint.set_shader_parameter("tint", original.albedo_color if original else Color.WHITE)
+            if original and original.albedo_texture:
+                paint.set_shader_parameter("coat_map", original.albedo_texture)
             var finish := original.roughness if original else 0.83
-            paint.set_shader_parameter("roughness", 0.83 if part == coat else finish)
+            paint.set_shader_parameter("roughness", finish)
             part.set_surface_override_material(index, paint)
     add_child(model)
     player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
@@ -207,6 +213,7 @@ func sample_at(seconds: float) -> void:
     var distance := span * h / (2 * tan(deg_to_rad(camera.fov) * 0.5))
     var direction := Vector3(-cos(yaw), 0.10, sin(yaw)).normalized()
     camera.look_at_from_position(aim + direction * distance, aim)
+    meadow.follow(center, yaw)
     meadow.mark(foot_positions(true), contacts)
     controls.update_state(animal, clip >= HEIGHTS.size(), roundi(time * HZ), roundi(durations[clip] * HZ),
                           playing, view, speed, contacts)

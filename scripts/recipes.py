@@ -162,7 +162,7 @@ RECIPES = [
     recipe("animate-quadruped", "Rig a dog, cat or horse and verify its response to a hit",
            "footfall quadruped animal four legged walk trot transition gallop rotary transverse run lead front hind foot placement "
            "feline canine paw profile hooves carpus hock coupling recovery Jockey model automatic skin weights "
-           "paws pad contact follow_foot gait phase timing animation GLB Godot strength impact", [
+           "paws pad contact follow_foot fur coat texture gait phase timing animation GLB Godot strength impact", [
                "catalog quad::build --limit 1 --json",
                "catalog quad::PawProfile --limit 1 --json",
                "catalog weights::quadruped --limit 1 --json",
@@ -183,12 +183,13 @@ RECIPES = [
                "--set impact=0.8 --at f90,f98 --min-move-px 10 --jobs 1",
            ],
            "Open the cat contact sheet, the dog's paw close-up and the four-second left-lead horse gallop. "
-           "In paw.png the wrist settles, then rises while the pads stay down. "
+           "In paw.png watch the wrist settle and rise over a flat paw. The toe lines are painted. "
            "The last command checks the dog's nose. It drops about 11.4 px as the shoulders give.",
            "Keep the camera, animal and times fixed. Repeat the last check with --set impact=0 or "
            "--set strength=1.8. Both controls should move less than 3 px and exit 3.",
            ["docs/footfall.md", "docs/quad.md", "docs/gait.md", "docs/gallop.md",
-            "docs/quad_weights.md", "docs/run_measurements.md", "docs/greyhound.md", "examples/rig/footfall.goose"]),
+            "docs/quad_weights.md", "docs/run_measurements.md", "docs/greyhound.md",
+            "studies/footfall_coat.goose", "examples/rig/footfall.goose"]),
     recipe("walk-model", "Give a carved or scanned model a skeleton and make it walk",
            "rig auto rigging autorig bind skeleton bones skin weights static mesh statue model GLB walk trot gallop "
            "cycle loop person creature animate in place game jump leap shelf run cat muscle breath", [

@@ -410,6 +410,62 @@ fn covered_at(d: const Drawings&, view: const View&, p: float2) -> f32 {
     if sample(d.cover[view.first..view.first+view.width*view.height],view.width,view.height,p.x,p.y) >= 0.5 { 1 } else { 0 }
 }
 
+// Pack the surface into patches and return their shared texel density.
+fn lay_patches(a: Atlas&, m: const Mesh&, size: i64) -> f64 {
+    assign(a,m);
+    var area: f64 = 0;
+    for t in m.faces {
+        let p = m.positions[t.x];
+        area += 0.5*length(cross(m.positions[t.y]-p,m.positions[t.z]-p));
+    }
+    var density: f64 = sqrt(0.85*size*size/area);
+    for attempt in 60 {
+        group(a,m,density);
+        if shelve(a,size) { return density; }
+        var area2: f64 = 0;
+        for &q in a.patches { area2 += (q.size.x+GUTTER)*(q.size.y+GUTTER); }
+        density *= min(0.96,sqrt(0.86*size*size/area2));
+    }
+    0
+}
+
+// UV seams share a position, normal and skin weights. Keep the original
+// vertex index so a rig can copy the same influences across each seam.
+fn paint_patches<PaintPoint>(out: Mesh&, source: i32[>..]&, m: const Mesh&, a: const Atlas&, size: i64, density: f64) {
+    var ids: i32[>..] = [];
+    var stamp: i32[>..] = [];
+    ids.resize(m.positions.len,-1);
+    stamp.resize(m.positions.len,-1);
+    for &patch,k in a.patches {
+        let view = frame(patch.side);
+        let move = double2 { patch.at.x-patch.lo.x,patch.at.y-patch.lo.y };
+        for i in a.order[patch.first..patch.first+patch.count] {
+            let t = m.faces[i];
+            var made: i32[3] = [0;3];
+            for id,j in [t.x,t.y,t.z] {
+                if stamp[id] != k {
+                    stamp[id] = k as i32;
+                    ids[id] = out.positions.len as i32;
+                    let q = flat(view,m.positions[id])*density+move;
+                    source.push(id);
+                    mesh_vertex(out,m.positions[id],m.normals[id],float2 { (q.x/size) as f32,1-((q.y/size) as f32) });
+                }
+                made[j] = ids[id];
+            }
+            out.faces.push(int3 { made[0],made[1],made[2] });
+            let qa = flat(view,m.positions[t.x])*density+move;
+            let qb = flat(view,m.positions[t.y])*density+move;
+            let qc = flat(view,m.positions[t.z])*density+move;
+            fill(qa,qb,qc,size,size) { x,y,u,w =>
+                let o = 1-u-w;
+                let p = m.positions[t.x]*o+m.positions[t.y]*u+m.positions[t.z]*w;
+                let n = unit(m.normals[t.x]*o+m.normals[t.y]*u+m.normals[t.z]*w);
+                PaintPoint(y*size+x,t,p,n,o,u,w);
+            }
+        }
+    }
+}
+
 // Add a textured mesh to the scene. Return its mesh index and material.
 fn build(s: Scene&, d: Drawings&, r: Report&, cfg: Settings = Settings {}, paint: Paint = Paint {}) -> i32, Material, const u8[:] {
     if paint.triangles < 200 || paint.triangles > 500000 { return -1,Material {},"choose 200 to 500,000 triangles"; }
@@ -441,23 +497,9 @@ fn build(s: Scene&, d: Drawings&, r: Report&, cfg: Settings = Settings {}, paint
     recompute_normals(m);
 
     var a = Atlas {};
-    assign(a,m);
     let size = paint.texture;
-    var area: f64 = 0;
-    for t in m.faces {
-        let p = m.positions[t.x];
-        area += 0.5*length(cross(m.positions[t.y]-p,m.positions[t.z]-p));
-    }
-    var density: f64 = sqrt(0.85*size*size/area);
-    var fits = false;
-    for attempt in 60 {
-        group(a,m,density);
-        if shelve(a,size) { fits = true; break; }
-        var area2: f64 = 0;
-        for &q in a.patches { area2 += (q.size.x+GUTTER)*(q.size.y+GUTTER); }
-        density *= min(0.96,sqrt(0.86*size*size/area2));
-    }
-    if !fits { return -1,Material {},"patches do not fit, use a larger texture or fewer triangles"; }
+    let density = lay_patches(a,m,size);
+    if density == 0 { return -1,Material {},"patches do not fit, use a larger texture or fewer triangles"; }
 
     var sight = Sight {};
     look(sight,d,m,cfg.height);
@@ -477,45 +519,18 @@ fn build(s: Scene&, d: Drawings&, r: Report&, cfg: Settings = Settings {}, paint
     pixels.resize(size*size,float3_0);
     mask.resize(size*size,0);
     var out = Mesh {};
-    var ids: i32[>..] = [];
-    var stamp: i32[>..] = [];
-    ids.resize(m.positions.len,-1);
-    stamp.resize(m.positions.len,-1);
+    var source: i32[>..] = [];
     var hidden: i64 = 0;
     var total: i64 = 0;
-    for &patch,k in a.patches {
-        let view = frame(patch.side);
-        let move = double2 { patch.at.x-patch.lo.x,patch.at.y-patch.lo.y };
-        for i in a.order[patch.first..patch.first+patch.count] {
-            let t = m.faces[i];
-            var made: i32[3] = [0;3];
-            for id,j in [t.x,t.y,t.z] {
-                if stamp[id] != k {
-                    stamp[id] = k as i32;
-                    ids[id] = out.positions.len as i32;
-                    let q = flat(view,m.positions[id])*density+move;
-                    mesh_vertex(out,m.positions[id],m.normals[id],float2 { (q.x/size) as f32,1-((q.y/size) as f32) });
-                }
-                made[j] = ids[id];
-            }
-            out.faces.push(int3 { made[0],made[1],made[2] });
-            let qa = flat(view,m.positions[t.x])*density+move;
-            let qb = flat(view,m.positions[t.y])*density+move;
-            let qc = flat(view,m.positions[t.z])*density+move;
-            fill(qa,qb,qc,size,size) { x,y,u,w =>
-                let o = 1-u-w;
-                let p = m.positions[t.x]*o+m.positions[t.y]*u+m.positions[t.z]*w;
-                let n = unit(m.normals[t.x]*o+m.normals[t.y]*u+m.normals[t.z]*w);
-                let q = tint(sight,d,f,p,n);
-                let base = colors[t.x]*o+colors[t.y]*u+colors[t.z]*w;
-                let trust = clamp((q.weight-0.15)/0.2,0.0,1.0);
-                pixels[y*size+x] = base*(1-trust)+q.color*trust;
-                mask[y*size+x] = 1;
-                total++;
-                if q.weight == 0 { hidden++; }
-            }
-        }
-    }
+    paint_patches(out,source,m,a,size,density) { at,t,p,n,o,u,w =>
+        let q = tint(sight,d,f,p,n);
+        let base = colors[t.x]*o+colors[t.y]*u+colors[t.z]*w;
+        let trust = clamp((q.weight-0.15)/0.2,0.0,1.0);
+        pixels[at] = base*(1-trust)+q.color*trust;
+        mask[at] = 1;
+        total++;
+        if q.weight == 0 { hidden++; }
+    };
     atlas::dilate(pixels[..],mask[..],size,GUTTER/2+1);
     var bytes: u8[>..] = [];
     for q in pixels { bytes.append([byte(q.x),byte(q.y),byte(q.z)]); }

@@ -5,6 +5,10 @@
   "rig/dialogue": [
     "examples/rig/dialogue.cues"
   ],
+  "rig/footfall": [
+    "examples/rig/shorthair.jpg",
+    "examples/game/footfall/meadow.jpg"
+  ],
   "rig/mannequin": [
     "examples/rig/mannequin.json"
   ],
@@ -12,7 +16,8 @@
     "examples/rig/reach.bvh"
   ],
   "rig/playbow": [
-    "examples/rig/playbow.json"
+    "examples/rig/playbow.json",
+    "examples/rig/shorthair.jpg"
   ],
   "rig/postmark": [
     "examples/rig/postmark.cues"

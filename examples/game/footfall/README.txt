@@ -23,7 +23,7 @@ rig with the original joint names, coat and proportions. The controls
 read the clip duration and step at 60 frames per second.
 
 Each original GLB works on its own. Each -gallop.gltf reads the matching
-GLB for its mesh and skin. Keep this pair together under their original
+GLB for its mesh, skin and coat texture. Keep this pair under the original
 names. For a self-contained gallop, export with gait=3 as shown above.
 
 Rigid socket nodes such as ForeL or Head follow the skinned joints.
@@ -33,4 +33,7 @@ edge of the hoof so the heel can lift over a planted toe. In other clips
 the ring follows the centre of the sole. Between gallop keys the player
 corrects foot placement during slow motion. Standalone files use standard glTF interpolation.
 
-Code and models are distributed under the enclosed LICENSE.
+The paws are solid. Toe lines and pads are painted in the coat texture.
+Keep meadow.jpg in the project folder for the trail background.
+
+Code, textures and models are distributed under the enclosed LICENSE.

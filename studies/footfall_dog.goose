@@ -8,9 +8,9 @@ import shot from "../src";
 fn dog_ribs(pos: float3) -> f32 {
     let factor = 1+0.992*(1-fade(pos.y,0.675,1.001));
     let p = v(pos.x*factor,pos.y,pos.z);
-    let croup = oval(p-v(0,0.997,-0.525),v(0.167,0.157,0.228));
-    let back = oval(p-v(0,1.016,-0.154),v(0.128,0.153,0.537));
-    let deep = oval(p-v(0,0.905,0.317),v(0.156,0.263,0.367));
+    let croup = oval(p-v(0,1.010,-0.503),v(0.173,0.156,0.259));
+    let back = oval(p-v(0,1.032,-0.154),v(0.134,0.154,0.529));
+    let deep = oval(p-v(0,0.905,0.317),v(0.157,0.272,0.356));
     let taper = oval(p-v(0,0.968,0.139),v(0.146,0.194,0.381));
     let chest = oval(p-v(0,0.929,0.506),v(0.127,0.217,0.203));
     let flank = add(add(croup,back,0.052),taper,0.058);
@@ -26,56 +26,22 @@ fn dog_muscle(p: float3, a: float3, b: float3, width: f32, depth: f32) -> f32 {
     oval(q,v(width,length(b-a)*0.5,depth))
 }
 
-// Four long, low toes with their own nails ahead of one pad, like a hare's
-// foot. The inner pair reaches farther. The outer pair sits back and turns out.
-const dog_toes = [v(-0.050,0,0.116),v(-0.0190,0,0.152),v(0.0190,0,0.152),v(0.050,0,0.116)];
-
-// The foot narrows at the joint, clears the ground behind the pad and
-// flattens towards the tips, so the leg rests on toes and not on a stump.
-fn dog_paw(p: float3, web: f32) -> f32 {
-    let heel = oval(p-v(0,-0.018,0.002),v(0.043,0.036,0.041));
-    var d = add(heel,link(p,v(0,0.022,-0.004),v(0,-0.026,0.066),0.040,0.032),0.020);
-    d = add(d,oval(p-v(0,-0.054,0.044),v(0.043,0.022,0.046)),0.016);
-    if web > 0 { return add(d,oval(p-v(0,-0.040,0.084),v(0.068,0.034,0.108)),web); }
-    for tip in dog_toes {
-        let base = v(tip.x*0.55,-0.018,tip.z*0.26);
-        // A low knuckle in front of the pad and a round tip below it.
-        let knuckle = v(tip.x*0.98,-0.027,tip.z*0.70);
-        let end = v(tip.x*1.07,-0.051,tip.z+0.006);
-        let toe = add(link(p,base,knuckle,0.025,0.0235),link(p,knuckle,end,0.0235,0.0215),0.006);
-        let nail = link(p,end+v(0,0.005,0.012),end+v(tip.x*0.06,-0.013,0.040),0.0085,0.0036);
-        d = add(d,add(toe,nail,0.002),0.004);
+// A low cushion under the wrist, fuller at the front. The hind paw
+// is longer and starts higher on the pastern.
+fn dog_paw(p: float3, front: bool) -> f32 {
+    if front {
+        let heel = link(p,v(0,0.002,-0.024),v(0,-0.005,0.048),0.034,0.030);
+        let ball = oval(p-v(0,-0.017,0.055),v(0.060,0.039,0.097));
+        return add(heel,ball,0.017);
     }
-    d
-}
-
-// From the wrist to the toes a greyhound's front foot is one slim piece that
-// lies along the ground. Sculpt it in that position. Compact toes carry on
-// its line and taper to the nails.
-const dog_fingers = [v(-0.036,0,0.092),v(-0.0135,0,0.118),v(0.0135,0,0.118),v(0.036,0,0.092)];
-
-fn dog_forepaw(p: float3, web: f32) -> f32 {
-    var d = link(p,v(0,0.002,-0.024),v(0,-0.005,0.046),0.034,0.030);
-    // A broad central pad and four slightly staggered toe pads share
-    // the floor. Keep the webs and nail tips clear of the contact patches.
-    let palm_pad = oval(p-v(0,-0.024,0.006),v(0.049,0.023,0.061));
-    d = add(d,palm_pad,0.010);
-    if web > 0 { return add(d,oval(p-v(0,-0.014,0.074),v(0.052,0.030,0.065)),0.4*web); }
-    for tip in dog_fingers {
-        let base = v(tip.x*0.55,-0.002,tip.z*0.20);
-        let knuckle = v(tip.x*0.98,-0.005,tip.z*0.64);
-        let end = v(tip.x*1.05,-0.019,tip.z+0.002);
-        var toe = add(link(p,base,knuckle,0.024,0.0215),link(p,knuckle,end,0.0215,0.0160),0.006);
-        let cushion = oval(p-v(tip.x*1.035,-0.026,tip.z-0.013),v(0.018,0.018,0.023));
-        toe = add(toe,cushion,0.006);
-        let nail = link(p,end+v(0,0.004,0.010),end+v(tip.x*0.05,-0.006,0.031),0.0082,0.0045);
-        d = add(d,add(toe,nail,0.004),0.007);
-    }
-    d
+    let heel = link(p,v(0,0.021,-0.004),v(0,-0.026,0.066),0.039,0.035);
+    let palm = oval(p-v(0,-0.049,0.028),v(0.047,0.035,0.054));
+    let ball = oval(p-v(0,-0.042,0.083),v(0.064,0.045,0.112));
+    add(heel,add(palm,ball,0.011),0.021)
 }
 
 // Join two muscles with a shallow groove between them.
-fn dog_seam(a: f32, b: f32) -> f32 { add(a,b,0.010) }
+fn dog_seam(a: f32, b: f32) -> f32 { add(a,b,0.026) }
 
 // The blade, the triceps behind it and the biceps in front.
 fn dog_arm(p: float3, top: float3, knee: float3) -> float3 {
@@ -106,7 +72,7 @@ fn dog_groove(m: float3) -> f32 {
 // Blade, arm and thigh carry separate muscles that taper into tendons
 // above the carpus and the hock. The shafts below keep the thickness of
 // bone, tendon and skin down to the toes.
-fn dog_leg(p: float3, a: const Pattern&, front: bool, web: f32) -> f32 {
+fn dog_leg(p: float3, a: const Anatomy&, front: bool) -> f32 {
     let limb = a.ids.legs[if front { 0 } else { 2 }];
     let hip = a.point[limb.root];
     let knee = a.point[limb.bend];
@@ -141,10 +107,7 @@ fn dog_leg(p: float3, a: const Pattern&, front: bool, web: f32) -> f32 {
         d = add(d,palm,0.010);
     }
     d = add(d,joint,0.034);
-    if p.y < 0.26 {
-        let paw = if front { dog_forepaw(p-foot,web) } else { dog_paw(p-foot,web) };
-        d = add(d,paw,0.020);
-    }
+    if p.y < 0.26 { d = add(d,dog_paw(p-foot,front),0.020); }
     d
 }
 
@@ -161,7 +124,7 @@ fn dog_skull(p: float3) -> f32 {
     add(brain,add(add(bridge,muzzle,0.016),chin,0.014),0.03)
 }
 
-fn dog_shape(pos: float3, a: const Pattern&, web: f32 = 0) -> f32 {
+fn dog_shape(pos: float3, a: const Anatomy&) -> f32 {
     let p = v(abs(pos.x),pos.y,pos.z);
     let head = a.point[a.ids.head];
     var d = dog_ribs(p);
@@ -172,22 +135,22 @@ fn dog_shape(pos: float3, a: const Pattern&, web: f32 = 0) -> f32 {
         if p.z > head.z-0.166 { d = add(d,dog_skull(p-head),0.032); }
     }
     if p.z < -0.5 { d = add(d,brush(p,a),0.036); }
-    if p.y < 1.28 { d = add(d,dog_leg(p,a,p.z > 0,web),0.034); }
+    if p.y < 1.28 { d = add(d,dog_leg(p,a,p.z > 0),0.046); }
     sdf::smooth_intersect(d,-p.y,0.008)
 }
 
-const dog_fawn = float3 { 0.474,0.222,0.093 };
+const dog_fawn = float3 { 0.472,0.239,0.102 };
 const dog_pale = float3 { 0.852,0.769,0.666 };
 const dog_seal = float3 { 0.04,0.022,0.017 };
 
-fn dog_coat(pos: float3, a: const Pattern&) -> float3 {
+fn dog_coat(pos: float3, a: const Anatomy&) -> float3 {
     let p = v(abs(pos.x),pos.y,pos.z);
     let q = p-a.point[a.ids.head];
     let grain = 0.013*trig::sin(35*p.z+19*pos.x)+0.01*trig::sin(47*pos.x-22*p.y);
     let ridge = fade(p.y+grain-0.078*trig::cos(5*p.z),0.859,1.244);
-    var c = lerp(dog_fawn,v(0.202,0.079,0.039),ridge);
+    var c = lerp(dog_fawn,v(0.248,0.112,0.052),ridge);
     let saddle = fade(p.y-0.091*p.x+grain,0.955,1.128);
-    let fleck = trig::sin(83*p.z+19*p.y+97*grain)*0.023+0.034*trig::sin(63*p.y+21*p.z);
+    let fleck = (texture::cloud(pos*v(13,17,26),657)-0.5)*0.423;
     c *= 1+fleck*saddle;
     let blade = 1-fade(abs(p.z-0.665*p.y+0.086+grain*0.33),0.033,0.092);
     c = lerp(c,dog_seal,0.236*blade*fade(p.x,0.114,0.223)*fade(p.y,0.53,0.912));
@@ -203,26 +166,12 @@ fn dog_coat(pos: float3, a: const Pattern&) -> float3 {
         let limb = a.ids.legs[if p.z > 0 { 0 } else { 2 }];
         let top = a.point[limb.root]-v(0.023,0,0);
         let m = if p.z > 0 { dog_arm(p,top,a.point[limb.bend]) } else { dog_thigh(p,top,a.point[limb.bend]) };
-        c *= 1-0.42*dog_groove(m);
+        c *= 1-0.251*dog_groove(m);
     }
     let bib = fade(p.z-1.16*(p.y-0.84)+grain,0.467,0.508)*(1-fade(p.x,0.061,0.124));
     c = lerp(c,dog_pale,bib*fade(p.y,0.59,0.73));
     // Paler towards the toes, without a hard edge.
     c = lerp(c,v(0.62,0.40,0.235),0.75*(1-fade(p.y+grain,0.05,0.30)));
-    if p.y < 0.1 {
-        let foot = a.ids.legs[if p.z > 0 { 0 } else { 2 }].foot;
-        let toe = p-a.point[foot];
-        let rise: f32 = if p.z > 0 { 0.034 } else { 0 };
-        var claw: f32 = 0;
-        for tip in (if p.z > 0 { dog_fingers } else { dog_toes }) {
-            let nail = link(toe,v(tip.x*1.07,rise-0.048,tip.z+0.025),v(tip.x*1.13,rise-0.065,tip.z+0.048),0.0095,0.0065);
-            claw = max(claw,1-fade(nail,0,0.003));
-        }
-        let split = 1-fade(min(abs(toe.x),abs(abs(toe.x)-0.036)),0.001,0.007);
-        let paw_pad = 1-fade(p.y,0.003,0.013);
-        let toe_shade = max(0.9*claw,0.42*split*fade(toe.z,0.070,0.125));
-        c = lerp(c,dog_seal,max(toe_shade,0.67*paw_pad));
-    }
     if p.z < -0.72 {
         let tail = lerp(v(0.245,0.098,0.052),dog_seal,fade(p.y-p.z*0.66,1.419,1.52));
         c = lerp(c,lerp(tail,dog_pale,fade(-p.z+grain,1.313,1.341)),fade(-p.z,0.723,0.865));
@@ -231,9 +180,12 @@ fn dog_coat(pos: float3, a: const Pattern&) -> float3 {
         let mask = fade(q.z+0.032*trig::sin(q.y*13)+grain,0.104,0.301);
         let blaze = (1-fade(abs(pos.x+grain*0.28),0.007,0.023))*fade(q.y+0.45*q.z,0.084,0.121);
         let brow = 1-fade(length((q-v(0.078,0.002,0.241))/v(0.046,0.049,0.069)),0.47,1.45);
-        let shade = lerp(dog_fawn,dog_seal,max(mask,brow));
+        let soot = 0.145*(texture::noise(pos*v(77,102,65),47)-0.5);
+        let shade = lerp(dog_fawn,dog_seal,clamp(max(mask,brow)+soot,0,1));
         let white = max(blaze,1-fade(q.y+0.161*q.z,-0.102,-0.081));
         c = lerp(c,lerp(shade,dog_pale,white),fade(q.z,-0.061,0.155));
+        let jowl = fade(q.z,0.302,0.369)*fade(q.z,0.451,0.402)*fade(q.y,-0.061,-0.102);
+        c *= 1-0.617*jowl*fade(soot,0.019,0.054);
     }
     c
 }
@@ -286,9 +238,8 @@ fn dog_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
         p.radius = 0.055-0.045*t+0.006*t*t;
     }
     let grid = sdf::Grid { cells:int3 { 50,104,197 },lipschitz:1.75 };
-    sdf::surface(m,v(-0.354,-0.032,-1.571),v(0.354,1.532,1.394),grid) { p => dog_shape(p,a,mitten) };
-    smooth(m);
-    carve_paws(m,a,0.12,0.32) { p => dog_shape(p,a) };
+    sdf::surface(m,v(-0.354,-0.032,-1.571),v(0.354,1.532,1.394),grid) { p => dog_shape(p,a) };
+    finish_paws(m);
     for &p in m.positions {
         let c = dog_coat(p,a);
         m.colors.push(float4 { c.x,c.y,c.z,1 });
@@ -335,7 +286,7 @@ fn dog_width(y: f32, z: f32) -> f32 {
 }
 
 fn dog_eyes(s: Scene&, head: i64, c: Palette, blink: f32) {
-    let light = finish(s,"Amber",v(0.095,0.036,0.013),0.351);
+    let light = finish(s,"Amber",v(0.162,0.056,0.018),0.351);
     let dark = finish(s,"Lash",v(0.012,0.006,0.005),0.52);
     var lid = Mesh {};
     uv_sphere(lid,1,32,20);
@@ -351,13 +302,13 @@ fn dog_eyes(s: Scene&, head: i64, c: Palette, blink: f32) {
         let p = v((dog_width(y,z)-0.0097)*side,y,z);
         let socket = add_node(s,head,Transform { p,q },str("Orbit",label));
         let size = v(1,1-0.892*blink,1-0.622*blink);
-        mount(s,socket,str("Rim",label),lid_mesh,dark,float3_0,floatq_identity,v(0.029,0.017,0.009)*size);
+        mount(s,socket,str("Rim",label),lid_mesh,dark,float3_0,floatq_identity,v(0.031,0.0173,0.0091)*size);
         let center = v(-0.0026*side,-0.0004,0.0048)*size;
-        spot(s,c,socket,str("Iris",label),light,center,v(0.016,0.013,0.0062)*size);
+        spot(s,c,socket,str("Iris",label),light,center,v(0.017,0.013,0.0064)*size);
         spot(s,c,socket,str("Eye",label),c.eye,center+v(-0.0016*side,0.0015,0.0042)*size,
              v(0.0112,0.0105,0.0031)*size);
         spot(s,c,socket,str("Catchlight",label),c.glint,center+v(-0.004,0.006,0.0069)*size,
-             v(0.0019,0.0016,0.0012)*(1-0.92*blink));
+             v(0.0021,0.0019,0.0013)*(1-0.92*blink));
     }
 }
 
@@ -376,11 +327,12 @@ fn dog_ears(s: Scene&, head: i64, take: const Take&) {
             let bend = 1.92*u+0.524;
             let crease = (1-fade(abs(u-0.246),0.012,0.368))*crest;
             let r = (0.034*(1-0.42*t)+0.008*p.y)*(1-0.48*crease);
-            let x = side*(0.03*crest+0.022*t+r*trig::sin(bend));
-            let y = 0.021*crest-0.013*t+r*trig::cos(bend)-0.019-0.003*u;
-            let z = 0.022-0.17*t;
+            let x = side*(0.036*crest+0.039*t+r*trig::sin(bend));
+            let y = 0.042*crest-0.051*t+r*trig::cos(bend)-0.019-0.003*u;
+            let z = 0.022-0.152*t+0.017*u*crest;
             let inside = fade(-p.y,-0.11,0.54);
-            let skin = lerp(v(0.121,0.054,0.023),dog_seal,fade(t,0.034,0.608));
+            let root = fade(t+0.107*texture::noise(p*17,63),0.103,0.615);
+            let skin = lerp(v(0.272,0.109,0.038),dog_seal,root);
             let rim = fade(abs(u),0.59,0.93);
             let warm = lerp(skin,v(0.143,0.035,0.018),inside);
             let tone = lerp(warm,v(0.348,0.209,0.134),0.47*rim)*(1-0.684*crease);
@@ -408,6 +360,7 @@ fn dog_nose(s: Scene&, head: i64, c: Palette) {
     }
     recompute_normals(m);
     let tip = v(0,-0.091,0.459);
+    var whiskers = Mesh {};
     mount(s,head,"Nose",add_mesh(s,m),nose,tip,pitch(-0.268),v(0.042,0.029,0.033));
     for i in 2 {
         let side: f32 = 1-2*i;
@@ -430,9 +383,15 @@ fn dog_nose(s: Scene&, head: i64, c: Palette) {
             let z: f32 = 0.356+0.016*j;
             let y: f32 = -0.111-0.012*(j%2)-0.002*j;
             let x = dog_width(y,z)-0.0012;
-            spot(s,c,head,str("Follicle",label,j),mouth,v(x*side,y,z),rgb(0.00204));
+            let p = v(x*side,y,z);
+            spot(s,c,head,str("Follicle",label,j),mouth,p,rgb(0.00213));
+            let out = v(side,-0.405+0.317*(j%2),-0.478+0.102*j);
+            let last = p+out*(0.073-0.011*j);
+            sweep(whiskers,[SweepPoint { p,0.00081 },SweepPoint { lerp(p,last,0.55)+v(0,0.004,0.002),0.00068 },
+                           SweepPoint { last,0.00017 }],4,true);
         }
     }
+    mount(s,head,"Whiskers",add_mesh(s,whiskers),mouth,float3_0);
 }
 
 fn dog_portrait(s: Scene&, head: i64, blink: f32, take: const Take&) {

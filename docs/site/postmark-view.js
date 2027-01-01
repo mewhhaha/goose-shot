@@ -1,4 +1,4 @@
-// Shared WebGL 2 renderer for the two studios' vertex paint, rigid props
+// Shared WebGL 2 renderer for the two studios' maps, vertex paint, props
 // and skinned characters. The same matrices drive the image and rig overlay.
 const common = `
   precision highp float;
@@ -23,6 +23,8 @@ const surface = `#version 300 es
   layout(location=2) in vec4 color;
   layout(location=3) in vec4 links;
   layout(location=4) in vec4 weights;
+  layout(location=5) in vec2 uv;
+  out vec2 texcoord;
   uniform mat4 world, palette[28];
   uniform bool skinned, depthOnly;
   out vec3 p, n, dye;
@@ -39,6 +41,7 @@ const surface = `#version 300 es
     } else {
       n = camera(normalize(transpose(inverse(mat3(m))) * normal));
       dye = color.rgb;
+      texcoord = uv;
       gl_Position = vec4(p.xy * projection, -0.5*p.z, 1.);
     }
   }`;
@@ -58,6 +61,9 @@ const material = `#version 300 es
   ${common}
   ${shadows}
   in vec3 p, n, dye;
+  in vec2 texcoord;
+  uniform sampler2D baseMap;
+  uniform bool painted;
   uniform vec3 tint;
   uniform vec2 finish;
   uniform bool depthOnly;
@@ -79,6 +85,7 @@ const material = `#version 300 es
     if (depthOnly) { result = vec4(1.); return; }
     vec3 N = normalize(n);
     vec3 paint = tint*dye;
+    if (painted) paint *= texture(baseMap, texcoord).rgb;
     float light = visible(p+N*0.0018);
     vec3 energy = vec3(3.4,2.95,2.5)*lamp(N,key,paint)*light;
     energy += vec3(0.56,0.76,1.04)*lamp(N,normalize(vec3(1.,0.04,0.65)),paint);
@@ -87,6 +94,12 @@ const material = `#version 300 es
     float window = smoothstep(0.84,0.98,abs(R.x-0.18*R.y));
     energy += paint*(0.14+0.07*N.y)*(1.-finish.y);
     energy += mix(vec3(0.04),paint,finish.y)*(0.12+0.38*window+0.1*R.y);
+    if (painted) {
+      // Warm light skims the coat. Keep a little sky in the shadows.
+      float edge = pow(1.-clamp(N.z,0.,1.),3.);
+      energy += paint*vec3(.20,.17,.13)*(.86+.3*N.y);
+      energy += edge*vec3(.23,.18,.12)*max(0.,dot(N,normalize(vec3(.48,.86,.12))));
+    }
     vec3 film = energy*(2.51*energy+0.03)/(energy*(2.43*energy+0.59)+0.14);
     result = vec4(mix(12.92*film, 1.055*pow(film, vec3(1./2.4))-0.055, step(0.0031308,film)), 1.);
   }`;
@@ -166,7 +179,21 @@ function program(gl, vertex, fragment) {
   return result;
 }
 
+// UVs and the embedded images both start at the top. Decode the paint
+// into linear light for shading. The backdrop is already display RGB.
+function upload(gl, image, format) {
+  const map = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, map);
+  gl.texImage2D(gl.TEXTURE_2D, 0, format, gl.RGBA, gl.UNSIGNED_BYTE, image);
+  for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+    gl.texParameteri(gl.TEXTURE_2D, axis, gl.MIRRORED_REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  return map;
+}
+
 function buffers(gl, model) {
+  const maps = model.images?.map(image => upload(gl, image, gl.SRGB8_ALPHA8));
   gl.bindVertexArray(null);
   const buffer = target => {
     const id = gl.createBuffer();
@@ -180,7 +207,7 @@ function buffers(gl, model) {
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
-    const names = ["POSITION", "NORMAL", "COLOR_0", "JOINTS_0", "WEIGHTS_0"];
+    const names = ["POSITION", "NORMAL", "COLOR_0", "JOINTS_0", "WEIGHTS_0", "TEXCOORD_0"];
     names.forEach((name, i) => {
       if (!(name in part.attributes)) return;
       const a = model.attribute(part.attributes[name]);
@@ -188,7 +215,8 @@ function buffers(gl, model) {
       gl.enableVertexAttribArray(i);
     });
     const m = model.doc.materials[part.material].pbrMetallicRoughness;
-    return {vao, color: m.baseColorFactor.slice(0, 3), rough: m.roughnessFactor, metal: m.metallicFactor,
+    const map = m.baseColorTexture && maps[model.doc.textures[m.baseColorTexture.index].source];
+    return {vao, map, color: m.baseColorFactor.slice(0, 3), rough: m.roughnessFactor, metal: m.metallicFactor,
             ...model.attribute(part.indices)};
   });
   return model.nodes.filter(node => node.mesh !== undefined).map(node => ({node, mesh: meshes[node.mesh]}));
@@ -249,7 +277,7 @@ function skeleton(canvas, model, view, activation) {
   });
 }
 
-export function stage(canvas, overlay, models, floor) {
+export function stage(canvas, overlay, models, floor, landscape) {
   const gl = canvas.getContext("webgl2", {alpha: false, antialias: true});
   if (!gl) throw Error("WebGL 2 unavailable");
   const skin = program(gl, surface, material);
@@ -260,6 +288,7 @@ export function stage(canvas, overlay, models, floor) {
     in vec2 xy;
     ${floor}`);
   const items = new Map(models.map(m => [m, buffers(gl, m)]));
+  const sky = landscape && upload(gl, landscape, gl.RGBA8);
   const map = shadowMap(gl, 768);
   gl.vertexAttrib4f(2, 1, 1, 1, 1);
   gl.enable(gl.CULL_FACE);
@@ -287,12 +316,15 @@ export function stage(canvas, overlay, models, floor) {
     function meshes(p) {
       setup(p);
       gl.uniform1i(p.depthOnly, p === shadow);
+      if (p === skin) gl.uniform1i(p.baseMap, 1);
       gl.uniformMatrix4fv(p.palette, false, model.palette);
       for (const {mesh, node} of items.get(model)) {
         gl.bindVertexArray(mesh.vao);
         gl.uniformMatrix4fv(p.world, false, node.world);
         gl.uniform1i(p.skinned, node.skin !== undefined);
         if (p === skin) {
+          gl.uniform1i(p.painted, !!mesh.map);
+          if (mesh.map) gl.bindTexture(gl.TEXTURE_2D, mesh.map);
           gl.uniform3fv(p.tint, mesh.color);
           gl.uniform2f(p.finish, mesh.rough, mesh.metal);
         }
@@ -312,8 +344,14 @@ export function stage(canvas, overlay, models, floor) {
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(null);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, map.depth);
+    gl.activeTexture(gl.TEXTURE1);
     setup(ground);
+    if (sky) {
+      gl.uniform1i(ground.landscape, 1);
+      gl.bindTexture(gl.TEXTURE_2D, sky);
+    }
     gl.uniform3fv(ground.feet, feet);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST);

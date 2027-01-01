@@ -39,6 +39,11 @@ func verify(game: Node, clip: int, seconds: int, left_lead := false) -> String:
     var coat := model.find_child("Coat", true, false) as MeshInstance3D
     if arms.size() != 1 or not coat or not coat.skin or coat.get_node(coat.skeleton) != arms[0]:
         return "Coat detached from skeleton"
+    var shader := coat.get_active_material(0) as ShaderMaterial
+    if not shader or not shader.get_shader_parameter("coat_map") is Texture2D:
+        return "Missing coat map"
+    if not (coat.mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_TEX_UV):
+        return "Missing coat coordinates"
     var arm: Skeleton3D = arms[0]
     var sockets: Array[Node3D] = []
     for bone in arm.get_bone_count():

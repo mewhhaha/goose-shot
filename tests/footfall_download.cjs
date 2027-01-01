@@ -26,6 +26,17 @@ function check(data, model, params, step, frames) {
   assert(data.subarray(28+size,28+size+base).equals(Buffer.from(model.bytes.subarray(0,base))));
   assert.deepEqual(doc.nodes.map(n => n.name), model.doc.nodes.map(n => n.name));
   assert.deepEqual(doc.skins, model.doc.skins);
+  // Dense sampling moves the embedded image past a longer animation.
+  assert.deepEqual(doc.images, model.doc.images);
+  const surface = doc.meshes[doc.nodes.find(n => n.name === "Coat").mesh].primitives[0];
+  assert(Number.isInteger(surface.attributes.TEXCOORD_0));
+  const paint = doc.materials[surface.material].pbrMetallicRoughness.baseColorTexture;
+  const image = doc.images[doc.textures[paint.index].source];
+  assert.equal(image.mimeType, "image/png");
+  const before = model.doc.bufferViews[image.bufferView], after = doc.bufferViews[image.bufferView];
+  const start = 28+size+after.byteOffset;
+  assert(data.subarray(start, start+after.byteLength).equals(
+    Buffer.from(model.bytes.subarray(before.byteOffset, before.byteOffset+before.byteLength))));
   for (const part of ["Ear", "Orbit"]) {
     assert(doc.nodes.find(n => n.name === part+"L").translation[0] > 0);
     assert(doc.nodes.find(n => n.name === part+"R").translation[0] < 0);

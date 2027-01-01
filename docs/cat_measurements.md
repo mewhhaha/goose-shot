@@ -36,14 +36,14 @@ position error at one end of a short paw can turn it quite far.
 
 | Measure | Observations | Earlier cat | Milla fit |
 |---|---:|---:|---:|
-| Mean distance to a mark | 189 | 30.96 px | 7.95 px |
-| Left wrist to toe | 25 | 18.30° | 17.68° |
-| Right wrist to toe | 26 | 34.60° | 15.05° |
-| Left hock to toe | 18 | 20.42° | 6.67° |
-| Right hock to toe | 23 | 15.23° | 4.87° |
+| Mean distance to a mark | 189 | 30.96 px | 7.84 px |
+| Left wrist to toe | 25 | 18.30° | 15.01° |
+| Right wrist to toe | 26 | 34.60° | 12.87° |
+| Left hock to toe | 18 | 20.42° | 4.89° |
+| Right hock to toe | 23 | 15.23° | 5.29° |
 
 The earlier cat is the left-lead clip at `cdcf636`. Both clips use the
-same projection and clock. The largest remaining position error is 32.9 px
+same projection and clock. The largest remaining position error is 30.0 px
 at the right hind toe on image 103 as that paw comes forward. The directions
 are less certain at the wrists than at the hocks. See
 [the checks on the GLB](../tests/milla.py) for the per-limb breakdown.

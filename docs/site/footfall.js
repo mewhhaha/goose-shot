@@ -1,7 +1,7 @@
-import {clipName, command, csv, defaults, fps, last, loadRig, samples} from "./footfall-model.js?v=16";
-import {chart, comparison, contactState, fields as labels, references} from "./footfall-study.js?v=16";
-import {annotate, measure} from "./footfall-marks.js?v=16";
-import {viewport} from "./footfall-view.js?v=16";
+import {clipName, command, csv, defaults, fps, last, loadRig, samples} from "./footfall-model.js?v=17";
+import {chart, comparison, contactState, fields as labels, references} from "./footfall-study.js?v=17";
+import {annotate, measure} from "./footfall-marks.js?v=17";
+import {viewport} from "./footfall-view.js?v=17";
 
 const el = id => document.getElementById(id);
 const surface = el("surface");
@@ -420,7 +420,7 @@ function fallback() {
 }
 function activate() {
   try {
-    draw = viewport(surface, el("bones"), rig.models);
+    draw = viewport(surface, el("bones"), rig.models, rig.landscape);
     el("studio").hidden = el("source").hidden = el("comparison").hidden = false;
     el("fallback").hidden = true;
     configure();

@@ -13,29 +13,15 @@ fn cat_belly(p: float3, a: float3, b: float3, width: f32, depth: f32, reach: f32
 
 const cat_face_scale: f32 = 1.182;
 
-// The broad pad below the paw and all four toe pads meet the same
-// plane. Keep the two outside toes a little behind the middle pair.
-const cat_toes = [v(-0.062,0,0.100),v(-0.022,0,0.139),v(0.022,0,0.139),v(0.062,0,0.100)];
-
-fn cat_paw(q: float3, fore: bool, web: f32) -> f32 {
-    let x = if fore { q } else { q/v(0.93,1,1.05) };
-    let heel = oval(x-v(0,0.057,-0.002),v(0.058,0.044,0.056));
-    var foot = add(heel,link(x,v(0,0.060,-0.013),v(0,0.063,0.056),0.052,0.050),0.026);
-    let main_pad = oval(x-v(0,0.016,0.029),v(0.058,0.026,0.052));
-    foot = add(foot,main_pad,0.012);
-    for tip in cat_toes {
-        let knuckle = v(0.89*tip.x,0.073,0.681*tip.z);
-        let end = tip+v(0,0.055,0);
-        let base = link(x,v(0.35*tip.x,0.066,0.019),knuckle,0.034,0.030);
-        var toe = add(base,link(x,knuckle,end,0.032,0.038),0.010);
-        let cushion = oval(x-v(tip.x,0.014,tip.z-0.008),v(0.024,0.022,0.027));
-        toe = add(toe,cushion,0.007);
-        foot = add(foot,toe,0.012+0.52*web);
-    }
-    foot
+// One soft, rounded paw. The creases and pad markings are in the coat.
+fn cat_paw(q: float3, fore: bool) -> f32 {
+    let p = if fore { q } else { q/v(0.93,1,1.05) };
+    let heel = oval(p-v(0,0.055,0.006),v(0.062,0.052,0.057));
+    let ball = oval(p-v(0,0.034,0.074),v(0.091,0.057,0.102));
+    add(heel,ball,0.032)
 }
 
-fn cat_leg(p: float3, a: const Pattern&, fore: bool, web: f32) -> f32 {
+fn cat_leg(p: float3, a: const Anatomy&, fore: bool) -> f32 {
     let ids = a.ids.legs[if fore { 0 } else { 2 }];
     let top = a.point[ids.root];
     let bend = a.point[ids.bend];
@@ -44,7 +30,7 @@ fn cat_leg(p: float3, a: const Pattern&, fore: bool, web: f32) -> f32 {
     var d = link(p,heel,foot,if fore { 0.066 } else { 0.065 },if fore { 0.053 } else { 0.057 });
     let palm = lerp(heel,foot,0.54)+v(0,0,-0.008);
     d = add(d,oval(p-palm,v(0.060,0.088,0.058)),0.018);
-    if p.y < 0.26 { d = add(d,cat_paw(p-v(foot.x,0,foot.z),fore,web),0.016); }
+    if p.y < 0.26 { d = add(d,cat_paw(p-v(foot.x,0,foot.z),fore),0.016); }
     // A curved forearm and a prominent calcaneus give different wrists
     // and hocks even when a leg is nearly straight.
     let radius = if fore { 0.095 } else { 0.105 };
@@ -94,7 +80,7 @@ fn cat_skull(x: float3) -> f32 {
     sdf::smooth_intersect(d,-orbit,0.011)
 }
 
-fn cat_contour(pos: float3, a: const Pattern&, web: f32 = 0) -> f32 {
+fn cat_contour(pos: float3, a: const Anatomy&) -> f32 {
     let p = v(abs(pos.x),pos.y,pos.z);
     let head = a.point[a.ids.head];
     let chest = a.point[a.ids.chest];
@@ -110,7 +96,7 @@ fn cat_contour(pos: float3, a: const Pattern&, web: f32 = 0) -> f32 {
     d = add(d,nape,0.091);
     if p.z > head.z-0.21 { d = add(d,cat_skull(p-head),0.064); }
     if p.z < rump.z-0.018 { d = add(d,brush(p,a),0.084); }
-    if p.y < 1.32 { d = add(d,cat_leg(p,a,p.z > 0,web),0.073); }
+    if p.y < 1.32 { d = add(d,cat_leg(p,a,p.z > 0),0.073); }
     sdf::smooth_intersect(d,-p.y,0.011)
 }
 
@@ -150,50 +136,52 @@ fn cat_mask(q: float3, fleck: f32, fur: float3) -> float3 {
     lerp(fur,c,face)
 }
 
-fn cat_coat(pos: float3, a: const Pattern&) -> float3 {
+fn cat_coat(pos: float3, a: const Anatomy&) -> float3 {
     let p = v(abs(pos.x),pos.y,pos.z);
-    let warm = v(0.164,0.121,0.089);
-    let dark = v(0.012,0.009,0.008);
     let grain = texture::noise(pos*v(97,94,58),1427)-0.5;
-    let tuft = texture::cloud(pos*v(22,17,11),159)-0.5;
-    let fleck = 0.073*tuft+0.021*grain;
+    let tuft = texture::cloud(pos*v(19,24,13),159)-0.5;
+    let fleck = 0.076*tuft+0.024*grain;
     let z = p.z;
     let y = p.y;
-    let under = y+0.29*p.x+fleck;
-    let tick = 0.821+0.186*texture::noise(pos*24,51)+0.501*grain;
-    // The saddle breaks into staggered, curved bars on the flanks.
-    let ridge = 1.204-0.125*z*z-y;
-    let arc = z-0.19*ridge-0.184*ridge*ridge+fleck;
-    let wave = 33*arc+1.18*trig::sin(14*z+6*y)+0.91*tuft;
-    let bar = fade(trig::cos(wave)+5.42*fleck,-0.307,0.772);
-    let band = max(fade(y,1.076,1.254),fade(p.x,0.156,0.021)*fade(y,0.921,1.151));
-    var c = lerp(warm,dark,0.28+0.467*max(bar,band)+0.21*tuft);
-    // A dark saddle over a white bib and forelegs. The colour reaches
-    // further down the haunches, breaking into bands above the hocks.
-    let bib = 0.833+0.263*z+0.445*fade(z+0.058*trig::sin(12*y)+fleck,0.371,0.608);
-    let cream = v(0.786,0.774,0.746);
-    let edge = min(under-bib+0.026*trig::sin(16*z),y-0.314-fleck+0.137*p.x);
-    c = lerp(c,cream,fade(edge,0.037,-0.027));
-    let hind = fade(z,-0.217,-0.393)*fade(p.x,0.105,0.16);
-    let legs = fade(y,0.117,0.35)*fade(y,0.866,0.649);
-    let ring = fade(trig::cos(38*y+5*z+14*fleck),-0.37,0.92);
-    let bars = lerp(v(0.179,0.134,0.107),dark,ring*0.617);
-    c = lerp(c,bars,hind*legs*0.858);
-    c = lerp(c,cream,fade(y+0.048*tuft,0.43,0.14)*0.51);
-    if y < 0.25 {
-        let pad_tint = fade(y,0.028,0.007);
-        c = lerp(c,v(0.228,0.118,0.101),pad_tint);
-    }
+    let tick = 0.851+0.216*texture::noise(pos*24,51)+0.508*grain;
+    // The darkest guard hairs meet along the spine. Narrow stripes
+    // branch and break into spots down the flanks, over a tawny base.
+    let ridge = 1.228-0.125*z*z-y;
+    let arc = z-0.224*ridge-0.144*ridge*ridge+fleck*0.52;
+    let wave = 48*arc+1.24*trig::sin(12*z+9*y)+0.82*trig::sin(21*z-5*y)+1.62*tuft;
+    let stripe = trig::cos(wave)+5.42*fleck;
+    let spine = fade(y,1.052,1.229)*fade(p.x,0.171,0.028);
+    let island = texture::cloud(pos*v(7,11,26),54);
+    let bar = fade(stripe+0.39*trig::sin(2.42*wave+21*ridge),0.042,0.874);
+    let warm = lerp(v(0.347,0.193,0.094),v(0.187,0.137,0.097),fade(y+0.17*tuft,0.57,1.01));
+    let dark = v(0.011,0.008,0.007);
+    let pattern = max(spine,bar*fade(island+0.43*spine,0.223,0.556));
+    var c = lerp(warm,dark,clamp(0.147+0.787*pattern+0.231*tuft,0,1));
+    let cream = v(0.789,0.758,0.687);
+    let leg = fade(p.x,0.084,0.131);
+    let belly = y+0.37*p.x+fleck-0.758-0.142*z;
+    let bib = z-0.476-0.031*trig::sin(15*y)+0.291*(0.817-y)+fleck;
+    let white = max(fade(belly,0.074,-0.022),fade(bib,-0.046,0.033));
+    c = lerp(c,cream,white);
+    // Fainter bracelets behind the elbows and above the hocks. Vary the
+    // edge of the white stockings from one side to the other.
+    let bands = fade(y,0.171,0.443)*fade(y,0.895,0.573);
+    let ring = fade(trig::cos(53*y+8*z+17*fleck+0.724*trig::sin(25*z)),-0.15,0.882);
+    let bars = lerp(warm,dark,ring*0.78);
+    let fore = fade(z,0.106,0.358);
+    c = lerp(c,bars,leg*bands*(1-0.58*fore));
+    let cuff = 0.201+fore*0.132+0.068*pos.x+0.068*tuft+0.069*trig::sin(8*z+1.17);
+    c = lerp(c,cream,fade(y,cuff+0.093,cuff-0.029));
     if z < -0.667 {
         let dist = brush_station(pos,a)*0.303;
-        let ring = fade(trig::cos(42.87*dist+2.01*fleck),0.17,0.761);
-        let tip = fade(dist,1.003,1.082);
-        let tail = lerp(warm,cat_ink,max(ring,tip));
+        let ring = fade(trig::cos(39.2*dist+8.35*fleck+3.46*p.x+0.55*trig::sin(dist*16)),-0.21,0.731);
+        let tip = fade(dist,0.979,1.062);
+        let tail = lerp(warm,cat_ink,max(0.847*ring,tip));
         c = lerp(c,tail,fade(-z+0.46*(y-1.11),0.739,0.886));
     }
     let head = p-a.point[a.ids.head];
     if head.z > -0.16 { c = cat_mask(head,fleck*0.29,c); }
-    c*tick
+    c*min(tick,1.24)
 }
 
 // Raise the folds under the shoulder blade and haunch, preserving
@@ -212,12 +200,11 @@ fn cat_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
     var a = pattern(actor,shape,ids,v(0,0.079,0.15));
     for &p,i in a.brush { p.radius = 0.085-0.033*(i as f32)/16; }
     let grid = sdf::Grid { cells:int3 { 50,148,174 },lipschitz:1.28 };
-    sdf::surface(m,v(-0.394,-0.031,-1.401),v(0.394,2.294,1.338),grid) { p => cat_contour(p,a,mitten) };
+    sdf::surface(m,v(-0.394,-0.031,-1.401),v(0.394,2.294,1.338),grid) { p => cat_contour(p,a) };
     // Put samples around the eyelids, whisker pads and markings.
     let face = a.point[ids.head]+v(0,-0.216,0.001);
     split(m) { p => p.z > face.z && p.y > face.y };
-    smooth(m);
-    carve_paws(m,a,0.12) { p => cat_contour(p,a) };
+    finish_paws(m);
     for &p in m.positions {
         p = cat_tuck(p);
         p = shape.origin+p*shape.fore.height;
@@ -280,21 +267,21 @@ fn cat_eye(s: Scene&, side: f32) -> i32 {
             let peak = 1-u*u;
             let lid = v0*sqrt(peak)*(0.938+0.062*peak);
             let x = 0.043*u;
-            let y = 0.0265*lid+0.0113*u*side-0.002*lid*lid;
+            let y = 0.0258*lid+0.0071*u*side-0.002*lid*lid;
             let d = sq(x/0.042)+sq((y-0.006*u*side)/0.032);
-            let z = 0.026*(1-d)+0.0065*u*u-0.0058*u*side;
+            let z = 0.023*(1-d)+0.0065*u*u-0.0058*u*side;
             m.positions.push(v(x,y,z));
             m.normals.push(v(0,0,1));
             let dx = x+side*0.0025;
             let r = sqrt(dx*dx+y*y);
             let a = trig::atan2(y,dx);
-            let furrow = 0.15*trig::sin(28*a)+0.049*trig::sin(a*39+0.55);
-            let outer = v(0.52,0.328,0.085)*(0.912+furrow);
-            let inner = v(0.177,0.234,0.093)*(0.85+furrow*0.741);
+            let furrow = 0.212*trig::sin(28*a)+0.049*trig::sin(a*39+0.55);
+            let outer = v(0.379,0.318,0.11)*(0.912+furrow);
+            let inner = v(0.158,0.206,0.087)*(0.85+furrow*0.741);
             var col = lerp(inner,outer,fade(r,0.005,0.026));
             let limbus = max(fade(r,0.025,0.031),fade(abs(v0),0.794,0.932));
             col = lerp(col,cat_ink,limbus);
-            let pupil = fade(sq(dx/0.0068)+sq((y-0.0012)/0.023),0.76,1.14);
+            let pupil = fade(sq(dx/0.0082)+sq((y-0.0012)/0.023),0.76,1.14);
             col = lerp(v(0.003,0.005,0.004),col,pupil);
             let light = sq((dx+0.009)/0.0039)+sq((y-0.009)/0.0034);
             let glaze = 0.063*fade(y,0.002,0.018)*(1-limbus);
@@ -311,20 +298,22 @@ fn cat_eye(s: Scene&, side: f32) -> i32 {
 // sides of a single closed surface together so its rim has no gap.
 fn cat_pinna(s: Scene&, side: f32) -> i32 {
     var m = Mesh {};
-    uv_sphere(m,1,44,28);
+    uv_sphere(m,1,72,48);
     for &p in m.positions {
         let t = (1+p.y)*0.5;
         let x = p.x;
         let z = p.z;
-        let edge = (0.117-0.088*t)*x;
-        let y = -0.082+0.265*t+0.018*side*x;
-        let cup = 0.047*x*x-0.029*z*z;
-        p = v(edge+0.014*side*t,y,(0.046-0.019*t)*z+cup-0.063*t*t+0.035);
+        let edge = (0.115-0.091*t)*x;
+        let y = -0.073+0.267*t+0.018*side*x;
+        let cup = 0.047*x*x-0.028*z*z;
+        p = v(edge+0.014*side*t,y,(0.046-0.019*t)*z+cup-0.036*t*t+0.035);
         let rim = lerp(cat_soot,cat_sand,0.17+0.56*fade(z,-0.072,0.285));
         let lining = lerp(v(0.114,0.033,0.025),v(0.439,0.167,0.128),fade(t,0.41,0.83));
-        let front = fade(z,0.195,0.419)*fade(t,0.257,0.503)*fade(t,0.962,0.844);
+        let strand = texture::noise(v(37*x-7*t,5*t,9*z),374);
+        let front = fade(z,0.195,0.419)*fade(t+0.28*strand,0.43,0.671)*fade(t,0.962,0.844);
+        let tuft = fade(strand+t,0.81,1.34)*fade(t,0.811,0.594)*fade(z,0.378,0.62);
         let rim_light = fade(z,-0.159,0.163)*fade(z,0.281,0.089);
-        m.colors.push(cat_paint(lerp(rim,lining,front)+v(0.156,0.128,0.094)*rim_light));
+        m.colors.push(cat_paint(lerp(lerp(rim,lining,front),cat_ivory,tuft*0.43)+v(0.156,0.128,0.094)*rim_light));
     }
     recompute_normals(m);
     add_mesh(s,m)
@@ -370,11 +359,11 @@ fn cat_whiskers(s: Scene&, head: i64, mat: i32) {
             var path: SweepPoint[>..] = [];
             for i in 12 {
                 let t: f32 = i/11.0;
-                let extent = 0.192+0.027*trig::sin(3.43*(j as f32));
+                let extent = 0.241+0.039*trig::sin(3.43*(j as f32));
                 let x = 0.053+dx+t*extent;
-                let y = -0.067-0.013*row+0.03*t*(1.09-row)-0.046*t*t+dx*0.3*t;
-                let z = 0.309-dx*0.6+t*(0.11+0.011*row)-t*t*(0.123+dx*4.06);
-                path.push(SweepPoint { v(side*x,y,z),0.00194-0.00158*t });
+                let y = -0.067-0.013*row+0.043*t*(1.13-row)-0.028*t*t+dx*0.3*t;
+                let z = 0.309-dx*0.6+t*(0.11+0.011*row)-t*t*(0.129+dx*5.73);
+                path.push(SweepPoint { v(side*x,y,z),0.00168-0.00142*t });
             }
             sweep(hairs,path,5,true);
         }
@@ -384,6 +373,7 @@ fn cat_whiskers(s: Scene&, head: i64, mat: i32) {
 
 fn cat_portrait(s: Scene&, head: i64, blink: f32, take: const Take&) {
     let fur = finish(s,"Pinna",float3_1,0.75);
+    s.materials[fur].emission = v(0.024,0.012,0.009);
     let eye = finish(s,"Cornea",float3_1,0.225);
     let skin = finish(s,"Nose leather",float3_1,0.482);
     let ink = finish(s,"Lips",v(0.027,0.012,0.011),0.745);

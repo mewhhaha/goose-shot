@@ -9,7 +9,7 @@ export async function asset(url) {
 }
 
 // scripts/godot_zip.py writes ordinary local headers with sizes, no
-// encryption or data descriptors. Inflate just the requested character.
+// encryption or data descriptors. Inflate just the requested file.
 export async function modelFile(archive, name) {
   const view = new DataView(archive);
   let offset = 0;
@@ -23,9 +23,9 @@ export async function modelFile(archive, name) {
       if (view.getUint16(offset + 8, true) !== 8 || expected > 8 * 1024 * 1024) throw Error("Unexpected ZIP");
       const data = new Blob([new Uint8Array(archive, start, size)]);
       const stream = data.stream().pipeThrough(new DecompressionStream("deflate-raw"));
-      const glb = await new Response(stream).arrayBuffer();
-      if (glb.byteLength !== expected) throw Error("Incomplete model");
-      return glb;
+      const file = await new Response(stream).arrayBuffer();
+      if (file.byteLength !== expected) throw Error("Incomplete asset");
+      return file;
     }
     offset = start + size;
   }
@@ -231,15 +231,18 @@ export function character(buffer, format = postmark) {
 }
 
 // Goose Shot writes a single clock and one tightly packed view per
-// sampler at the end of the buffer. Leave the geometry and binds intact.
+// sampler. Enlarge that block in place in the layout. Keep the geometry
+// and binds at the front and slide any embedded images past the new keys.
 function expandAnimation(doc, bytes, count, hz) {
   const {samplers} = doc.animations[0];
   const clock = samplers[0].input;
   const ids = [clock, ...samplers.map(s => s.output)];
   const first = doc.accessors[clock].bufferView;
-  if (first + ids.length !== doc.bufferViews.length || samplers.some(s => s.input !== clock))
+  const after = first + ids.length;
+  if (after > doc.bufferViews.length || samplers.some(s => s.input !== clock))
     throw Error("Unexpected clip layout");
   const prefix = doc.bufferViews[first].byteOffset;
+  const suffix = doc.bufferViews[after]?.byteOffset ?? doc.buffers[0].byteLength;
   let end = prefix;
   ids.forEach((id, i) => {
     const a = doc.accessors[id], view = doc.bufferViews[a.bufferView];
@@ -249,9 +252,12 @@ function expandAnimation(doc, bytes, count, hz) {
     a.count = count;
     end += view.byteLength;
   });
-  doc.buffers[0].byteLength = end;
-  const data = new Uint8Array(end);
+  const shift = end - suffix;
+  for (const view of doc.bufferViews.slice(after)) view.byteOffset += shift;
+  doc.buffers[0].byteLength += shift;
+  const data = new Uint8Array(bytes.length + shift);
   data.set(bytes.subarray(0, prefix));
+  data.set(bytes.subarray(suffix), end);
   const times = new Float32Array(data.buffer, prefix, count);
   for (let i = 0; i < count; ++i) times[i] = i / hz;
   return data;

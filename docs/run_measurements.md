@@ -215,24 +215,24 @@ values. The source measurements are approximate.
 
 | Actor | Measurement | Source image | Key | Observed | Exported | Difference |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Dog | Paw drop | 161 | 5 | 0.320 | 0.302 | −0.019 |
-| Dog | Paw drop | 168 | 7 | 0.209 | 0.195 | −0.014 |
-| Dog | Span | 168 | 7 | 2.960 | 2.921 | −0.039 |
-| Dog | Arch | 176 | 9 | −0.018 | −0.006 | +0.012 |
-| Dog | Arch | 209 | 16 | 0.080 | 0.103 | +0.023 |
-| Dog | Crossover | 209 | 16 | 1.120 | 1.159 | +0.039 |
-| Dog | Crossover | 214 | 17 | 0.820 | 0.882 | +0.062 |
-| Dog | Tail lift | 209 | 16 | 0.333 | 0.336 | +0.002 |
-| Dog | Tail lift | 245 | 6 | −0.552 | −0.438 | +0.114 |
-| Cat | Span | 115 | 0 | 0.248 | 0.274 | +0.026 |
+| Dog | Paw drop | 161 | 5 | 0.320 | 0.311 | −0.009 |
+| Dog | Paw drop | 168 | 7 | 0.209 | 0.201 | −0.009 |
+| Dog | Span | 168 | 7 | 2.960 | 2.925 | −0.035 |
+| Dog | Arch | 176 | 9 | −0.018 | 0.004 | +0.022 |
+| Dog | Arch | 209 | 16 | 0.080 | 0.111 | +0.031 |
+| Dog | Crossover | 209 | 16 | 1.120 | 1.166 | +0.046 |
+| Dog | Crossover | 214 | 17 | 0.820 | 0.891 | +0.071 |
+| Dog | Tail lift | 209 | 16 | 0.333 | 0.336 | +0.003 |
+| Dog | Tail lift | 245 | 6 | −0.552 | −0.439 | +0.114 |
+| Cat | Span | 115 | 0 | 0.248 | 0.282 | +0.035 |
 | Cat | Arch | 115 | 0 | 0.064 | 0.162 | +0.098 |
 | Cat | Tail drop | 115 | 0 | −0.321 | −0.483 | −0.162 |
 | Cat | Rump rise | 115 | 0 | −0.028 | −0.213 | −0.185 |
-| Cat | Span | 148 | 9 | 2.578 | 2.265 | −0.313 |
+| Cat | Span | 148 | 9 | 2.578 | 2.275 | −0.303 |
 | Cat | Arch | 148 | 9 | 0.027 | 0.049 | +0.022 |
 | Cat | Tail drop | 148 | 9 | −0.697 | −0.647 | +0.050 |
 | Cat | Rump rise | 148 | 9 | 0.110 | 0.044 | −0.066 |
-| Horse | Span | 9 | 11 | 2.200 | 2.183 | −0.018 |
+| Horse | Span | 9 | 11 | 2.200 | 2.185 | −0.015 |
 | Horse | Span | 0 | 22 | 0.560 | 0.503 | −0.057 |
 | Horse | Clearance | 0 | 22 | 0.220 | 0.158 | −0.062 |
 
@@ -244,13 +244,13 @@ On image 168 they are near (898, 1305) and (993, 1369).
 Divide the two drops of 98 and 64 pixels by the [306 pixel shoulder
 height](greyhound.md). Both landmarks are estimates through motion blur.
 
-At image 209 the exported dog crosses its hind toes 1.159 H
+At image 209 the exported dog crosses its hind toes 1.166 H
 past the front toes. Compare the turning greyhound's 1.12 H with
 roughly 0.78 H in the sixth side exposure of
 [Muybridge's Maggie](https://commons.wikimedia.org/wiki/File:Dog_Maggie_galloping_(rbm-QP301M8-1887-710).jpg).
 Allow roughly 10–15% variation in projected greyhound lengths from the
 turn, camera angle and changing shoulder height. The measured difference
-at image 209 is about 3%. The white tip rises above the tail root in
+at image 209 is about 4%. The white tip rises above the tail root in
 the gather and falls below it on the next push. The [16 tail readings](greyhound.md)
 give a mean absolute difference of 0.0582 H.
 
@@ -258,7 +258,7 @@ give a mean absolute difference of 0.0582 H.
 640 × 480 video, H is about 109 pixels during front support. The
 [leg study](cat_measurements.md) also checks 189 individual toe, wrist
 and hock positions using a fixed camera. The two comparisons reveal
-different things. On key 9 the model reaches 2.265 H against Milla’s
+different things. On key 9 the model reaches 2.275 H against Milla’s
 2.578 H. The model also rounds its back more in the gather. Both cats
 hold their tails up, giving a negative drop.
 
@@ -271,7 +271,7 @@ by about 24 pixels, judging by the adjacent planted frames. A projected
 withers height around 250–265 pixels gives roughly 0.53 H of spread and
 0.10 H of clearance. The saddle and crop make both estimates approximate.
 The two recordings use different clocks. Jockey frame 447 maps to
-key 23, where the model spans 0.4576 H and clears 0.1834 H. Historical
+key 23, where the model spans 0.4720 H and clears 0.1893 H. Historical
 image 0 maps to key 22, where the model clears 0.158 H against the
 historical 0.22 H. The two recordings disagree on how far the lowest
 hoof rises.

@@ -76,7 +76,7 @@ fn horse_hoof(p: float3) -> f32 {
     sdf::smooth_intersect(sole,y-0.063-0.098*z,0.012)
 }
 
-fn horse_leg(p: float3, a: const Pattern&, fore: bool) -> f32 {
+fn horse_leg(p: float3, a: const Anatomy&, fore: bool) -> f32 {
     // Match the positive half of the bind to the mirrored surface,
     // independently of the rig's anatomical left/right convention.
     let pair: i64 = if fore { 0 } else { 2 };
@@ -120,7 +120,7 @@ fn horse_leg(p: float3, a: const Pattern&, fore: bool) -> f32 {
     d
 }
 
-fn horse_tail(p: float3, a: const Pattern&) -> f32 {
+fn horse_tail(p: float3, a: const Anatomy&) -> f32 {
     // Fan out below the short dock and finish in a fine, swept point.
     let widths: f32[5] = [0.048,0.051,0.069,0.070,0.013];
     var d: f32 = 1;
@@ -135,7 +135,7 @@ fn horse_tail(p: float3, a: const Pattern&) -> f32 {
     d
 }
 
-fn horse_surface(x: float3, a: const Pattern&) -> f32 {
+fn horse_surface(x: float3, a: const Anatomy&) -> f32 {
     let p = v(abs(x.x),x.y,x.z);
     var d: f32 = 1;
     if p.y > 0.435 {
@@ -150,7 +150,7 @@ fn horse_surface(x: float3, a: const Pattern&) -> f32 {
 
 // A few irregular flutes run the length of the tail. Vary their phase
 // with height to keep the dyed hair lines on the moving, skinned brush.
-fn horse_flow(p: float3, a: const Pattern&) -> float3, f32 {
+fn horse_flow(p: float3, a: const Anatomy&) -> float3, f32 {
     if p.z > -0.705 || p.y > 1.03 { return p,0; }
     var z: f32 = a.brush[16].center.z;
     for i in 16 {
@@ -172,13 +172,13 @@ fn horse_flow(p: float3, a: const Pattern&) -> float3, f32 {
 const horse_black = float3 { 0.016,0.009,0.009 };
 const horse_umber = float3 { 0.084,0.029,0.018 };
 
-fn horse_paint(p: float3, a: const Pattern&, line: f32) -> float3 {
+fn horse_paint(p: float3, a: const Anatomy&, line: f32) -> float3 {
     let y = p.y;
     let z = p.z;
     let x = abs(p.x);
     let wave = 0.015*trig::sin(34*z+11*p.x)+0.011*trig::sin(55*p.x-22*y);
     let back = fade(y+0.16*x+wave,0.796,1.365);
-    var c = lerp(v(0.220,0.058,0.025),v(0.090,0.025,0.015),back);
+    var c = lerp(v(0.262,0.081,0.035),v(0.131,0.042,0.018),back);
     let belly = fade(0.773-y-0.037*z-x,0,0.178);
     c = lerp(c,v(0.374,0.156,0.076),belly*0.52);
     c = lerp(c,horse_umber,0.30*fade(y+0.076-x,1.16,1.305));
@@ -190,8 +190,17 @@ fn horse_paint(p: float3, a: const Pattern&, line: f32) -> float3 {
     let width = 0.044+0.42*wave+0.013*trig::sin(51*along);
     let dark = fade(deep-edge,-0.078,-0.019)*fade(z,0.225,0.302);
     c = lerp(c,horse_black,0.94*dark*(1-fade(x,width*0.41,width)));
-    let dapples = trig::sin(51*z+15*y)*trig::cos(47*y-27*x);
-    c *= 0.990+0.031*dapples;
+    // Marbled dapples belong mostly to the shoulder and the haunch.
+    // The finer hair stays dark in the furrow under each muscle.
+    let dapple = texture::noise(p*16+v(0,0.37,0),377);
+    let coat = texture::noise(p*v(29,43,33),61);
+    let gild = fade(x,0.11,0.19)*fade(abs(z),0.108,0.39)*fade(y,0.435,0.83);
+    c *= 1+0.128*(coat-0.5)+gild*(0.39*fade(dapple,0.54,0.84)-0.073);
+    let vein = abs(z+0.521*(y-0.895)-0.412+0.41*wave);
+    let blade = fade(vein,0.047,0.002)*horse_pad((y-0.917)/0.174,(x-0.168)/0.114);
+    let track = z-0.54*(y-1.10);
+    let line0 = horse_pad((track-0.612)/0.064,(y-1.201)/0.212);
+    c *= 1-0.217*blade-0.29*line0*fade(x,0.044,0.091);
     // Dark points and a single uneven hind stocking.
     let sock = y+wave;
     c = lerp(horse_black,c,fade(sock,0.340,if z > 0 { 0.652 } else { 0.561 }));
@@ -211,8 +220,10 @@ fn horse_paint(p: float3, a: const Pattern&, line: f32) -> float3 {
         c = lerp(c,v(0.796,0.721,0.605),flash);
         let orbit = horse_pad((q.y-0.123)/0.055,(q.z-0.052)/0.046);
         c = lerp(c,v(0.040,0.018,0.013),0.87*orbit*fade(x,0.041,0.066));
-        let nose = fade(q.y+0.29*x-0.15*q.z,0.267,0.381);
-        c = lerp(c,v(0.046,0.029,0.024),nose);
+        let eye_ring = sq((q.y-0.123)/0.024)+sq((q.z-0.052)/0.032);
+        c *= 1-0.519*fade(eye_ring,1.3,0.45)*fade(x,0.040,0.073);
+        let nose = fade(q.y+0.29*x-0.15*q.z+coat*0.018,0.257,0.37);
+        c = lerp(c,v(0.048,0.038,0.038),nose);
     }
     c
 }
@@ -221,7 +232,7 @@ fn horse_paint(p: float3, a: const Pattern&, line: f32) -> float3 {
 // the scapula slides and the thighs sweep close to the abdomen.
 fn horse_pad(u: f32, t: f32) -> f32 { sq(max(0.0,1-sq(u)-sq(t))) }
 
-fn horse_relief(p: float3, a: const Pattern&) -> float3 {
+fn horse_relief(p: float3, a: const Anatomy&) -> float3 {
     let x = abs(p.x);
     let z = p.z;
     let y = p.y;
@@ -233,7 +244,7 @@ fn horse_relief(p: float3, a: const Pattern&) -> float3 {
         push -= 0.008*horse_pad((blade-0.411)/0.051,(y-0.969)/0.194);
         push += 0.016*horse_pad((point-0.416)/0.104,(y-0.820)/0.218);
         push += 0.012*horse_pad((point-0.524)/0.051,(y-0.737)/0.155);
-        push *= 0.55*fade(x,0.106,0.181);
+        push *= 0.825*fade(x,0.106,0.181);
     } else if z < -0.170 && z > -0.717 {
         let ham = z+0.34*(y-0.937);
         let leg = z-0.62*(y-0.747);
@@ -241,7 +252,7 @@ fn horse_relief(p: float3, a: const Pattern&) -> float3 {
         push -= 0.009*horse_pad((ham+0.492)/0.054,(y-0.911)/0.190);
         push += 0.020*horse_pad((ham+0.414)/0.115,(y-0.908)/0.270);
         push += 0.012*horse_pad((leg+0.369)/0.071,(y-0.646)/0.161);
-        push *= 0.58*fade(x,0.115,0.199);
+        push *= 0.879*fade(x,0.115,0.199);
     }
     if z > 0.25 && z < 0.624 && y < 0.801 {
         let tendon = z+0.30*(y-0.540);
@@ -253,7 +264,7 @@ fn horse_relief(p: float3, a: const Pattern&) -> float3 {
         let arch = cheek.y+0.65*cheek.z;
         let band = 0.012*horse_pad((turn-0.663)/0.054,(y-1.203)/0.273)
                    -0.009*horse_pad((turn-0.610)/0.053,(y-1.245)/0.247);
-        push += 0.72*band*fade(x,0.054,0.116);
+        push += 0.935*band*fade(x,0.054,0.116);
         let plane = 0.008*horse_pad((arch-0.108)/0.029,(cheek.z-0.042)/0.080)
                     +0.011*horse_pad((cheek.y-0.105)/0.084,(cheek.z+0.057)/0.068)
                     -0.004*horse_pad((cheek.y-0.198)/0.047,(cheek.z+0.018)/0.088)
@@ -336,8 +347,8 @@ fn horse_eyes(s: Scene&, head: i64, c: Palette, blink: f32) {
         // the eye rim seated in the orbit at complete closure.
         let center = eye-v(0.005*side,0,0);
         let pivot = add_node(s,head,Transform { center,turn,v(1,open,1-0.39*blink) },str("Orbit",label));
-        spot(s,c,pivot,str("Rim",label),c.rim,v(0,0,-0.002),v(0.021,0.012,0.006));
-        spot(s,c,pivot,str("Iris",label),c.iris,v(0,-0.001,0.001),v(0.016,0.010,0.0056));
+        spot(s,c,pivot,str("Rim",label),c.rim,v(0,0,-0.002),v(0.023,0.013,0.006));
+        spot(s,c,pivot,str("Iris",label),c.iris,v(0,-0.001,0.001),v(0.017,0.011,0.0056));
         spot(s,c,pivot,str("Eye",label),c.eye,v(-0.002*side,0.001,0.003),v(0.013,0.006,0.0043));
         spot(s,c,pivot,str("Catchlight",label),c.glint,v(-0.005,0.004,0.0065),v(0.0018,0.0011,0.0007));
         var lid = Mesh {};
@@ -358,8 +369,8 @@ fn horse_muzzle(s: Scene&, head: i64, c: Palette) {
         let p = horse_trace(v(0,0.371,0.047),v(side,0,0));
         let turn = mul(horse_normal(p),roll(0.624*side));
         let label = if side > 0 { "L" } else { "R" };
-        let pos = p-v(0.005*side,0,0);
-        spot(s,c,head,str("Nostril",label),c.rim,pos,v(0.015,0.027,0.006),turn);
+        let pos = p-v(0.003*side,0,0);
+        spot(s,c,head,str("Nostril",label),c.rim,pos,v(0.017,0.030,0.006),turn);
         var rim = Mesh {};
         var edge: SweepPoint[>..] = [];
         for i in 22 {
@@ -414,7 +425,7 @@ fn horse_ears(s: Scene&, head: i64, c: Palette, take: const Take&) {
         let side: f32 = 1-2*i;
         let label = if i == 0 { "L" } else { "R" };
         let pivot = add_node(s,head,Transform { v(0.044*side,0.042,0.016),take.ears[i] },str("Ear",label));
-        let size = v(0.029,0.062,0.041);
+        let size = v(0.031,0.068,0.043);
         let center = v(0,0.046,0.004);
         mount(s,pivot,str("RimEar",label),shell,c.fur,center,floatq_identity,size);
         mount(s,pivot,str("Shell",label),lining,c.lining,center,floatq_identity,size);
@@ -424,7 +435,7 @@ fn horse_ears(s: Scene&, head: i64, c: Palette, take: const Take&) {
 // Flatten each lock across the neck and taper the cross section towards
 // the tips. The long axis follows the direction of the combed hair.
 fn horse_lock(m: Mesh&, path: const SweepPoint[:], ratio: f32, tone: f32) {
-    let ring = mesh_circle(7);
+    let ring = mesh_circle(5);
     let start = m.positions.len;
     for point,i in path {
         let prev = path[max(i-1,0)];
@@ -434,18 +445,18 @@ fn horse_lock(m: Mesh&, path: const SweepPoint[:], ratio: f32, tone: f32) {
         let across = cross(tangent,width);
         let slope = (next.radius-prev.radius)/distance(prev.center,next.center);
         let t = (i as f32)/(path.len-1);
-        let color = lerp(v(0.010,0.006,0.007),v(0.042,0.019,0.013),tone)*(0.86+0.29*t);
+        let color = lerp(v(0.006,0.005,0.006),v(0.039,0.021,0.016),tone)*(0.78+0.21*t);
         for d,k in ring {
             let p = point.center+(width*d.x+across*(d.y*ratio))*point.radius;
             let n = unit(width*d.x+across*(d.y/ratio)-tangent*slope);
-            mesh_vertex(m,p,n,float2 { k/7.0,t });
+            mesh_vertex(m,p,n,float2 { k/5.0,t });
             tint(m,color);
         }
-        if i > 0 { mesh_strip(m,start+(i-1)*8,start+i*8,7); }
+        if i > 0 { mesh_strip(m,start+(i-1)*6,start+i*6,5); }
     }
     let count = m.positions.len;
-    mesh_cap(m,start,7,true);
-    mesh_cap(m,start+(path.len-1)*8,7,false);
+    mesh_cap(m,start,5,true);
+    mesh_cap(m,start+(path.len-1)*6,5,false);
     for i in count..m.positions.len { m.colors[i] = m.colors[start]; }
 }
 
@@ -465,17 +476,17 @@ fn horse_hair(s: Scene&, head: i64, ids: quad::Ids, h: f32, take: const Take&) {
         var mane = Mesh {};
         let mid: f32 = 0.887-0.255*section;
         let pivot = horse_crest(if section == 0 { 0.991 } else if section == 1 { 0.925 } else { mid },0.027);
-        for j in 35 {
-            let strand = (section*35+j) as f32;
+        for j in 68 {
+            let strand = (section*68+j) as f32;
             let v0 = trig::sin(5.129*strand);
             let v1 = trig::cos(2.396*strand);
             let v2 = trig::cos(0.713*strand);
-            let t = mid+0.280*(j/34.0-0.5)+0.006*v0;
+            let t = mid+0.280*(j/67.0-0.5)+0.006*v0;
             let nape = fade(t,0.47,0.72)*(1-fade(t,0.87,1.04));
             let part = 0.37+0.36*v2+0.22*v0;
-            let length = (0.174+0.038*v0+0.027*v1)*(1-0.27*fade(t,0.88,1.0));
+            let length = (0.187+0.056*v0+0.032*v1)*(1-0.27*fade(t,0.88,1.0));
             let lay = if j%9 == 3 { -0.42 } else { 0.892+0.23*v2 };
-            let fall = (0.122+0.021*v0+0.034*part)*lay;
+            let fall = (0.118+0.037*v0+0.034*part)*lay;
             var path: SweepPoint[>..] = [];
             for k in 13 {
                 let u: f32 = k/12.0;
@@ -483,12 +494,12 @@ fn horse_hair(s: Scene&, head: i64, ids: quad::Ids, h: f32, take: const Take&) {
                 let root = (0.038+0.053*nape)*(1-fade(u,0.0,0.43));
                 let depth = root-0.014+0.037*nape;
                 let x = -fall*u*(1+0.37*wave)-0.011*v1-0.007*wave*trig::sin(1.7*u+v2);
-                let lift = (0.017+0.007*v1+0.009*v2)*wave-length*(0.40*u+0.45*u*u);
-                let trail = -length*u*0.84-0.012*wave*v1;
-                let radius = (0.011+0.0048*part)*(1-0.983*u*u);
+                let lift = (0.021+0.018*v1+0.013*v2)*wave-length*(0.40*u+0.45*u*u);
+                let trail = -length*u*0.84-0.024*wave*v1;
+                let radius = (0.0062+0.0038*part)*(1-0.983*u*u);
                 path.push(SweepPoint { horse_crest(t,depth)+v(x,lift,trail)-pivot,radius });
             }
-            horse_lock(mane,path,0.54,0.36+0.24*v0-0.08*v1);
+            horse_lock(mane,path,0.54,0.27+0.259*v0-0.081*v1);
         }
         let name = if section == 0 { "ManePoll" } else if section == 1 { "Mane" } else { "ManeWithers" };
         mount(s,ids.neck,name,add_mesh(s,mane),hair,pivot*h,take.mane[section],rgb(h));

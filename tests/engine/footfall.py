@@ -49,7 +49,13 @@ def check_clip(path, seconds):
     coat, = [node for node in doc["nodes"] if "skin" in node]
     assert coat["name"] == "Coat" and coat["skin"] == 0
     surface, = doc["meshes"][coat["mesh"]]["primitives"]
-    assert {"POSITION", "COLOR_0", "JOINTS_0", "WEIGHTS_0"} <= surface["attributes"].keys()
+    assert {"POSITION", "COLOR_0", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"} <= surface["attributes"].keys()
+    paint = doc["materials"][surface["material"]]["pbrMetallicRoughness"]["baseColorTexture"]
+    image = doc["images"][doc["textures"][paint["index"]]["source"]]
+    view = doc["bufferViews"][image["bufferView"]]
+    assert image["mimeType"] == "image/png" and view["buffer"] == 0
+    start = view["byteOffset"]
+    assert buffers[0][start:start+8] == b"\x89PNG\r\n\x1a\n"
     for index in (*surface["attributes"].values(), surface["indices"], skin["inverseBindMatrices"]):
         assert doc["bufferViews"][doc["accessors"][index]["bufferView"]]["buffer"] == 0
     clip, = doc["animations"]

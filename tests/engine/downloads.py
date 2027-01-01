@@ -65,7 +65,7 @@ def unpack(name, builder, folder):
     with zipfile.ZipFile(published) as project:
         entries = project.namelist()
         assert entries[0] == "project.godot" and len(set(entries)) == len(entries)
-        assert len(entries) == {"alder-ford": 44, "postmark": 8, "footfall": 13}[name]
+        assert len(entries) == {"alder-ford": 44, "postmark": 8, "footfall": 14}[name]
         assert project.read("LICENSE") == (ROOT / "LICENSE").read_bytes()
         assert b"F5" in project.read("README.txt")
         assert not {"profile.gd", "walk.gd", "compare.gd", "data/path-mask.png", "proof.gd"}.intersection(entries)

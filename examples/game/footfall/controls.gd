@@ -68,7 +68,9 @@ func _ready() -> void:
     var title := Label.new()
     title.text = "Footfall"
     title.add_theme_font_size_override("font_size", 35)
-    title.add_theme_color_override("font_color", INK)
+    title.add_theme_color_override("font_color", CREAM)
+    title.add_theme_color_override("font_shadow_color", Color("102326aa"))
+    title.add_theme_constant_override("shadow_offset_y", 2)
     title.position = Vector2(88, 23)
     add_child(title)
     var motion := row(7)
