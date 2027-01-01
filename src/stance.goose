@@ -33,10 +33,13 @@ struct Family {
     shoulder: f32, hip: f32, elbow: f32, carpus: f32, stifle: f32, hock: f32,
     hip_ahead: f32, arch: f32, skull_down: f32, skull_back: f32,
     breast: f32, neck: f32,
+    elbow_back: f32 = 0.18, knee_ahead: f32 = 0.165,
 }
 
 fn family(like: Like) -> Family {
-    if like == Like.Cat { return Family { 0.788,0.823,0.665,0.240,0.649,0.352,0.028,0.067,0.205,0.045,0.155,0.36 }; }
+    if like == Like.Cat {
+        return Family { 0.766,0.787,0.644,0.218,0.65,0.352,0.019,0.065,0.25,0.04,0.229,0.36,0.117,0.115 };
+    }
     if like == Like.Horse { return Family { 0.855,0.885,0.748,0.418,0.692,0.403,0.038,-0.019,0.122,0.028,0.13,0.26 }; }
     Family { 0.852,0.835,0.705,0.297,0.654,0.347,0.034,0.038,0.077,0.072,0.13,0.36 }
 }
@@ -157,7 +160,7 @@ fn fit_animal(out: Fit&, s: Solid&, legs: Legs&, like: Like) -> const u8[:] {
         if p.y > ground+0.6*h { nose = max(nose,p.z); }
     }
     var kind = like;
-    if kind == Like.Auto { kind = if nose-crown.z < 0.32*h { Like.Cat } else { Like.Dog }; }
+    if kind == Like.Auto { kind = if nose-crown.z < 0.36*h { Like.Cat } else { Like.Dog }; }
     var part = family(kind);
     let fore_y = part.shoulder*back;
     let hind_y = part.hip*back;
@@ -219,7 +222,7 @@ fn fit_animal(out: Fit&, s: Solid&, legs: Legs&, like: Like) -> const u8[:] {
     let hip = foot[1]+part.hip_ahead*back;
 
     var shape = if kind == Like.Cat { quad::cat(h) } else if kind == Like.Horse { quad::horse(h) } else { quad::dog(h) };
-    shape.fore.sole = mix(sole,0.036*fore_y,flat);
+    shape.fore.sole = if kind == Like.Cat { 0.060*fore_y } else { mix(sole,0.036*fore_y,flat) };
     shape.hind.sole = sole;
     shape.fore.height = fore_y;
     shape.hind.height = hind_y;
@@ -230,9 +233,9 @@ fn fit_animal(out: Fit&, s: Solid&, legs: Legs&, like: Like) -> const u8[:] {
     shape.fore.advance = foot[0]-shoulder;
     shape.hind.advance = foot[1]-hip;
     shape.arch = part.arch*back;
-    let elbow = float2 { mix(shoulder-0.18*back,column-0.03*back,0.35),part.elbow*fore_y };
+    let elbow = float2 { mix(shoulder-part.elbow_back*back,column-0.03*back,0.35),part.elbow*fore_y };
     links(shape.fore,float2 { shoulder,fore_y },elbow,carpus,float2 { foot[0],shape.fore.sole },1);
-    links(shape.hind,float2 { hip,hind_y },float2 { hip+0.165*back,part.stifle*hind_y },hock,
+    links(shape.hind,float2 { hip,hind_y },float2 { hip+part.knee_ahead*back,part.stifle*hind_y },hock,
           float2 { foot[1],sole },-1);
 
     let head = float2 { crown.z-part.skull_back*back-shoulder,crown.y-ground-part.skull_down*back-fore_y };

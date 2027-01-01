@@ -56,7 +56,7 @@ def feedback(frame, row, params, parents):
     travel, speed, cycle, angle, mass, capacity, impulse, limited = row["effort"]
     animal = params["animal"]
     height = (0.55, 0.25, 1.4)[animal]
-    sole = [height * s for s in ((0.036, 0.075), (0.08, 0.08), (0.085, 0.085))[animal]]
+    sole = [height * s for s in ((0.036, 0.075), (0.06, 0.08), (0.085, 0.085))[animal]]
     expected_mass = (120, 200, 160)[animal] * height**3
     assert math.isclose(mass, expected_mass, rel_tol=1e-6)
     torque = 0.16 * mass * 9.81 * height * params["strength"] * (1 + 0.35 * params["brace"])

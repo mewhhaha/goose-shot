@@ -1,6 +1,7 @@
 """Exercise the offline comparison without any reference media."""
 import base64
 import json
+import math
 from pathlib import Path
 import shutil
 import subprocess
@@ -21,15 +22,21 @@ def plans():
         assert plan["length"] == length and plan["period"] == period
         assert plan["keys"][origin - plan["first"]] == 0
         for image, k in enumerate(plan["keys"], plan["first"]):
-            error = (image - origin) / period - k / length
-            assert abs(error - round(error)) <= .5 / length
+            # Compare in integer units. Images 131 and 165 of Milla are
+            # exactly halfway between keys.
+            offset = (image-origin)*length - k*period
+            assert 2*abs(math.remainder(offset, length*period)) <= period
         if name != "horse":
             for pair in record["comparison"]:
                 assert plan["keys"][pair["source_frame"] - plan["first"]] == pair["key"]
         else:
             assert plan["keys"][447 - plan["first"]] == 23
         other = alignment(record, True)
-        assert other["last"] < plan["first"]
+        # The second cat is from a different video, LaSOT cat-9.
+        if name == "cat":
+            assert plan["first"] == 114 and other["first"] == 1494
+        else:
+            assert other["last"] < plan["first"]
         assert other["keys"][0] == other["keys"][-1]
         assert other["lead"] == (name != "horse")
         if name == "dog":

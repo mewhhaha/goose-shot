@@ -90,8 +90,8 @@ fn stride(shape: quad::Shape, kind: i64, left: bool, roll: bool = false) {
         if kind == 1 {
             let root = actor.joints[ids.tail[0]].world.translation;
             let tip = actor.joints[ids.tail[3]].world.translation;
-            assert(root.y > tip.y && tip.y > shape.origin.y+0.25*h);
-            assert(root.z-tip.z > 0.68*h);
+            // The cat lifts her tail above the rump for the entire stride.
+            assert(tip.y-root.y > 0.47*h && abs(tip.z-root.z) < 0.63*h);
             for joint in ids.tail {
                 let j = actor.joints[joint];
                 let parent = actor.joints[j.parent].world.translation;
@@ -117,10 +117,14 @@ fn stride(shape: quad::Shape, kind: i64, left: bool, roll: bool = false) {
           " sole span ",min_span," to ",max_span," slip ",slip/h," peak step ",jump/h);
     assert(slip < 1e-5*h && jump < 0.09*h);
     assert(max_span > 2.0 && min_span < 0.64);
-    if kind == 0 { assert(extend >= 16 && extend <= 20 && min_span < 0 && sweep > 0.60); }
-    else { assert(extend == 0); }
-    if shape.hoof { assert(gather == 60 && min_span > 0); }
-    else { assert(gather >= 35 && gather <= 37); }
+    if kind == 0 {
+        assert(extend >= 16 && extend <= 20 && min_span < 0 && sweep > 0.60);
+        assert(gather >= 35 && gather <= 37);
+    } else if shape.hoof { assert(extend == 0 && gather == 60 && min_span > 0); }
+    else {
+        // Milla has both an extended flight and a short gathered flight.
+        assert(extend >= 23 && extend <= 26 && gather >= 13 && gather <= 15);
+    }
 }
 
 fn edges(shape: quad::Shape) {

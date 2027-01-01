@@ -101,13 +101,15 @@ footer { border-top: 1px solid #ffffff21; padding-top: 8px; margin-top: 20px; fo
 <script>
 const data = JSON.parse(document.getElementById("stride").textContent);
 const el = id => document.getElementById(id);
-const names = {dog: "Greyhound", cat: "LaSOT cat-9", horse: "UVG Jockey"};
+const names = {dog: "Greyhound", cat: "Milla · Galloping cat", horse: "UVG Jockey"};
+if (data.second) names.cat = "LaSOT cat-9";
 const feet = {ForeL: "Left fore", ForeR: "Right fore", HindL: "Left hind", HindR: "Right hind"};
 const notes = {
   dog: "The greyhound turns across the camera. Some paws leave the frame. The clip plays in slow motion and its capture rate is unknown.",
-  cat: "Use the LaSOT image numbers. Grass and overlap hide some paw movements. No capture times are recorded.",
+  cat: "Carlo Biancardi’s Galloping cat. Count from image zero. The first hind landing is image 114. Milla turns away from this side view near the end.",
   horse: "Jockey runs toward the left in the closer shot. Check the original direction before identifying the lead. The 120 Hz recording crops some hooves."
 };
+if (data.second) notes.cat = "Use the LaSOT image numbers. Grass and overlap hide some paw movements. No capture times are recorded.";
 document.body.className = data.animal;
 el("title").textContent = names[data.animal];
 el("lead").textContent = (data.second ? "Additional stride" : "Fitted stride") + " · " +

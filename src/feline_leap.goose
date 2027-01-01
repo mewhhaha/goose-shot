@@ -89,8 +89,8 @@ const GRAVITY: float3 = float3 { 0,-9.81,0 };
 
 // Pitch of the trunk from the crouch to take-off.
 const OFF_PITCH: f32 = -1.00;
-fn rearing(from: f32, span: f32) -> float2[4] {
-    [float2 { from,-0.13 },float2 { from+0.42*span,-0.72 },float2 { from+0.80*span,-1.10 },float2 { from+span,OFF_PITCH }]
+fn rearing(from: f32, span: f32, lift: f32) -> float2[4] {
+    [float2 { from,-0.13 },float2 { from+lift*span,-0.72 },float2 { from+0.80*span,-1.10 },float2 { from+span,OFF_PITCH }]
 }
 
 fn aim_leap(out: Plan&, shape: const quad::Shape&, leap: const Leap&) -> const u8[:] {
@@ -108,8 +108,11 @@ fn aim_leap(out: Plan&, shape: const quad::Shape&, leap: const Leap&) -> const u
     let deep = v(o.x,o.y+0.68*h,o.z-0.10*h);
     let t1 = leap.look;
     let toe = v(o.x,o.y,out.feet.y+0.085*h);
+    // On the highest leaps, keep a little flexion in the stifle until
+    // release. Driving it straight while the hips rise snaps the knee.
+    let high = soft((leap.shelf/h-2.6)/1.1);
     let reach = leg+0.075*h;
-    let hips = toe+v(0,trig::cos(leap.lean),trig::sin(leap.lean))*(0.94*reach);
+    let hips = toe+v(0,trig::cos(leap.lean),trig::sin(leap.lean))*((0.94-0.03*high)*reach);
     let away = hips-hips_from(shape,OFF_PITCH,-0.13);
 
     // Speed to carry the body just over the shelf.
@@ -133,13 +136,17 @@ fn aim_leap(out: Plan&, shape: const quad::Shape&, leap: const Leap&) -> const u
     var least: f32 = 1e30;
     var span: f32 = 0.25;
     var hump: f32 = 0;
-    for k in 31 { for j in 16 {
-        let trial = Arc { deep,float3_0,float3_0,away,speed,GRAVITY,0,0.12+0.006*k,0.03*h*j };
+    // A high leap has a short drive. Let the hips start rising before
+    // tipping the chest up, or the crouch forces a second, sharper push.
+    let lift = 0.42+0.10*high;
+    let pitch = rearing(0,1,lift);
+    for k in 36 { for j in 16 {
+        let trial = Arc { deep,float3_0,float3_0,away,speed,GRAVITY,0,0.09+0.006*k,0.03*h*j };
         var most: f32 = 0;
         for n in 1..32 {
             let x: f32 = n/32.0;
             let q,pull = arc_at(trial,trial.span*x);
-            let low = q.y+hips_from(shape,keyed(rearing(0,1)[..],x),0.05).y-o.y;
+            let low = q.y+hips_from(shape,keyed(pitch[..],x),0.05).y-o.y;
             most = max(most,1+pull.y/9.81);
             if 1+pull.y/9.81 < -0.01 || low < 0.50*h { most = 1e20; }
         }
@@ -156,14 +163,15 @@ fn aim_leap(out: Plan&, shape: const quad::Shape&, leap: const Leap&) -> const u
     let v4 = speed+GRAVITY*fore_air;
     out.fore_to = float2 { edge_z+0.68*h,edge_z+0.57*h };
     out.hind_to = float2 { edge_z+0.13*h,edge_z+0.21*h };
-    let settled = v(o.x,edge_y+0.79*h,edge_z+0.12*h-shape.hind.advance+half);
+    // Rise out of the landing crouch before stepping with the forepaws.
+    let settled = v(o.x,edge_y+0.82*h,edge_z+0.12*h-shape.hind.advance+half);
     let calm = v(o.x,edge_y+0.5*(shape.fore.height+shape.hind.height),settled.z+0.05*h);
     out.catch = Arc { at4,v4,GRAVITY,settled,v(0,0,0.05),v(0,1.5,0),t4,0.40 };
     out.rise = Arc { settled,v(0,0,0.05),v(0,1.5,0),calm,float3_0,float3_0,t4+0.40,0.62 };
     let fore_z = calm.z+half+shape.fore.advance;
     out.fore_last = float2 { fore_z,fore_z };
     out.flight.done = t4+1.35;
-    let tip = rearing(t1,span);
+    let tip = rearing(t1,span,lift);
     out.pitch = [float2 { 0,0 },float2 { 0.25*t1,0 },float2 { 0.87*t1,-0.08 },float2 { t1,-0.13 },
                  tip[1],tip[2],tip[3],float2 { t4,-0.30 },
                  float2 { t5,-0.04 },float2 { t4+0.36,0.07 },float2 { t4+0.95,0 }];
@@ -293,7 +301,7 @@ fn leaping(actor: rig::Skeleton&, shape: const quad::Shape&, p: const Plan&, t: 
             let arm = length(line);
             let spare = 0.06*(leg.upper+leg.lower+leg.distal);
             let over = arm-14*spare;
-            if over > 0 { paw.at = paw.at-line*((over-spare*over/(over+spare))/arm*soft((touch-t)/0.05)); }
+            if over > 0 { paw.at = paw.at-line*((over-spare*over/(over+spare))/arm*soft((touch-t)/0.045)); }
             let fold = softer(leave)*(1-arrive);
             paw.pitch = free.pitch*softer((t-begin)/0.20)*(1-softer((t-touch+0.24)/0.21));
             paw.tilt = mix(-0.42,free.tilt,fold);
@@ -322,8 +330,7 @@ fn leaping(actor: rig::Skeleton&, shape: const quad::Shape&, p: const Plan&, t: 
             paw.planted = true;
             continue;
         }
-        // Trail out straight, then pull up under the belly.
-        let mid = mix(f.off,f.fore,0.45);
+
         // Trail behind, then come up under the belly and forwards.
         let way = (t-f.off)/(touch-f.off);
         let free = tuck(actor,shape,i,b.pitch,0.42+0.50*soft(way));
@@ -333,8 +340,8 @@ fn leaping(actor: rig::Skeleton&, shape: const quad::Shape&, p: const Plan&, t: 
         let go = softer((t-f.off)/0.13);
         let land = softer((t-touch+0.20)/0.20);
         paw.at = lerp(lerp(left,free.at*v(0,1,1)+v(x,0,0),go),to,land);
-        // Over the edge, never through it.
-        let over = soft((paw.at.z+0.12*h-f.edge.z+0.24*h)/(0.24*h));
+        // Lift before the toes reach the edge. A late correction snaps the stifle.
+        let over = soft((paw.at.z+0.12*h-f.edge.z+0.40*h)/(0.40*h));
         let short = shelf_y+0.05*h*soft((touch-t)/0.10)-paw.at.y+0.03*h;
         if short > 0 { paw.at.y += over*short*short/(short+0.03*h)*soft((touch-t)/0.03); }
         paw.pitch = mix(mix(1.10,free.pitch,go),0,land);

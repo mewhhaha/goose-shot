@@ -13,7 +13,7 @@ extends Node3D
 const HEIGHTS := [0.55, 0.25, 1.40]
 const LENGTHS := [1.08, 1.18, 1.06] # Pelvis to chest in shoulder heights
 # Fore and hind foot pivots above the ground, in shoulder heights.
-const SOLES := [[0.036, 0.075], [0.08, 0.08], [0.085, 0.085]]
+const SOLES := [[0.036, 0.075], [0.06, 0.08], [0.085, 0.085]]
 # Distance from the hoof centre to the forward edge of the flat sole,
 # as a fraction of bind shoulder height. Only gallops use this pivot.
 const TOE := [0.05730, 0.05168]

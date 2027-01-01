@@ -34,7 +34,7 @@ nearest skeleton and changing its measurements.
    [how it swings forward](https://mewhhaha.github.io/goose-shot/footfall.html#dog-168-paw_drop),
    [where the dog's paws cross](https://mewhhaha.github.io/goose-shot/footfall.html#dog-209-crossover),
    [when the white tail tip lifts](https://mewhhaha.github.io/goose-shot/footfall.html#dog-209-tail_lift),
-   [how far the cat reaches](https://mewhhaha.github.io/goose-shot/footfall.html#cat-1597-span)
+   [how far the cat reaches](https://mewhhaha.github.io/goose-shot/footfall.html#cat-148-span)
    or [how high the lowest hoof rises](https://mewhhaha.github.io/goose-shot/footfall.html#horse-0-clearance).
    H is the height of the shoulder outline while it carries weight.
    Share the address for this pose. Rotate the view or advance a frame
@@ -129,7 +129,12 @@ through under the first paw and opens just before landing. Use
 
 For a horse, compare frames 11 and 22 to see the hooves gather with
 much less bend in the back. The cat poster uses `lead_left=1` to match
-the [filmed cat](gallop.md#cat).
+[Milla in the film](gallop.md#cat). Start at [the first forepaw
+landing](https://mewhhaha.github.io/goose-shot/footfall.html#cat-stride)
+and step back to key 8. All four paws are clear of the ground. Step
+forward to [key 11](https://mewhhaha.github.io/goose-shot/footfall.html#cat-paw)
+for a close view of the main pad and toes under load. At key 17 the
+hind paws come past the front paws and the back rounds for the catch.
 
 The [motion checker](run_measurements.md) finds landings and releases
 from the exported soles and compares them with the recordings. Use the
@@ -232,7 +237,9 @@ keep the controller and replace the surface and head attachments.
   thigh, with darker hair in the grooves between them. Its hind paws pass outside
   the front paws during the gather.
 - The [tabby](../studies/footfall_cat.goose) has a shorter muzzle, whisker
-  pads and a long curved tail. Measure along the curve to spread a bend
+  pads, a rounded thigh and a raised tail. The hock is the backward bend
+  above the hind paw. Keep the leg slender below it. On the tail,
+  measure along the curve to spread a bend
   over adjacent links, even where the curl brings two sections close.
 - The [horse](../studies/footfall_horse.goose) needs room for the elbow
   to move under the barrel. Its weight profile changes the width of

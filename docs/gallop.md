@@ -49,7 +49,7 @@ the default right lead. A left lead swaps both pairs of columns.
 | Profile | Period at default size | ForeL | ForeR | HindL | HindR | Airborne portion |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | Dog | 0.30 s | .481 | .620 | .165 | 0 | 7.5% extended, 15.2% gathered |
-| Cat | 0.30 s | .392 | .608 | .139 | 0 | 15.1% gathered |
+| Cat | 0.30 s | .500 | .662 | .162 | 0 | 10.3% extended, 5.9% gathered |
 | Horse | 0.45 s | .290 | .490 | 0 | .175 | 25% gathered |
 
 - Set `phases[i]` in [0, 1) to choose when each foot lands. A foot
@@ -150,11 +150,11 @@ They do not measure ground reaction forces.
 | Source | Hind 1 | Hind 2 | Fore 1 | Fore 2 | Stride |
 | --- | --- | --- | --- | --- | --- |
 | [Greyhound](https://commons.wikimedia.org/wiki/File:Slow_motion_of_running_greyhound.webm) | R 217–238 | L 230–249 | L 176–193 | R 187–205 | ~79 frames |
-| [LaSOT cat-9](https://huggingface.co/datasets/l-lt/LaSOT/tree/a97464600e8c1ab91eb91a47332a20732830585e) | L 1638–1659 | R 1649–1669 | R 1590–1610 | L 1607–1626 | ~79 images |
+| [Milla](https://www.youtube.com/watch?v=XAJW-fq5qQs&t=4s) | L 114–140 | R 125–146 | R 148–170 | L 159–178 | ~68 frames |
 | [UVG Jockey](https://ultravideo.fi/dataset.html) | 402–416 | 412–425 | 419–431 | 428–442 | ~54 frames |
 
-The first two rows use touchdown and first clear image. Their recorded
-fore pair lands **before** the hind pair in the table. To put the camera
+The first two rows use touchdown and first clear image. The dog’s
+recorded fore pair lands before the hind pair in the table. To put the camera
 and solver on the same clock, subtract the first hind strike, divide
 by the stride length in frames and wrap into [0, 1). The cat footage
 uses the left lead. The horse row lists first and last visible support,
@@ -207,20 +207,23 @@ For an independent view of reach and gathering, see
 
 ### Cat
 
-Fan et al., [LaSOT](https://arxiv.org/abs/1809.07845) (CVPR 2019).
-Use the one-based filenames in `cat.zip`, `cat-9/img`, images
-1450–1689. The near forepaw appears to land at 1590 and again
-at 1669. The far forepaw follows the first landing by 17 images.
-That gap is about 22% of a stride, compared with 14% for the dog.
-Grass, a moving camera and the occluded far hind paw make estimates
-uncertain by 2–4 images. Fore catch and the last hind release are close
-enough that a short flight or overlap cannot be resolved. The preset
-uses a direct handoff. The back keeps a shallow arch at full reach.
-The tip of the tail trails below the hips and rises as the legs gather.
-See the [26 measured poses](run_measurements.md#trace-the-cat-in-26-images).
+Carlo Biancardi, [*Galloping cat*](https://www.youtube.com/watch?v=XAJW-fq5qQs&t=4s)
+(CC BY). Count frames from zero. The fixed camera shows Milla gather
+her hind legs under the belly, drive off the floor and land on the
+near forepaw. The far paw stays folded until late in the reach.
+Both wrists flex as the body crosses the planted paws. The tail stays
+above the rump. The [side-view study](cat_measurements.md) follows
+the toe tips, wrists and hocks through 26 images, including the other
+end of the preceding stride.
 
-The source JPEGs have no acquisition timestamps. The 0.30 s period is
-an animation choice. An independent historical sequence of a running
+The preset travels 3.977 shoulder heights per cycle. The right front
+and both hind paws unload before the last visible toe leaves the floor.
+The solver switches from flat support to swing at that point. The film
+shows the toe continuing to roll for up to four more images. The first
+clear 60 Hz key differs by less than one key for all four feet.
+
+The video is slowed down. The 0.30 s period is an animation choice.
+An independent historical sequence of a running
 cat has approximately nine 35 ms intervals per cycle, with irregular
 timing. The [1899 caption on page 189](https://archive.org/details/e.-muybridge-animals-in-motion.-an-electro-photographic-investigation-of-consecu/page/189/mode/1up)
 describes a transverse gallop. Only the time scale informs this preset.

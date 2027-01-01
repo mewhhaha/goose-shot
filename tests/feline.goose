@@ -253,7 +253,7 @@ fn check_refusals() {
 fn main() {
     check_walk();
     check_run();
-    for rise in [0.85,1.2,2.6,4.1] { check_leap(rise as f32); }
+    for rise in [0.8,0.85,1.2,2.6,3.5,4.1,4.2] { check_leap(rise as f32); }
     check_flesh();
     check_refusals();
     print("feline moves passed");

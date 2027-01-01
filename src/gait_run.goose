@@ -35,7 +35,10 @@ fn gallop(shape: quad::Shape, lead_left: bool = false) -> Run {
     var run = if shape.hoof {
         Run { h*4.10,0.45*sqrt(h/1.40),[0.29,0.49,0,0.175],[0.259,0.26,0.27,0.259],0.044 }
     } else if cat {
-        Run { h*4.14,0.30*sqrt(h/0.25),[0.392,0.608,0.139,0],[0.253,0.241,0.253,0.266],0.19 }
+        // Milla, side camera. A 68-image cycle starts on the first
+        // hind catch at 114. The second hind pushes almost to full reach.
+        Run { h*3.977,0.30*sqrt(h/0.25),[0.5,45.0/68,11.0/68,0],
+              [20.0/68,19.0/68,16.0/68,22.0/68],0.25 }
     } else {
         Run { h*4.95,0.30*sqrt(h/0.55),[0.481,0.620,0.165,0],[0.215,0.228,0.241,0.266],0.153 }
     };
@@ -58,12 +61,18 @@ fn gallop(shape: quad::Shape, lead_left: bool = false) -> Run {
 fn stroke(fore: bool, hoof: bool, u: f32, half: f32, speed: f32, cat: bool = false, leading: bool = false) -> float3 {
     let start = v(0,0,-half);
     let end = v(0,0,half);
-    let p: float3[9] = if cat && fore {
-        [start,v(1.2,0.268,-0.781),v(2.2,0.444,-0.619),v(1.931,0.415,-0.443),
-         v(0.876,0.299,-0.066),v(-0.447,0.426,0.558),v(-0.643,0.533,0.925),v(-0.481,0.275,0.96),end]
+    let p: float3[9] = if cat && fore && !leading {
+        [start,v(1.525,0.361,-0.8),v(2.19,0.444,-0.533),v(1.091,0.252,-0.198),
+         v(0.396,0.346,0.22),v(0.272,0.461,0.585),v(0.213,0.471,0.819),v(0.266,0.344,0.794),end]
+    } else if cat && fore {
+        [start,v(1.197,0.27,-0.699),v(2.162,0.449,-0.404),v(1.301,0.336,-0.133),
+         v(0.5,0.264,0.222),v(0.328,0.336,0.488),v(0.24,0.348,0.603),v(0.265,0.245,0.611),end]
+    } else if cat && leading {
+        [start,v(1.826,0.303,-0.784),v(2.137,0.452,-0.799),v(2.162,0.571,-0.841),
+         v(2.09,0.46,-0.519),v(1.315,0.409,0.169),v(0.706,0.262,0.197),v(0.043,0.102,0.48),end]
     } else if cat {
-        [start,v(0.607,0.342,-1.019),v(1.054,0.491,-1.024),v(1.127,0.314,-0.651),
-         v(1.002,0.208,-0.113),v(0.48,0.214,0.4),v(0.094,0.168,0.634),v(0.025,0.13,0.725),end]
+        [start,v(1.19,0.285,-0.874),v(2.088,0.462,-0.85),v(2.225,0.595,-0.897),
+         v(2.221,0.655,-0.831),v(1.952,0.491,-0.381),v(0.532,0.292,0.234),v(-0.023,0.213,0.407),end]
     } else if fore && hoof {
         [start,v(0.71,0.238,-0.58),v(1.05,0.238,-0.44),v(1.07,0.244,-0.309),
          v(0.89,0.286,-0.081),v(0.63,0.288,0.212),v(0.33,0.226,0.516),v(-0.02,0.123,0.656),end]
@@ -107,15 +116,15 @@ fn around(values: f32[8], phase: f32) -> f32 {
 // The paw folds back past the forearm in recovery. The hock sinks as
 // the hind leg takes the weight, then opens into the push.
 fn cat_ankle(fore: bool, phase: f32) -> f32 {
-    let bend: f32[8] = if fore { [0.152,0.004,0.5,1.284,1.363,0.803,0.398,0.391] }
-                       else { [1.079,1.076,0.834,0.462,0.347,0.303,0.745,1.243] };
-    clamp(around(bend,phase),0.02,2)
+    let bend: f32[8] = if fore { [0.094,-0.055,-0.266,0.822,0.954,0.254,-0.004,0.001] }
+                       else { [0.94,1.239,1.492,1.271,0.845,0.413,0.374,0.62] };
+    clamp(around(bend,phase),-0.42,2)
 }
 
 // The shoulder glides forwards to meet the ground and holds there while
 // the body passes over the paw. Offsets are in shoulder heights.
 fn cat_blade(phase: f32) -> f32 {
-    around([0.2,0.194,-0.231,-0.023,0.054,-0.033,0.089,0.208],phase)
+    around([0.188,0.074,-0.142,-0.166,-0.118,-0.006,0.099,0.164],phase)
 }
 
 fn hoof_ease(x: f32) -> f32 {
@@ -164,15 +173,13 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     let side: f32 = if i%2 == 0 { 1 } else { -1 };
     let cat = quad::feline(shape);
     let dog = !shape.hoof && !cat;
-    // A cat's two forepaws reach equally far from the chest.
-    let bias: f32 = if cat && fore { 0 } else if leading { 0.035 } else { -0.035 };
+    let bias: f32 = if cat { 0 } else if leading { 0.035 } else { -0.035 };
     // In a deep gather the paws pass each other. Keep each track at a
     // fixed lateral offset through support, including the first catch.
-    let track = if cat { if fore { -0.03 } else { 0.11 } }
+    let track = if cat { if fore { -0.032 } else { 0.127 } }
                 else if !dog { 0.0 } else if fore { -0.058 } else { 0.139 };
     // Set the feet under the body to support the longer sighthound push.
-    // A cat's hind paws land well ahead of its hips.
-    let support = if cat { if fore { -0.048 } else { 0.261 } }
+    let support = if cat { if fore { if leading { -0.086 } else { -0.078 } } else if leading { 0.059 } else { 0.03 } }
                   else if !dog { 0.0 } else if fore { -0.12 } else { 0.04 };
     let coupling = if cat { fit_coupling(leg,cat_ankle(fore,phase as f32)) } else { AUTO_COUPLING };
     let base = quad::neutral(shape,i)+v(h*side*track,-leg.sole,h*(bias+support));
@@ -251,7 +258,7 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
     let angle = trig::sin(PI*u);
     let open = if cat { clamp((0.823-u)/0.352,0,1) } else { 1.0 };
     let width: f32 = if dog { if fore { -0.007 } else { 0.069 } }
-                     else if cat { if fore { -0.05 } else { 0.08 } }
+                     else if cat { if fore { -0.053 } else { 0.101 } }
                      else if fore { -0.065 } else { 0.15 };
     let spread = min(1 as f32,12*min(u,1-u));
     var out = if shape.hoof { 0.0 } else { side*width*clear*spread*spread*(3-2*spread) };
@@ -295,12 +302,14 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
     let wave = trig::sin(theta+0.83);
     // The spine rounds as the hind feet pass the forefeet. Opposing
     // rotations on its two links preserve both measured bone lengths.
-    // The cat still has a shallow arch at full reach.
-    let bow = r.flex*(if cat { 0.63+0.37*tuck } else { 0.39+0.61*tuck });
-    let pitch = if hoof { -0.052*wave } else if cat { -0.031-0.238*trig::sin(theta+0.908) }
+    // Match the rounded gather, extension and the chest dipping on
+    // the catch. These curves share the clock of the first hind paw.
+    let bow = r.flex*(if cat { around([1.044,0.642,0.252,0.129,0.113,0.191,0.618,0.999],report.cycle) } else { 0.39+0.61*tuck });
+    let pitch = if hoof { -0.052*wave }
+                else if cat { around([-0.136,-0.177,-0.225,-0.101,0.108,0.237,0.252,0.056],report.cycle) }
                 else { 0.034-0.172*trig::sin(theta+0.61) };
     let rise = if hoof { -0.051+0.047*trig::cos(theta+0.81) }
-               else if cat { -0.098+0.042*trig::cos(2*theta+1.23) }
+               else if cat { around([-0.063,-0.084,-0.075,-0.075,-0.031,0.032,0.008,-0.023],report.cycle) }
                else { -0.108+0.036*trig::cos(2*theta+0.98) };
     let y = shape.hind.height+h*rise+shape.length*0.5*trig::sin(pitch)-r.crouch;
     let z = report.travel-shape.length*0.5*trig::cos(bow);
@@ -318,7 +327,10 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
         let root = ids.legs[i].root;
         let slide = if hoof { 0.091 } else { 0.151 };
         var blade = v(0,h*(-0.017-0.037*f.load),h*slide*reach);
-        if cat { blade = v(0,-0.028*h,h*cat_blade(f.phase)); }
+        if cat {
+            let glide = 0.026+0.083*trig::cos(TAU*(f.phase-0.845));
+            blade = v(0,h*glide,h*cat_blade(f.phase));
+        }
         // The trailing blade keeps retracting while the first forepaw
         // sweeps back under the body. Ease in and out during recovery so
         // the elbow stays soft at full reach without moving the paw.
@@ -332,24 +344,27 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
     }
     // Hold the gaze steadier than the trunk. The tail follows the hips
     // with an increasing phase lag down its length.
-    let look = if hoof { 0.50 } else if cat { 0.178-0.064*trig::cos(theta+0.58) } else { 0.354 };
-    let neck = attitude(0.008*fore,look+(if hoof { 0.093 } else { 0.081 })*trig::sin(theta-0.24),0.012*fore);
-    let gaze = if cat { -0.098-0.095*trig::cos(theta+0.58) } else if hoof { 0.036+0.105*trig::sin(theta-0.72) } else { 0.051*trig::sin(theta-0.72) };
+    let look = if cat { around([0.067,-0.052,-0.075,-0.015,0.135,0.298,0.327,0.225],report.cycle) }
+               else if hoof { 0.50+0.093*trig::sin(theta-0.24) }
+               else { 0.354+0.081*trig::sin(theta-0.24) };
+    let neck = attitude(0.008*fore,look,0.012*fore);
+    let gaze = if cat { around([0.049,-0.029,-0.019,0.025,0.104,0.214,0.198,0.137],report.cycle) }
+               else if hoof { 0.036+0.105*trig::sin(theta-0.72) }
+               else { 0.051*trig::sin(theta-0.72) };
     let head = attitude(0.012*hind,gaze,0.008*hind);
     s.joints[ids.neck].delta.rotation = mul(conjugate(chest),neck);
     s.joints[ids.head].delta.rotation = mul(conjugate(neck),head);
-    // A running cat carries the tail behind and below its hips.
-    // Unroll the upright bind curl, dropping the tip as the forepaws
-    // catch the body and lifting it on the next hind push.
-    let trail: f32[4] = if hoof { [0.2,0.56,0.42,0.18] } else if cat { [-0.495,-1.044,-1.261,-0.725] }
+    // Milla straightens her tail on take-off. Uncurl its last links
+    // relative to the preceding joint so the tip still turns back.
+    let trail: f32[4] = if hoof { [0.2,0.56,0.42,0.18] } else if cat { [0.129,-0.177,-0.667,-0.849] }
                          else { [0.17,0.53,0,-0.8] };
     // The sighthound sweeps the tip up behind the gathered paws
     // and lets it drop on the hind push. The root leads the turn.
-    let bend: f32[4] = if cat { [0.028,0.112,0.245,0.186] } else { [-0.156,0.48,0.35,0.4] };
+    let bend: f32[4] = if cat { [-0.186,-0.072,-0.058,-0.087] } else { [-0.156,0.48,0.35,0.4] };
     for joint,i in ids.tail {
         let lag = theta-0.63*i;
         let wave = if hoof { 0.087*trig::sin(lag-0.75) }
-                   else if cat { bend[i]*trig::cos(theta-0.423-0.087*i) }
+                   else if cat { bend[i]*trig::cos(theta+0.27-0.22*i) }
                    else { bend[i]*trig::cos(theta+(if i == 0 { -0.24 } else { 0.82-0.31*i })) };
         let turn = attitude(-0.041*trig::sin(lag),trail[i]+wave,0);
         s.joints[joint].delta.rotation = if i == 0 { mul(conjugate(pelvis),turn) } else { turn };

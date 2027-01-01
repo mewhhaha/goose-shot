@@ -11,20 +11,26 @@ fn cat_belly(p: float3, a: float3, b: float3, width: f32, depth: f32, reach: f32
     oval(v(q.x,q.y*n.z-q.z*n.y,dot(q,n)),v(width,depth,reach))
 }
 
-// A round, low foot. Four plump toes bulge in front of the wrist with a
-// groove between each pair. The nails stay hidden.
+const cat_face_scale: f32 = 1.182;
+
+// The broad pad below the paw and all four toe pads meet the same
+// plane. Keep the two outside toes a little behind the middle pair.
+const cat_toes = [v(-0.062,0,0.100),v(-0.022,0,0.139),v(0.022,0,0.139),v(0.062,0,0.100)];
+
 fn cat_paw(q: float3, fore: bool, web: f32) -> f32 {
     let x = if fore { q } else { q/v(0.93,1,1.05) };
-    let heel = oval(x-v(0,-0.037,0.008),v(0.058,0.043,0.056));
-    var foot = add(heel,link(x,v(0,0,0),v(0,-0.027,0.040),0.050,0.045),0.022);
-    foot = add(foot,oval(x-v(0,-0.060,0.046),v(0.059,0.023,0.056)),0.014);
-    for j in [-3,-1,1,3] {
-        let inner = abs(j) == 1;
-        let side: f32 = if j < 0 { -1 } else { 1 };
-        let knuckle = v(side*(if inner { 0.0215 } else { 0.0565 }),-0.004,if inner { 0.069 } else { 0.046 });
-        let end = v(side*(if inner { 0.0235 } else { 0.0635 }),-0.030,if inner { 0.106 } else { 0.077 });
-        let toe = link(x,knuckle,end,0.0290,0.0340);
-        foot = add(foot,add(toe,link(x,knuckle*v(0.6,1,0.3),knuckle,0.028,0.0265),0.01),0.006+web);
+    let heel = oval(x-v(0,0.057,-0.002),v(0.058,0.044,0.056));
+    var foot = add(heel,link(x,v(0,0.060,-0.013),v(0,0.063,0.056),0.052,0.050),0.026);
+    let main_pad = oval(x-v(0,0.016,0.029),v(0.058,0.026,0.052));
+    foot = add(foot,main_pad,0.012);
+    for tip in cat_toes {
+        let knuckle = v(0.89*tip.x,0.073,0.681*tip.z);
+        let end = tip+v(0,0.055,0);
+        let base = link(x,v(0.35*tip.x,0.066,0.019),knuckle,0.034,0.030);
+        var toe = add(base,link(x,knuckle,end,0.032,0.038),0.010);
+        let cushion = oval(x-v(tip.x,0.014,tip.z-0.008),v(0.024,0.022,0.027));
+        toe = add(toe,cushion,0.007);
+        foot = add(foot,toe,0.012+0.52*web);
     }
     foot
 }
@@ -35,35 +41,35 @@ fn cat_leg(p: float3, a: const Pattern&, fore: bool, web: f32) -> f32 {
     let bend = a.point[ids.bend];
     let heel = a.point[ids.ankle];
     let foot = a.point[ids.foot];
-    var d = link(p,heel,foot,if fore { 0.061 } else { 0.066 },0.054);
-    let palm = lerp(heel,foot,0.53);
-    d = add(d,oval(p-palm,v(0.055,0.081,0.055)),0.014);
-    if p.y < 0.26 { d = add(d,cat_paw(p-foot,fore,web),0.016); }
+    var d = link(p,heel,foot,if fore { 0.066 } else { 0.065 },if fore { 0.053 } else { 0.057 });
+    let palm = lerp(heel,foot,0.54)+v(0,0,-0.008);
+    d = add(d,oval(p-palm,v(0.060,0.088,0.058)),0.018);
+    if p.y < 0.26 { d = add(d,cat_paw(p-v(foot.x,0,foot.z),fore,web),0.016); }
     // A curved forearm and a prominent calcaneus give different wrists
     // and hocks even when a leg is nearly straight.
-    let radius = if fore { 0.076 } else { 0.105 };
-    d = add(d,link(p,bend,heel,radius,if fore { 0.077 } else { 0.066 }),0.025);
+    let radius = if fore { 0.095 } else { 0.105 };
+    d = add(d,link(p,bend,heel,radius,if fore { 0.067 } else { 0.068 }),0.025);
     if fore {
-        let flexor = cat_belly(p,bend,lerp(bend,heel,0.66),0.062,0.081,0.193);
+        let flexor = cat_belly(p,bend,lerp(bend,heel,0.66),0.083,0.096,0.190);
         d = add(d,flexor,0.021);
         let shoulder = top+v(-0.027,-0.023,0.015);
-        d = add(d,link(p,shoulder,bend,0.124,0.073),0.042);
-        let blade = cat_belly(p,v(0.138,1.125,0.498),v(0.138,0.746,0.558),0.115,0.166,0.283);
+        d = add(d,link(p,shoulder,bend,0.130,0.098),0.048);
+        let blade = cat_belly(p,v(0.149,1.097,0.477),v(0.162,0.759,0.551),0.104,0.179,0.337);
         d = add(d,blade,0.062);
-        let triceps = cat_belly(p,v(0.156,0.963,0.447),v(0.156,0.662,0.344),0.095,0.099,0.222);
+        let triceps = cat_belly(p,v(0.155,0.962,0.453),bend+v(-0.02,0.025,-0.016),0.099,0.119,0.204);
         d = add(d,triceps,0.046);
     } else {
         d = add(d,oval(p-heel-v(0,0.014,-0.024),v(0.052,0.066,0.054)),0.029);
-        let calf = cat_belly(p,bend+v(0,0.046,0),heel+v(0,0.106,-0.015),0.084,0.099,0.211);
+        let calf = cat_belly(p,bend+v(0,0.046,0),heel+v(0,0.106,-0.015),0.098,0.125,0.247);
         d = add(d,calf,0.043);
         let haunch = top+v(-0.051,-0.015,-0.039);
-        d = add(d,link(p,haunch,bend,0.145,0.108),0.052);
+        d = add(d,link(p,haunch,bend,0.146,0.101),0.064);
         // Keep a full hamstring behind the stifle and carry the front
         // of the thigh forward towards the kneecap.
-        let high = v(0.14,1.038,-0.625);
-        let low = v(0.14,0.673,-0.475);
-        d = add(d,cat_belly(p,high,low,0.138,0.206,0.337),0.072);
-        let thigh = cat_belly(p,v(0.176,0.994,-0.484),bend,0.107,0.134,0.226);
+        let high = v(0.136,1.007,-0.62);
+        let low = v(0.155,0.638,-0.536);
+        d = add(d,cat_belly(p,high,low,0.137,0.227,0.324),0.072);
+        let thigh = cat_belly(p,v(0.154,0.974,-0.428),bend,0.114,0.129,0.266);
         d = add(d,thigh,0.043);
     }
     d
@@ -93,16 +99,18 @@ fn cat_contour(pos: float3, a: const Pattern&, web: f32 = 0) -> f32 {
     let head = a.point[a.ids.head];
     let chest = a.point[a.ids.chest];
     let rump = a.point[a.ids.pelvis];
-    let rib = oval(p-chest+v(0,0.055,0.235),v(0.207,0.28,0.45));
-    let flank = oval(p-v(0,1.034,-0.089),v(0.179,0.228,0.528));
+    let rib = oval(p-chest+v(0,0.058,0.220),v(0.224,0.323,0.461));
+    let flank = oval(p-v(0,1.005,-0.094),v(0.192,0.273,0.532));
     var d = add(rib,flank,0.097);
-    let hip = oval(p-rump+v(0,0.022,-0.048),v(0.203,0.237,0.336));
+    let hip = oval(p-rump+v(0,0.009,-0.021),v(0.211,0.25,0.265));
     d = add(d,hip,0.079);
-    let nape = link(p,chest+v(0,-0.024,-0.035),head+v(0,-0.008,0.028),0.227,0.149);
+    let breast = oval(p-chest+v(0,0.066,0.083),v(0.196,0.261,0.28));
+    d = add(d,breast,0.081);
+    let nape = link(p,chest+v(0,-0.028,-0.038),head+v(0,-0.013,0.035),0.258,0.178);
     d = add(d,nape,0.091);
     if p.z > head.z-0.21 { d = add(d,cat_skull(p-head),0.064); }
-    if p.z < rump.z-0.018 { d = add(d,brush(p,a),0.054); }
-    if p.y < 1.32 { d = add(d,cat_leg(p,a,p.z > 0,web),0.071); }
+    if p.z < rump.z-0.018 { d = add(d,brush(p,a),0.084); }
+    if p.y < 1.32 { d = add(d,cat_leg(p,a,p.z > 0,web),0.073); }
     sdf::smooth_intersect(d,-p.y,0.011)
 }
 
@@ -154,23 +162,27 @@ fn cat_coat(pos: float3, a: const Pattern&) -> float3 {
     let under = y+0.29*p.x+fleck;
     let tick = 0.821+0.186*texture::noise(pos*24,51)+0.501*grain;
     // The saddle breaks into staggered, curved bars on the flanks.
-    let ridge = 1.21-0.136*z*z-y;
-    let arc = z-0.25*ridge-0.21*ridge*ridge+fleck*0.782;
-    let wave = 48*arc+0.73*trig::sin(18*z+6*y);
-    let bar = fade(trig::cos(wave)+4.96*fleck,-0.307,0.772);
-    let band = max(fade(y,1.041,1.24),fade(p.x,0.156,0.021)*fade(y,0.921,1.151));
-    var c = lerp(warm,dark,0.257+0.712*max(bar,band));
-    let chest = fade(z,0.281,0.659);
-    let bib = 0.969+0.095*z+0.062*chest+0.163*fade(z,0.635,0.793);
-    let cream = v(0.781,0.741,0.675);
-    let edge = min(under-bib,y-0.489-fleck+0.133*p.x);
-    c = lerp(c,cream,fade(edge,0.026,-0.013));
-    let hind = fade(z,-0.187,-0.387)*fade(p.x,0.119,0.223);
-    let blaze = 0.929+0.092*trig::cos(5.62*(z+0.541));
-    c = lerp(c,cream,hind*fade(y+fleck,blaze+0.032,blaze-0.021));
+    let ridge = 1.204-0.125*z*z-y;
+    let arc = z-0.19*ridge-0.184*ridge*ridge+fleck;
+    let wave = 33*arc+1.18*trig::sin(14*z+6*y)+0.91*tuft;
+    let bar = fade(trig::cos(wave)+5.42*fleck,-0.307,0.772);
+    let band = max(fade(y,1.076,1.254),fade(p.x,0.156,0.021)*fade(y,0.921,1.151));
+    var c = lerp(warm,dark,0.28+0.467*max(bar,band)+0.21*tuft);
+    // A dark saddle over a white bib and forelegs. The colour reaches
+    // further down the haunches, breaking into bands above the hocks.
+    let bib = 0.833+0.263*z+0.445*fade(z+0.058*trig::sin(12*y)+fleck,0.371,0.608);
+    let cream = v(0.786,0.774,0.746);
+    let edge = min(under-bib+0.026*trig::sin(16*z),y-0.314-fleck+0.137*p.x);
+    c = lerp(c,cream,fade(edge,0.037,-0.027));
+    let hind = fade(z,-0.217,-0.393)*fade(p.x,0.105,0.16);
+    let legs = fade(y,0.117,0.35)*fade(y,0.866,0.649);
+    let ring = fade(trig::cos(38*y+5*z+14*fleck),-0.37,0.92);
+    let bars = lerp(v(0.179,0.134,0.107),dark,ring*0.617);
+    c = lerp(c,bars,hind*legs*0.858);
+    c = lerp(c,cream,fade(y+0.048*tuft,0.43,0.14)*0.51);
     if y < 0.25 {
-        let pad_tint = fade(y,0.054,0.005);
-        c = lerp(c,v(0.332,0.204,0.153),pad_tint);
+        let pad_tint = fade(y,0.028,0.007);
+        c = lerp(c,v(0.228,0.118,0.101),pad_tint);
     }
     if z < -0.667 {
         let dist = brush_station(pos,a)*0.303;
@@ -187,18 +199,18 @@ fn cat_coat(pos: float3, a: const Pattern&) -> float3 {
 // Raise the folds under the shoulder blade and haunch, preserving
 // the flat feet and keeping the skull and tail in their bind positions.
 fn cat_tuck(p: float3) -> float3 {
-    let up = min((p.y-0.07)/0.55,(1.18-p.y)/0.56);
-    let inside = 1-fade(abs(p.x),0.045,0.47);
+    let up = min((p.y-0.115)/0.533,(1.21-p.y)/0.562);
+    let inside = 1-fade(abs(p.x),0.04,0.345);
     let end = if p.z < 0 { 0.68 } else { 0.5 };
     let body = 1-fade(abs(p.z),end,0.98);
-    let ribs: f32 = 0.58;
+    let ribs: f32 = 0.51;
     let hold = ribs+(1-ribs)*fade(abs(p.z),0,0.49);
-    p+v(0,0.213*clamp(up,0,1)*inside*body*hold,0)
+    p+v(0,0.216*clamp(up,0,1)*inside*body*hold,0)
 }
 
 fn cat_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&, shape: quad::Shape, ids: quad::Ids) {
     var a = pattern(actor,shape,ids,v(0,0.079,0.15));
-    for &p,i in a.brush { p.radius = 0.066-0.021*(i as f32)/16; }
+    for &p,i in a.brush { p.radius = 0.085-0.033*(i as f32)/16; }
     let grid = sdf::Grid { cells:int3 { 50,148,174 },lipschitz:1.28 };
     sdf::surface(m,v(-0.394,-0.031,-1.401),v(0.394,2.294,1.338),grid) { p => cat_contour(p,a,mitten) };
     // Put samples around the eyelids, whisker pads and markings.
@@ -211,35 +223,36 @@ fn cat_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
         p = shape.origin+p*shape.fore.height;
     }
     recompute_normals(m);
-    // Blend over more of the paw than the preset. The metatarsus lies
-    // almost flat at a landing and would crease the skin above the heel.
-    let fit = weights::StrideFit { crease_height:0.868,ankle_width:0.27,foot_band:double2 { 0.02,0.38 } };
-    let problem = weights::quadruped(binding,actor,ids,shape,m,weights::Settings {},[],[],0.336,64,true,fit);
+    // Spread the bend over the hock, but leave the front wrist and
+    // the ball of the forepaw free to move independently.
+    let fit = weights::StrideFit {
+        bend_width:0.271,ankle_width:0.181,foot_band:double2 { 0.038,0.236 },
+        inner_width:0.064,taper_offset:-0.036,taper_scale:1.026,fore_ankle:0.159,fore_ball:0.085,
+    };
+    let problem = weights::quadruped(binding,actor,ids,shape,m,weights::Settings {},[],[],0.352,64,true,fit);
     if problem != "" { fail(problem); }
     assert(binding.unmapped == 0);
     follow_brush(binding,m,shape,a);
-    for &pos in m.positions {
+    for &pos,i in m.positions {
         var p = (pos-shape.origin)/shape.fore.height;
-        let mid = 1-fade(abs(p.z+0.036),0.041,0.391);
-        let rib = fade(p.z,0.16,0.503)*fade(p.z,0.801,0.525);
-        let under = fade(p.y,0.478,0.671)*fade(p.y,1.14,0.848);
-        p.y -= (0.107*mid+0.034*rib)*under*fade(abs(p.x),0.231,0.035);
-        // Add volume to the lower arm and leg around each bind axis.
-        // Leave the load-bearing surfaces and gaps at the pads alone.
-        let fore = p.z > 0;
-        let limb = a.ids.legs[if fore { 0 } else { 2 }];
-        let elbow = cat_tuck(a.point[limb.bend]);
-        let heel = cat_tuck(a.point[limb.ankle]);
-        let midleg = lerp(heel,elbow,clamp((p.y-heel.y)/(elbow.y-heel.y),0,1));
-        let offset = v(p.x-sign(p.x)*midleg.x,0,p.z-midleg.z);
-        let fullness = fade(p.y,0.135,0.328)*fade(p.y,0.769,0.566)*fade(length(offset),0.212,0.113);
-        p += offset*(0.133*fullness);
+        let mid = 1-fade(abs(p.z+0.102),0.105,0.525);
+        let rib = fade(p.z,0.007,0.37)*fade(p.z,0.885,0.58);
+        let under = fade(p.y,0.21,0.84)*fade(p.y,1.14,0.848);
+        p.y -= (0.107*mid+0.077*rib)*under*fade(abs(p.x),0.252,0.04);
+        // The forearm slopes forward from the elbow. Carry the skin
+        // along that shaft while the crease stays with the chest.
+        let shaft = abs(p.z-0.502+0.383*(p.y-0.4));
+        let follow = if p.z < 0 { 0.187+0.717*fade(p.y,0.532,0.292) }
+                     else { 0.729*fade(shaft,0.154,0)*fade(abs(p.y-0.362),0.277,0.043) };
+        follow_limb(binding.weights[i],ids,follow*fade(abs(p.x),0.038,0.131));
         // Slightly fuller ribcage behind the blade and a continuous
         // line from the deepest point of the chest into the flank.
         let barrel = fade(p.z,-0.87,-0.598)*fade(p.z,0.79,0.48);
         p.y += 0.027*barrel*fade(p.y,0.96,1.22);
         p.x *= 1+0.076*barrel*fade(p.y,0.64,0.992);
         let c = cat_coat(p,a);
+        let head = a.point[ids.head];
+        p += (p-head)*((cat_face_scale-1)*fade(p.z,head.z-0.18,head.z+0.02)*fade(p.y,head.y-0.32,head.y-0.16));
         m.colors.push(float4 { c.x,c.y,c.z,1 });
         pos = shape.origin+p*shape.fore.height;
     }
@@ -267,9 +280,9 @@ fn cat_eye(s: Scene&, side: f32) -> i32 {
             let peak = 1-u*u;
             let lid = v0*sqrt(peak)*(0.938+0.062*peak);
             let x = 0.043*u;
-            let y = 0.0230*lid+0.0113*u*side-0.002*lid*lid;
+            let y = 0.0265*lid+0.0113*u*side-0.002*lid*lid;
             let d = sq(x/0.042)+sq((y-0.006*u*side)/0.032);
-            let z = 0.022*(1-d)+0.0065*u*u-0.0058*u*side;
+            let z = 0.026*(1-d)+0.0065*u*u-0.0058*u*side;
             m.positions.push(v(x,y,z));
             m.normals.push(v(0,0,1));
             let dx = x+side*0.0025;
@@ -383,8 +396,8 @@ fn cat_portrait(s: Scene&, head: i64, blink: f32, take: const Take&) {
         let side = if i == 0 { "L" } else { "R" };
         let open = 1-0.939*blink;
         let scale = v(1,open,1-0.87*blink);
-        mount(s,head,str("Orbit",side),cat_eye(s,sign),eye,v(sign*0.086,0.022,0.256),
-              floatq_identity,scale);
+        mount(s,head,str("Orbit",side),cat_eye(s,sign),eye,v(sign*0.089,0.022,0.255),
+              yaw(0.258*sign),scale);
         mount(s,head,str("Ear",side),cat_pinna(s,sign),fur,v(0.132*sign,0.104,0.069),take.ears[i]);
         mount(s,head,str("Nostril",side),dot,ink,v(0.019*sign,-0.046,0.336),
               mul(yaw(0.68*sign),roll(-0.49*sign)),v(0.009,0.0041,0.0032));

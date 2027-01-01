@@ -64,10 +64,12 @@ def main(tmp):
     assert abs(ends[0] - 2 * report["clips"][0]["stride"]) < 1e-4 and abs(ends[1]) < 1e-4
 
     # Another shelf, and the older name of the run. A leap always travels.
-    low = run("bind", cat, "--out", tmp / "low.glb", "--clips", "gallop,leap", "--shelf", "0.5", "--in-place")
-    assert [clip["name"] for clip in low["clips"]] == ["Run", "Leap"] and abs(low["clips"][1]["shelf"] - 0.5) < 1e-5
+    low = run("bind", cat, "--out", tmp / "low.glb", "--clips", "gallop,leap", "--shelf", "0.6", "--in-place")
+    assert [clip["name"] for clip in low["clips"]] == ["Run", "Leap"] and abs(low["clips"][1]["shelf"] - 0.6) < 1e-5
     assert "--planted" not in low["clips"][0]["check"] and "--planted" in low["clips"][1]["check"]
     assert "--loop" not in low["clips"][1]["check"]
+    # The leading elbow must open smoothly at the 60 cm shelf from the guide.
+    review((1, low["clips"][1]))
 
     # A standing horse without bones gets a horse's gaits and the steps of
     # a film. The bones stay close to the photos those steps came from.

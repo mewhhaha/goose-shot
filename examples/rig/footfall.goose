@@ -39,10 +39,11 @@ fn draw(s: Scene&, f: Frame) {
     let follow = floor(f.param("follow_foot")+0.5) as i64;
     let angle = f.param("view");
     if f.param("stage") > 0.5 { footfall::meadow(s,h,angle,mode == 3,follow >= 0); }
-    let lift = if mode == 3 { 0.846 } else if kind == footfall::CAT { 1.133 } else { 0.904 };
+    // The cat carries its tail above the hips through the whole stride.
+    let lift = if kind == footfall::CAT { 1.106 } else if mode == 3 { 0.846 } else { 0.904 };
     var focus = v(0,lift,0)*h + v(0,0,take.report.travel);
     var rise: f32 = 0.672;
-    var size: f32 = if mode == 3 { 2.33 } else if kind == footfall::CAT { 2.746 } else { 2.37 };
+    var size: f32 = if kind == footfall::CAT { 2.59 } else if mode == 3 { 2.33 } else { 2.37 };
     // At ground level the gap under a pad is visible. Follow the
     // selected foot up into the swing and back to the same floor line.
     if follow >= 0 {

@@ -26,8 +26,10 @@ REFERENCES = {
     # animal: (source period, first hind index, output period at 60 Hz, feet)
     "dog": (79, 217, 18, [(176, 193, 2, 2), (187, 205, 2, 1),
                           (230, 249, 2, 2), (217, 238, 2, 1)]),
-    "cat": (79, 1638, 18, [(1590, 1610, 2, 2), (1607, 1626, 2, 3),
-                           (1649, 1669, 3, 2), (1638, 1659, 4, 3)]),
+    # Galloping cat, zero-based images. The white paws and their
+    # reflections separate at release. See fixtures/milla.csv.
+    "cat": (68, 114, 18, [(148, 170, 2, 2), (159, 178, 2, 2),
+                          (125, 146, 2, 2), (114, 140, 2, 2)]),
     # UVG Jockey. The final supported images are 431, 442, 416 and
     # 425 respectively. As for paws, release means the first clear image.
     "horse": (53, 402, 27, [(419, 432, 2, 2), (428, 443, 2, 2),
@@ -43,10 +45,12 @@ SHAPES = {
             (168, "span", 2.96), (176, "arch", -.018), (209, "arch", .080),
             (209, "crossover", 1.12), (214, "crossover", .82),
             (209, "tail_lift", 102/306), (245, "tail_lift", -169/306)],
-    "cat": [(1597, "span", 235/87), (1597, "arch", 2.94/87),
-            (1597, "tail_drop", 50/87), (1597, "rump_rise", 24/87),
-            (1629, "span", 31/87), (1629, "arch", 10.50/87),
-            (1629, "tail_drop", 46/87), (1629, "rump_rise", 1/87)],
+    # Side view at the gather and first forepaw landing. The median
+    # floor-to-withers distance under forepaw support is 109 pixels.
+    "cat": [(115, "span", 27/109), (115, "arch", 7/109),
+            (115, "tail_drop", -35/109), (115, "rump_rise", -3/109),
+            (148, "span", 281/109), (148, "arch", 2.98/109),
+            (148, "tail_drop", -76/109), (148, "rump_rise", 12/109)],
     "horse": [(9, "span", 2.20), (0, "span", .56), (0, "clearance", .22)],
 }
 
@@ -174,11 +178,19 @@ def decode(path, *, dog_tip=None):
             require(dominant in paws and len(pairs) == 1, "unbound contact patch")
         if dominant in paws:
             paws[dominant].append((p, pairs))
-        if p[1] > .95*h and abs(p[2]) < .79*h and abs(p[0]) < .18*h:
+        # A raised tail can pass directly above its root in projection.
+        if (p[1] > .95*h and abs(p[2]) < .79*h and abs(p[0]) < .18*h
+                and not names[dominant].startswith("Tail")):
             dorsal.append((p, pairs))
         if dog_tip is not None and p[2] < end:
             dog_tip.append((p, pairs))
     return h, paws, dorsal, map(pose, frames)
+
+
+def toe_tip(points, height):
+    """Choose one patch of fur per foot in the bind pose and follow those vertices."""
+    end = max(p[2] for p, _ in points)
+    return [(p, ws) for p, ws in points if p[2] >= end-.02*height]
 
 
 def sample(path, animal=None, lead_left=False):
@@ -192,10 +204,7 @@ def sample(path, animal=None, lead_left=False):
     # Choosing the lowest vertex anew each frame could hide a sliding foot.
     for sole in soles:
         sole.sort(key=lambda p: -p[2])
-    toes = []
-    for points in paws.values():
-        end = max(p[2] for p, _ in points)
-        toes.append([(p, ws) for p, ws in points if p[2] >= end-.02*h])
+    toes = [toe_tip(points, h) for points in paws.values()]
     # The horse’s shoulder joint is in front of the scapular ridge. A
     # vertical line through Chest hits the sloping neck. Track the upper
     # midline at the ridge centre in horse_barrel (bind Z = .254h).

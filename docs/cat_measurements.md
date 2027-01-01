@@ -9,26 +9,71 @@ Export the standard four-second, 60 Hz left-lead clip as in
 these commands from the repository root with Python 3.9 or later.
 
 ```sh
+python3 tests/milla.py build/cat-run.glb
 python3 tests/cat_legs.py --self-test build/cat-run.glb
 python3 tests/cat_fore.py --self-test build/cat-run.glb
 python3 tests/cat_hock.py build/cat-run.glb
 ```
 
-All three work offline and accept `--json`. A group reports the number
-of observations, the mean absolute difference and the largest difference.
-Distances use each source's own loaded withers height H. The last command
-groups a second set of observations by phase.
+The checks run offline. The last three accept `--json` and use the loaded
+withers height H, measured at the top of the shoulders.
 
-## Where the measurements come from
+## Read the current fit
+
+The Footfall cat follows Milla in Carlo Biancardi's
+[Galloping cat](https://www.youtube.com/watch?v=XAJW-fq5qQs&t=4s)
+([CC BY](https://creativecommons.org/licenses/by/4.0/)). The first
+hind paw lands at image 114. One stride takes 68 images. The right
+legs are nearer the camera. See the [gather and reach](footfall.html#cat-stride)
+and [front paw under load](footfall.html#cat-paw).
+
+The [189 hand marks](../tests/fixtures/milla.csv) cover 26 images, numbered
+from zero at 640 × 480. Empty cells mean the landmark is out of frame or
+hidden. Track the same vertices on each toe throughout the stride. Compare
+them and the wrist and hock joints with the film. Where both ends are
+visible, compare the **direction** from the joint to the toe, too. A small
+position error at one end of a short paw can turn it quite far.
+
+| Measure | Observations | Earlier cat | Milla fit |
+|---|---:|---:|---:|
+| Mean distance to a mark | 189 | 30.96 px | 7.95 px |
+| Left wrist to toe | 25 | 18.30° | 17.68° |
+| Right wrist to toe | 26 | 34.60° | 15.05° |
+| Left hock to toe | 18 | 20.42° | 6.67° |
+| Right hock to toe | 23 | 15.23° | 4.87° |
+
+The earlier cat is the left-lead clip at `cdcf636`. Both clips use the
+same projection and clock. The largest remaining position error is 32.9 px
+at the right hind toe on image 103 as that paw comes forward. The directions
+are less certain at the wrists than at the hocks. See
+[the checks on the GLB](../tests/milla.py) for the per-limb breakdown.
+
+To repeat the projection, subtract constant forward travel from the
+18-key cycle and interpolate between neighbouring keys. Use 100 px per
+0.25 m of standing shoulder height. Put the horizontal origin at
+`136 + 5.75 × (image − 114)` px. The floor at a mark's x is
+`295 + 0.014x` on the far side, `300 + 0.021x` for the near foreleg and
+`301 + 0.026x` for the near hind leg. Subtract the projected height from
+that floor. These estimates apply to the entire sequence. A single slow
+motion view cannot give exact depth, physical stride rate or pad pressure.
+
+## Cross-check against a second cat
 
 The [leg picks](../tests/fixtures/cat9-legs.csv) cover 44 visible limb
 poses in 27 frames of [LaSOT cat-9](https://huggingface.co/datasets/l-lt/LaSOT/tree/a97464600e8c1ab91eb91a47332a20732830585e).
 The [forequarter cuts](../tests/fixtures/cat9-fore.csv) sample 44 stations in
 seven frames. Use the original 480 × 360 images, one-based filenames and the
-[existing phase alignment](gallop.md). Image coordinates start at the upper
+[existing phase alignment](gallop.md) for whole-body measurements. Image coordinates start at the upper
 left and increase right and down. Foreground here means the animal's
 apparent right side. The camera moves above the grass. Its calibration and
 physical cadence are unknown.
+
+This cat carries its tail low and releases its paws at different times.
+For leg comparisons only, [match each paw](../tests/cat9.py) at the same
+fraction of ground contact or swing. This keeps a loaded leg in one film
+from being compared with a lifted leg in the other. The
+[whole-stride report](run_measurements.md#check-another-stride) keeps the
+differences in timing visible.
 
 The observed H is 87 px, the median over 11 loaded frames ranging from
 75 to 94 px. The checker uses the model's median loaded height and blends
@@ -82,42 +127,28 @@ cmp tests/fixtures/cat9-fore.csv build/cat9-fore.csv
 cmp tests/fixtures/cat9-legs.csv build/cat9-legs.csv
 ```
 
-## Read the current fit
+### Differences from LaSOT cat-9
 
-The left-lead Footfall cat gives these mean absolute differences. The
-[regression check](../tests/run_checks.py) guards the angles and heights
-that separate a folded wrist and a low heel from a leg swinging as one piece.
+The [regression check](../tests/run_checks.py) covers 178 leg measurements
+and all 44 chest and arm cuts. Here are the mean and largest absolute
+differences for selected groups.
 
 | Group | What it compares | Picks | Mean | Largest |
 |---|---|---:|---:|---:|
-| `fore_fold_deg` | Wrist-to-toe direction as the paw folds back | 5 | 23.2° | 50.0° |
-| `fore_reach_deg` | Wrist-to-toe direction at reach | 10 | 4.8° | 17.6° |
-| `fore_shaft_deg` | Forearm pitch at landing and under load | 6 | 18.1° | 26.8° |
-| `fore_support_deg` | Wrist-to-toe direction under load | 6 | 5.2° | 9.2° |
-| `hind_height_h` | Hock height at landing | 6 | 0.039 H | 0.060 H |
-| `hind_land_deg` | Hock-to-toe direction at landing | 6 | 7.0° | 10.0° |
-| `hind_shaft_deg` | Shank pitch at landing | 6 | 9.0° | 11.1° |
-| `hind_swing_deg` | Hock-to-toe direction in the swing | 11 | 3.5° | 7.3° |
+| `fore_fold_deg` | Wrist-to-toe direction as the paw folds back | 5 | 47.9° | 79.2° |
+| `fore_reach_deg` | Wrist-to-toe direction at reach | 10 | 13.3° | 18.9° |
+| `fore_shaft_deg` | Forearm pitch at landing and under load | 6 | 12.4° | 18.9° |
+| `fore_support_deg` | Wrist-to-toe direction under load | 6 | 3.6° | 9.0° |
+| `hind_height_h` | Hock height at landing | 6 | 0.068 H | 0.094 H |
+| `hind_land_deg` | Hock-to-toe direction at landing | 6 | 16.1° | 19.3° |
+| `hind_shaft_deg` | Shank pitch at landing | 6 | 27.7° | 30.4° |
+| `hind_swing_deg` | Hock-to-toe direction in the swing | 11 | 28.2° | 46.1° |
 
-Several differences remain:
-
-- **Chest.** The front outline falls short of the footage by 0.24 H under
-  load, 0.29 H in the fold and 0.49 H at reach, on average. The breast is
-  0.20 H too shallow. The filmed cat carries its forequarters farther
-  forward and lower.
-- **Fold timing.** The model folds its wrist about one key later than the
-  filmed cat. In image 1613 the filmed paw has reached 147° and the model
-  97°. The gap closes to 39°, then 19°, and the last two images
-  agree within 7°. An earlier fit matched these poses more closely, but
-  turned the wrist 84° between two keys and the leg snapped in playback.
-  This fit limits the change of speed at every leg joint.
-- **Pads.** The heel side of a planted paw sits higher than in the
-  footage. Pad pitch differs by 30° over three fore picks and 16° over six
-  hind picks. One pixel changes these picks by about 9°.
-- **Shank.** The visible centre of the lower shank lies 0.09 H from the
-  pick, although its angle and the hock height agree.
-- **Hidden limbs.** Grass and the near leg cover the far hind paw through
-  much of the stride. Those poses have no picks.
+The front outline differs by 0.18 H under load, 0.24 H in the fold and
+0.42 H at reach. The largest differences in leg direction occur as the
+wrist folds and the hind paw swings. The forepaw under load is closer.
+Pad pitch differs by 16.5° over three fore picks and 12° over six hind
+picks. Grass and the near leg hide the far hind paw for much of the stride.
 
 ## Check the hind leg against another cat
 
@@ -142,6 +173,6 @@ into load, rise and push. It separates pitch to the paw base from pitch
 to the end of the fur. Compare the order of the poses. The two cats
 need not share a stride rate or an exact sequence of contacts.
 
-The model's right hock measures 0.16 H on approach, 0.14–0.17 H under load,
-0.24 H as it rises and 0.32–0.35 H in the push. It sits 0.06 H below the
-picks on approach and agrees within 0.01 H from there.
+The model's right hock measures 0.23 H on approach, 0.19 H under load,
+0.22 H as it rises and 0.25–0.28 H in the push. The first three phases
+fall inside the observed ranges. The heel rises less in the push.

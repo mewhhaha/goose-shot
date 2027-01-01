@@ -4,7 +4,7 @@ import {stage} from "./postmark-view.js?v=2";
 const size = .41;
 const feet = [12, 16, 20, 24];
 const heights = [.55, .25, 1.4];
-const soles = [[.036, .075], [.08, .08], [.085, .085]];
+const soles = [[.036, .075], [.06, .08], [.085, .085]];
 const meadow = `
   uniform vec3 feet[4];
   out vec4 result;
@@ -122,17 +122,16 @@ export function viewport(canvas, overlay, models) {
       const y = m[13] + h*(toe*m[9] - sole*m[5]);
       return [x*units, y*units, z*units];
     });
-    const tall = !running && animal === 1;
+    const tall = animal === 1;
     let z = travel;
     let y = h*(tall ? 1.13 : running ? .862 : .925);
     let width = size*(running ? 4.53 : 4.27);
     const endOn = Math.sin(pitch)*Math.abs(Math.cos(yaw));
     let span = (tall ? 2.92 : 2.59) + .78*endOn;
-    if (running && animal === 1) {
-      // Allow for the ears above the centre and the trailing tail's
-      // reach along the view axis. Use the same envelope for the whole
-      // stride to keep the camera steady and clear of the buttons.
-      const extent = .96*Math.cos(pitch) + 1.85*endOn + .05*Math.sin(pitch);
+    if (running && tall) {
+      // The tail is highest as the forepaws take the weight.
+      // Keep that tip below the toolbar throughout the orbit.
+      const extent = 1.1*Math.cos(pitch) + 1.19*endOn + .09*Math.sin(pitch);
       const top = toolbar.offsetTop + toolbar.offsetHeight + 3;
       span = Math.max(span, extent / Math.max(.28, .5 - top/canvas.clientHeight));
     }

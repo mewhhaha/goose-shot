@@ -238,20 +238,6 @@ fn dog_coat(pos: float3, a: const Pattern&) -> float3 {
     c
 }
 
-// Follow the bent stifle closely through the airborne extension. Bias
-// the blend without changing joint rankings inside each chain, leaving
-// fully rigid ends and the centreline of the belly untouched.
-fn dog_follow(w: rig::Weights&, ids: quad::Ids, bias: f32) {
-    var limb: f32 = 0;
-    for influence in w.links {
-        if influence.joint >= ids.legs[0].root { limb += influence.weight; }
-    }
-    for &influence in w.links {
-        let target: f32 = if influence.joint >= ids.legs[0].root { 1 } else { 0 };
-        influence.weight *= 1+bias*(target-limb);
-    }
-}
-
 const dog_flat: f32 = -1.35; // wrist bend that lays the front foot down
 
 // Undo the blend that lays the feet down, point by point, so that the
@@ -328,7 +314,7 @@ fn dog_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
         let q = (p-shape.origin)/shape.fore.height;
         // Behind, hold the whole leg. In front, only the forearm, so that
         // the armpit can still fold.
-        dog_follow(binding.weights[i],ids,if q.z <= 0 { 0.82 } else { 0.37*(1-fade(q.y,0.50,0.70)) });
+        follow_limb(binding.weights[i],ids,if q.z <= 0 { 0.82 } else { 0.37*(1-fade(q.y,0.50,0.70)) });
         let foreleg = fade(q.z,0.04,0.24)*(1-fade(q.z,0.586,0.76));
         let arm = fade(q.y,0.093,0.358)*(1-fade(q.y,0.81,1.14));
         p.y += 0.032*(2*fade(q.y,0.307,0.90)-1)*foreleg*arm*shape.fore.height;

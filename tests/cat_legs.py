@@ -21,8 +21,9 @@ from pathlib import Path
 import statistics
 import struct
 
+from cat9 import limb_key
 from export_animation import unpack
-from run_export import FEET, component, decode, measure, require
+from run_export import FEET, component, decode, measure, require, toe_tip
 
 
 FIXTURES = Path(__file__).resolve().with_name("fixtures")
@@ -129,10 +130,7 @@ def compare(path, report=None):
     require(abs(height-.25) < 1e-5 and period == 18 and math.isfinite(unit) and unit > 0, "expected the default running cat")
     cycle = [next(poses) for _ in range(period+1)]
     # Follow the same bind vertices as run_export.sample, even as the paw turns over.
-    toes = {}
-    for foot, points in zip(FEET, paws.values()):
-        end = max(p[2] for p, _ in points)
-        toes[foot] = [(p, ws) for p, ws in points if p[2] >= end-.02*height]
+    toes = {foot: toe_tip(points, height) for foot, points in zip(FEET, paws.values())}
 
     # Same dorsal windows as run_export.sample, over the chest or rump.
     @lru_cache(None)
@@ -147,9 +145,6 @@ def compare(path, report=None):
         body = {int(r["image"]): r for r in csv.DictReader(src)}
     pixels = statistics.median(int(r["loaded_height"]) for r in body.values() if r["loaded_height"])
     require(pixels == 87, "unexpected projected withers calibration")
-    data = json.loads((FIXTURES.parents[1] / "docs/site/footfall-reference.json").read_text())
-    cat = next(r for r in data if r["animal"] == "cat")
-    other = cat["second"]
     with (FIXTURES / "cat9-legs.csv").open(newline="") as src:
         samples = list(csv.DictReader(src))
     require(len(samples) == len({(r["image"], r["leg"]) for r in samples}) == 44 and
@@ -162,11 +157,7 @@ def compare(path, report=None):
     rows = []
     for s in samples:
         image, leg, stage = int(s["image"]), s["leg"], s["stage"]
-        if image <= other["end"]:
-            phase = (image-other["start"])/(other["end"]-other["start"]) + other["clock_phase"]
-        else:
-            phase = (image-cat["source_origin"])/cat["source_period"]
-        key = phase % 1 * period
+        key = limb_key(report, image, leg)
         k = math.floor(key)
 
         # Interpolate side-view positions, never wrapped angles. The extra

@@ -10,9 +10,9 @@ func planted(clip: int, h: float, leg: int, t: float, left_lead: bool) -> bool:
     if clip >= 3:
         var side := leg ^ 1 if left_lead else leg
         var period := 0.45 if species == 2 else 0.30
-        var strike: float = [[0.481, 0.620, 0.165, 0], [0.392, 0.608, 0.139, 0],
+        var strike: float = [[0.481, 0.620, 0.165, 0], [0.5, 45.0/68, 11.0/68, 0],
                              [0.29, 0.49, 0, 0.175]][species][side]
-        var support: float = [[0.215, 0.228, 0.241, 0.266], [0.253, 0.241, 0.253, 0.266],
+        var support: float = [[0.215, 0.228, 0.241, 0.266], [20.0/68, 19.0/68, 16.0/68, 22.0/68],
                               [0.259, 0.26, 0.27, 0.259]][species][side]
         return fposmod(t / period - strike + 0.000004, 1) < support
     var walk: float = [0.70, 0.78, 0.63][species]
@@ -51,7 +51,7 @@ func verify(game: Node, clip: int, seconds: int, left_lead := false) -> String:
     if sockets.size() != 25 or null in sockets:
         return "Missing logical joints"
     var h: float = [0.55, 0.25, 1.40][species]
-    var soles: Array = [[0.036, 0.075], [0.08, 0.08], [0.085, 0.085]][species]
+    var soles: Array = [[0.036, 0.075], [0.06, 0.08], [0.085, 0.085]][species]
     var lifted := [0.0, 0.0, 0.0, 0.0]
     var anchors := {}
     var steps := [0, 0, 0, 0]

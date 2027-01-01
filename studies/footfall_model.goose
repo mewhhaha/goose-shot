@@ -15,7 +15,7 @@ fn sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
 }
 
 fn portrait(s: Scene&, kind: i64, ids: quad::Ids, h: f32, t: f32, take: const Take&) {
-    let head = add_node(s,ids.head,Transform { scale:rgb(h) },"Portrait");
+    let head = add_node(s,ids.head,Transform { scale:rgb(if kind == CAT { cat_face_scale*h } else { h }) },"Portrait");
     let blink = fade(min(abs(t-0.87),abs(t-3.18)),0.081,0.009);
     if kind == DOG { dog_portrait(s,head,blink,take); }
     else if kind == CAT { cat_portrait(s,head,blink,take); }

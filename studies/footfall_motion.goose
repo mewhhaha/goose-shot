@@ -37,6 +37,10 @@ fn expression(take: Take&, kind: i64, t: f32) {
             take.ears[i] = mul(yaw((0.42+cock)*side),roll(-side*(0.293+0.042*trig::sin(angle))));
         }
     }
+    if kind == CAT {
+        let back = pitch(-0.48-0.08*trig::cos(angle-2.7));
+        for &ear in take.ears { ear = mul(back,ear); }
+    }
     take.fringe = pitch(0.025*trig::sin(2*angle-0.45));
     if kind == HORSE {
         // The forelock leads a travelling wave down the crest. The

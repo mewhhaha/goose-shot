@@ -440,22 +440,22 @@ def footfall(browser, url):
     page.get_by_role("button", name="View cat frame 9 for Rump rise").click()
     assert page.get_attribute("#portrait", "aria-pressed") == "false"
     assert page.is_visible("#marks")
-    check_measurement("cat-1597-rump_rise")
+    check_measurement("cat-148-rump_rise")
     page.get_by_role("button", name="View cat frame 9 for Tail drop").click()
     assert page.is_visible("#marks")
-    check_measurement("cat-1597-tail_drop")
-    page.get_by_role("button", name="View cat frame 16 for Toe span").click()
-    assert page.inner_text("#key") == "f16" and page.inner_text("#contact-state") == "Flight"
+    check_measurement("cat-148-tail_drop")
+    page.get_by_role("button", name="View cat frame 0 for Toe span").click()
+    assert page.inner_text("#key") == "f0" and page.inner_text("#contact-state") == "Left hind"
     assert page.get_attribute("#stride", "aria-pressed") == page.get_attribute("#side", "aria-pressed") == "true"
     assert page.get_attribute('[data-lead="1"]', "aria-pressed") == "true"
     assert page.is_disabled("#replay") and page.is_hidden("#bones")
     assert page.get_attribute("#frame", "max") == "18"
-    check_measurement("cat-1629-span")
+    check_measurement("cat-115-span")
     assert page.is_visible("#marks") and page.is_hidden("#orbit")
     assert page.locator("#marks").evaluate("""c => c.getContext("2d").getImageData(
         0,0,c.width,c.height).data.some(x => x !== 0)""")
     page.click("#play")
-    page.wait_for_function("Number(document.querySelector('#frame').value) < 15")
+    page.wait_for_function("Number(document.querySelector('#frame').value) > 0")
     assert page.is_hidden("#marks") and page.is_hidden("#reading") and "#" not in page.url
     page.click("#play")
     assert page.is_visible("#play-icon") and not page.is_visible("#pause-icon")
@@ -523,6 +523,12 @@ def footfall(browser, url):
         page.get_by_role("button", name=f"View dog frame {key} for Paw drop").click()
         check_measurement(f"dog-{image}-paw_drop")
         assert page.is_visible("#marks")
+    for slug, key, focus in (("cat-stride", "f9", "false"), ("cat-paw", "f11", "true")):
+        page.goto(urljoin(url, "footfall.html#" + slug))
+        page.locator("#key", has_text=key).wait_for()
+        assert page.get_attribute("#foot", "aria-pressed") == focus
+        assert page.get_attribute('[data-lead="1"]', "aria-pressed") == "true"
+        assert page.inner_text("#contact-state") == "Right fore" and page.is_hidden("#marks")
     page.goto(urljoin(url, "footfall.html#dog-paw"))
     page.locator('#foot[aria-pressed="true"]').wait_for()
     assert page.is_hidden("#marks") and page.is_hidden("#reading")

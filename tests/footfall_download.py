@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import zipfile
 
+import milla
 from run_export import measure
 
 
@@ -25,7 +26,10 @@ def verify(tmp):
     for row in reports:
         actor = row["animal"]
         assert row["lead_left"] == (actor == "cat")
-        data = measure(tmp / (actor + "-run.glb"), actor, row["lead_left"])
+        clip = tmp / (actor + "-run.glb")
+        if actor == "cat":
+            milla.verify(clip)
+        data = measure(clip, actor, row["lead_left"])
         assert data["period_frames"] == row["period_frames"]
         assert data["feet"] == row["feet"]
         assert data["withers_m"] == row["withers_m"]

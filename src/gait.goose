@@ -307,7 +307,8 @@ fn torso(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, c: Clock,
             // The scapula glides forward with the limb, then retracts
             // under load. Translate in the chest frame even on bent binds.
             let root = ids.legs[i].root;
-            let blade = v(0,h*(0.01-0.017*foot.load),h*0.054*reach[i]);
+            let slide: f32 = if quad::feline(shape) { 0.13 } else { 0.054 };
+            let blade = v(0,h*(0.01-0.017*foot.load),h*slide*reach[i]);
             s.joints[root].delta.translation = rotate(conjugate(s.joints[root].bind.rotation),blade);
         }
     }

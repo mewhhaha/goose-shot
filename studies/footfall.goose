@@ -38,6 +38,19 @@ fn brush_station(p: float3, a: const Pattern&) -> f32 {
     4
 }
 
+// Make the skin follow a swinging limb more closely without changing
+// the weight ratios within the limb or the torso. Rigid pads stay rigid.
+fn follow_limb(w: rig::Weights&, ids: quad::Ids, bias: f32) {
+    var limb: f32 = 0;
+    for influence in w.links {
+        if influence.joint >= ids.legs[0].root { limb += influence.weight; }
+    }
+    for &influence in w.links {
+        let target: f32 = if influence.joint >= ids.legs[0].root { 1 } else { 0 };
+        influence.weight *= 1+bias*(target-limb);
+    }
+}
+
 // Along a curled tail or the flowing hair behind the hocks, blend
 // between neighbouring links along the curve. This distributes large
 // turns and prevents a nearby leg from tugging on the tip.

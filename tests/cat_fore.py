@@ -16,6 +16,7 @@ from pathlib import Path
 import statistics
 import struct
 
+from cat9 import limb_key
 from export_animation import unpack
 from run_export import REFERENCES, component, decode, measure, require
 
@@ -96,7 +97,7 @@ def readout(spans, field, elbow_x):
 def compare(path, report=None):
     if report is None:
         report = measure(path, "cat", lead_left=True)
-    source_period, origin, period, _ = REFERENCES["cat"]
+    period = REFERENCES["cat"][2]
     require(report["animal"] == "cat" and report["lead_left"] and report["period_frames"] == period,
             "expected the default left-lead cat run")
     scale = H / float(report["withers_m"])
@@ -129,7 +130,7 @@ def compare(path, report=None):
     with Path(__file__).with_name("fixtures").joinpath("cat9-fore.csv").open(newline="") as src:
         for record in csv.DictReader(src):
             image = int(record["image"])
-            phase = (image-origin) % source_period * period / source_period
+            phase = limb_key(report, image, "ForeR")
             points, elbow_x = project(phase)
             field = record["field"]
             station = int(record["station_px"])

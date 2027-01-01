@@ -135,7 +135,7 @@ def main():
     parser = argparse.ArgumentParser(description="Review a recording beside a Footfall gallop offline.")
     parser.add_argument("animal", choices=ANIMALS)
     parser.add_argument("source", type=Path, help="Local video or directory of numbered JPEGs")
-    parser.add_argument("--second", action="store_true", help="Compare another stride from the recording")
+    parser.add_argument("--second", action="store_true", help="Compare another stride (use the LaSOT cat-9 image directory for the cat)")
     parser.add_argument("--first-image", type=int, default=0,
                         help="Original image number of the first frame in a trimmed video")
     parser.add_argument("--output", type=Path, help="New .html file (defaults to build/)")

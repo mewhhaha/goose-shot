@@ -3,10 +3,42 @@ import argparse
 import csv
 import json
 import math
+from functools import lru_cache
 from pathlib import Path
 import statistics
 
 from run_export import measure
+
+
+# Separate footage from the primary Milla recording. In cat-9 the
+# left hind paw touches down in image 1638 of a 79-image stride.
+ORIGIN = 1638
+PERIOD = 79
+
+
+@lru_cache(None)
+def earlier_stride():
+    source = Path(__file__).resolve().parents[1] / "docs/site/footfall-reference.json"
+    return next(r["second"] for r in json.loads(source.read_text()) if r["animal"] == "cat")
+
+
+def limb_key(report, image, foot):
+    """Compare anatomy at the same point in support or swing on two different cats."""
+    other = earlier_stride()
+    if image <= other["end"]:
+        period = other["end"] - other["start"]
+        start, end = other["feet"][foot]
+    else:
+        period = PERIOD
+        start, end = {"ForeR": (1590, 1610), "ForeL": (1607, 1626), "HindR": (1649, 1669)}[foot]
+    elapsed = (image-start) % period
+    stance = end-start
+    keys = report["period_frames"]
+    land = report["feet"][foot]["land"]["key"]
+    lift = report["feet"][foot]["lift"]["key"]
+    if elapsed < stance:
+        return land + (lift-land)*elapsed/stance
+    return (lift + (keys+land-lift)*(elapsed-stance)/(period-stance)) % keys
 
 
 def compare(report):
@@ -15,16 +47,14 @@ def compare(report):
     heights = [s["loaded_height"] for s in samples if s["loaded_height"]]
     h = statistics.median(heights)
     assert h == 87 and len(heights) == 11
-    data = json.loads((Path(__file__).resolve().parents[1] / "docs/site/footfall-reference.json").read_text())
-    cat = next(r for r in data if r["animal"] == "cat")
-    other = cat["second"]
+    other = earlier_stride()
     rows = []
     for s in samples:
         image = s["image"]
         if image <= other["end"]:
             phase = (image - other["start"]) / (other["end"] - other["start"]) + other["clock_phase"]
         else:
-            phase = (image - cat["source_origin"]) / cat["source_period"]
+            phase = (image - ORIGIN) / PERIOD
         keys = report["period_frames"]
         pose = report["cycle"][round(phase*keys) % keys]
         target = dict(tail_drop=(s["tip_y"]-s["rump_y"])/h, tail_reach=(s["rump_x"]-s["tip_x"])/h)

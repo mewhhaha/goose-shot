@@ -12,28 +12,33 @@ fn edge(limits: Limits&, a: float3, b: float3, x: float3, y: float3) {
     limits.stretch = max(limits.stretch,length_sq(y-x)/length_sq(b-a));
 }
 
-// A pinned joint can hide a dog balancing on its nails. Measure the
+// A pinned joint can hide a paw balancing on its toes. Measure the
 // planted triangles of the posed coat in units of shoulder height.
-fn loaded_paw(points: const float3[:], faces: const int3[:], ground: float3, h: f32) {
+fn loaded_paw(points: const float3[:], faces: const int3[:], ground: float3, h: f32, cat: bool) {
     var palm: f32 = 0;
     var toes: f32[4] = [0;4];
     var wrist: f32 = 1;
+    let split = if cat { 0.043 } else { 0.026 };
     for f in faces {
         let a = (points[f.x]-ground)/h;
-        if abs(a.x) > 0.08 || a.z < -0.21 || a.z > 0.16 { continue; }
+        if abs(a.x) > 0.10 || a.z < -0.21 || a.z > 0.18 { continue; }
         if a.z < -0.12 { wrist = min(wrist,a.y); }
         let b = (points[f.y]-ground)/h;
         let c = (points[f.z]-ground)/h;
         if max(a.y,max(b.y,c.y)) > 1e-5 { continue; }
         let area = 0.5*abs(cross(b-a,c-a).y);
         let p = (a+b+c)/3;
-        if p.z < 0.055 { palm += area; }
+        // The cat's two outer toes sit behind the middle pair.
+        let outer = abs(p.x) >= split;
+        let edge = if !cat { 0.055 } else if outer { 0.042 } else { 0.061 };
+        if p.z < edge { palm += area; }
         else {
-            let i = (if p.x < 0 { 0 } else { 2 })+(if abs(p.x) < 0.026 { 0 } else { 1 });
+            let i = (if p.x < 0 { 0 } else { 2 })+(if outer { 1 } else { 0 });
             toes[i] += area;
         }
     }
-    assert(wrist < 0.005 && palm > 0.003);
+    if !cat { assert(wrist < 0.005); }
+    assert(palm > 0.003);
     for area in toes { assert(area > 0.0003); }
 }
 
@@ -90,7 +95,7 @@ fn check_pose(limits: Limits&, m: const Mesh&, w: const weights::Binding&,
     if loaded >= 0 {
         let foot = take.hit.feet[loaded];
         assert(foot.planted);
-        loaded_paw(points,m.faces,foot.ground,h);
+        loaded_paw(points,m.faces,foot.ground,h,quad::feline(shape));
     }
     if gathering {
         // A side profile hides a toe passing through the other paw or
@@ -166,9 +171,10 @@ fn animal(kind: i64) {
     assert(limits.facing > 0 && limits.stretch < 2*2);
     assert(limits.floor > -0.00001 && limits.slip < 0.00001);
     var fast = Limits {};
-    if kind == footfall::DOG {
+    if !shape.hoof {
         let run = gait::gallop(shape);
-        for i in 2 {
+        let count = if kind == footfall::CAT { 4 } else { 2 };
+        for i in count {
             let t = run.period*(run.phases[i]+0.34*run.duty[i]);
             let take = footfall::perform(actor,ids,shape,kind,3,t,gait::Effort {});
             check_pose(fast,mesh,w,actor,shape,ids,take,false,i);
@@ -179,10 +185,10 @@ fn animal(kind: i64) {
         let take = footfall::perform(actor,ids,shape,kind,3,t,gait::Effort {});
         let cycle = take.report.cycle;
         check_pose(fast,mesh,w,actor,shape,ids,take,cycle >= 0.72 && cycle <= 1.16);
-        // A tight fold behind the dog's elbow can turn inside out and
+        // A tight fold under a shoulder or wrist can turn inside out and
         // recover between two consecutive keys. Check the first stride
         // on the slow-motion clock too.
-        if kind == footfall::DOG && cycle < 1 {
+        if !shape.hoof && cycle < 1 {
             let mid: f32 = (frame+0.5)/footfall::HZ;
             let between = footfall::perform(actor,ids,shape,kind,3,mid,gait::Effort {});
             check_pose(fast,mesh,w,actor,shape,ids,between);

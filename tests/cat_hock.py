@@ -12,7 +12,7 @@ import math
 from pathlib import Path
 import statistics
 
-from run_export import FEET, component, decode, measure, require
+from run_export import FEET, component, decode, measure, require, toe_tip
 
 
 def pitch(down, forward):
@@ -47,8 +47,7 @@ def compare(path, report=None):
     nominal, paws, _, poses = decode(path)
     keys = [next(poses) for _ in cycle]
     foot = list(paws.values())[FEET.index("HindR")]
-    tip = max(p[2] for p, _ in foot)
-    toes = [(p, ws) for p, ws in foot if p[2] >= tip-.02*nominal]
+    toes = toe_tip(foot, nominal)
 
     rows = []
     for i in range(-1, sum(on)):
