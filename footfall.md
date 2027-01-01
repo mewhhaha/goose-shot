@@ -34,7 +34,7 @@ nearest skeleton and changing its measurements.
    [how it swings forward](https://mewhhaha.github.io/goose-shot/footfall.html#dog-168-paw_drop),
    [where the dog's paws cross](https://mewhhaha.github.io/goose-shot/footfall.html#dog-209-crossover),
    [when the white tail tip lifts](https://mewhhaha.github.io/goose-shot/footfall.html#dog-209-tail_lift),
-   [how far the cat reaches](https://mewhhaha.github.io/goose-shot/footfall.html#cat-1597-span)
+   [how far the cat reaches](https://mewhhaha.github.io/goose-shot/footfall.html#cat-148-span)
    or [how high the lowest hoof rises](https://mewhhaha.github.io/goose-shot/footfall.html#horse-0-clearance).
    H is the height of the shoulder outline while it carries weight.
    Share the address for this pose. Rotate the view or advance a frame
@@ -129,7 +129,12 @@ through under the first paw and opens just before landing. Use
 
 For a horse, compare frames 11 and 22 to see the hooves gather with
 much less bend in the back. The cat poster uses `lead_left=1` to match
-the [filmed cat](gallop.md#cat).
+[Milla in the film](gallop.md#cat). Start at [the first forepaw
+landing](https://mewhhaha.github.io/goose-shot/footfall.html#cat-stride)
+and step back to key 8. All four paws are clear of the ground. Step
+forward to [key 11](https://mewhhaha.github.io/goose-shot/footfall.html#cat-paw)
+for a close view of the main pad and toes under load. At key 17 the
+hind paws come past the front paws and the back rounds for the catch.
 
 The [motion checker](run_measurements.md) finds landings and releases
 from the exported soles and compares them with the recordings. Use the
@@ -154,8 +159,9 @@ resamples the animation at 60 Hz can lose the extra detail.
 ./goose-shot rig/footfall --set animal=0 --set gait=3 --set stage=0 --animation-substeps 8 --export-animation build/dog-dense.glb
 ```
 
-For the right-lead dog this increases the GLB from 4.14 MB to 5.21 MB.
-In Blender 5.3.1 the deepest sampled dip fell from 11.84 mm to 0.25 mm.
+For the right-lead dog this increases the GLB from 5.16 MB to 6.24 MB.
+At 32 samples per frame in Blender 5.3.1, the deepest dip fell from
+11.84 mm to 0.25 mm. On the left-lead cat it fell from 4.43 mm to 0.13 mm.
 For exact contact at an arbitrary seek, call the
 [solver](gallop.md) at that time.
 
@@ -223,31 +229,36 @@ all sampled frames.
    to that hierarchy.
 
 The three sculpts start from a [common bind](../studies/footfall.goose).
-Each extracts one closed body surface, smooths it while holding the
-soles flat, and paints the coat at the vertices. A different animal can
-keep the controller and replace the surface and head attachments.
+Keep one closed body surface until the soles are flat and the joints
+have weights. Then [paint the coat](../studies/footfall_coat.goose).
+The coat uses one 1536 × 1536 texture. It samples a shared
+[short hair swatch](../examples/rig/shorthair.jpg) in the standing pose,
+so the markings follow the animal through each bend. At the edges of
+texture patches, copy the skin weights and shading to both sides.
+A different animal can keep the controller and replace the surface and
+head attachments.
 
 - The [greyhound](../studies/footfall_dog.goose) has a deep rib cage,
   tucked flank, rose ears and separate muscles over the shoulder and
   thigh, with darker hair in the grooves between them. Its hind paws pass outside
   the front paws during the gather.
 - The [tabby](../studies/footfall_cat.goose) has a shorter muzzle, whisker
-  pads and a long curved tail. Measure along the curve to spread a bend
+  pads, a rounded thigh and a raised tail. The hock is the backward bend
+  above the hind paw. Keep the leg slender below it. On the tail,
+  measure along the curve to spread a bend
   over adjacent links, even where the curl brings two sections close.
 - The [horse](../studies/footfall_horse.goose) needs room for the elbow
   to move under the barrel. Its weight profile changes the width of
   that transition and keeps the hoof wall close to the foot joint.
 
-Look at the feet up close before accepting a body. Four toes with
-grooves between them read as a paw. A smooth block on a tall ankle reads
-as a hoof, even when every joint is right. So do toes that stay square to
-the leg in the air, a white sock on a thin shaft, and a wrist that stands
-straight above a loaded forefoot. [Slope the foot forward](gait.md#check-the-contacts)
-and seat both the main pad and the toe pads. Put the front foot joint low, about
-4% of the shoulder height above the ground. The grooves are narrower than
-a cell of the sculpting grid, so `carve_paws` starts from a closed mitten,
-adds detail below the ankle and settles it on the separate toes. The
-shapes follow photographs of [a standing cat](https://www.flickr.com/photos/60858939@N00/540004427),
+Make each dog or cat paw one tapered shape. Keep the heel up behind
+a broad, flat sole. Paint the toe divisions, nails and underside pads
+in the coat texture. A groove in the mesh can open a gap in the sole
+as the wrist bends. Check the [loaded surface](../tests/footfall.goose)
+under the main pad, under each toe and across the width of the paw.
+[Slope the foot forward](gait.md#check-the-contacts) and put the dog’s
+front foot joint about 4% of shoulder height above the ground.
+The shapes follow photographs of [a standing cat](https://www.flickr.com/photos/60858939@N00/540004427),
 [a cat's toes](https://www.flickr.com/photos/37581407@N05/5005538040) and
 [a dog's forefeet](https://www.flickr.com/photos/37601098@N03/14003430702).
 

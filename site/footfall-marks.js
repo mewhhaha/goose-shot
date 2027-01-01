@@ -37,6 +37,8 @@ export function measure(model, field, leadLeft = false) {
     const ids = skin(i), ws = weights(i);
     let joint = 0;
     for (let j=1; j<4; ++j) if (ws[j] > ws[joint]) joint = j;
+    // A raised tail can project directly over the rump.
+    if (back && ids[joint] >= 5 && ids[joint] <= 8) continue;
     const foot = paws.indexOf(ids[joint]);
     if (!back && !lift && foot < 0) continue;
     let total = 0, up = 0, forward = 0;

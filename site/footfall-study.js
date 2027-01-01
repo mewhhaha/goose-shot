@@ -1,4 +1,4 @@
-import {feet, fps, last, samples} from "./footfall-model.js?v=15";
+import {feet, fps, last, samples} from "./footfall-model.js?v=17";
 
 const el = id => document.getElementById(id);
 const studies = [
@@ -12,11 +12,11 @@ const studies = [
     secondURL: "https://commons.wikimedia.org/wiki/File:Dog_Maggie_galloping_(rbm-QP301M8-1887-710).jpg",
   },
   {
-    title: "A cat crossing grass",
-    timing: "The forepaws land 17 images apart in a 79-image stride. That’s 22% of the cycle, compared with 14% for the dog. The LaSOT cat-9 images have no capture timestamps. The rig uses a 0.30 s stride.",
-    shape: "At image 1597 the cat spans 2.70 shoulder heights. The tabby spans 2.68 and has a smaller height difference between its hips and shoulders. Both round their backs as the paws gather. Grass obscures the far paw, so the exact handoff is uncertain.",
-    label: "LaSOT · cat-9",
-    link: "https://huggingface.co/datasets/l-lt/LaSOT/tree/a97464600e8c1ab91eb91a47332a20732830585e",
+    title: "Milla’s gallop",
+    timing: "Milla lands on her left hind paw, then her right. The first forepaw catches her weight in image 148. The second follows 11 images later. The recording is in slow motion. Our cat takes 0.30 seconds per stride.",
+    shape: "Watch the back round as the paws gather, then flatten as the hind legs push. In image 148 Milla spans 2.58 shoulder heights. The tabby spans 2.27. Both carry their tails above the rump, so tail drop is negative.",
+    label: "Carlo Biancardi · Galloping cat",
+    link: "https://www.youtube.com/watch?v=XAJW-fq5qQs&t=4s",
     second: "Muybridge · plate 718",
     secondURL: "https://wellcomecollection.org/works/ku7faefm",
   },
@@ -38,7 +38,7 @@ export const fields = {
 const live = [...document.querySelectorAll(".feet span")];
 
 export async function references() {
-  const request = await fetch(new URL("./footfall-reference.json?v=15", import.meta.url));
+  const request = await fetch(new URL("./footfall-reference.json?v=17", import.meta.url));
   if (!request.ok) throw Error("Missing comparisons");
   return request.json();
 }

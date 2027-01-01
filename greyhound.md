@@ -23,14 +23,14 @@ recorded value, in withers heights (H).
 
 | Source image | Key | Recorded | Exported | Difference |
 | ---: | ---: | ---: | ---: | ---: |
-| 209 | 16 | +0.3333 | +0.3357 | +0.0024 |
-| 225 | 2 | +0.0915 | +0.0567 | −0.0348 |
-| 230 | 3 | −0.1601 | −0.1031 | +0.0570 |
-| 241 | 5 | −0.5000 | −0.3730 | +0.1270 |
-| 245 | 6 | −0.5523 | −0.4382 | +0.1141 |
+| 209 | 16 | +0.3333 | +0.3364 | +0.0031 |
+| 225 | 2 | +0.0915 | +0.0572 | −0.0343 |
+| 230 | 3 | −0.1601 | −0.1028 | +0.0573 |
+| 241 | 5 | −0.5000 | −0.3734 | +0.1266 |
+| 245 | 6 | −0.5523 | −0.4388 | +0.1135 |
 
 Across all 16 images the mean absolute difference is **0.0582 H**.
-The largest is **0.1270 H** at image 241. These images helped fit the
+The largest is **0.1266 H** at image 241. These images helped fit the
 tail curve. The comparison tracks changes to this take.
 
 ## How to read the points

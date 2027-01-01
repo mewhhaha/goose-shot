@@ -99,7 +99,9 @@ so edits to shared modules reach the copy too. By default only the film
 source is copied. Runtime paths stay relative to your working directory,
 including `examples/game/breakwater.glb` for Breakwater and the cues,
 motion files or pose sheets for `rig/dialogue`, `rig/mannequin`,
-`rig/mocap`, `rig/playbow` and `rig/postmark`.
+`rig/mocap`, `rig/playbow` and `rig/postmark`. Both `rig/footfall` and
+`rig/playbow` read `examples/rig/shorthair.jpg` for their coat texture.
+Footfall also reads `examples/game/footfall/meadow.jpg` for the scenery.
 
 To work from a separate project, run the launcher from that directory
 and add `--with-assets` (Python 3). For example, set `SHOT` to the absolute

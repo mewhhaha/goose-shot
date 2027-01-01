@@ -107,7 +107,8 @@ missing face, two shells touching at a single vertex, disconnected
 shells and a corner pushed through the opposite face.
 
 The checker requires one closed, connected, consistently wound manifold
-for the `Coat` bind. It evaluates Blender’s skinned triangles at every
+for the `Coat` bind. It imports with **Merge Vertices** so a texture seam
+does not count as a split in the skin. It evaluates Blender’s triangles at every
 armature key across the clip. `--substeps 2` adds each midpoint, giving
 481 poses for a 241-key export. Omit it for keys alone. Each passing file
 prints a `Footfall coat` JSON summary. A failure exits nonzero. The first

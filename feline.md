@@ -86,14 +86,16 @@ reach returns a message and leaves the take unfinished.
 
 | Move | Source | This cat |
 | --- | --- | --- |
-| Walk, leg bones | 7 to 10 cats at 0.64 m/s, from [Rahmati 2025](https://par.nsf.gov/servlets/purl/10656748) and its [data](https://github.com/smarahmati/Cat-FullBody-Neuromechanics) | 0.58 m/s. Each bone is within 7° of them on average |
-| Walk, rise and fall | 21 mm at the shoulders and 17 mm at the hips in the same cats | 23 and 20 mm |
+| Walk, leg bones | 7 to 10 cats at 0.64 m/s, from [Rahmati 2025](https://par.nsf.gov/servlets/purl/10656748) and its [data](https://github.com/smarahmati/Cat-FullBody-Neuromechanics) | 0.57 m/s. Mean angle difference across the three segments of each leg is 4° |
+| Walk, rise and fall | 21 mm at the shoulders and 17 mm at the hips in the same cats | 23 and 19 mm |
 | Order of the paws | [Gálvez-López 2011](https://gwern.net/doc/cat/psychology/2011-galvezlopez.pdf) | Hind paw, then the forepaw on the same side 20% of a stride later |
-| Run, legs and back | Traced by us from 14 photos of one cat in [Muybridge's plate 720](https://wellcomecollection.org/works/prqxj7y6) | Hind leg bones are within 9° on average, foreleg bones within 16°. The back folds 50° and opens to 5° the other way |
-| Run, speed and stride | Gallops in [Halbertsma 1983](https://repository.tudelft.nl/file/File_ccd28bb0-3eaa-4fed-b37d-98d758c1aa56) near 3.1 m/s, 1.15 to 1.2 m | 2.5 m/s, 0.90 m. Its legs are shorter |
-| Leap, take-off | 3.4 m/s for [18 cats](https://www.rossmanchance.com/iscam2/data/CatJumping.txt) at full effort, after a push of [about 150 ms](https://pubmed.ncbi.nlm.nih.gov/7241037/) | 3.1 m/s and 126 ms onto a 62 cm shelf |
+| Run, legs and back | Traced by us from 14 photos of one cat in [Muybridge's plate 720](https://wellcomecollection.org/works/prqxj7y6) | Mean angle difference across the three segments is under 5° on each hind leg and 6° on each foreleg. The back folds 50° and opens to 5° the other way |
+| Run, speed and stride | Gallops in [Halbertsma 1983](https://repository.tudelft.nl/file/File_ccd28bb0-3eaa-4fed-b37d-98d758c1aa56) near 3.1 m/s, 1.15 to 1.2 m | 2.32 m/s, 0.82 m. Its legs are shorter |
+| Leap, take-off | 3.4 m/s for [18 cats](https://www.rossmanchance.com/iscam2/data/CatJumping.txt) at full effort, after a push of [about 150 ms](https://pubmed.ncbi.nlm.nih.gov/7241037/) | 3.15 m/s and 108 ms onto a 60 cm shelf |
 
-"This cat" is the carved tabby above. In the air its trunk falls at
+"This cat" is the carved tabby above, bound at 0.5 m including the tail.
+Its run follows Muybridge. For Milla's running stride, with a higher tail and
+more time between hind landings, use [Footfall](footfall.md#render-and-export). In the air its trunk falls at
 9.81 m/s². On the ground the legs push and never pull.
 
 The trot bends like the walk, over longer and quicker steps. We found no

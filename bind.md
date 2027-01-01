@@ -70,7 +70,8 @@ model's height. Necks and tails can bend anywhere, so they are left out.
 | Model | Farthest joint |
 | --- | --- |
 | Footfall dog | 2.6 |
-| Footfall cat and horse | 1.8 |
+| Footfall cat | 0.7 |
+| Footfall horse | 1.7 |
 | Mannequin | 1.6 |
 | The same mannequin, carved from eight drawings | 2.5 |
 | Simple figures with arms from 11° to a T-pose | 2.7 |

@@ -41,7 +41,7 @@ leads at the hips and shoulders. The horse uses the same side at both.
 ## Read the result
 
 Each row in `cycle` gives one sampled pose. Key zero is the first hind
-strike. For example, on the left-lead cat, compare keys 9 and 16 for reach
+strike. For example, on the left-lead cat, compare keys 9 and 0 for reach
 and gathering. All 241 keys contribute to the contact and drift checks.
 The shape profile takes the median at each phase over complete strides.
 
@@ -80,7 +80,9 @@ the withers and their midpoint along +Z. Each sample uses a narrow band
 within 2.25% of bind shoulder height of the requested position. Rise is
 the signed perpendicular distance of the middle sample above the chord.
 
-For the dog and cat the shoulder contour is directly above Chest. On
+For the dog and cat the shoulder contour is directly above Chest.
+Exclude vertices driven mainly by the tail. A raised tail can project
+directly above the rump and obscure its height. On
 the bay horse that vertical crosses the neck. Instead, follow the skin
 over the ridge between the shoulder blades. Its centre in
 [`horse_barrel`](../studies/footfall_horse.goose) is at Z = 0.254 times
@@ -95,7 +97,7 @@ same 3.55 m span at key 11 would read 1.94 H using the neck.
 | Source | First hind strike | Observed period | Use |
 | --- | ---: | ---: | --- |
 | [Greyhound in slow motion](https://commons.wikimedia.org/wiki/File:Slow_motion_of_running_greyhound.webm) | 217 | 79 images | Timing and silhouette |
-| [LaSOT](https://huggingface.co/datasets/l-lt/LaSOT), `cat-9` | 1638 | 79 images | Timing and silhouette |
+| [Galloping cat](https://www.youtube.com/watch?v=XAJW-fq5qQs&t=4s), Milla | 114 | 68 images | Timing and silhouette |
 | [UVG Jockey](https://ultravideo.fi/dataset.html) | 402 | 53 images | Timing |
 | [Muybridge racehorse](https://commons.wikimedia.org/wiki/File:Muybridge_race_horse_animated.gif) | 3 | 15 images | Silhouette |
 
@@ -115,8 +117,9 @@ For each reference, subtract its first hind strike from the source image
 number and wrap the result into the observed stride. Divide by the observed
 period and multiply by the exported keys per stride. The checker allows
 one rendered key for sampling plus each event's annotation uncertainty
-converted to rendered keys. For example, cat image 1597 is 38 images into
-the wrapped cycle, or 8.66 keys. The shape comparison uses key 9.
+converted to rendered keys. For example, Milla’s first forepaw lands 34 images
+after the hind strike, at image 148. At 18 keys per 68 images that
+puts it exactly on key 9.
 
 The greyhound and cat playback rates cannot establish physical speed.
 The UVG horse covers 53 frames at 120 Hz, about 0.442 seconds. The horse
@@ -136,7 +139,8 @@ FFmpeg. Pick the command for your source.
 
 ```sh
 python3 scripts/review_gallop.py dog /path/to/greyhound.webm
-python3 scripts/review_gallop.py cat /path/to/cat-9/img
+python3 scripts/review_gallop.py cat /path/to/Galloping-cat.mp4
+python3 scripts/review_gallop.py cat /path/to/cat-9/img --second
 python3 scripts/review_gallop.py horse /path/to/Jockey.mp4 --second
 ```
 
@@ -152,7 +156,7 @@ Check that the image numbers and foot placements agree. Resampling or
 dropping images breaks the alignment. For a trimmed video use
 `--first-image 1450` if its first frame was LaSOT image 1450, for example.
 For a JPEG directory keep the eight-digit names. Adding `--second` selects
-[another observed stride](#check-an-earlier-stride-in-each-recording).
+[another observed stride](#check-another-stride).
 Use `--output build/another.html` to keep multiple reports.
 
 The review renders a full stride without shutter blur on the observed
@@ -177,7 +181,7 @@ The allowed timing error varies with how clearly each event is visible.
 | Actor | ForeL | ForeR | HindL | HindR | Largest error in keys | Allowed error in keys |
 | --- | --- | --- | --- | --- | ---: | ---: |
 | Dog | 9–13 | 12–16 | 3–8 | 0–5 | 0.835 | 1.23–1.46 |
-| Cat | 8–12 | 11–16 | 3–8 | 0–5 | 0.937 | 1.46–1.91 |
+| Cat | 9–15 | 12–17 | 3–8 | 0–6 | 0.882 | 1.53 |
 | Horse | 8–15 | 14–21 | 0–8 | 5–12 | 0.755 | 2.02 |
 
 Each entry below gives the observed and exported percentages of a stride
@@ -188,15 +192,14 @@ default right lead. Each additional 60 Hz key changes duty by about
 | Actor | ForeL | ForeR | HindL | HindR |
 | --- | ---: | ---: | ---: | ---: |
 | Dog | 21.5 / 22.2 | 22.8 / 22.2 | 24.1 / 27.8 | 26.6 / 27.8 |
-| Cat | 25.3 / 22.2 | 24.1 / 27.8 | 25.3 / 27.8 | 26.6 / 27.8 |
+| Cat | 32.4 / 33.3 | 27.9 / 27.8 | 30.9 / 27.8 | 38.2 / 33.3 |
 | Horse | 24.5 / 25.9 | 28.3 / 25.9 | 28.3 / 29.6 | 26.4 / 25.9 |
 
 The dog has one sampled extended flight at key 8 and gathers in the air
-at 16–17. The cat goes directly from hind to fore support at key 8 and
-gathers at 16–17. The horse has one flight at 21–26. In the recordings
-the gathered flights occupy roughly 12 images each, about 15% of a stride
-for the dog and cat and 23% for the horse. The cat's close hind-to-fore
-exchange could hide a short second flight.
+at 16–17. The cat has an extended flight at key 8 and gathers in the
+air at key 17. In Milla’s recording, the right hind toe appears to leave
+the floor at 146 and the first forepaw lands at 148. Each pick is uncertain
+by about two images. The horse has one flight at 21–26.
 
 These checks cover the **241 authored keys**. A player interpolating the
 local joint angles between those keys may move a planted foot slightly
@@ -212,24 +215,24 @@ values. The source measurements are approximate.
 
 | Actor | Measurement | Source image | Key | Observed | Exported | Difference |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Dog | Paw drop | 161 | 5 | 0.320 | 0.302 | −0.019 |
-| Dog | Paw drop | 168 | 7 | 0.209 | 0.195 | −0.014 |
-| Dog | Span | 168 | 7 | 2.960 | 2.921 | −0.039 |
-| Dog | Arch | 176 | 9 | −0.018 | −0.006 | +0.012 |
-| Dog | Arch | 209 | 16 | 0.080 | 0.103 | +0.023 |
-| Dog | Crossover | 209 | 16 | 1.120 | 1.159 | +0.039 |
-| Dog | Crossover | 214 | 17 | 0.820 | 0.882 | +0.062 |
-| Dog | Tail lift | 209 | 16 | 0.333 | 0.336 | +0.002 |
-| Dog | Tail lift | 245 | 6 | −0.552 | −0.438 | +0.114 |
-| Cat | Span | 1597 | 9 | 2.701 | 2.679 | −0.022 |
-| Cat | Arch | 1597 | 9 | 0.034 | 0.062 | +0.029 |
-| Cat | Tail drop | 1597 | 9 | 0.575 | 0.694 | +0.119 |
-| Cat | Rump rise | 1597 | 9 | 0.276 | 0.177 | −0.099 |
-| Cat | Span | 1629 | 16 | 0.356 | 0.404 | +0.048 |
-| Cat | Arch | 1629 | 16 | 0.121 | 0.138 | +0.017 |
-| Cat | Tail drop | 1629 | 16 | 0.529 | 0.527 | −0.001 |
-| Cat | Rump rise | 1629 | 16 | 0.011 | −0.095 | −0.106 |
-| Horse | Span | 9 | 11 | 2.200 | 2.183 | −0.018 |
+| Dog | Paw drop | 161 | 5 | 0.320 | 0.311 | −0.009 |
+| Dog | Paw drop | 168 | 7 | 0.209 | 0.201 | −0.009 |
+| Dog | Span | 168 | 7 | 2.960 | 2.925 | −0.035 |
+| Dog | Arch | 176 | 9 | −0.018 | 0.004 | +0.022 |
+| Dog | Arch | 209 | 16 | 0.080 | 0.111 | +0.031 |
+| Dog | Crossover | 209 | 16 | 1.120 | 1.166 | +0.046 |
+| Dog | Crossover | 214 | 17 | 0.820 | 0.891 | +0.071 |
+| Dog | Tail lift | 209 | 16 | 0.333 | 0.336 | +0.003 |
+| Dog | Tail lift | 245 | 6 | −0.552 | −0.439 | +0.114 |
+| Cat | Span | 115 | 0 | 0.248 | 0.282 | +0.035 |
+| Cat | Arch | 115 | 0 | 0.064 | 0.162 | +0.098 |
+| Cat | Tail drop | 115 | 0 | −0.321 | −0.483 | −0.162 |
+| Cat | Rump rise | 115 | 0 | −0.028 | −0.213 | −0.185 |
+| Cat | Span | 148 | 9 | 2.578 | 2.275 | −0.303 |
+| Cat | Arch | 148 | 9 | 0.027 | 0.049 | +0.022 |
+| Cat | Tail drop | 148 | 9 | −0.697 | −0.647 | +0.050 |
+| Cat | Rump rise | 148 | 9 | 0.110 | 0.044 | −0.066 |
+| Horse | Span | 9 | 11 | 2.200 | 2.185 | −0.015 |
 | Horse | Span | 0 | 22 | 0.560 | 0.503 | −0.057 |
 | Horse | Clearance | 0 | 22 | 0.220 | 0.158 | −0.062 |
 
@@ -241,23 +244,23 @@ On image 168 they are near (898, 1305) and (993, 1369).
 Divide the two drops of 98 and 64 pixels by the [306 pixel shoulder
 height](greyhound.md). Both landmarks are estimates through motion blur.
 
-At image 209 the exported dog crosses its hind toes 1.159 H
+At image 209 the exported dog crosses its hind toes 1.166 H
 past the front toes. Compare the turning greyhound's 1.12 H with
 roughly 0.78 H in the sixth side exposure of
 [Muybridge's Maggie](https://commons.wikimedia.org/wiki/File:Dog_Maggie_galloping_(rbm-QP301M8-1887-710).jpg).
 Allow roughly 10–15% variation in projected greyhound lengths from the
 turn, camera angle and changing shoulder height. The measured difference
-at image 209 is about 3%. The white tip rises above the tail root in
+at image 209 is about 4%. The white tip rises above the tail root in
 the gather and falls below it on the next push. The [16 tail readings](greyhound.md)
 give a mean absolute difference of 0.0582 H.
 
-**Cat.** The browser and the table use the recording's left lead. The
-toes span 2.679 H at key 9. The cat gathers slightly less tightly than the
-one in the footage.
-In the 480 × 360 source, H is
-about 87 pixels. Changing a contour pick by 3–5 pixels shifts the back
-rise by roughly 0.04–0.06 H. The clearest signal is the increase in arch
-from extension to gathering, visible in both the recording and the GLB.
+**Cat.** Both the table and browser use Milla’s left lead. In the
+640 × 480 video, H is about 109 pixels during front support. The
+[leg study](cat_measurements.md) also checks 189 individual toe, wrist
+and hock positions using a fixed camera. The two comparisons reveal
+different things. On key 9 the model reaches 2.275 H against Milla’s
+2.578 H. The model also rounds its back more in the gather. Both cats
+hold their tails up, giving a negative drop.
 
 **Horse.** The table uses the historical side sequence. The modern UVG
 frames crop part of the stride. Aligning the girth strap across nearby
@@ -268,7 +271,7 @@ by about 24 pixels, judging by the adjacent planted frames. A projected
 withers height around 250–265 pixels gives roughly 0.53 H of spread and
 0.10 H of clearance. The saddle and crop make both estimates approximate.
 The two recordings use different clocks. Jockey frame 447 maps to
-key 23, where the model spans 0.4576 H and clears 0.1834 H. Historical
+key 23, where the model spans 0.4720 H and clears 0.1893 H. Historical
 image 0 maps to key 22, where the model clears 0.158 H against the
 historical 0.22 H. The two recordings disagree on how far the lowest
 hoof rises.
@@ -281,7 +284,14 @@ timing and motion checks determine the command's exit status.
 
 ## Trace the cat in 26 images
 
-For the paw, hock and chest outline, see [Check a running cat against side views](cat_measurements.md).
+Use [Milla’s film and the 26 hand-marked images](cat_measurements.md)
+to check where each paw goes. Use the same GLB with the older
+[LaSOT sequence](https://huggingface.co/datasets/l-lt/LaSOT/tree/a97464600e8c1ab91eb91a47332a20732830585e)
+to see how a second cat differs. That cat runs on grass with a low tail.
+
+```sh
+python3 tests/milla.py build/cat-run.glb
+```
 
 Run the [cat comparison](../tests/cat9.py) on the left-lead clip above.
 Use `--json` to see which key matches each image.
@@ -293,7 +303,7 @@ python3 tests/cat9.py build/cat-run.glb
 The [pixel coordinates](../tests/fixtures/cat9.csv) use the upper left
 of each 480 × 360 LaSOT image as the origin. Read right and down as
 positive. H is 87 pixels, the median of 11 shoulder heights during fore
-support. Compare images through 1569 with the [additional stride](#check-an-earlier-stride-in-each-recording)
+support. Compare images through 1569 with the [additional stride](#check-another-stride)
 and later images with the 79-image clock. Each observation uses the
 nearest sampled key.
 
@@ -306,17 +316,17 @@ the changing scale of the cat introduce further uncertainty.
 
 | Measurement | Images | Mean absolute difference in H | Largest in H |
 | --- | ---: | ---: | ---: |
-| Tail drop | 26 | 0.0892 | 0.2360 |
-| Tail reach | 26 | 0.0762 | 0.2472 |
-| Back rise | 24 | 0.0168 | 0.0499 |
-| Toe span | 24 | 0.0697 | 0.1423 |
-| Rump rise | 24 | 0.0674 | 0.1544 |
+| Tail drop | 26 | 1.1729 | 1.5755 |
+| Tail reach | 26 | 0.5620 | 0.7670 |
+| Back rise | 24 | 0.0255 | 0.0602 |
+| Toe span | 24 | 0.3496 | 0.6202 |
+| Rump rise | 24 | 0.1017 | 0.2597 |
 
-These views helped fit the tail and spine. The two images with missing
-toe and back landmarks contribute only to the tail measurements. Rump
-rise measures the slope of the whole body separately from the arch of
-the spine. At image 1629 the filmed cat's shoulders are level with its
-hips to within a pixel, while the model's shoulders are 0.10 H higher.
+Two images with missing toe and back landmarks contribute only to
+the tail measurements. Rump rise measures the slope of the whole body
+separately from the arch of the spine. The largest disagreement is
+the tail. It stays below the hips in all 26 LaSOT views and above them
+throughout Milla’s stride.
 
 ## Trace the horse in 52 images
 
@@ -404,12 +414,12 @@ The last command should exit 1. The [regression cases](../tests/run_checks.py)
 also lift one foot in its inverse bind matrix while preserving every animation
 key, then check a separate sideways displacement during stance.
 
-## Check an earlier stride in each recording
+## Check another stride
 
-How much does timing vary within the same recording? The presets were
-fitted to the 24 contact events above. These extra strides use different
-images of the same three animals. Some of the footage had already informed
-cadence or shape. The solver settings stayed fixed.
+These additional observations use other strides in the greyhound
+and Jockey recordings and a second cat in the LaSOT sequence.
+The solver settings stay fixed. A single set of phases cannot reproduce
+all the changes in relative foot timing.
 
 Run the [timing check](../tests/footfall_strides.cjs) from the checkout
 root with Node.js. It reads the [observations](site/footfall-reference.json)
@@ -450,12 +460,12 @@ The command prints both phases as fractions of a stride. The signed
 difference `delta_pp` is solver minus observation in percentage points
 of a stride. Positive means the solver is late. For example, the cat's
 ForeL lands at (1525 − 1494) / 75 = 41.33% in the footage and
-60.8% − 13.9% = 46.90% in the solver.
+66.18% − 16.18% = 50.00% in the solver.
 
 | Animal | Events | Mean absolute difference (pp) | Largest absolute difference (pp) | Event |
 | --- | ---: | ---: | ---: | --- |
 | Dog | 6 | 4.50 | 6.19 | HindR release |
-| Cat | 5 | 3.83 | 5.57 | ForeL touchdown |
+| Cat | 5 | 10.43 | 16.57 | ForeR release |
 | Horse | 7 | 3.36 | 6.41 | ForeR touchdown |
 
 Allow roughly ±2 images per visible boundary, including the two landings
@@ -466,7 +476,8 @@ for the dog, ±5.33 pp for the cat (±6.67 at ForeL release) and ±7.41 pp
 for the horse. These estimates describe visual uncertainty. The test
 checks that the reported differences remain reproducible.
 
-The clearest difference is the dog's interval from final hind release
+For the cat, the near forepaw lifts later in the solver than in LaSOT.
+Another difference is the dog's interval from final hind release
 to first fore touchdown. It spans (83 − 65) / 93 = **19.4%** of this
 stride, roughly 14–25% allowing for annotation, versus **7.5%** in the
 solver. A fixed timing pattern misses this variation through the turn.

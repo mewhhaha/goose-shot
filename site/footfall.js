@@ -1,7 +1,7 @@
-import {clipName, command, csv, defaults, fps, last, loadRig, samples} from "./footfall-model.js?v=15";
-import {chart, comparison, contactState, fields as labels, references} from "./footfall-study.js?v=15";
-import {annotate, measure} from "./footfall-marks.js?v=15";
-import {viewport} from "./footfall-view.js?v=15";
+import {clipName, command, csv, defaults, fps, last, loadRig, samples} from "./footfall-model.js?v=17";
+import {chart, comparison, contactState, fields as labels, references} from "./footfall-study.js?v=17";
+import {annotate, measure} from "./footfall-marks.js?v=17";
+import {viewport} from "./footfall-view.js?v=17";
 
 const el = id => document.getElementById(id);
 const surface = el("surface");
@@ -10,7 +10,11 @@ const fields = [...document.querySelectorAll("#settings input")];
 const names = ["Dog","Cat","Horse"];
 const start = {yaw: Math.PI/2 - .23, pitch: .155};
 const view = {...start, rig: false};
-const landing = {key: 13, focus: "foot", id: "#dog-paw"};
+const poses = [
+  {animal: 0, key: 13, focus: "foot", id: "#dog-paw"},
+  {animal: 1, key: 11, focus: "foot", id: "#cat-paw"},
+  {animal: 1, key: 9, id: "#cat-stride"},
+];
 const settings = {...defaults};
 const takes = {
   free: {strength: 1, brace: .4, impact: 0, hit_time: 1.5},
@@ -170,7 +174,7 @@ function dimension(model, projection) {
   if (animal !== settings.animal || !gallop() || settings.impact || frame !== row.key ||
       settings.lead_left !== +study().lead_left || view.rig || view.focus !== row.focus || view.pitch || view.yaw !== Math.PI/2)
     return clearMatch();
-  if (row.focus) return; // A close-up has no reference dimension to draw.
+  if (!row.field) return;
   // Reproject on resize. Sample the coat only once for this matched pose.
   if (!matched.mark) {
     matched.mark = measure(model, row.field, study().lead_left);
@@ -397,7 +401,8 @@ el("bake").onclick = async () => {
 
 function findPose() {
   if (!draw || (matched && poseId(matched.animal, matched.row) === location.hash)) return;
-  if (location.hash === landing.id) return match(0, landing);
+  const pose = poses.find(row => row.id === location.hash);
+  if (pose) return match(pose.animal, pose);
   for (const [animal, report] of reports.entries()) {
     const row = report.comparison.find(row => poseId(animal, row) === location.hash);
     if (row) return match(animal, row);
@@ -415,7 +420,7 @@ function fallback() {
 }
 function activate() {
   try {
-    draw = viewport(surface, el("bones"), rig.models);
+    draw = viewport(surface, el("bones"), rig.models, rig.landscape);
     el("studio").hidden = el("source").hidden = el("comparison").hidden = false;
     el("fallback").hidden = true;
     configure();

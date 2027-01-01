@@ -1,7 +1,7 @@
 [
   {
     "animal": "dog",
-    "withers_m": 0.551859,
+    "withers_m": 0.552199,
     "lead_left": false,
     "period_frames": 18,
     "feet": {
@@ -92,72 +92,72 @@
         "key": 5,
         "field": "paw_drop",
         "source_h": 0.3203,
-        "skin_h": 0.3017,
-        "delta_h": -0.0186
+        "skin_h": 0.3114,
+        "delta_h": -0.0089
       },
       {
         "source_frame": 168,
         "key": 7,
         "field": "paw_drop",
         "source_h": 0.2092,
-        "skin_h": 0.1949,
-        "delta_h": -0.0143
+        "skin_h": 0.2007,
+        "delta_h": -0.0085
       },
       {
         "source_frame": 168,
         "key": 7,
         "field": "span",
         "source_h": 2.96,
-        "skin_h": 2.9211,
-        "delta_h": -0.0389
+        "skin_h": 2.9247,
+        "delta_h": -0.0353
       },
       {
         "source_frame": 176,
         "key": 9,
         "field": "arch",
         "source_h": -0.018,
-        "skin_h": -0.0059,
-        "delta_h": 0.0121
+        "skin_h": 0.004,
+        "delta_h": 0.022
       },
       {
         "source_frame": 209,
         "key": 16,
         "field": "arch",
         "source_h": 0.08,
-        "skin_h": 0.1029,
-        "delta_h": 0.0229
+        "skin_h": 0.1109,
+        "delta_h": 0.0309
       },
       {
         "source_frame": 209,
         "key": 16,
         "field": "crossover",
         "source_h": 1.12,
-        "skin_h": 1.1585,
-        "delta_h": 0.0385
+        "skin_h": 1.1656,
+        "delta_h": 0.0456
       },
       {
         "source_frame": 214,
         "key": 17,
         "field": "crossover",
         "source_h": 0.82,
-        "skin_h": 0.8817,
-        "delta_h": 0.0617
+        "skin_h": 0.891,
+        "delta_h": 0.071
       },
       {
         "source_frame": 209,
         "key": 16,
         "field": "tail_lift",
         "source_h": 0.3333,
-        "skin_h": 0.3357,
-        "delta_h": 0.0024
+        "skin_h": 0.3364,
+        "delta_h": 0.0031
       },
       {
         "source_frame": 245,
         "key": 6,
         "field": "tail_lift",
         "source_h": -0.5523,
-        "skin_h": -0.4382,
-        "delta_h": 0.1141
+        "skin_h": -0.4388,
+        "delta_h": 0.1135
       }
     ],
     "source_origin": 217,
@@ -190,162 +190,162 @@
   },
   {
     "animal": "cat",
-    "withers_m": 0.270307,
+    "withers_m": 0.304139,
     "lead_left": true,
     "period_frames": 18,
     "feet": {
       "ForeL": {
-        "source_duty": 0.2405,
+        "source_duty": 0.2794,
         "land": {
-          "source_frame": 1607,
+          "source_frame": 159,
           "source_error": 2,
-          "source_phase": 0.6076,
-          "key": 11,
-          "delta_keys": 0.063,
-          "tolerance_keys": 1.456
+          "source_phase": 0.6618,
+          "key": 12,
+          "delta_keys": 0.088,
+          "tolerance_keys": 1.529
         },
         "lift": {
-          "source_frame": 1626,
-          "source_error": 3,
-          "source_phase": 0.8481,
-          "key": 16,
-          "delta_keys": 0.734,
-          "tolerance_keys": 1.684
+          "source_frame": 178,
+          "source_error": 2,
+          "source_phase": 0.9412,
+          "key": 17,
+          "delta_keys": 0.059,
+          "tolerance_keys": 1.529
         },
         "duty": 0.2778
       },
       "ForeR": {
-        "source_duty": 0.2532,
+        "source_duty": 0.3235,
         "land": {
-          "source_frame": 1590,
+          "source_frame": 148,
           "source_error": 2,
-          "source_phase": 0.3924,
-          "key": 8,
-          "delta_keys": 0.937,
-          "tolerance_keys": 1.456
+          "source_phase": 0.5,
+          "key": 9,
+          "delta_keys": 0.0,
+          "tolerance_keys": 1.529
         },
         "lift": {
-          "source_frame": 1610,
+          "source_frame": 170,
           "source_error": 2,
-          "source_phase": 0.6456,
-          "key": 12,
-          "delta_keys": 0.38,
-          "tolerance_keys": 1.456
+          "source_phase": 0.8235,
+          "key": 15,
+          "delta_keys": 0.176,
+          "tolerance_keys": 1.529
         },
-        "duty": 0.2222
+        "duty": 0.3333
       },
       "HindL": {
-        "source_duty": 0.2658,
+        "source_duty": 0.3824,
         "land": {
-          "source_frame": 1638,
-          "source_error": 4,
+          "source_frame": 114,
+          "source_error": 2,
           "source_phase": 0.0,
           "key": 0,
           "delta_keys": 0.0,
-          "tolerance_keys": 1.911
+          "tolerance_keys": 1.529
         },
         "lift": {
-          "source_frame": 1659,
-          "source_error": 3,
-          "source_phase": 0.2658,
-          "key": 5,
-          "delta_keys": 0.215,
-          "tolerance_keys": 1.684
+          "source_frame": 140,
+          "source_error": 2,
+          "source_phase": 0.3824,
+          "key": 6,
+          "delta_keys": -0.882,
+          "tolerance_keys": 1.529
         },
-        "duty": 0.2778
+        "duty": 0.3333
       },
       "HindR": {
-        "source_duty": 0.2532,
+        "source_duty": 0.3088,
         "land": {
-          "source_frame": 1649,
-          "source_error": 3,
-          "source_phase": 0.1392,
+          "source_frame": 125,
+          "source_error": 2,
+          "source_phase": 0.1618,
           "key": 3,
-          "delta_keys": 0.494,
-          "tolerance_keys": 1.684
+          "delta_keys": 0.088,
+          "tolerance_keys": 1.529
         },
         "lift": {
-          "source_frame": 1669,
+          "source_frame": 146,
           "source_error": 2,
-          "source_phase": 0.3924,
+          "source_phase": 0.4706,
           "key": 8,
-          "delta_keys": 0.937,
-          "tolerance_keys": 1.456
+          "delta_keys": -0.471,
+          "tolerance_keys": 1.529
         },
         "duty": 0.2778
       }
     },
     "comparison": [
       {
-        "source_frame": 1597,
+        "source_frame": 115,
+        "key": 0,
+        "field": "span",
+        "source_h": 0.2477,
+        "skin_h": 0.2824,
+        "delta_h": 0.0347
+      },
+      {
+        "source_frame": 115,
+        "key": 0,
+        "field": "arch",
+        "source_h": 0.0642,
+        "skin_h": 0.162,
+        "delta_h": 0.0978
+      },
+      {
+        "source_frame": 115,
+        "key": 0,
+        "field": "tail_drop",
+        "source_h": -0.3211,
+        "skin_h": -0.4834,
+        "delta_h": -0.1623
+      },
+      {
+        "source_frame": 115,
+        "key": 0,
+        "field": "rump_rise",
+        "source_h": -0.0275,
+        "skin_h": -0.2127,
+        "delta_h": -0.1852
+      },
+      {
+        "source_frame": 148,
         "key": 9,
         "field": "span",
-        "source_h": 2.7011,
-        "skin_h": 2.679,
-        "delta_h": -0.0221
+        "source_h": 2.578,
+        "skin_h": 2.2749,
+        "delta_h": -0.3031
       },
       {
-        "source_frame": 1597,
+        "source_frame": 148,
         "key": 9,
         "field": "arch",
-        "source_h": 0.0338,
-        "skin_h": 0.0623,
-        "delta_h": 0.0285
+        "source_h": 0.0273,
+        "skin_h": 0.0493,
+        "delta_h": 0.022
       },
       {
-        "source_frame": 1597,
+        "source_frame": 148,
         "key": 9,
         "field": "tail_drop",
-        "source_h": 0.5747,
-        "skin_h": 0.6939,
-        "delta_h": 0.1192
+        "source_h": -0.6972,
+        "skin_h": -0.647,
+        "delta_h": 0.0502
       },
       {
-        "source_frame": 1597,
+        "source_frame": 148,
         "key": 9,
         "field": "rump_rise",
-        "source_h": 0.2759,
-        "skin_h": 0.1767,
-        "delta_h": -0.0992
-      },
-      {
-        "source_frame": 1629,
-        "key": 16,
-        "field": "span",
-        "source_h": 0.3563,
-        "skin_h": 0.4044,
-        "delta_h": 0.0481
-      },
-      {
-        "source_frame": 1629,
-        "key": 16,
-        "field": "arch",
-        "source_h": 0.1207,
-        "skin_h": 0.1381,
-        "delta_h": 0.0174
-      },
-      {
-        "source_frame": 1629,
-        "key": 16,
-        "field": "tail_drop",
-        "source_h": 0.5287,
-        "skin_h": 0.5273,
-        "delta_h": -0.0014
-      },
-      {
-        "source_frame": 1629,
-        "key": 16,
-        "field": "rump_rise",
-        "source_h": 0.0115,
-        "skin_h": -0.095,
-        "delta_h": -0.1065
+        "source_h": 0.1101,
+        "skin_h": 0.044,
+        "delta_h": -0.0661
       }
     ],
-    "source_origin": 1638,
-    "source_period": 79,
+    "source_origin": 114,
+    "source_period": 68,
     "second": {
       "clock": "HindR",
-      "clock_phase": 0.139,
+      "clock_phase": 0.1617647,
       "start": 1494,
       "end": 1569,
       "lead_left": true,
@@ -462,8 +462,8 @@
         "key": 11,
         "field": "span",
         "source_h": 2.2,
-        "skin_h": 2.1825,
-        "delta_h": -0.0175
+        "skin_h": 2.1846,
+        "delta_h": -0.0154
       },
       {
         "source_frame": 0,
