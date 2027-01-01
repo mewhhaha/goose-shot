@@ -111,11 +111,21 @@ async function main() {
   const {measure} = await import(pathToFileURL(file("footfall-marks.js")).href);
   const reports = JSON.parse(fs.readFileSync("docs/site/footfall-reference.json"));
   checkStrides(reports);
+  // Follow the skinned toe, including the mirrored reach.
+  const h = reports[0].withers_m;
+  for (const lead_left of [0, 1]) {
+    const settings = {...defaults, animal:0, gait:3, lead_left};
+    function drop(key) {
+      const {model} = rig.seek(key/60, settings);
+      return measure(model, "paw_drop", lead_left).value/h;
+    }
+    assert(drop(5) > .26 && drop(8) < .14, "second forepaw must hang then extend");
+  }
   for (const [animal, report] of reports.entries()) {
     const settings = {...defaults, animal, lead_left: +report.lead_left};
     for (const row of report.comparison) {
       const {model} = rig.seek(row.key/60, settings);
-      const {base, tip, horizontal, value} = measure(model, row.field);
+      const {base, tip, horizontal, value} = measure(model, row.field, report.lead_left);
       const span = horizontal ? tip[0]-base[0] : Math.hypot(tip[0]-base[0], tip[1]-base[1]);
       assert(Math.abs(span - Math.abs(value)) < 1e-6);
       assert(Math.abs(value/report.withers_m - row.skin_h) < .00015,

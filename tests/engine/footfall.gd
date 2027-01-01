@@ -51,7 +51,7 @@ func verify(game: Node, clip: int, seconds: int, left_lead := false) -> String:
     if sockets.size() != 25 or null in sockets:
         return "Missing logical joints"
     var h: float = [0.55, 0.25, 1.40][species]
-    var sole: float = h * [0.075, 0.08, 0.085][species]
+    var soles: Array = [[0.036, 0.075], [0.08, 0.08], [0.085, 0.085]][species]
     var lifted := [0.0, 0.0, 0.0, 0.0]
     var anchors := {}
     var steps := [0, 0, 0, 0]
@@ -87,6 +87,7 @@ func verify(game: Node, clip: int, seconds: int, left_lead := false) -> String:
             var foot: Node3D = game.feet[clip][leg]
             # Measure the exported toe itself, independently of the player's
             # contact helper and regardless of the raised ankle height.
+            var sole: float = h * soles[leg >> 1]
             var toe := (0.05730 if leg < 2 else 0.05168) * h if clip == 5 else 0.0
             var point := foot.to_global(Vector3(0, -sole, toe))
             var ring: Vector3 = game.meadow.markers[leg].global_position

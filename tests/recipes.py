@@ -239,7 +239,8 @@ def quadruped(tmp, tasks):
         control = json.loads(execute(tmp, commands[-1] + " --set " + setting, status=3))
         assert control["motion"]["move_px"] < 3
         assert any(report["kind"] == "insufficient_motion" for report in control["frames"][-1]["findings"])
-    assert (tmp / "build/cat.png").read_bytes().startswith(b"\x89PNG")
+    for sheet in ("cat.png", "paw.png"):
+        assert (tmp / "build" / sheet).read_bytes().startswith(b"\x89PNG")
     raw = (tmp / "build/horse.glb").read_bytes()
     assert raw[:4] == b"glTF"
     doc = json.loads(raw[20:20+struct.unpack_from("<I", raw, 12)[0]])

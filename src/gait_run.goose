@@ -55,7 +55,7 @@ fn gallop(shape: quad::Shape, lead_left: bool = false) -> Run {
 // Profile over the unsupported fraction of each leg's cycle. Coordinates
 // are toe pitch, sole height and fore-aft offset in shoulder heights.
 // The carpus folds on the return. The hock trails, then swings through.
-fn stroke(fore: bool, hoof: bool, u: f32, half: f32, speed: f32, cat: bool = false) -> float3 {
+fn stroke(fore: bool, hoof: bool, u: f32, half: f32, speed: f32, cat: bool = false, leading: bool = false) -> float3 {
     let start = v(0,0,-half);
     let end = v(0,0,half);
     let p: float3[9] = if cat && fore {
@@ -67,9 +67,13 @@ fn stroke(fore: bool, hoof: bool, u: f32, half: f32, speed: f32, cat: bool = fal
     } else if fore && hoof {
         [start,v(0.71,0.238,-0.58),v(1.05,0.238,-0.44),v(1.07,0.244,-0.309),
          v(0.89,0.286,-0.081),v(0.63,0.288,0.212),v(0.33,0.226,0.516),v(-0.02,0.123,0.656),end]
+    } else if fore && leading {
+        // The second paw comes through low, toes down, under the first.
+        [start,v(0.95,0.32,-0.992),v(1.65,0.29,-0.94),v(1.28,0.27,0.12),
+         v(1.11,0.245,0.45),v(0.91,0.215,0.59),v(0.33,0.15,0.785),v(0.03,0.10,0.78),end]
     } else if fore {
-        [start,v(0.78,0.32,-0.992),v(1.15,0.406,-1.102),v(1.17,0.353,-0.712),
-         v(0.79,0.299,0.104),v(0.36,0.324,0.62),v(0.28,0.328,0.956),v(0.22,0.216,0.889),end]
+        [start,v(0.95,0.32,-0.992),v(1.75,0.406,-1.12),v(1.81,0.345,-0.683),
+         v(1.22,0.26,0.10),v(1.13,0.262,0.56),v(0.23,0.35,0.88),v(0.12,0.26,0.91),end]
     } else if hoof {
         [start,v(0.58,0.169,-0.646),v(0.80,0.270,-0.613),v(0.72,0.270,-0.345),
          v(0.52,0.245,0.016),v(0.274,0.244,0.313),v(0.02,0.269,0.499),v(-0.109,0.163,0.575),end]
@@ -117,6 +121,31 @@ fn cat_blade(phase: f32) -> f32 {
 fn hoof_ease(x: f32) -> f32 {
     let t = clamp(x,0,1);
     t*t*(3-2*t)
+}
+
+// From the greyhound recording, images 161 to 173. The first wrist
+// opens quickly. The second paw hangs below it, then extends to land.
+// Both arrive at the same slope without shifting the contact schedule.
+fn dog_wrist(shape: quad::Shape, i: i64, foot: Foot, r: Run, goal: float3) -> f32 {
+    let duty = r.duty[i];
+    let u = (foot.phase-duty)/(1-duty);
+    let loose = swing_leg(shape,i,foot).ratio;
+    if u > 0.40 {
+        let leading = r.phases[i] > r.phases[1-i];
+        let open = if leading { hoof_ease((u-0.56)/0.25) } else { hoof_ease((u-0.62)/0.12) };
+        let slope = lerp(0.46 as f32,RUN_SLOPE[0],open);
+        let reach = slope_coupling(shape.fore,true,goal,slope);
+        return lerp(loose,reach,hoof_ease((u-0.40)/0.15));
+    }
+    // Stop chasing a fixed slope as the leg straightens. Release the
+    // wrist smoothly through toe-off, before the next forward swing.
+    let p = foot.phase/duty;
+    let release = min(0.82*duty,0.50*duty+0.40*(1-duty));
+    let free = hoof_ease((foot.phase-0.50*duty)/release);
+    if free >= 1 { return loose; }
+    let seat = slope_coupling(shape.fore,true,goal,sloped(RUN_SLOPE,p));
+    let push = lerp(seat,fit_coupling(shape.fore,-0.85),hoof_ease((p-0.45)/0.38));
+    lerp(push,loose,free)
 }
 
 fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
@@ -193,7 +222,7 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
         f.coupling = coupling;
         return f;
     }
-    var stroke = stroke(fore,shape.hoof,u,0.5*r.stride*duty/h,r.stride*(1-duty)/h,cat);
+    var stroke = stroke(fore,shape.hoof,u,0.5*r.stride*duty/h,r.stride*(1-duty)/h,cat,leading);
     if dog {
         // Lift the wrist or hock promptly after release. Ease away from
         // the stance track, then return to it before the next anchor.
@@ -201,11 +230,6 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
         stroke.y += 0.074*unload*unload;
         let arc = clamp(min((if fore { 2.6 } else { 8.0 })*u,7*(1-u)),0,1);
         stroke.z -= support*arc*arc*(3-2*arc);
-        if fore {
-            // Begin lowering the wrist while the foreleg reaches out.
-            let reach = clamp(min((u-0.57)/0.21,(1-u)/0.12),0,1);
-            stroke -= v(0.06,0.036,0.06)*reach*reach*(3-2*reach);
-        }
     }
     if shape.hoof && fore {
         // Tuck the leading hoof higher and further back in the gather.
@@ -302,7 +326,7 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
             let u = (f.phase-r.duty[i])/(1-r.duty[i]);
             let t = 4*u-1;
             let sweep = max(0 as f32,1-t*t);
-            blade.z -= h*0.035*sweep*sweep*sweep;
+            blade.z -= h*0.104*sweep*sweep*sweep;
         }
         s.joints[root].delta.translation = rotate(conjugate(s.joints[root].bind.rotation),blade);
     }
@@ -373,7 +397,7 @@ fn run(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, time: f32, r: Run)
         // The hock already swings through like the real one at this speed.
         if digitigrade(shape) && i < 2 {
             let root = work.joints[ids.legs[i].root].world.translation;
-            foot.coupling = settle_paw(shape,i,foot,r.duty[i],foot.target-root,RUN_SLOPE);
+            foot.coupling = dog_wrist(shape,i,foot,r,foot.target-root);
         }
         let leg = swing_leg(shape,i,foot);
         let pin = quad::plant_coupled(work,ids,shape,i,foot.target,foot.rotation,leg.ratio);

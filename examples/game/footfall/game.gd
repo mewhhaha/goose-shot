@@ -12,7 +12,8 @@ extends Node3D
 
 const HEIGHTS := [0.55, 0.25, 1.40]
 const LENGTHS := [1.08, 1.18, 1.06] # Pelvis to chest in shoulder heights
-const SOLES := [0.075, 0.08, 0.085]
+# Fore and hind foot pivots above the ground, in shoulder heights.
+const SOLES := [[0.036, 0.075], [0.08, 0.08], [0.085, 0.085]]
 # Distance from the hoof centre to the forward edge of the flat sole,
 # as a fraction of bind shoulder height. Only gallops use this pivot.
 const TOE := [0.05730, 0.05168]
@@ -166,7 +167,7 @@ func read_keys(t: float) -> void:
 
 func contact_offset(leg: int) -> Vector3:
     var toe: float = TOE[leg >> 1] if clip == 5 else 0.0
-    return Vector3(0, -SOLES[animal], toe) * HEIGHTS[animal]
+    return Vector3(0, -SOLES[animal][leg >> 1], toe) * HEIGHTS[animal]
 
 
 func seek() -> void:

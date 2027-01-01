@@ -197,6 +197,7 @@ fn seams() {
     for bad in [weights::StrideFit { bend_width:0 },weights::StrideFit { ankle_width:-0.01 },
                 weights::StrideFit { crease_gain:nan },weights::StrideFit { crease_height:-1 },
                 weights::StrideFit { crease_height:1e200 },weights::StrideFit { inner_width:-0.1 },
+                weights::StrideFit { fore_ankle:-0.01 },weights::StrideFit { fore_ball:nan },
                 weights::StrideFit { taper_scale:0 },
                 weights::StrideFit { taper_offset:nan },weights::StrideFit { foot_band:double2 { 0.1,0.1 } },
                 weights::StrideFit { inner_band:double2 { 0.6,0.2 } },

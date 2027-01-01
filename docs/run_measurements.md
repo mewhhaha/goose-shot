@@ -51,6 +51,7 @@ The shape profile takes the median at each phase over complete strides.
 | `flights` | Consecutive samples with all feet clear. A gathered flight ends at a hind strike. An extended flight ends at a fore strike. |
 | `min_ground_m`, `max_slip_m` | Lowest foot vertex relative to the floor and greatest displacement of a sole vertex during one hold, in metres. |
 | `withers_m` | The median shoulder outline height H during fore support. |
+| `paw_drop` | Vertical distance in H from the wrist of the front leg that lands second to its toe tip. |
 | `span`, `crossover` | Side-view separation between the outermost toes and the signed distance from the rearmost fore toe to the foremost hind toe. Positive crossover means a hind toe has passed a fore toe. Both are in H. |
 | `arch`, `clearance` | Mid-back rise above the tail-root to withers chord and the height of the lowest foot vertex, in H. |
 | `tail_lift` | Signed height of the greyhound's white tail tip above its root, in H. |
@@ -211,11 +212,13 @@ values. The source measurements are approximate.
 
 | Actor | Measurement | Source image | Key | Observed | Exported | Difference |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Dog | Span | 168 | 7 | 2.960 | 2.973 | +0.013 |
+| Dog | Paw drop | 161 | 5 | 0.320 | 0.302 | −0.019 |
+| Dog | Paw drop | 168 | 7 | 0.209 | 0.195 | −0.014 |
+| Dog | Span | 168 | 7 | 2.960 | 2.921 | −0.039 |
 | Dog | Arch | 176 | 9 | −0.018 | −0.006 | +0.012 |
 | Dog | Arch | 209 | 16 | 0.080 | 0.103 | +0.023 |
-| Dog | Crossover | 209 | 16 | 1.120 | 1.050 | −0.070 |
-| Dog | Crossover | 214 | 17 | 0.820 | 0.793 | −0.027 |
+| Dog | Crossover | 209 | 16 | 1.120 | 1.159 | +0.039 |
+| Dog | Crossover | 214 | 17 | 0.820 | 0.882 | +0.062 |
 | Dog | Tail lift | 209 | 16 | 0.333 | 0.336 | +0.002 |
 | Dog | Tail lift | 245 | 6 | −0.552 | −0.438 | +0.114 |
 | Cat | Span | 1597 | 9 | 2.701 | 2.679 | −0.022 |
@@ -230,13 +233,21 @@ values. The source measurements are approximate.
 | Horse | Span | 0 | 22 | 0.560 | 0.503 | −0.057 |
 | Horse | Clearance | 0 | 22 | 0.220 | 0.158 | −0.062 |
 
-**Dog.** The turning greyhound crosses its hind toes farther under its
-body than the exported dog. The 1.050 H crossover lies between the
-greyhound's 1.12 H and the roughly 0.78 H in the sixth side exposure of
+**Dog.** The second forepaw [hangs down](https://mewhhaha.github.io/goose-shot/footfall.html#dog-161-paw_drop)
+as the first extends, then [swings forward](https://mewhhaha.github.io/goose-shot/footfall.html#dog-168-paw_drop).
+In the original video, count pixels down from the top. On image 161
+the bend at the wrist is near (767, 1254) and the toe tip near (824, 1352).
+On image 168 they are near (898, 1305) and (993, 1369).
+Divide the two drops of 98 and 64 pixels by the [306 pixel shoulder
+height](greyhound.md). Both landmarks are estimates through motion blur.
+
+At image 209 the exported dog crosses its hind toes 1.159 H
+past the front toes. Compare the turning greyhound's 1.12 H with
+roughly 0.78 H in the sixth side exposure of
 [Muybridge's Maggie](https://commons.wikimedia.org/wiki/File:Dog_Maggie_galloping_(rbm-QP301M8-1887-710).jpg).
 Allow roughly 10–15% variation in projected greyhound lengths from the
 turn, camera angle and changing shoulder height. The measured difference
-at image 209 is about 6%. The white tip rises above the tail root in
+at image 209 is about 3%. The white tip rises above the tail root in
 the gather and falls below it on the next push. The [16 tail readings](greyhound.md)
 give a mean absolute difference of 0.0582 H.
 
@@ -496,8 +507,8 @@ bind shoulder height of the ground.
 
 | Animal | Hz | Minimum at keys | Slide at keys | Minimum between | Slide between |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Dog | 60 | −0.00006 | 0.00025 | −11.842 | 3.676 |
-| Dog | 480 | −0.00019 | 0.00119 | −0.253 | 0.136 |
+| Dog | 60 | −0.00006 | 0.00095 | −11.840 | 6.044 |
+| Dog | 480 | −0.00019 | 0.00095 | −0.253 | 0.143 |
 | Cat | 60 | −0.00015 | 0.00030 | −3.762 | 1.372 |
 | Cat | 480 | −0.00016 | 0.00036 | −0.072 | 0.027 |
 | Horse | 60 | −0.00061 | 0.00096 | −9.571 | 3.365 |

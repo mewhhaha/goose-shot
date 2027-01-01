@@ -103,6 +103,10 @@ and read the closest working example.
   and inspect the armature and skin in an export with `stage=0`.
   [Compare the stride](../../docs/run_measurements.md) with the observed
   landings before retiming. Use the complete 60 Hz clip for this check.
+  For a running dog, inspect both forepaws at frames 5, 7 and 8. The
+  second should hang as the first extends, then flatten before landing.
+  Add `--set gait=3 --set view=0 --set follow_foot=1 --at f11,f12,f13,f14`
+  to see the main pad and four toe pads stay down as the wrist yields and rises.
   [Check a horse's carpus, hock and head nod](../../docs/run_measurements.md#trace-the-horse-in-52-images)
   separately from hoof timing. For [hoof breakover](../../docs/gallop.md#roll-a-hoof-onto-its-toe)
   measure the rigid sole with `gait::toe_edge` and set `Run.toe`. Check

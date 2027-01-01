@@ -162,7 +162,7 @@ RECIPES = [
     recipe("animate-quadruped", "Rig a dog, cat or horse and verify its response to a hit",
            "footfall quadruped animal four legged walk trot transition gallop rotary transverse run lead front hind foot placement "
            "feline canine paw profile hooves carpus hock coupling recovery Jockey model automatic skin weights "
-           "paws gait phase timing animation GLB Godot strength impact", [
+           "paws pad contact follow_foot gait phase timing animation GLB Godot strength impact", [
                "catalog quad::build --limit 1 --json",
                "catalog quad::PawProfile --limit 1 --json",
                "catalog weights::quadruped --limit 1 --json",
@@ -173,6 +173,8 @@ RECIPES = [
                "new films/trail.goose rig/footfall --with-assets",
                "films/trail.goose --params --json",
                "films/trail.goose --draft --set animal=1 --at f43,f108,f173 --atlas build/cat.png --columns 3 --jobs 1",
+               "films/trail.goose --draft --set gait=3 --set view=0 --set follow_foot=1 "
+               "--at f11,f12,f13,f14 --atlas build/paw.png --columns 2 --jobs 1",
                "films/trail.goose --set animal=2 --set gait=3 --set lead_left=1 --set stage=0 "
                "--at f0,f11,f22 --qa --qa-name Coat --qa-strict",
                "films/trail.goose --set animal=2 --set gait=3 --set lead_left=1 --set stage=0 "
@@ -180,7 +182,8 @@ RECIPES = [
                "visibility films/trail.goose --draft --object Nose --set stage=0 --set strength=0.4 "
                "--set impact=0.8 --at f90,f98 --min-move-px 10 --jobs 1",
            ],
-           "Open the cat contact sheet and a four-second left-lead horse gallop with one 25-joint skin. "
+           "Open the cat contact sheet, the dog's paw close-up and the four-second left-lead horse gallop. "
+           "In paw.png the wrist settles, then rises while the pads stay down. "
            "The last command checks the dog's nose. It drops about 11.4 px as the shoulders give.",
            "Keep the camera, animal and times fixed. Repeat the last check with --set impact=0 or "
            "--set strength=1.8. Both controls should move less than 3 px and exit 3.",

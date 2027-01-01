@@ -139,10 +139,12 @@ track a short range and inspect each flagged joint before exporting. A
 single side view leaves hidden limbs and depth open to interpretation.
 
 Use `./goose-shot recipes animate-quadruped --json` to create
-[Footfall](footfall.md) in a fresh project. The commands make a cat
-contact sheet, check the horse at three points in a gallop and export
-a four-second left-lead run in metres with one 25-joint skin. In the last command, check
-the default dog's `Nose` from frame 90 to frame 98. With `strength=0.4`
+[Footfall](footfall.md) in a fresh project. Open the cat contact sheet
+and `build/paw.png`. Watch the dog's wrist settle over the main pad
+and four toes, then rise while the pads stay planted. The recipe also
+checks the horse at three points in a gallop and exports a four-second
+left-lead run in metres with one 25-joint skin. In the last command,
+check the default dog's `Nose` from frame 90 to frame 98. With `strength=0.4`
 and `impact=0.8`, the dip exceeds 10 draft pixels. Change only the
 impact to 0 or the strength to 1.8. Both controls should now move less
 than 3 px and fail that threshold with exit 3.

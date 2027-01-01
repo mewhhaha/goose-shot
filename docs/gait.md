@@ -108,12 +108,13 @@ call rejects incompatible values. Before applying an impact,
 `gait::absorb` checks the actual elbow and wrist or stifle and hock
 against the report, even when the tip lands at the expected point.
 
-A dog already sets it in the walk and trot, and on its front legs in the
-gallop. The front leg comes down to the ground in nearly one line, at 40 to
-50° from upright, and only the toes turn forward. Then the wrist sinks under
-the weight and straightens as the leg passes over the paw. An upright wrist
-makes any paw read as a hoof. A lower leg that runs level leaves the paw
-hanging from its end. The slopes follow [photos of a running dog](gaits.md).
+A dog sets this ratio in the walk and trot, and on its front legs in the
+gallop. In a walk or trot the bone from wrist to ball slopes forward about
+40–50° from vertical under load. At a gallop the forearm slopes down and
+the paw reaches forward, about 76° from vertical at touchdown. The wrist
+then sinks to bring that angle close to 81° before it rises for push-off. During
+[the reach](gallop.md#dog), the first paw opens while the second still
+hangs from its wrist. Follow each wrist through to the toes to see the bend.
 
 The cat's gallop already sets this ratio on every foot. Its wrist folds
 back past the forearm in recovery and its hock sinks under load. Read
@@ -197,8 +198,11 @@ size estimate of `200*h³` for feline motion, `120*h³` for canine motion
 or `160*h³` for hooves. Doubling the mass doubles the impulse, inertia
 and torque scale together. These are animation controls for a single impulse.
 
-The solver pins all four original foot targets again. If a leg runs out
-of reach, `gain` gives the accepted fraction of the motor angle. `angle`
+The solver pins all four original foot targets again. On a planted canine
+foreleg, the wrist stops yielding when its height above the ball reaches
+16% of the last link's length. A lower starting pose can lift freely.
+If a joint reaches a stop or a leg runs out of reach, `gain` gives the
+accepted fraction of the motor angle. `angle`
 is the applied pitch in radians. `limited` flags a joint stop or reduced
 gain. Inspect `feet[i].residual` and the largest `residual` in metres.
 Start from a reachable gait and pass the report for that same pose.

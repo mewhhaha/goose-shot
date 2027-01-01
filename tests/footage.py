@@ -83,11 +83,17 @@ def filmed(tmp):
     assert read(folder / "bones.png").size[0] == 4*424-4 and report["trunk"] and not report["notes"]
     assert -.5 < stride["ahead"] < .5
     assert abs(stride["seconds"]-period) < 1e-9 and stride["phases"][3] == 0 and len(stride["fore"][0]) == 16
-    # The angles come back at the moment the near foreleg lands.
-    for bone in range(3):
-        a, b = (at(n, lands[0]) for n in LEGS["near_fore"][bone:bone+2])
-        true = math.degrees(math.atan2(b[2]-a[2], a[1]-b[1]))
-        assert abs(stride["fore"][bone][0]-true) < 9, (bone, stride["fore"][bone][0], true)
+    # The fitted stride averages both legs. Each landing is halfway
+    # between the last airborne picture and the first grounded one.
+    angles = []
+    for leg in ("near_fore", "far_fore"):
+        k = next(k for k, row in enumerate(rows) if leg in row["down"] and leg not in rows[k-1]["down"])
+        t = lands[0]+period*((k-.5) % count)/count
+        joints = [at(n, t) for n in LEGS[leg]]
+        angles.append([math.degrees(math.atan2(b[2]-a[2], a[1]-b[1])) for a, b in zip(joints, joints[1:])])
+    for bone, (near, far) in enumerate(zip(*angles)):
+        true = (near+far)/2
+        assert abs(stride["fore"][bone][0]-true) < 5, (bone, stride["fore"][bone][0], true)
 
     same = run("beside", "rig/footfall", folder, *GALLOP)
     assert same["measured"] == 4*count and max(b["mean_deg"] for b in same["bones"]) < 1, same["bones"]

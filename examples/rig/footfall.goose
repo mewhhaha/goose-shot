@@ -36,12 +36,22 @@ fn draw(s: Scene&, f: Frame) {
     if take.hit.message != "" { fail(take.hit.message); }
     footfall::show(s,coat,binding,actor,shape);
     footfall::portrait(s,kind,ids,h,f.time,take);
-    if f.param("stage") > 0.5 { footfall::meadow(s,h,f.param("view"),mode == 3); }
-    let lift = if mode == 3 { 0.846 } else if kind == footfall::CAT { 1.133 } else { 0.904 };
-    let focus = v(0,lift,0)*h + v(0,0,take.report.travel);
+    let follow = floor(f.param("follow_foot")+0.5) as i64;
     let angle = f.param("view");
-    let eye = focus+v(-4*trig::cos(angle),0.672,4*trig::sin(angle))*h;
-    let size = if mode == 3 { 2.33 } else if kind == footfall::CAT { 2.746 } else { 2.37 };
+    if f.param("stage") > 0.5 { footfall::meadow(s,h,angle,mode == 3,follow >= 0); }
+    let lift = if mode == 3 { 0.846 } else if kind == footfall::CAT { 1.133 } else { 0.904 };
+    var focus = v(0,lift,0)*h + v(0,0,take.report.travel);
+    var rise: f32 = 0.672;
+    var size: f32 = if mode == 3 { 2.33 } else if kind == footfall::CAT { 2.746 } else { 2.37 };
+    // At ground level the gap under a pad is visible. Follow the
+    // selected foot up into the swing and back to the same floor line.
+    if follow >= 0 {
+        let foot = actor.joints[ids.legs[follow].foot].world.translation;
+        focus = v(foot.x,max(foot.y,0.10*h),foot.z-0.05*h);
+        rise = 0.15;
+        size = 0.40;
+    }
+    let eye = focus+v(-4*trig::cos(angle),rise,4*trig::sin(angle))*h;
     s.camera = Camera { eye:eye,aim:focus,ortho_height:h*size,aspect:1.777778 };
     s.environment = v(0.318,0.454,0.611);
     point_light(s,focus+v(-1.61,-0.6,-1.74)*h,v(2.39,2.42,3.07)*h*h);
@@ -54,7 +64,7 @@ fn main() {
     film(Film { title:"Footfall",frames:footfall::LAST+1,fps:footfall::HZ,
         render:Render { width:640,height:360,spp:8,jobs:2 },
         params:[Param { "animal",0,0,2 },Param { "gait",0,-1,3 },Param { "stage",1,0,1 },
-                Param { "lead_left",0,0,1 },
+                Param { "lead_left",0,0,1 },Param { "follow_foot",-1,-1,3 },
                 Param { "view",0.44,-3.15,3.15 },Param { "strength",1,0.2,2 },
                 Param { "brace",0.4,0,1 },Param { "impact",0,-1,1 },Param { "hit_time",1.5,0,4 }],
         grade:Grade { denoise:0.94,denoise_passes:2,denoise_range:0.27,vignette:0.17 } },draw);

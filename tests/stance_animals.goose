@@ -97,6 +97,17 @@ fn check_animals() {
         let off = worst(actor,truth,fit.tall,25,[3,5,6,7,8]);
         print("animal ",kind," worst joint ",100*off,"% of height");
         assert(off < 0.03);
+        if kind == footfall::DOG {
+            // A sloping forepaw puts the wrist lower and the ball
+            // farther forward than an upright leg of the same height.
+            assert(fit.animal.fore.ratio < 0);
+            for i in 2 {
+                let leg = ids.legs[i];
+                for j in [leg.ankle,leg.foot] {
+                    assert(distance(actor.joints[j].world.translation,truth.joints[j].world.translation) < 0.01*shape.fore.height);
+                }
+            }
+        }
         check_weights(s);
         check_steps(s,actor,fit,stance::Gait.Walk);
         check_steps(s,actor,fit,stance::Gait.Trot);

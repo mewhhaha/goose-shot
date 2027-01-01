@@ -12,9 +12,34 @@ fn edge(limits: Limits&, a: float3, b: float3, x: float3, y: float3) {
     limits.stretch = max(limits.stretch,length_sq(y-x)/length_sq(b-a));
 }
 
+// A pinned joint can hide a dog balancing on its nails. Measure the
+// planted triangles of the posed coat in units of shoulder height.
+fn loaded_paw(points: const float3[:], faces: const int3[:], ground: float3, h: f32) {
+    var palm: f32 = 0;
+    var toes: f32[4] = [0;4];
+    var wrist: f32 = 1;
+    for f in faces {
+        let a = (points[f.x]-ground)/h;
+        if abs(a.x) > 0.08 || a.z < -0.21 || a.z > 0.16 { continue; }
+        if a.z < -0.12 { wrist = min(wrist,a.y); }
+        let b = (points[f.y]-ground)/h;
+        let c = (points[f.z]-ground)/h;
+        if max(a.y,max(b.y,c.y)) > 1e-5 { continue; }
+        let area = 0.5*abs(cross(b-a,c-a).y);
+        let p = (a+b+c)/3;
+        if p.z < 0.055 { palm += area; }
+        else {
+            let i = (if p.x < 0 { 0 } else { 2 })+(if abs(p.x) < 0.026 { 0 } else { 1 });
+            toes[i] += area;
+        }
+    }
+    assert(wrist < 0.005 && palm > 0.003);
+    for area in toes { assert(area > 0.0003); }
+}
+
 fn check_pose(limits: Limits&, m: const Mesh&, w: const weights::Binding&,
               actor: const rig::Skeleton&, shape: quad::Shape, ids: quad::Ids,
-              take: const footfall::Take&, gathering: bool = false) {
+              take: const footfall::Take&, gathering: bool = false, loaded: i64 = -1) {
     if take.hit.message != "" { abort(take.hit.message); }
     let h = shape.fore.height;
     var palette: float4x4[25] = default<float4x4[25]>();
@@ -36,7 +61,9 @@ fn check_pose(limits: Limits&, m: const Mesh&, w: const weights::Binding&,
         limits.floor = min(limits.floor,q.y/h);
         points.push(q);
         rotations.push(turn);
-        if p.y == 0 {
+        // Match the contact band used by the GLB reader, including
+        // vertices rounded slightly above the floor.
+        if p.y < 1e-6*h {
             let foot = (if p.z > 0 { 0 } else { 2 })+(if p.x > 0 { 0 } else { 1 });
             let id = ids.legs[foot].foot;
             assert(weights.links.len == 1 && weights.links[0].joint == id);
@@ -59,6 +86,11 @@ fn check_pose(limits: Limits&, m: const Mesh&, w: const weights::Binding&,
     for count,i in touching {
         assert(count >= 5);
         if take.hit.feet[i].planted { assert(clearance[i] < 1e-5); }
+    }
+    if loaded >= 0 {
+        let foot = take.hit.feet[loaded];
+        assert(foot.planted);
+        loaded_paw(points,m.faces,foot.ground,h);
     }
     if gathering {
         // A side profile hides a toe passing through the other paw or
@@ -134,11 +166,27 @@ fn animal(kind: i64) {
     assert(limits.facing > 0 && limits.stretch < 2*2);
     assert(limits.floor > -0.00001 && limits.slip < 0.00001);
     var fast = Limits {};
+    if kind == footfall::DOG {
+        let run = gait::gallop(shape);
+        for i in 2 {
+            let t = run.period*(run.phases[i]+0.34*run.duty[i]);
+            let take = footfall::perform(actor,ids,shape,kind,3,t,gait::Effort {});
+            check_pose(fast,mesh,w,actor,shape,ids,take,false,i);
+        }
+    }
     for frame in footfall::LAST+1 {
         let t: f32 = frame/60.0;
         let take = footfall::perform(actor,ids,shape,kind,3,t,gait::Effort {});
         let cycle = take.report.cycle;
         check_pose(fast,mesh,w,actor,shape,ids,take,cycle >= 0.72 && cycle <= 1.16);
+        // A tight fold behind the dog's elbow can turn inside out and
+        // recover between two consecutive keys. Check the first stride
+        // on the slow-motion clock too.
+        if kind == footfall::DOG && cycle < 1 {
+            let mid: f32 = (frame+0.5)/footfall::HZ;
+            let between = footfall::perform(actor,ids,shape,kind,3,mid,gait::Effort {});
+            check_pose(fast,mesh,w,actor,shape,ids,between);
+        }
     }
     print("Gallop ",kind," stretch ",sqrt(fast.stretch)," facing ",fast.facing,
           " gap ",sqrt(fast.gap)," slip ",fast.slip);

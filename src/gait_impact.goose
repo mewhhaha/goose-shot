@@ -97,6 +97,15 @@ fn replant(work: rig::Skeleton&, base: const rig::Skeleton&, ids: quad::Ids,
         let y,z = quad::offset(leg,pin.flex);
         let miss = abs(radius-sqrt(y*y+z*z));
         if pin.limited || miss > baseline.feet[i].residual+1.5e-6*leg.height { return false; }
+        // The pad below the wrist needs room as the leg sinks. A paw
+        // already lying lower can lift but cannot be pressed any lower.
+        if i < 2 && foot.planted && digitigrade(shape) {
+            let up = rotate(foot.rotation,v(0,1,0));
+            let wrist = ids.legs[i].ankle;
+            let height = dot(up,base.joints[wrist].world.translation-foot.target);
+            let rest = min(height,0.16*leg.distal);
+            if dot(up,work.joints[wrist].world.translation-foot.target) < rest { return false; }
+        }
         foot.residual = pin.residual;
         r.residual = max(r.residual,pin.residual);
     }

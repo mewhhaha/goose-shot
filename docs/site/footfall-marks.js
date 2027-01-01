@@ -2,7 +2,7 @@
 // when selecting a reference image. Coordinates are forward (Z), up (Y).
 const paws = [12, 16, 20, 24];
 
-export function measure(model, field) {
+export function measure(model, field, leadLeft = false) {
   const {doc, nodes, bones, palette, bytes} = model;
   const mesh = nodes.find(n => n.name === "Coat").mesh;
   const {attributes} = doc.meshes[mesh].primitives[0];
@@ -91,6 +91,15 @@ export function measure(model, field) {
     return [tip.reduce((sum,p) => sum+p.forward,0)/tip.length,
             tip.reduce((sum,p) => sum+p.up,0)/tip.length];
   });
+  if (field === "paw_drop") {
+    // The paw that lands second is the leading one. The wrist is
+    // the joint immediately above that foot in the exported skeleton.
+    const lead = Number(!leadLeft);
+    const wrist = bones[paws[lead]-1].world;
+    const tip = toes[lead];
+    const base = [tip[0],wrist[13]];
+    return {value:base[1]-tip[1],base,tip,chord:[[wrist[14],wrist[13]],base]};
+  }
   const min = (p,q) => p[0] < q[0] ? p : q;
   const max = (p,q) => p[0] > q[0] ? p : q;
   const crossover = field === "crossover";

@@ -39,7 +39,8 @@ REFERENCES = {
 # includes perspective, fur, occlusions and turns. Shape deltas provide
 # context for the timing check, without presuming calibrated anatomy.
 SHAPES = {
-    "dog": [(168, "span", 2.96), (176, "arch", -.018), (209, "arch", .080),
+    "dog": [(161, "paw_drop", 98/306), (168, "paw_drop", 64/306),
+            (168, "span", 2.96), (176, "arch", -.018), (209, "arch", .080),
             (209, "crossover", 1.12), (214, "crossover", .82),
             (209, "tail_lift", 102/306), (245, "tail_lift", -169/306)],
     "cat": [(1597, "span", 235/87), (1597, "arch", 2.94/87),
@@ -180,7 +181,7 @@ def decode(path, *, dog_tip=None):
     return h, paws, dorsal, map(pose, frames)
 
 
-def sample(path, animal=None):
+def sample(path, animal=None, lead_left=False):
     dog_tip = [] if animal == "dog" else None
     h, paws, dorsal, poses = decode(path, dog_tip=dog_tip)
     # Only the flat soles must be rigid. Around the ankle and toe the
@@ -259,6 +260,12 @@ def sample(path, animal=None):
         if dog_tip is not None:
             y = sum(w*component(palette[j], p, 4) for p, ws in dog_tip for j, w in ws)
             frames[-1]["tail_lift"] = y/len(dog_tip) - joints["TailBase"][1]
+            # The leading forepaw lands second. Measure its visible toe
+            # tip, even if the ball of the foot is already level.
+            lead = int(not lead_left)
+            toe = toes[lead]
+            y = sum(w*component(palette[j], p, 4) for p, ws in toe for j, w in ws)
+            frames[-1]["paw_drop"] = joints["Carpus" + FEET[lead][-1]][1] - y/len(toe)
     return h, drift, frames
 
 
@@ -318,7 +325,7 @@ def compare(animal, cycle):
 
 
 def measure(path, animal, lead_left=False):
-    height, drift, frames = sample(path, animal)
+    height, drift, frames = sample(path, animal, lead_left)
     require(abs(height-{"cat": .25, "dog": .55, "horse": 1.4}[animal]) < 1e-5,
             f"unexpected bind height for {animal}")
     feet = timing(frames, animal, lead_left)
@@ -341,7 +348,7 @@ def measure(path, animal, lead_left=False):
         if animal == "cat":
             fields += ("tail_drop", "tail_reach", "rump_rise")
         elif animal == "dog":
-            fields += ("tail_lift",)
+            fields += ("tail_lift", "paw_drop")
         for name in fields:
             row[name] = round(statistics.median(f[name] for f in group)/h, 4)
         cycle.append(row)

@@ -296,6 +296,22 @@ def footfall(browser, url):
     """Check leads, recordings, impact controls and a browser-generated dense file."""
     import csv
 
+    data = Path(__file__).resolve().parents[1] / "docs/site/footfall-reference.json"
+    expected = {f"{study['animal']}-{row['source_frame']}-{row['field']}": row
+                for study in json.loads(data.read_text()) for row in study["comparison"]}
+
+    def check_measurement(anchor):
+        # Compare the live, skinned mesh with the independent GLB measurements
+        # checked by footfall_download.py. The page shows three decimal places.
+        row = expected[anchor]
+        assert page.url.endswith("#" + anchor)
+        assert page.inner_text("#key") == f"f{row['key']}"
+        assert page.inner_text("#recorded") == f"Observed {row['source_h']:.3f} H"
+        reading = page.inner_text("#skin")
+        label, value, units = reading.split()
+        assert label == "Rig" and units == "H"
+        assert abs(float(value) - row["skin_h"]) <= .00056, (anchor, reading, row)
+
     page = browser.new_page(permissions=["clipboard-read", "clipboard-write"], reduced_motion="reduce")
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -337,6 +353,16 @@ def footfall(browser, url):
     page.click("#portrait")
     surface.press("Home")
     assert page.get_attribute("#portrait", "aria-pressed") == "false"
+    assert pose_image() == initial
+    page.click("#foot")
+    assert page.get_attribute("#foot", "aria-pressed") == "true"
+    close = pose_image()
+    assert close != initial
+    page.click("#portrait")
+    assert page.get_attribute("#foot", "aria-pressed") == "false" and pose_image() != close
+    page.click("#foot")
+    assert page.get_attribute("#portrait", "aria-pressed") == "false" and pose_image() == close
+    page.click("#foot")
     assert pose_image() == initial
 
     # At f7 the greyhound's lower lip projects 0.146 m below the aim
@@ -413,19 +439,18 @@ def footfall(browser, url):
     page.click("#portrait")
     page.get_by_role("button", name="View cat frame 9 for Rump rise").click()
     assert page.get_attribute("#portrait", "aria-pressed") == "false"
-    assert page.url.endswith("#cat-1597-rump_rise") and page.is_visible("#marks")
-    assert page.inner_text("#skin") == "Rig 0.172 H"
+    assert page.is_visible("#marks")
+    check_measurement("cat-1597-rump_rise")
     page.get_by_role("button", name="View cat frame 9 for Tail drop").click()
-    assert page.inner_text("#recorded") == "Observed 0.575 H" and page.inner_text("#skin") == "Rig 0.695 H"
-    assert page.url.endswith("#cat-1597-tail_drop") and page.is_visible("#marks")
+    assert page.is_visible("#marks")
+    check_measurement("cat-1597-tail_drop")
     page.get_by_role("button", name="View cat frame 16 for Toe span").click()
     assert page.inner_text("#key") == "f16" and page.inner_text("#contact-state") == "Flight"
     assert page.get_attribute("#stride", "aria-pressed") == page.get_attribute("#side", "aria-pressed") == "true"
     assert page.get_attribute('[data-lead="1"]', "aria-pressed") == "true"
     assert page.is_disabled("#replay") and page.is_hidden("#bones")
     assert page.get_attribute("#frame", "max") == "18"
-    assert page.url.endswith("#cat-1629-span")
-    assert page.inner_text("#recorded") == "Observed 0.356 H" and page.inner_text("#skin") == "Rig 0.405 H"
+    check_measurement("cat-1629-span")
     assert page.is_visible("#marks") and page.is_hidden("#orbit")
     assert page.locator("#marks").evaluate("""c => c.getContext("2d").getImageData(
         0,0,c.width,c.height).data.some(x => x !== 0)""")
@@ -475,7 +500,7 @@ def footfall(browser, url):
     page.goto(urljoin(url, "footfall.html#horse-0-clearance"))
     page.reload()
     page.locator("#marks").wait_for(state="visible")
-    assert page.inner_text("#key") == "f22" and page.inner_text("#skin") == "Rig 0.153 H"
+    check_measurement("horse-0-clearance")
     assert "Muybridge" in page.inner_text("#image")
     page.click("#chart-help")
     page.locator("#marks").wait_for(state="hidden")
@@ -492,10 +517,23 @@ def footfall(browser, url):
         page.evaluate("loss.restoreContext()")
         page.locator("#marks").wait_for(state="visible")
         assert page.inner_text("#key") == "f16" and page.inner_text("#measure") == "Crossover"
-        assert page.inner_text("#skin") == "Rig 1.007 H"
+        check_measurement("dog-209-crossover")
     page.click('[data-study="0"]')
+    for key, image in [(5, 161), (7, 168)]:
+        page.get_by_role("button", name=f"View dog frame {key} for Paw drop").click()
+        check_measurement(f"dog-{image}-paw_drop")
+        assert page.is_visible("#marks")
+    page.goto(urljoin(url, "footfall.html#dog-paw"))
+    page.locator('#foot[aria-pressed="true"]').wait_for()
+    assert page.is_hidden("#marks") and page.is_hidden("#reading")
+    assert page.inner_text("#key") == "f13" and page.inner_text("#contact-state") == "Right fore"
+    landing = pose_image()
+    page.click("#next")
+    assert page.get_attribute("#foot", "aria-pressed") == "true" and pose_image() != landing
+    assert "#" not in page.url
     page.get_by_role("button", name="View dog frame 6 for Tail lift").click()
-    assert page.inner_text("#skin") == "Rig -0.436 H" and page.url.endswith("#dog-245-tail_lift")
+    assert page.get_attribute("#foot", "aria-pressed") == "false"
+    check_measurement("dog-245-tail_lift")
     page.click("#clear")
     assert page.is_visible("#orbit") and page.is_hidden("#marks") and "#" not in page.url
     page.route("**/site/footfall.wasm*", lambda route: route.abort(), times=1)

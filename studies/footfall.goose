@@ -165,7 +165,8 @@ fn split<Keep>(m: Mesh&) {
 // and settle the new points on the surface with separate toes.
 const mitten = 0.028;
 
-fn carve_paws<Field>(m: Mesh&, a: const Pattern&, height: f32) {
+fn carve_paws<Field>(m: Mesh&, a: const Pattern&, height: f32, fore_step: f32 = 1) {
+    let toes = a.point[a.ids.legs[0].foot].z+0.04;
     var sums: float3[>..] = [];
     for pass in 2 {
         if pass == 0 { split(m) { p => p.y < height }; }
@@ -189,7 +190,10 @@ fn carve_paws<Field>(m: Mesh&, a: const Pattern&, height: f32) {
                 let n = v(Field(p+v(e,0,0))-Field(p-v(e,0,0)),
                           Field(p+v(0,e,0))-Field(p-v(0,e,0)),
                           Field(p+v(0,0,e))-Field(p-v(0,0,e)))/(2*e);
-                p -= n*(grip*clamp(d,-0.006,0.006)/max(length_sq(n),0.25));
+                // Short steps keep the surface from crossing itself in
+                // the narrow grooves between a greyhound's front nails.
+                let step_size = if p.z > toes { fore_step } else { 1 };
+                p -= n*(step_size*grip*clamp(d,-0.006,0.006)/max(length_sq(n),0.25));
                 if sole || p.y < 0.0025 { p.y = 0; }
             }
         }

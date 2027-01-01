@@ -96,12 +96,18 @@ struct StrideFit {
     crease_height: f64 = 0, crease_gain: f64 = 1.825,
     inner_width: f64 = 0, inner_band: double2 = double2 { 0.38,0.64 },
     taper_offset: f64 = 0, taper_scale: f64 = 1,
+    // Zero treats the forelegs like the hind legs. For a front foot that is
+    // modelled lying flat, set the half width of its wrist bend, and of a
+    // second bend just behind the ball instead of one that follows height.
+    fore_ankle: f64 = 0, fore_ball: f64 = 0,
 }
 
 fn valid_fit(f: const StrideFit&) -> bool {
     for width in [f.bend_width,f.ankle_width,f.crease_gain,f.taper_scale] {
         if !(width > 0 && width*width > 0 && is_finite(width*width)) { return false; }
     }
+    if !(f.fore_ankle >= 0 && is_finite(f.fore_ankle*f.fore_ankle)) { return false; }
+    if !(f.fore_ball >= 0 && is_finite(f.fore_ball*f.fore_ball)) { return false; }
     for band in [f.foot_band,f.trunk_band,f.inner_band] {
         if !(band.x >= 0 && band.y > band.x && is_finite(band.y)) { return false; }
     }
@@ -167,9 +173,14 @@ fn taper(dst: Field&, p: double3, j: const double3[:], shape: const quad::Shape&
             // at the inner crease without leaking into the opposite leg.
             let width = blend/0.35;
             hi = bend_band(p,a,b,c,width*fit.bend_width*height);
-            mid = bend_band(p,b,c,d,width*min(fit.ankle_width*height,1.08*leg.distal));
+            let ankle = if index < 2 && fit.fore_ankle > 0 { fit.fore_ankle } else { fit.ankle_width };
+            mid = bend_band(p,b,c,d,width*min(ankle*height,1.08*leg.distal));
             let custom = fit != (StrideFit {});
-            low = if custom { ease_band(x.y/height,fit.foot_band.x,fit.foot_band.y) }
+            low = if index < 2 && fit.fore_ball > 0 {
+                let ball = min(fit.fore_ball*height,0.5*leg.distal);
+                let at = lerp(d,c,ball/leg.distal);
+                bend_band(p,c,at,at+double3 { 0,0,1 },ball)
+            } else if custom { ease_band(x.y/height,fit.foot_band.x,fit.foot_band.y) }
                   else { ease_band(x.y,0.033*height,0.215*height) };
             let fold = if fit.crease_height > 0 { fit.crease_height }
                        else if shape.hoof { 0.783 } else { 0.868 };

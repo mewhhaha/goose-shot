@@ -69,14 +69,17 @@ as `double2 { start,end }` with a nonnegative start and a larger end.
 | Field | Default | What it controls |
 | --- | --- | --- |
 | `bend_width`, `ankle_width` | 0.29, 0.245 | Half-widths around the elbow or stifle and carpus or hock, in shoulder heights. Both scale with `blend / 0.35`. The ankle band also respects the length of the last link. |
+| `fore_ankle` | 0 | Override `ankle_width` at the front wrists only. Zero keeps the shared width. |
+| `fore_ball` | 0 | For a paw modelled flat, blend over a bend this far behind the ball, in shoulder heights. This distance also sets the half-width, capped at half the last link. Zero uses `foot_band`. |
 | `foot_band` | 0.033 to 0.215 | Height in shoulder heights at which the joint above the foot starts and finishes taking over from the foot. The contact patch stays rigid. |
 | `trunk_band` | 0.016 to 0.40 | Distance from the mid-body plane along Z, in shoulder heights. The trunk carries the skin near this plane. |
 | `crease_height`, `crease_gain` | 0, 1.825 | Height of the inner fold in units of each leg's height and how quickly the limb takes over away from the fold. Zero height uses 0.783 for hooves and 0.868 for paws. |
 | `inner_width`, `inner_band` | 0, 0.38 to 0.64 | Extra support from the body at the inner thigh or shoulder. Width is the distance from the centreline in shoulder heights. Zero disables it. The band brings in this support with height, in units of each leg's height. |
 | `taper_offset`, `taper_scale` | 0, 1 | Shift and scale the transition up the leg. An offset of 0.1 moves it up one tenth of the leg height. A smaller scale shortens the transition. |
 
-Widths, gain and scale must be positive, except for the optional inner
-width. Use finite values. The bend widths, gain, taper scale and crease
+The optional `inner_width`, `fore_ankle` and `fore_ball` can be zero.
+Other widths, gain and scale must be positive. Use finite values.
+The bend widths, gain, taper scale and crease
 height must also have finite squares. Invalid input leaves the old
 binding intact.
 

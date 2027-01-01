@@ -229,7 +229,7 @@ HINTS = {
     "quad::plant": "Place one quadruped foot at a world-space target and orientation. "
                    "Solve three fixed links with coupled elbow/carpus or stifle/hock limits.",
     "quad::plant_coupled": "Override the ankle coupling ratio for a single IK solve. "
-                           "Ratios range from -1 to 2. Negative ratios require a negative min_ankle.",
+                           "Ratios range from -2 to 2. Negative ratios require a negative min_ankle.",
     "gait::fit_coupling": "Fit a requested wrist or hock ratio to the limb's flexion and extension limits.",
     "gait::toe_edge": "Measure one rigid hoof in the bind pose to set the toe pivot for gallop breakover.",
     "gait::swing_leg": "Read the carpus or hock coupling for a foot during gallop recovery. "
@@ -258,7 +258,7 @@ HINTS = {
                    "Pin the world orientation and check residual distance for unreachable goals.",
     "body::sample": "Seek a joint motor from rest at the first key. See rig/catch for muscle effort, velocity and torque "
                     "after an impact under load. The 240 Hz solve splits steps at keys, impulses and the requested time.",
-    "weights::StrideFit": "Set bend widths, rigid foot height and support from the trunk for a long-stride quadruped.",
+    "weights::StrideFit": "Set bend widths, rigid foot height and trunk support. For flat forepaws, tune fore_ankle and fore_ball separately.",
     "weights::quadruped": "Generate automatic skin weights for a cat, dog, horse or custom quadruped. "
                           "Keep paws or hooves planted, smooth the torso, select joints and correct seam copies.",
     "weights::biped": "Generate automatic skin weights for a measured biped from rest positions. "

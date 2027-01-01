@@ -89,7 +89,9 @@ fn links(leg: quad::Leg&, root: float2, var bend: float2, ankle: float2, foot: f
         leg.upper = length(bend-root);
         leg.lower = length(ankle-bend);
         leg.distal = length(foot-ankle);
-        leg.ratio = clamp(fold/max(0.01,flex),0.05,1.0);
+        // A dog can stand with the paw extended past a straight wrist.
+        let low = if leg.min_ankle < 0 { max(quad::MIN_RATIO,leg.min_ankle/max(0.35,flex)) } else { 0.05 };
+        leg.ratio = clamp(fold/max(0.01,flex),low,1.0);
         // A straight leg can't take a step. Bend it a little more.
         if flex >= 0.35 && flex*leg.ratio < leg.max_ankle { break; }
         bend.x -= sign*0.006*root.y;
@@ -156,9 +158,25 @@ fn fit_animal(out: Fit&, s: Solid&, legs: Legs&, like: Like) -> const u8[:] {
     }
     var kind = like;
     if kind == Like.Auto { kind = if nose-crown.z < 0.32*h { Like.Cat } else { Like.Dog }; }
-    let part = family(kind);
+    var part = family(kind);
     let fore_y = part.shoulder*back;
     let hind_y = part.hip*back;
+
+    // Trace each front leg down to the pad. A paw that reaches forward
+    // here has a lower wrist and a longer footprint than an upright one.
+    var extension: f32 = 0;
+    if kind == Like.Dog {
+        for k in 2 {
+            let wrist = leg_slice(legs,s,id[k],ground+0.21*fore_y).z;
+            let ball = leg_slice(legs,s,id[k],ground+0.077*fore_y).z;
+            extension += 0.5*(ball-wrist)/fore_y;
+        }
+    }
+    // At roughly half as much forward reach as vertical drop the pad
+    // is already well ahead of the wrist, even on a broad paw.
+    let flat = clamp((extension-0.04)/0.025,0,1);
+    part.carpus = mix(part.carpus,0.21,flat);
+    part.elbow = mix(part.elbow,0.69,flat);
 
     // Joints in the side view, as (z, height above the floor).
     var foot: f32[2] = [0,0];
@@ -170,7 +188,7 @@ fn fit_animal(out: Fit&, s: Solid&, legs: Legs&, like: Like) -> const u8[:] {
     for k in 4 {
         let leg = id[k];
         let pastern = leg_slice(legs,s,leg,ground+0.13*back).z;
-        let blend: f32 = if k < 2 { 0.8 } else { 0.6 };
+        let blend: f32 = if k < 2 { mix(0.8,0.29,flat) } else { 0.6 };
         foot[k/2] += 0.5*mix(paw[leg].z,pastern,blend);
         width[k/2] += 0.5*abs(leg_slice(legs,s,leg,ground+0.25*back).x-middle);
         if k < 2 {
@@ -201,7 +219,7 @@ fn fit_animal(out: Fit&, s: Solid&, legs: Legs&, like: Like) -> const u8[:] {
     let hip = foot[1]+part.hip_ahead*back;
 
     var shape = if kind == Like.Cat { quad::cat(h) } else if kind == Like.Horse { quad::horse(h) } else { quad::dog(h) };
-    shape.fore.sole = sole;
+    shape.fore.sole = mix(sole,0.036*fore_y,flat);
     shape.hind.sole = sole;
     shape.fore.height = fore_y;
     shape.hind.height = hind_y;
@@ -213,7 +231,7 @@ fn fit_animal(out: Fit&, s: Solid&, legs: Legs&, like: Like) -> const u8[:] {
     shape.hind.advance = foot[1]-hip;
     shape.arch = part.arch*back;
     let elbow = float2 { mix(shoulder-0.18*back,column-0.03*back,0.35),part.elbow*fore_y };
-    links(shape.fore,float2 { shoulder,fore_y },elbow,carpus,float2 { foot[0],sole },1);
+    links(shape.fore,float2 { shoulder,fore_y },elbow,carpus,float2 { foot[0],shape.fore.sole },1);
     links(shape.hind,float2 { hip,hind_y },float2 { hip+0.165*back,part.stifle*hind_y },hock,
           float2 { foot[1],sole },-1);
 

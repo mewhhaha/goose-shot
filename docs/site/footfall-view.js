@@ -4,6 +4,7 @@ import {stage} from "./postmark-view.js?v=2";
 const size = .41;
 const feet = [12, 16, 20, 24];
 const heights = [.55, .25, 1.4];
+const soles = [[.036, .075], [.08, .08], [.085, .085]];
 const meadow = `
   uniform vec3 feet[4];
   out vec4 result;
@@ -108,7 +109,7 @@ export function viewport(canvas, overlay, models) {
   const render = stage(canvas, overlay, models, meadow);
   const toolbar = canvas.parentElement.querySelector(".scene-top");
   const controls = canvas.parentElement.querySelector(".scene-bottom");
-  return function draw({model, contacts, travel, activation}, {yaw, pitch, rig, portrait}, gait) {
+  return function draw({model, contacts, travel, activation}, {yaw, pitch, rig, focus}, gait) {
     const animal = models.indexOf(model);
     const h = heights[animal], units = size/h;
     const running = gait === 3;
@@ -116,7 +117,7 @@ export function viewport(canvas, overlay, models) {
       // Fade the shadow with the height of the same point during swing.
       // Switching to ankle height at release makes the shadow jump.
       const m = model.bones[feet[leg]].world;
-      const sole = [.075, .08, .085][animal];
+      const sole = soles[animal][leg >> 1];
       const toe = running && animal === 2 ? (leg < 2 ? .05730 : .05168) : 0;
       const y = m[13] + h*(toe*m[9] - sole*m[5]);
       return [x*units, y*units, z*units];
@@ -138,7 +139,15 @@ export function viewport(canvas, overlay, models) {
     // At steep angles a toe at full reach can disappear under the
     // bottom buttons. Project the whole stance in shoulder heights so
     // the camera stays steady as each foot lands or lifts.
-    if (!portrait) {
+    if (focus === "foot") {
+      // Follow the right forefoot through swing. Hold the floor still
+      // as it lands, leaving room behind the toes for the low wrist.
+      const m = model.bones[feet[1]].world;
+      y = Math.max(.10*h, m[13]) + m[12]*Math.sin(yaw)*Math.tan(pitch);
+      z = m[14] - .05*h;
+      span = .44 + .24*Math.sin(pitch);
+      width = size*(.68 + .36*Math.abs(Math.cos(yaw)));
+    } else if (!focus) {
       const along = running ? [1.24, 1.22, 1.18][animal] : 1.02;
       const across = running && animal === 0 ? .31 : .18;
       const extent = y/h*Math.cos(pitch) + along*endOn +

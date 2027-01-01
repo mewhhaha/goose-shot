@@ -126,12 +126,13 @@ fn orchard(s: Scene&, h: f32, extra: i64) {
     }
 }
 
-fn meadow(s: Scene&, h: f32, angle: f32, running: bool) {
+fn meadow(s: Scene&, h: f32, angle: f32, running: bool, close_up: bool = false) {
     let extra: i64 = if running { 20 } else { 0 };
     road(s,h,extra);
-    hedge(s,h,extra);
+    // At paw height the near verge hides the contact with the trail.
+    if !close_up { hedge(s,h,extra); }
     if abs(angle) < 0.9 {
         hills(s,h,extra);
-        orchard(s,h,extra);
+        if !close_up { orchard(s,h,extra); }
     }
 }

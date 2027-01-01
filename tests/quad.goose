@@ -41,7 +41,7 @@ fn stance(shape: quad::Shape) {
         let c = s.joints[limb.ankle].world.translation;
         let sign: f32 = if i < 2 { 1 } else { -1 };
         assert(sign*(b.z-a.z) < 0 && sign*cross(b-a,c-b).x < 0);
-        if leg.ratio > 0 { assert(sign*cross(c-b,foot.translation-c).x > 0); }
+        if leg.ratio != 0 { assert(leg.ratio*sign*cross(c-b,foot.translation-c).x > 0); }
         if i%2 == 1 {
             let other = ids.legs[i-1];
             for j in 4 {
@@ -101,6 +101,7 @@ fn stance(shape: quad::Shape) {
 
 fn limits() {
     var shape = quad::dog();
+    shape.fore.ratio = 0.26;
     var s = rig::Skeleton {};
     let ids,err = quad::build(s,shape);
     assert(err == "");
@@ -181,7 +182,7 @@ fn swing_limits() {
     var custom = quad::cat();
     custom.fore.min_ankle = -1.23;
     custom.hind.min_ankle = -1.23;
-    for i in 4 { swing_radii(custom,i,[-1 as f32,-0.75,-0.5,-0.1,0,0.1]); }
+    for i in 4 { swing_radii(custom,i,[quad::MIN_RATIO,-1.35,-1,-0.75,-0.5,-0.1,0,0.1]); }
 
     var s = rig::Skeleton {};
     let ids,error = quad::build(s,shape);
@@ -228,7 +229,7 @@ fn swing_limits() {
     assert(quad::valid_shape(restricted));
     assert(quad::plant_coupled(s,ids,restricted,0,goal,q,-1).message != "");
     restricted.fore.min_flex = 0;
-    for ratio in [-1.01 as f32,-binary::f32_of_bits(0x7f800000)] {
+    for ratio in [quad::MIN_RATIO-0.01,-binary::f32_of_bits(0x7f800000)] {
         assert(quad::plant_coupled(s,ids,restricted,0,goal,q,ratio).message != "");
     }
     restricted.fore.min_ankle = -3.2;

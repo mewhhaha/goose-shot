@@ -49,19 +49,27 @@ fn dog_paw(p: float3, web: f32) -> f32 {
     d
 }
 
-// The front leg runs straight down to its pad. The joint sits just above
-// the ground there and only the toes turn forward, flat on the path.
+// From the wrist to the toes a greyhound's front foot is one slim piece that
+// lies along the ground. Sculpt it in that position. Compact toes carry on
+// its line and taper to the nails.
+const dog_fingers = [v(-0.036,0,0.092),v(-0.0135,0,0.118),v(0.0135,0,0.118),v(0.036,0,0.092)];
+
 fn dog_forepaw(p: float3, web: f32) -> f32 {
-    let ball = oval(p-v(0,-0.014,0.017),v(0.045,0.028,0.041));
-    var d = add(ball,link(p,v(0,0.010,0),v(0,-0.008,0.066),0.041,0.031),0.024);
-    if web > 0 { return add(d,oval(p-v(0,-0.012,0.084),v(0.068,0.030,0.108)),web); }
-    for tip in dog_toes {
-        let base = v(tip.x*0.55,-0.008,tip.z*0.26);
-        let knuckle = v(tip.x*0.98,-0.008,tip.z*0.68);
-        let end = v(tip.x*1.07,-0.022,tip.z+0.006);
-        let toe = add(link(p,base,knuckle,0.025,0.0235),link(p,knuckle,end,0.0235,0.0200),0.006);
-        let nail = link(p,end+v(0,0.005,0.012),end+v(tip.x*0.06,-0.009,0.040),0.0085,0.0036);
-        d = add(d,add(toe,nail,0.002),0.004);
+    var d = link(p,v(0,0.002,-0.024),v(0,-0.005,0.046),0.034,0.030);
+    // A broad central pad and four slightly staggered toe pads share
+    // the floor. Keep the webs and nail tips clear of the contact patches.
+    let palm_pad = oval(p-v(0,-0.024,0.006),v(0.049,0.023,0.061));
+    d = add(d,palm_pad,0.010);
+    if web > 0 { return add(d,oval(p-v(0,-0.014,0.074),v(0.052,0.030,0.065)),0.4*web); }
+    for tip in dog_fingers {
+        let base = v(tip.x*0.55,-0.002,tip.z*0.20);
+        let knuckle = v(tip.x*0.98,-0.005,tip.z*0.64);
+        let end = v(tip.x*1.05,-0.019,tip.z+0.002);
+        var toe = add(link(p,base,knuckle,0.024,0.0215),link(p,knuckle,end,0.0215,0.0160),0.006);
+        let cushion = oval(p-v(tip.x*1.035,-0.026,tip.z-0.013),v(0.018,0.018,0.023));
+        toe = add(toe,cushion,0.006);
+        let nail = link(p,end+v(0,0.004,0.010),end+v(tip.x*0.05,-0.006,0.031),0.0082,0.0045);
+        d = add(d,add(toe,nail,0.004),0.007);
     }
     d
 }
@@ -126,8 +134,12 @@ fn dog_leg(p: float3, a: const Pattern&, front: bool, web: f32) -> f32 {
         d = add(d,add(add(shaft,dog_seam(calf,shin),0.016),cord,0.020),0.022);
     }
     let spur = if front { 0.012 } else { 0.040 };
-    let heel = oval(p-ankle+v(0,-0.006,spur*0.5),v(0.047,0.058,0.046+0.50*spur));
-    let joint = add(heel,link(p,ankle,foot,if front { 0.044 } else { 0.041 },if front { 0.041 } else { 0.040 }),0.030);
+    let heel = oval(p-ankle+v(0,-0.006,spur*0.5),if front { v(0.044,0.050,0.046) } else { v(0.047,0.058,0.066) });
+    let joint = add(heel,link(p,ankle,foot,if front { 0.043 } else { 0.041 },0.040),0.030);
+    if front {
+        let palm = link(p,ankle+v(0,-0.004,-0.006),foot+v(0,0.005,-0.060),0.031,0.035);
+        d = add(d,palm,0.010);
+    }
     d = add(d,joint,0.034);
     if p.y < 0.26 {
         let paw = if front { dog_forepaw(p-foot,web) } else { dog_paw(p-foot,web) };
@@ -200,9 +212,9 @@ fn dog_coat(pos: float3, a: const Pattern&) -> float3 {
     if p.y < 0.1 {
         let foot = a.ids.legs[if p.z > 0 { 0 } else { 2 }].foot;
         let toe = p-a.point[foot];
-        let rise: f32 = if p.z > 0 { 0.030 } else { 0 };
+        let rise: f32 = if p.z > 0 { 0.034 } else { 0 };
         var claw: f32 = 0;
-        for tip in dog_toes {
+        for tip in (if p.z > 0 { dog_fingers } else { dog_toes }) {
             let nail = link(toe,v(tip.x*1.07,rise-0.048,tip.z+0.025),v(tip.x*1.13,rise-0.065,tip.z+0.048),0.0095,0.0065);
             claw = max(claw,1-fade(nail,0,0.003));
         }
@@ -240,9 +252,49 @@ fn dog_follow(w: rig::Weights&, ids: quad::Ids, bias: f32) {
     }
 }
 
+const dog_flat: f32 = -1.35; // wrist bend that lays the front foot down
+
+// Undo the blend that lays the feet down, point by point, so that the
+// skinned foot comes back exactly as it was modelled.
+fn dog_stand(m: Mesh&, binding: const weights::Binding&, model: const rig::Skeleton&, actor: const rig::Skeleton&,
+             floor: f32, height: f32) {
+    var lay: float4x4[>..] = [];
+    for &j,i in actor.joints {
+        let turn = mul(model.joints[i].world.rotation,conjugate(j.world.rotation));
+        let shift = model.joints[i].world.translation-rotate(turn,j.world.translation);
+        lay.push(asset::matrix(Transform { shift,turn }));
+    }
+    for &p,i in m.positions {
+        // The joint that holds a sole does not move between the two.
+        var free: f32 = 0;
+        for link in binding.weights[i].links {
+            if length_sq(xyz(lay[link.joint][3])) > 1e-10 { free += link.weight; }
+        }
+        if free == 0 { continue; }
+        // The pad stays flat. Give the skin behind it progressively
+        // more room to turn down as the wrist takes weight.
+        p.y = max(p.y,floor+max(0.0001,free*(0.014+0.081*free))*height);
+        let mix,ok = rig::blended(binding.weights[i],lay);
+        assert(ok);
+        let t = to3x3(mix);
+        let q = p-xyz(mix[3]);
+        let n = cross(t[1],t[2]);
+        let volume = dot(t[0],n);
+        assert(volume > 0.01);
+        p = v(dot(n,q),dot(cross(t[2],t[0]),q),dot(cross(t[0],t[1]),q))/volume;
+    }
+}
+
 fn dog_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&, shape: quad::Shape,
               ids: quad::Ids) {
-    var a = pattern(actor,shape,ids,v(0,-0.068,-0.217));
+    // Model the front feet lying flat, as they do under load, and bind that
+    // skin. The standing mesh follows from it at the end.
+    var flat = shape;
+    flat.fore.ratio = dog_flat;
+    var model = rig::Skeleton {};
+    let _,issue = quad::build(model,flat);
+    if issue != "" { fail(issue); }
+    var a = pattern(model,shape,ids,v(0,-0.068,-0.217));
     for &p,i in a.brush {
         let t = (i as f32)/16;
         p.radius = 0.055-0.045*t+0.006*t*t;
@@ -250,7 +302,7 @@ fn dog_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
     let grid = sdf::Grid { cells:int3 { 50,104,197 },lipschitz:1.75 };
     sdf::surface(m,v(-0.354,-0.032,-1.571),v(0.354,1.532,1.394),grid) { p => dog_shape(p,a,mitten) };
     smooth(m);
-    carve_paws(m,a,0.12) { p => dog_shape(p,a) };
+    carve_paws(m,a,0.12,0.32) { p => dog_shape(p,a) };
     for &p in m.positions {
         let c = dog_coat(p,a);
         m.colors.push(float4 { c.x,c.y,c.z,1 });
@@ -267,17 +319,21 @@ fn dog_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
         let breast = (1-fade(abs(q.x),0.0,0.125))*fade(q.z,0.03,0.18)*fade(q.y,0.3,0.62);
         fit.positions.push(pos+v(0,max(0.0,0.868-q.y)*shape.fore.height*breast,0));
     }
-    let problem = weights::quadruped(binding,actor,ids,shape,fit,weights::Settings {},[],[],0.36,45,true);
+    let skin = weights::StrideFit { bend_width:0.38,fore_ankle:0.18,fore_ball:0.088,taper_offset:-0.07,taper_scale:1.04 };
+    let problem = weights::quadruped(binding,model,ids,flat,fit,weights::Settings {},[],[],0.36,45,true,skin);
     if problem != "" { fail(problem); }
     assert(binding.unmapped == 0);
     // Ease a little length into the forearm between the foot and elbow.
     for &p,i in m.positions {
         let q = (p-shape.origin)/shape.fore.height;
-        if q.z <= 0 { dog_follow(binding.weights[i],ids,0.82); }
+        // Behind, hold the whole leg. In front, only the forearm, so that
+        // the armpit can still fold.
+        dog_follow(binding.weights[i],ids,if q.z <= 0 { 0.82 } else { 0.37*(1-fade(q.y,0.50,0.70)) });
         let foreleg = fade(q.z,0.04,0.24)*(1-fade(q.z,0.586,0.76));
         let arm = fade(q.y,0.093,0.358)*(1-fade(q.y,0.81,1.14));
-        p.y += 0.022*(2*fade(q.y,0.307,0.90)-1)*foreleg*arm*shape.fore.height;
+        p.y += 0.032*(2*fade(q.y,0.307,0.90)-1)*foreleg*arm*shape.fore.height;
     }
+    dog_stand(m,binding,model,actor,shape.origin.y,shape.fore.height);
     recompute_normals(m);
 }
 

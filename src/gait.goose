@@ -38,13 +38,13 @@ struct Foot {
 // feasible. Explicit IK requests and reports must still validate as-is.
 fn fit_coupling(leg: const quad::Leg&, requested: f32) -> f32 {
     if !is_finite(requested) || requested == AUTO_COUPLING { return requested; }
-    var outside = clamp(requested,-1,2);
+    var outside = clamp(requested,quad::MIN_RATIO,2);
     if quad::valid_coupling(leg,outside) { return outside; }
     if outside < 0 && leg.min_ankle == 0 { return 0; }
     var inside = leg.ratio;
     // If zero is feasible, stay on the requested side of straight
     // even when the allowed extension is smaller than the search step.
-    if outside < 0 && leg.min_ankle < 0 { inside = 0; }
+    if outside < 0 && quad::valid_coupling(leg,0) { inside = 0; }
     for step in 26 {
         let trial = 0.5*(inside+outside);
         if quad::valid_coupling(leg,trial) { inside = trial; }
@@ -56,9 +56,7 @@ fn fit_coupling(leg: const quad::Leg&, requested: f32) -> f32 {
 // A custom ankle can have a smaller range than the elbow or stifle.
 fn folded(var leg: quad::Leg, fold: f32, peak: f32) -> quad::Leg {
     if fold > 0 {
-        let cap = if leg.min_flex*peak > leg.max_ankle {
-            max(leg.ratio,0.999999*leg.max_ankle/leg.min_flex)
-        } else { peak };
+        let cap = fit_coupling(leg,peak);
         leg.ratio = lerp(leg.ratio,cap,fold);
     }
     leg
@@ -66,7 +64,12 @@ fn folded(var leg: quad::Leg, fold: f32, peak: f32) -> quad::Leg {
 
 // Preserve the standing-range wrist adjustment for callers of plant().
 fn recovery(var shape: quad::Shape, i: i64, foot: Foot) -> quad::Shape {
-    if i < 2 { shape.fore = folded(shape.fore,foot.fold,1); }
+    if i < 2 {
+        // A dog that stands on an extended wrist still lets the paw hang.
+        if digitigrade(shape) && shape.fore.ratio < 0 {
+            shape.fore.ratio = fit_coupling(shape.fore,lerp(0.26 as f32,0.5 as f32,foot.fold));
+        } else { shape.fore = folded(shape.fore,foot.fold,1); }
+    }
     shape
 }
 
@@ -89,14 +92,12 @@ fn swing_leg(shape: quad::Shape, i: i64, foot: Foot) -> quad::Leg {
     folded(hock,foot.cushion,1.10)
 }
 
-// A planted dog rests on its toes with the wrist or hock sunk behind them.
-// Slope of that last bone from vertical, radians, towards the toes. Six
-// values from landing to release. A foreleg lands in one line with the
-// forearm and the wrist sinks under load, as in Muybridge's plate 707. The
-// foreleg angles in canine.goose run to the toe tip, so they lie flatter.
+// Slope from wrist or hock to the ball of the paw, in radians forward
+// from vertical. Six values from landing to release. The galloping dog
+// rests on a much flatter forefoot than it does at a walk or trot.
 const WALK_SLOPE: f32[6][2] = [[0.72,0.84,0.82,0.68,0.43,0.12],[0.66,0.60,0.44,0.24,0.02,-0.22]];
 const TROT_SLOPE: f32[6][2] = [[0.74,0.86,0.86,0.72,0.45,0.10],[0.64,0.60,0.48,0.28,0.06,-0.18]];
-const RUN_SLOPE: f32[6] = [0.82,0.88,0.86,0.70,0.40,0.00]; // forelegs
+const RUN_SLOPE: f32[6] = [1.33,1.386,1.403,1.28,0.68,0.22]; // forelegs
 
 fn sloped(t: const f32[6]&, p: f32) -> f32 {
     let x = 5*clamp(p,0,1);
@@ -396,8 +397,7 @@ fn solve(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, time: f32,
             let duty = lerp(a.duty,b.duty,mix as f32);
             foot.coupling = settle_paw(shape,i,foot,duty,rotate(conjugate(terrain),foot.target-root),slope);
         }
-        let pin = quad::plant_coupled(work,ids,shape,i,foot.target,foot.rotation,
-            if foot.coupling == AUTO_COUPLING { (if i < 2 { shape.fore } else { shape.hind }).ratio } else { foot.coupling });
+        let pin = quad::plant_coupled(work,ids,shape,i,foot.target,foot.rotation,swing_leg(shape,i,foot).ratio);
         if pin.message != "" { return Report { pin.message }; }
         foot.residual = pin.residual;
         foot.limited = pin.limited;

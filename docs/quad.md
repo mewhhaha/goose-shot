@@ -124,16 +124,18 @@ and are rejected. Set body motion before planting. The solver derives
 the bend plane from the parent’s lateral axis on every call, so a seek
 does not depend on the last foot placement.
 
-Elbows fold backward and stifles forward. Keep the standing `ratio` in
-the shape between 0 and 1. Zero holds the carpus or hock straight.
+Elbows fold backward and stifles forward. The standing `ratio` in the
+shape ranges from −2 to 1. Zero holds the carpus or hock straight.
 A positive ratio bends it in the opposite direction to the elbow or
-stifle. All angles use radians measured from straight. Set `min_flex`
+stifle. A negative ratio extends it past straight and requires a negative
+`min_ankle`. All angles use radians measured from straight. Set `min_flex`
 and `max_flex` in [0, π), and `min_ankle` and `max_ankle` in (−π, π).
 A new `quad::Leg` sets `min_ankle` to zero, permitting flexion only. `quad::dog()`
-lets its front wrists sink by 1.15 radians so the paws can slope forward.
+uses a standing ratio of −0.5 and allows up to 1.36 radians of wrist
+extension so the front paws can lie flat under load.
 
 For one pose, `quad::plant_coupled(actor,ids,shape,i,goal,q,ratio)` takes
-a foot orientation `q` and a temporary ratio from −1 to 2. A ratio of 1.5
+a foot orientation `q` and a temporary ratio from −2 to 2. A ratio of 1.5
 pairs 60° of elbow flexion with 90° at the carpus. To let a loaded wrist
 extend 15° past straight at the same elbow angle, allow at least that
 much extension in `min_ankle` (for example, −0.30 radians) and pass −0.25

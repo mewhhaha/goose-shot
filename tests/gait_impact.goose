@@ -187,6 +187,17 @@ fn profile_limits() {
     let high = gait::fit_coupling(leg,2);
     assert(quad::valid_coupling(leg,low) && abs(low-leg.min_ankle/leg.max_flex) < 1e-6);
     assert(quad::valid_coupling(leg,high) && abs(high-leg.max_ankle/leg.min_flex) < 1e-6);
+
+    // A custom wrist can stay extended even at its straightest stop.
+    // Neither fitting nor recovery may assume zero is in its range.
+    var extended = quad::dog().fore;
+    extended.max_ankle = -0.1;
+    assert(quad::valid_leg(extended));
+    let straight = gait::fit_coupling(extended,-0.01);
+    assert(quad::valid_coupling(extended,straight));
+    assert(abs(straight-extended.max_ankle/extended.max_flex) < 1e-6);
+    let recovered = gait::folded(extended,1,1);
+    assert(quad::valid_leg(recovered) && abs(recovered.ratio-straight) < 1e-6);
 }
 
 fn coupling() {
@@ -248,6 +259,33 @@ fn coupling() {
     assert(distance(s.joints[limb.foot].world.translation,f.target) < 1e-5*shape.fore.height);
 }
 
+// A fixed toe target alone lets a downward blow force the wrist
+// through the ground. Check both landings on either lead.
+fn wrist_clearance() {
+    let shape = quad::dog();
+    var actor = rig::Skeleton {};
+    let ids,error = quad::build(actor,shape);
+    assert(error == "");
+    for left in [false,true] {
+        let run = gait::gallop(shape,left);
+        for i in 2 {
+            for part in [0.25 as f32,0.34,0.47] {
+                let t = run.period*(1+run.phases[i]+part*run.duty[i]);
+                let pose = gait::run(actor,ids,shape,t,run);
+                assert(pose.message == "" && pose.feet[i].planted);
+                let wrist = ids.legs[i].ankle;
+                let rest = actor.joints[wrist].world.translation.y-pose.feet[i].target.y;
+                let effort = gait::Effort { impact:1,hit_time:t-0.09,strength:0.35,brace:0.2 };
+                let hit = gait::absorb(actor,ids,shape,pose,t,effort);
+                assert(hit.message == "" && hit.angle >= 0 && hit.limited);
+                if part == 0.25 { assert(hit.angle > 0); }
+                let height = actor.joints[wrist].world.translation.y-hit.feet[i].target.y;
+                assert(height >= min(rest,0.16*shape.fore.distal)-1e-6);
+            }
+        }
+    }
+}
+
 fn invalid() {
     var s = rig::Skeleton {};
     let shape = quad::dog();
@@ -284,6 +322,7 @@ fn invalid() {
 }
 
 fn main() {
+    wrist_clearance();
     profile_limits();
     coupling();
     control();

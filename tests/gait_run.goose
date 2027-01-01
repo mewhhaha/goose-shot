@@ -428,14 +428,50 @@ fn sunk_wrist() {
                 let limb = ids.legs[i];
                 let bone = actor.joints[limb.foot].world.translation-actor.joints[limb.ankle].world.translation;
                 let slope = trig::atan2(bone.z,-bone.y);
-                assert(slope > 0.66 && slope < 1);
-                // The leg runs down to the ground before the wrist gives, and
-                // the joint is low enough for the toes to lie ahead of it.
-                if mode == 2 && part < 0.1 {
+                if mode == 2 {
+                    // In a gallop the wrist sinks almost to the ground.
+                    // Keep the forearm angled down and only the paw flat.
                     let arm = actor.joints[limb.ankle].world.translation-actor.joints[limb.bend].world.translation;
-                    assert(slope-trig::atan2(arm.z,-arm.y) < 0.20);
-                }
+                    assert(slope > 1.25 && slope < 1.45 && arm.y < -0.5*shape.fore.lower);
+                } else { assert(slope > 0.66 && slope < 1); }
                 assert(shape.fore.sole < 0.05*shape.fore.height);
+            }
+        }
+    }
+}
+
+// The second paw still hangs as the first extends in the greyhound
+// recording. Measure wrist to toe in side view, from vertical, on both
+// leads. Image 138 is phase zero, one stride takes 79 images.
+fn staggered_reach(left: bool) {
+    let shape = quad::dog();
+    var actor = rig::Skeleton {};
+    let ids,error = quad::build(actor,shape);
+    assert(error == "");
+    let run = gait::gallop(shape,left);
+    let lead: i64 = if left { 0 } else { 1 };
+    for image in [153,161,168,173] {
+        let t = run.period*(image-138)/79;
+        let pose = gait::run(actor,ids,shape,t,run);
+        assert(pose.message == "" && !pose.limited);
+        for i in 2 {
+            let leg = ids.legs[i];
+            let wrist = actor.joints[leg.ankle].world.translation;
+            let paw = actor.joints[leg.foot].world;
+            let tip = paw.translation+rotate(paw.rotation,v(0,0,0.12*shape.fore.height));
+            let slope = trig::atan2(tip.z-wrist.z,wrist.y-tip.y);
+            assert(!pose.feet[i].planted && tip.y > 0);
+            if image == 153 {
+                // Both wrists come through together before they open.
+                let other = actor.joints[ids.legs[1-i].ankle].world.translation;
+                assert(abs(wrist.z-other.z) < 0.24*shape.fore.height);
+                assert(slope > 0.25 && slope < 0.65);
+            } else if i == lead && image == 161 { assert(slope > 0.3 && slope < 0.65); }
+            else if i == lead && image == 168 { assert(slope > 0.8 && slope < 1.1); }
+            else { assert(slope > 1.15 && slope < 1.5); }
+            if i != lead && image == 168 {
+                let arm = wrist-actor.joints[leg.bend].world.translation;
+                assert(slope-trig::atan2(arm.z,-arm.y) > 0.15);
             }
         }
     }
@@ -445,6 +481,7 @@ fn main() {
     sunk_wrist();
     crouch();
     for left in [false,true] {
+        staggered_reach(left);
         horse_swing(left);
         horse_swing(left,true);
         stride(quad::horse(),2,left,true);

@@ -57,7 +57,7 @@ fn cat(height: f32 = 0.25) -> Shape {
 fn dog(height: f32 = 0.55) -> Shape {
     Shape {
         1.08*height,0.045*height,
-        scaled_leg(Leg { 1,0.17,0.37,0.435,0.26,0.042,0.04,0.26,0.08,2.45,-1.15 },height),
+        scaled_leg(Leg { 1,0.17,0.37,0.475,0.21,0.036,0.04,-0.50,0.08,2.45,-1.36 },height),
         scaled_leg(Leg { 0.98,0.17,0.395,0.435,0.275,0.075,-0.04,0.80 },height),
         v(0,0.09,0.11)*height,v(0,0.21,0.19)*height,
         [v(0,0.05,-0.13)*height,v(0,-0.05,-0.24)*height,
@@ -108,7 +108,7 @@ fn valid_leg(leg: Leg) -> bool {
         if size <= 0 || !mesh_positive(size*size) { return false; }
     }
     leg.sole >= 0 && leg.sole < leg.height && is_finite(leg.advance) &&
-    leg.ratio >= 0 && leg.ratio <= 1 &&
+    leg.ratio >= MIN_RATIO && leg.ratio <= 1 &&
     leg.min_flex >= 0 && leg.min_flex <= leg.max_flex && leg.max_flex < PI &&
     leg.min_ankle > -PI && leg.min_ankle <= leg.max_ankle && leg.max_ankle < PI &&
     valid_coupling(leg,leg.ratio)
@@ -153,8 +153,11 @@ fn flex_limits(leg: const Leg&, ratio: f32) -> f64, f64 {
     return lo,hi;
 }
 
+// A running dog's wrist opens further under load than its elbow bends.
+const MIN_RATIO: f32 = -2;
+
 fn valid_coupling(leg: const Leg&, ratio: f32) -> bool {
-    if !(ratio >= -1 && ratio <= 2) || (ratio < 0 && leg.min_ankle >= 0) { return false; }
+    if !(ratio >= MIN_RATIO && ratio <= 2) || (ratio < 0 && leg.min_ankle >= 0) { return false; }
     if ratio == 0 { return leg.min_ankle <= 0 && leg.max_ankle >= 0; }
     let lo,hi = flex_limits(leg,ratio);
     lo <= hi
@@ -266,9 +269,9 @@ fn plant(s: rig::Skeleton&, ids: Ids, shape: Shape, index: i64, goal: float3,
     plant_coupled(s,ids,shape,index,goal,rotation,leg.ratio)
 }
 
-// The bind ratio stays in [0,1]. During motion the ankle may bend
+// The bind ratio stays in [MIN_RATIO,1]. During motion the ankle may bend
 // further than the elbow or stifle (up to 2), or extend under load
-// (down to -1) on an animal with a negative min_ankle.
+// (down to MIN_RATIO) on an animal with a negative min_ankle.
 fn plant_coupled(s: rig::Skeleton&, ids: Ids, shape: Shape, index: i64, goal: float3,
                  rotation: floatq, ratio: f32) -> Result {
     if index < 0 || index >= 4 || ids != (Ids {}) || s.joints.len < 25 ||

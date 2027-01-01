@@ -10,8 +10,8 @@
 .scene-bottom { gap: 7px }
 #portrait { margin-left: auto; display: inline-flex; gap: 6px; align-items: center }
 #portrait .icon { width: 15px; height: 15px }
-#portrait, #side { flex: none; pointer-events: auto; padding: 8px 14px; border-radius: 30px; border: 1px solid #ffffff44; background: #0c151cbf; font-size: 13px; font-weight: 560 }
-#portrait[aria-pressed=true], #side[aria-pressed=true] { color: #0d2b37; background: #e3f7ff }
+#portrait, #foot, #side { flex: none; pointer-events: auto; padding: 8px 14px; border-radius: 30px; border: 1px solid #ffffff44; background: #0c151cbf; font-size: 13px; font-weight: 560 }
+:is(#portrait, #foot, #side)[aria-pressed=true] { color: #0d2b37; background: #e3f7ff }
 #orbit { background: #0d181daf }
 #marks { pointer-events: none }
 #reading {
@@ -112,7 +112,7 @@ details + details { margin-top: calc(-1 * clamp(40px, 5vw, 74px)); border-top: 0
   #studio .scene { height: max(72vw, 248px) }
   .scene-top { top: 11px; left: 10px; right: 10px }
   .scene-bottom { bottom: 10px; left: 10px; right: 10px }
-  #portrait, #side { font-size: 12px; padding: 7px 11px }
+  #portrait, #foot, #side { font-size: 12px; padding: 7px 11px }
   #speed { padding: 7px 3px; font-size: 14px }
   .controls { padding: 19px 16px }
   .controls .switch button { padding-inline: 10px }
@@ -133,17 +133,19 @@ details + details { margin-top: calc(-1 * clamp(40px, 5vw, 74px)); border-top: 0
   thead th { font-size: 11px }
   td button { min-width: 39px }
 }
-@media (max-width: 490px) {
+@media (max-width: 550px), (min-width: 896px) and (max-width: 1040px) {
   #orbit span { display: none }
+}
+@media (max-width: 430px) {
+  #orbit { display: none }
 }
 @media (max-width: 380px) {
   #portrait .icon { display: none }
-  #portrait, #side { padding-inline: 8px }
+  #portrait, #foot, #side { padding-inline: 8px }
   .scene-bottom { gap: 5px }
   .scene .switch button { padding-inline: 8px }
   #skeleton { padding-inline: 9px }
   #skeleton .icon { display: none }
-  #orbit { max-width: 110px }
   .sheet { padding-inline: 11px }
   .sheet .row { flex-wrap: wrap }
   #contact-state { min-width: 0 }
