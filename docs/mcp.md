@@ -81,7 +81,8 @@ does not establish that the consumer supports every extension.
   `{"glow":5}` on Wayfinder and recover using the reported range of 0 to 2.
 - Use `shot_carve` to [turn drawings of every side into a model](carve.md).
   Ask for a prompt first, get the sheet from an image maker, then carve it.
-- Use `shot_bind` to [give that model a skeleton and a walk](bind.md). Review
+- Use `shot_bind` to [give that model a skeleton and a walk](bind.md).
+  `shelf` sets how many metres a cat leaps up. Review
   each clip with `shot_motion` and its number in `animation`.
 - Use `shot_motion` to [review an animation](motion.md) in a film or an
   exported GLB. It finds jumps, sliding feet and loop seams. With a film

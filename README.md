@@ -27,9 +27,9 @@ Give the carver one sheet with a subject drawn from eight sides. It cuts the sha
 ./goose-shot carve docs/gallery/carve-sheet.jpg --out build/carved.glb --proof build/carved.png
 ```
 
-Then give it a skeleton. [`bind`](docs/bind.md) finds the joints of any standing person or four-legged animal in a GLB and exports a walk, plus a trot and gallop for animals.
+Then give it a skeleton. [`bind`](docs/bind.md) finds the joints of any standing person or four-legged animal in a GLB and exports a walk, plus a trot and gallop for animals. A cat also [leaps onto a shelf](docs/feline.md), with muscles that swell, a belly that swings and breath that quickens.
 
-[![The carved tabby walking over wooden planks](docs/gallery/bind-cat.webp)](docs/bind.md)
+[![The carved tabby crouches, leaps and lands on a shelf](docs/gallery/cat-leap.webp)](docs/feline.md) [![The carved tabby running](docs/gallery/cat-run.webp)](docs/feline.md)
 
 ```sh
 ./goose-shot bind build/carved.glb --out build/walking.glb --proof build/walking.png

@@ -123,11 +123,12 @@ def tools(allow_edits, searches):
          "views": array(number(-360, 360), 16, 2), "columns": number(1, 16, True), "height": number(0.001, 1000),
          "roundness": unit, "triangles": number(200, 200000, True), "output": output, "proof": output})
     add("bind", "Find a skeleton inside a standing GLB of a person or four-legged animal, skin the model to it and export "
-        "looping walk, trot and gallop clips. Feet on the floor, +Y up, facing +Z.",
+        "looping walk, trot and gallop clips. A cat also leaps onto a shelf. Feet on the floor, +Y up, facing +Z.",
         {"model": string("Project-relative GLB"),
          "like": {**string("Whose joints and gaits an animal gets. Name a horse"), "enum": ["auto", "dog", "cat", "horse"]},
          "turn": {**number(-360, 360), "description": "Degrees that make the model face +Z"},
-         "clips": array({**string("Clip"), "enum": ["walk", "trot", "gallop"]}, 3),
+         "clips": array({**string("Clip"), "enum": ["walk", "trot", "run", "gallop", "leap"]}, 4),
+         "shelf": {**number(0.01, 10), "description": "Metres a cat leaps up. The report gives the edge of that shelf"},
          "in_place": {"type": "boolean", "description": "Keep the hips over one spot, for games that move the actor"},
          "output": output, "proof": output}, ["model", "output"])
     add("match", "Try up to 32 draft parameter settings against a reference image without changing the source.",

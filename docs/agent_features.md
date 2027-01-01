@@ -23,7 +23,8 @@ quadrupeds.
 To start from a concept picture, ask an image maker for eight views and
 [carve them into a textured model](carve.md) with `carve` or `shot_carve`.
 Then [`bind`](bind.md) finds a skeleton inside the model and exports a walk.
-It works on any standing person or four-legged animal.
+It works on any standing person or four-legged animal. A cat also
+[runs and leaps onto a shelf](feline.md).
 
 For a scene, the [Headland library](library.md) shows how to build
 reusable props from seedable Goose functions.

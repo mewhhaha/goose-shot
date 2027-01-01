@@ -1,6 +1,6 @@
 # Goose Shot
 
-> A code-first 3D film and game asset pipeline in Goose. The local launcher compiles films with goose-to-wasm and wtime. Use Goose Shot 0.3.1 or a current checkout for these agent tools.
+> A code-first 3D film and game asset pipeline in Goose. The local launcher compiles films with goose-to-wasm and wtime. Use Goose Shot 0.4.0 or a current checkout for these agent tools.
 
 ## Start here
 
@@ -27,6 +27,7 @@
 
 - [Carve](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/carve.md) turns drawings of one subject from several sides into a textured GLB and reports how well each view fits. Run `./goose-shot recipes carve-drawings` first.
 - [Bind](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/bind.md) finds a skeleton inside a standing GLB of a person or four-legged animal, skins it and exports looping walk, trot and gallop clips. Run `./goose-shot recipes walk-model` first.
+- [Cat moves](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/feline.md) makes a cat walk, trot, run and leap onto a shelf from paw forces, muscles and breath, compared with measured cats.
 - [Trace](https://raw.githubusercontent.com/mewhhaha/goose-shot/main/docs/trace.md) inflates one side view and follows a skeleton through a clip.
 
 ## Animate a character

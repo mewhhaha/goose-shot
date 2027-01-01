@@ -182,8 +182,9 @@ def workflow(tmp):
         assert carved["status"] == "pass" and len(carved["views"]) == 8
         assert (tmp / "out/cat.glb").read_bytes().startswith(b"glTF")
         c.call("carve", drawings=["cat.png"], output="out/cat.glb", error=True)
-        bound = c.call("bind", model="out/cat.glb", output="out/walk.glb", clips=["walk", "trot"], in_place=True)
-        assert bound["kind"] == "cat" and [clip["name"] for clip in bound["clips"]] == ["Walk", "Trot"]
+        bound = c.call("bind", model="out/cat.glb", output="out/walk.glb", clips=["walk", "trot", "leap"], in_place=True, shelf=0.5)
+        assert bound["kind"] == "cat" and [clip["name"] for clip in bound["clips"]] == ["Walk", "Trot", "Leap"]
+        assert abs(bound["clips"][2]["shelf"] - 0.5) < 1e-5
         assert c.call("motion", clip="out/walk.glb", animation=1, loop=True)["status"] == "pass"
         c.call("bind", model="out/cat.glb", output="out/walk.glb", error=True)
         c.call("bind", model="out/cat.glb", output="out/side.glb", turn=90, error=True)

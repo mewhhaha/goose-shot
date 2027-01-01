@@ -3,6 +3,7 @@ namespace stance;
 import .stance;
 import .body_walk;
 import .stance_skin;
+import .feline_moves;
 
 enum Gait { Walk, Trot, Gallop }
 
@@ -80,6 +81,15 @@ fn bind(s: Scene&, actor: rig::Skeleton&, fit: Fit&, like: Like = Like.Auto, tur
         if err != "" { return err; }
         if data.unmapped > 0 { return "parts of the model are out of reach of every joint"; }
         weights.append(data.weights);
+    }
+
+    // A cat gets muscles, a belly and ribs on top of its bones.
+    if found.kind == Kind.Animal && found.like == Like.Cat {
+        let issue = feline::build(next,found.animal);
+        if issue != "" { return issue; }
+        let err = feline::share(weights[..],parts.positions[..],found.animal,next);
+        if err != "" { return err; }
+        for f in feline::flesh(found.animal,next) { labels.push(f.name); }
     }
 
     var looks: i32[>..] = [];

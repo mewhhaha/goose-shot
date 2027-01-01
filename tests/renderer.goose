@@ -283,7 +283,31 @@ fn test_emission() {
     assert(!only_emission(s,cfg));
 }
 
+// A smooth normal may lean past the eye, at a coarse silhouette or where
+// skin stretches. The face in view must still catch the light.
+fn test_leaning_normal() {
+    for side in [-1,1] {
+        var s = Scene {};
+        var m = Mesh {};
+        let lean = unit(v(0.97*side,0,0.24));
+        mesh_vertex(m,v(-1,-1,0),lean,float2_0);
+        mesh_vertex(m,v(1,-1,0),lean,float2_0);
+        mesh_vertex(m,v(1,1,0),lean,float2_0);
+        mesh_vertex(m,v(-1,1,0),lean,float2_0);
+        mesh_face(m,0,1,2);
+        mesh_face(m,0,2,3);
+        instance(s,add_mesh(s,m),Transform {},Material { albedo:v(0.5,0.5,0.5) });
+        s.camera = Camera { eye:v(-3*side,0,1.6),aim:float3_0,fov:8 };
+        assert(dot(lean,s.camera.eye) < 0);
+        directional(s,v(0,0,-1),0,rgb(3));
+        var px: float3[>..] = [];
+        render(s,Render { width:16,height:16,spp:4,jobs:1 },px);
+        for p in px { assert(p.x > 0.05); }
+    }
+}
+
 fn main() {
+    test_leaning_normal();
     test_emission();
     test_bake();
     test_identity_bits();

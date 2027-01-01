@@ -119,7 +119,8 @@ them before replacing the sheet with your own.
 
 Use `./goose-shot recipes walk-model --json` in the checkout to carve the
 sample cat, [give it a skeleton](bind.md) and review its walk. Swap in your
-own standing person or animal for the carved file.
+own standing person or animal for the carved file. A cat also gets a run
+and a [leap onto a shelf](feline.md).
 
 ## Rig and check a four-legged animal
 

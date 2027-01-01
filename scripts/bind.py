@@ -8,7 +8,7 @@ import tempfile
 from review_image import Parser, command, require
 
 ROOT = Path(__file__).resolve().parent.parent
-CLIPS = {"person": ["walk"], "animal": ["walk", "trot", "gallop"]}
+CLIPS = ["walk", "trot", "run", "gallop", "leap"]
 
 
 def tool():
@@ -30,7 +30,8 @@ def bind():
     p.add_argument("--like", choices=["auto", "dog", "cat", "horse"], default="auto",
                    help="whose joints and gaits an animal gets (default: measured, dog or cat)")
     p.add_argument("--turn", type=float, default=0, help="degrees to turn the model so it faces +Z")
-    p.add_argument("--clips", help="any of walk,trot,gallop (default: all the model can do)")
+    p.add_argument("--clips", help="any of walk,trot,run,leap (default: all the model can do)")
+    p.add_argument("--shelf", type=float, default=0, help="metres a cat leaps up (default: 2.6 times its shoulder height)")
     p.add_argument("--in-place", action="store_true", help="keep the hips over one spot, for games that move the actor")
     p.add_argument("--proof", type=Path, help="new PNG with six moments of the first clip")
     p.add_argument("--detail", type=int, default=150, help="cells over the height, 64 to 320")
@@ -44,8 +45,9 @@ def bind():
     require(-360 <= args.turn <= 360, "turn must be between -360 and 360 degrees")
     require(64 <= args.detail <= 320, "detail must be between 64 and 320")
     clips = args.clips.split(",") if args.clips else ["auto"]
-    require(args.clips is None or set(clips) <= set(CLIPS["animal"]) and len(set(clips)) == len(clips),
-            "clips expects any of walk,trot,gallop, each once")
+    require(args.clips is None or set(clips) <= set(CLIPS) and len(set(clips)) == len(clips),
+            "clips expects any of walk,trot,run,leap, each once")
+    require(0 <= args.shelf <= 10, "the shelf is at most 10 metres high")
     outputs = [args.out] + ([args.proof] if args.proof else [])
     for path in outputs:
         require(path.resolve() != args.model.resolve(), "choose an output other than the model")
@@ -58,7 +60,7 @@ def bind():
         folder = Path(folder)
         (folder / "in.glb").write_bytes(args.model.read_bytes())
         options = ["in=in.glb", "out=out.glb", f"like={args.like}", f"turn={args.turn:.6f}",
-                   f"detail={args.detail}", f"clips={','.join(clips)}", f"place={int(args.in_place)}"]
+                   f"detail={args.detail}", f"shelf={args.shelf:.6f}", f"clips={','.join(clips)}", f"place={int(args.in_place)}"]
         if args.proof:
             options.append("proof=proof.png")
         done = subprocess.run([exe, "--allow-files", ".", "--allow-fork", "--", *options],
@@ -71,8 +73,8 @@ def bind():
     for index, clip in enumerate(report["clips"]):
         flags = [f"--planted {foot}:{a}-{b}" for foot, runs in clip.pop("planted").items() for a, b in runs]
         # Feet slide under a body that stays in place, as they should.
-        clip["check"] = " ".join(["./goose-shot motion", str(args.out), f"--clip {index} --loop",
-                                  *([] if args.in_place else flags)])
+        clip["check"] = " ".join(["./goose-shot motion", str(args.out), f"--clip {index}", *(["--loop"] if clip["loop"] else []),
+                                  *([] if args.in_place and clip["loop"] else flags)])
     result = {"status": "pass", "model": str(args.out), "in_place": args.in_place, **report}
     if args.proof:
         result["proof"] = str(args.proof)

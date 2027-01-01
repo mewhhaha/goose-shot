@@ -222,10 +222,12 @@ fn surface(w: const World&, id: i32, p: float3, dir: float3, u: f32, t: f32) -> 
     var n = unit_xyz(nx,ny,nz);
     let front = dot(f.normal, dir) <= 0.0;
     let g = if front { f.normal } else { v(-f.normal.x,-f.normal.y,-f.normal.z) };
-    // Lighting needs a face-forward normal. Remember its orientation so a
-    // shader can recover the same authored normal used for static baking.
+    // Lighting needs the normal on the visible side of the face. Judge by
+    // the face, since a smooth normal can lean past the eye. Remember its
+    // orientation so a shader can recover the same authored normal used
+    // for static baking.
     let fallback = length_sq(n) < 0.5;
-    let flipped = if fallback { !front } else { dot(n,dir) > 0.0 };
+    let flipped = if fallback { !front } else { dot(n,g) < 0.0 };
     if fallback { n = g; }
     else if flipped { n = v(-n.x,-n.y,-n.z); }
     let uv = float2 { a.uv.x + (b.uv.x-a.uv.x)*u + (c.uv.x-a.uv.x)*t,
@@ -550,6 +552,14 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         let color = swatch.albedo;
         if mapped || filtered { map_finish(look,swatch); }
         if !filtered && m.normal_texture >= 0 { pt.n = mapped_normal(s,m,w,id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,wo); }
+        // A smooth normal can lean away from the eye on a face that is in
+        // view, at a coarse silhouette or where skin stretches. Lean it
+        // back until it is just visible, or the face turns black.
+        let away = dot(pt.n,wo);
+        if away < 0.01 {
+            let facing = dot(pt.g,wo);
+            if facing > 0.0 { pt.n = unit(pt.n+pt.g*((0.01-away)/max(facing,0.01))); }
+        }
         if look.anisotropy > 0 { brush_frame(look,m,w,id,pt.n,swatch.direction); }
         let more = bounce+1 < cfg.bounces;
         let nv = dot(pt.n,wo);

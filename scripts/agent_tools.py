@@ -320,6 +320,8 @@ class Project:
                 cmd.append(f"--turn={args['turn']}")
             if "clips" in args:
                 cmd.extend(["--clips", ",".join(args["clips"])])
+            if "shelf" in args:
+                cmd.append(f"--shelf={args['shelf']}")
             if args.get("in_place"):
                 cmd.append("--in-place")
             if "proof" in args:

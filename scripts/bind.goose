@@ -78,6 +78,7 @@ fn main() {
     let refused = stance::bind(s,actor,fit,like,number("turn")*0.0174532925,floor(number("detail")+0.5) as i64);
     if refused != "" { fail(refused); }
     let person = fit.kind == stance::Kind.Person;
+    let cat = fit.kind == stance::Kind.Animal && fit.like == stance::Like.Cat;
     let in_place = option("place") == "1";
 
     print("{\"kind\":\"",(if person { "person" } else if fit.like == stance::Like.Cat { "cat" }
@@ -90,8 +91,8 @@ fn main() {
     }
     print("},\"clips\":[");
 
-    let names = ["Walk","Trot","Gallop"];
-    let words = ["walk","trot","gallop"];
+    let names = ["Walk","Trot",if cat { "Run" } else { "Gallop" },"Leap"];
+    let words = ["walk","trot","run","leap"];
     let gaits = [stance::Gait.Walk,stance::Gait.Trot,stance::Gait.Gallop];
     let feet = if person { ["FootL","FootR","",""] } else { ["ForeL","ForeR","HindL","HindR"] };
     var times: f32[>..] = [];
@@ -99,33 +100,81 @@ fn main() {
     var actions: ActionRange[>..] = [];
     let last_node = s.nodes.len;
     for word,g in words {
-        if !(if option("clips") == "auto" { !person || g == 0 } else { chosen(word) }) { continue; }
-        let act,issue = stance::plan(actor,fit,gaits[g]);
-        if issue != "" { fail(issue); }
-        let steps = max(24,floor(act.period*FPS+0.5) as i64);
-        let start = stance::quiet(actor,fit,act,act.period/steps);
-        let before = stance::perform(actor,fit,act,start).travel;
+        let asked = chosen(word) || (g == 2 && chosen("gallop"));
+        if !(if option("clips") == "auto" { cat || g == 0 || (!person && g < 3) } else { asked }) { continue; }
+        if g == 3 && !cat { fail("only a cat can leap for now"); }
         let first = times.len;
         let begin: f32 = if first == 0 { 0 } else { times[first-1]+1.0/FPS };
+        var steps = 0;
         var worst: f32 = 0;
         var down: bool[4][>..] = [];
-        for k in steps+1 {
-            let r = stance::perform(actor,fit,act,start+act.period*k/steps);
-            if r.message != "" { fail(r.message); }
-            worst = max(worst,r.miss);
-            down.push(r.planted);
-            times.push(begin+act.period*k/steps);
-            for i in last_node {
-                if i >= actor.joints.len { poses.push(s.nodes[i].local); continue; }
-                var p = rig::combine(actor.joints[i].bind,actor.joints[i].delta);
-                if i == 0 { p.translation.z -= if in_place { r.travel } else { before }; }
-                poses.push(Transform { p.translation,p.rotation });
-            }
-        }
         if actions.len > 0 { print(","); }
-        actions.push(ActionRange { names[g],first,times.len-1,0,true });
-        print("{\"name\":\"",names[g],"\",\"frames\":",steps+1,",\"seconds\":",act.period,",\"stride\":",act.stride,
-              ",\"speed\":",act.stride/act.period,",\"miss\":",worst,",\"planted\":{");
+        if cat {
+            // Bones, flesh and breath are worked out together, then sampled.
+            var take = feline::Take {};
+            var flight = feline::Flight {};
+            var issue: const u8[:] = "";
+            var stride: f32 = 0;
+            if g == 0 { issue = feline::stroll(take,actor,fit.animal,feline::walk(fit.animal)); }
+            if g == 1 { issue = feline::stroll(take,actor,fit.animal,feline::trot(fit.animal)); }
+            if g == 2 { issue = feline::stroll(take,actor,fit.animal,feline::run(fit.animal)); }
+            if g == 3 {
+                let shelf = number("shelf");
+                flight = feline::spring(take,actor,fit.animal,feline::Leap { if shelf > 0 { shelf } else { 2.6*fit.animal.fore.height } });
+                issue = flight.message;
+            }
+            if issue != "" { fail(issue); }
+            let span = feline::seconds(take);
+            steps = max(if g == 3 { 24 } else if g == 2 { 72 } else { 48 },floor(span*FPS+0.5) as i64);
+            worst = take.miss;
+            let travel = take.travel.z;
+            for k in steps+1 {
+                let at: f32 = span*k/steps;
+                feline::play(actor,take,at);
+                // The last frame of a loop is the first one, a clip further on.
+                let n = min(floor(at*take.rate+0.5) as i64,take.frames-1);
+                down.push(take.down[n]);
+                times.push(begin+at);
+                for i in last_node {
+                    if i >= actor.joints.len { poses.push(s.nodes[i].local); continue; }
+                    var p = rig::combine(actor.joints[i].bind,actor.joints[i].delta);
+                    if i == 0 && in_place { p.translation.z -= travel*k/steps; }
+                    poses.push(Transform { p.translation,p.rotation });
+                }
+            }
+            actions.push(ActionRange { names[g],first,times.len-1,0,g != 3 });
+            print("{\"name\":\"",names[g],"\",\"frames\":",steps+1,",\"seconds\":",span,",\"loop\":",(if g == 3 { "false" } else { "true" }));
+            if g == 3 {
+                let e = flight.edge;
+                print(",\"shelf\":",e.y-fit.floor_at.y,",\"edge\":[",e.x,",",e.y,",",e.z,"],\"leaves\":",flight.off,
+                      ",\"lands\":[",flight.fore,",",flight.hind,"],\"speed\":",length(flight.speed),",\"push\":",flight.peak);
+            } else {
+                print(",\"stride\":",0.5*travel,",\"speed\":",travel/span);
+            }
+        } else {
+            let act,issue = stance::plan(actor,fit,gaits[g]);
+            if issue != "" { fail(issue); }
+            steps = max(24,floor(act.period*FPS+0.5) as i64);
+            let start = stance::quiet(actor,fit,act,act.period/steps);
+            let before = stance::perform(actor,fit,act,start).travel;
+            for k in steps+1 {
+                let r = stance::perform(actor,fit,act,start+act.period*k/steps);
+                if r.message != "" { fail(r.message); }
+                worst = max(worst,r.miss);
+                down.push(r.planted);
+                times.push(begin+act.period*k/steps);
+                for i in last_node {
+                    if i >= actor.joints.len { poses.push(s.nodes[i].local); continue; }
+                    var p = rig::combine(actor.joints[i].bind,actor.joints[i].delta);
+                    if i == 0 { p.translation.z -= if in_place { r.travel } else { before }; }
+                    poses.push(Transform { p.translation,p.rotation });
+                }
+            }
+            actions.push(ActionRange { names[g],first,times.len-1,0,true });
+            print("{\"name\":\"",names[g],"\",\"frames\":",steps+1,",\"seconds\":",act.period,",\"loop\":true,\"stride\":",act.stride,
+                  ",\"speed\":",act.stride/act.period);
+        }
+        print(",\"miss\":",worst,",\"planted\":{");
         // Frames where a foot stays put, as runs of A-B.
         var listed = 0;
         for name,f in feet {

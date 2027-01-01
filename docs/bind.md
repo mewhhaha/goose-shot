@@ -4,7 +4,7 @@
 plain GLB, attaches the surface to them and exports the first steps.
 It works on a [carved model](carve.md), a scan or a sculpture.
 
-![A carved tabby walking over wooden planks](gallery/bind-cat.webp)
+![A carved tabby walking over wooden planks](gallery/cat-walk.webp)
 
 ```sh
 ./goose-shot carve docs/gallery/carve-sheet.jpg --height 0.5 --out build/tabby.glb
@@ -14,8 +14,10 @@ It works on a [carved model](carve.md), a scan or a sculpture.
 
 Binding takes about two seconds and the proof another ten. The new GLB keeps
 the materials and textures and adds a named skeleton with skin weights.
-An animal gets the clips `Walk`, `Trot` and `Gallop`. A person gets
-`Walk`. Every clip is one stride that loops.
+An animal gets the clips `Walk`, `Trot` and `Gallop`, each one stride that
+loops. A person gets `Walk`. A cat gets `Walk`, `Trot`, `Run` and a `Leap`
+onto a shelf, with [muscles, breath and weight](feline.md) in the motion. Its
+loops hold two strides.
 
 ## Prepare the model
 
@@ -33,8 +35,9 @@ An animal gets the clips `Walk`, `Trot` and `Gallop`. A person gets
 | --- | --- |
 | `--like` | `dog`, `cat` or `horse`. It decides the joint positions, the gaits and how far the wrists and hocks fold. By default a short muzzle means cat and a long one dog. Always name a horse, or anything else with hooves. |
 | `--turn` | Degrees to turn the model until it faces +Z. |
-| `--clips` | Any of `walk,trot,gallop`. The default is everything the model can do. |
-| `--in-place` | Keep the hips over one spot. Use this in a game that moves the character, at the reported `speed`. Without it the clip travels. |
+| `--clips` | Any of `walk,trot,run,leap`. The default is everything the model can do. `gallop` is another word for `run`, and only a cat can `leap`. |
+| `--shelf` | How many metres a cat leaps up. By default 2.6 times its shoulder height. |
+| `--in-place` | Keep the hips over one spot. Use this in a game that moves the character, at the reported `speed`. Without it the clip travels. A leap always does. |
 | `--proof` | A PNG with six moments of the first clip. |
 | `--detail` | Cells over the height, 150 by default. Raise it for thin legs or a narrow gap between the arms and the body. |
 
@@ -49,6 +52,9 @@ second, and `miss`, the farthest a foot on the ground strays from its
 footprint. `check` is a finished [motion review](motion.md) command that
 includes the frames where each foot must stay still. Run it, then look at
 the proof and play the file.
+
+A leap has the front `edge` of its shelf instead of a stride. [Put a shelf
+there](feline.md#start-from-any-cat-model).
 
 `Pelvis` is the root. It carries the travel and the small rise and fall of
 each step.
@@ -65,8 +71,8 @@ model's height. Necks and tails can bend anywhere, so they are left out.
 | The same mannequin, carved from eight drawings | 2.5 |
 | Simple figures with arms from 11° to a T-pose | 2.7 |
 
-Nine models made 23 clips. All feet held their footprints within a
-hundredth of a millimetre. 22 clips pass the motion review. The gallop of
+Nine models made 27 clips. All feet held their footprints within a
+hundredth of a millimetre. 26 clips pass the motion review. The gallop of
 a greyhound that was carved in mid-step has two abrupt frames.
 
 ## What it can't do
@@ -85,7 +91,8 @@ a greyhound that was carved in mid-step has two abrupt frames.
 
 `stance::bind` turns a loaded scene into a skinned one. `stance::plan`
 picks steps the body can take, and you can change them before you pose
-it. This makes the tabby creep, with shorter and slower steps.
+it. This makes the tabby creep, with shorter and slower steps. For its
+full range of moves use [`feline`](feline.md) instead.
 
 ```goose
 import shot from "../src";

@@ -57,6 +57,12 @@ MODULES = {
     "carve_paint": ("carve", "Paint Report build"),
     "stance": ("bind", "Kind Like Fit"),
     "stance_bind": ("bind", "Gait bind Act Moment perform plan quiet"),
+    "feline": ("feline", "Paw Trunk Stance set carry stand angles"),
+    "feline_flesh": ("feline", "build share flesh Vitals live lungs pulse Soft settle"),
+    "feline_moves": ("feline", "Take seconds play walk trot stroll"),
+    "feline_track": ("feline", "Walk"),
+    "feline_run": ("feline", "run"),
+    "feline_leap": ("feline", "Leap Flight spring"),
     "body_walk": ("bind", "Sole Walk Step Stride walk pose"),
     "mesh_convert": ("mesh_convert", "Axis Space Corner Builder begin point normal uv color polygon build"),
     "mesh": ("modeling", "rectangle panel plane cyclorama lathe_profile lathe ring uv_sphere sphere "
@@ -236,6 +242,11 @@ HINTS = {
     "body::pose": "Pose a walking biped at any second. The feet land on the heel and leave from the ball.",
     "stance::bind": "Find a skeleton inside a standing person or four-legged animal and skin every surface of the scene to it.",
     "stance::plan": "Choose a walk, trot or gallop that a bound model's legs can reach.",
+    "feline::build": "Add muscles, ribs and a belly to a cat's 25 bones. Call it before any other cat move.",
+    "feline::stroll": "Work out a looping walk, trot or run for a cat from the steps of feline::walk, feline::trot or feline::run.",
+    "feline::run": "Steps of a run for this cat's size, with legs and a back traced from photographs. Pass them to feline::stroll.",
+    "feline::spring": "Work out a cat's leap onto a shelf from a height in metres. It returns the shelf's edge and the times of take-off and landing.",
+    "feline::play": "Pose a cat at any second of a finished move, in any order.",
     "body::reach": "Two-bone inverse kinematics (IK) with a pole and bend limits. Lock a foot or reach with a hand. "
                    "Pin the world orientation and check residual distance for unreachable goals.",
     "body::sample": "Seek a joint motor from rest at the first key. See rig/catch for muscle effort, velocity and torque "

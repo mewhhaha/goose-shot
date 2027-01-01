@@ -1,0 +1,112 @@
+// Legs that bend as a real cat's do. Each bone's angle comes from a
+// measured or photographed cat, over one stride of that leg from the
+// moment its paw lands. Only the paw on the ground is corrected, so it
+// stays on its print.
+namespace feline;
+import .feline;
+
+// Degrees from straight down, forwards positive, spaced evenly around the
+// stride. The last bone ends at the joint above the toes.
+// Seven to ten walking cats. See docs/feline.md.
+const WALK_FORE: f32[10][3] = [[-16,-30,-43,-53,-61,-65,-66,-79,-55,-23],
+                               [52,41,28,15,0,-16,-27,6,49,61],
+                               [45,43,33,22,11,-2,-24,-41,6,41]];
+const WALK_HIND: f32[10][3] = [[49,43,33,22,10,-1,-4,9,31,47],
+                               [-20,-30,-43,-53,-62,-67,-75,-84,-70,-37],
+                               [44,39,30,18,4,-10,-24,-16,16,40]];
+
+// A running cat, traced from Muybridge's plate 720, photos 8 to 21. The
+// two forelegs are averaged where both show.
+const RUN_FORE: f32[14][3] = [[-27,-38,-48,-56,-64,-71,-60,-42,-27,-18,-13,-9,-11,-18],
+                              [50,39,24,-4,-32,-6,48,84,98,105,103,90,76,62],
+                              [58,56,56,50,26,-22,-45,-42,-30,-18,-4,28,56,63]];
+const RUN_HIND: f32[14][3] = [[42,35,24,6,-18,-37,-41,-31,-19,-6,12,28,40,46],
+                              [-36,-52,-70,-86,-84,-70,-70,-77,-82,-94,-102,-86,-56,-34],
+                              [74,71,61,32,-4,-44,-62,-54,-42,-32,-12,20,56,77]];
+
+// Turn of the shoulder blade in the same walking cats.
+const BLADE: f32[10] = [39,33,25,19,14,7,4,11,24,35];
+
+// How far that carries the shoulder along the ribs, over shoulder height.
+fn blade_slide(w: const Walk&, phase: f32) -> f32 {
+    let own = phase-floor(phase);
+    let beat = if own < w.duty.x { own*0.6/w.duty.x } else { 0.6+(own-w.duty.x)*0.4/(1-w.duty.x) };
+    0.29*trig::sin(sample(BLADE[..],beat)-0.366)
+}
+
+fn sample(t: const f32[:], phase: f32) -> f32 { 0.01745329*wave(t,phase) }
+
+// The foot joint against the shoulder or hip, as (0, y, z), for bones of
+// this length.
+fn swing_of(leg: const quad::Leg&, a: float3) -> float3 {
+    v(0,-leg.upper*trig::cos(a.x)-leg.lower*trig::cos(a.y)-leg.distal*trig::cos(a.z),
+      leg.upper*trig::sin(a.x)+leg.lower*trig::sin(a.y)+leg.distal*trig::sin(a.z))
+}
+
+// A place and speed to another place and speed, as u goes from 0 to 1.
+fn glide_to(a: f32, da: f32, b: f32, db: f32, u: f32) -> f32 {
+    let w = 1-u;
+    a*w*w*(1+2*u)+da*u*w*w+b*u*u*(3-2*u)-db*u*u*w
+}
+
+// The foot joint of a paw that has rolled over its toes, ahead of and
+// above the spot where it stood flat.
+fn rolled(sole: f32, toe: f32, pitch: f32) -> float2 {
+    let r = rotate(quad::pitch(pitch),v(0,sole,-toe));
+    float2 { r.z+toe,r.y }
+}
+
+// Steps of a walk, a trot or a run. Touchdowns count from the first hind
+// paw. Everything can be changed before stroll().
+struct Walk {
+    stride: f32, period: f32, // metres, seconds
+    duty: float2 = float2 { 0.64,0.62 }, // share of the stride on the ground, fore and hind
+    phases: f32[4] = [0.20,0.70,0,0.5], // touchdowns, ForeL ForeR HindL HindR
+    sink: float2 = float2_0, // shoulders and hips below their standing height
+    track: float2 = float2 { 0.62,0.60 }, // paws' distance from the middle, against standing
+    toes: float2 = float2_0, // foot joint to the edge a paw rolls over
+    dip: f32 = 0.42, // how much a leg gives between landing and push-off
+    run: bool = false, // arch and stretch the back as in a gallop
+}
+
+// Share of the stride that the tables spend on the ground.
+const WALK_DOWN: float2 = float2 { 0.62,0.62 };
+const RUN_DOWN: float2 = float2 { 0.35,0.42 };
+
+// Angles of the three bones and the paw's pitch, at a phase of the leg's
+// own stride. Longer or shorter support stretches the same motion.
+struct Bend { bones: float3, pitch: f32 }
+
+fn bend_at(w: const Walk&, fore: bool, phase: f32) -> Bend {
+    let duty = if fore { w.duty.x } else { w.duty.y };
+    let down = if w.run { if fore { RUN_DOWN.x } else { RUN_DOWN.y } } else if fore { WALK_DOWN.x } else { WALK_DOWN.y };
+    let own = phase-floor(phase);
+    // The tables keep their own share of support. Run through them faster
+    // or slower without a jolt where the paw lands and leaves.
+    let rate = min(0.5*(down/duty+(1-down)/(1-duty)),2.5*min(down/duty,(1-down)/(1-duty)));
+    let beat = if own < duty { glide_to(0,rate*duty,down,rate*duty,own/duty) }
+               else { glide_to(down,rate*(1-duty),1,rate*(1-duty),(own-duty)/(1-duty)) };
+    let a = if w.run {
+        if fore { v(sample(RUN_FORE[0][..],beat),sample(RUN_FORE[1][..],beat),sample(RUN_FORE[2][..],beat)) }
+        else { v(sample(RUN_HIND[0][..],beat),sample(RUN_HIND[1][..],beat),sample(RUN_HIND[2][..],beat)) }
+    } else if fore { v(sample(WALK_FORE[0][..],beat),sample(WALK_FORE[1][..],beat),sample(WALK_FORE[2][..],beat)) }
+    else { v(sample(WALK_HIND[0][..],beat),sample(WALK_HIND[1][..],beat),sample(WALK_HIND[2][..],beat)) };
+    Bend { a,toes_up((if w.run { 0.55 } else { 0.10 })-a.z) }
+}
+
+// The toes trail the last bone. They lie flat until it passes upright.
+fn toes_up(x: f32) -> f32 {
+    min(2.0,if x <= -0.4 { 0.0 } else if x >= 0.4 { x } else { (x+0.4)*(x+0.4)/1.6 })
+}
+
+fn leg_of(shape: const quad::Shape&, i: i64) -> quad::Leg { if i < 2 { shape.fore } else { shape.hind } }
+
+// What the tables leave to correct for one leg: where its prints fall and
+// how far the paw is off when it leaves and when it lands.
+struct Mark { print: f32 = 0, off: float3 = float3_0, off_rate: float3 = float3_0, on: float3 = float3_0, on_rate: float3 = float3_0 }
+
+// The foot joint on the ground, for a print at z.
+fn grounded(shape: const quad::Shape&, w: const Walk&, i: i64, pitch: f32, print: f32) -> float3 {
+    let r = rolled(leg_of(shape,i).sole,if i < 2 { w.toes.x } else { w.toes.y },pitch);
+    v(0,shape.origin.y+r.y,print+r.x)
+}

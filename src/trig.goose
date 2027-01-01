@@ -54,6 +54,10 @@ fn atan2(y: f64, x: f64) -> f64 {
 
 fn atan2(y: f32, x: f32) -> f32 { atan2(y as f64, x as f64) as f32 }
 
+// Arguments outside [-1,1] clamp to the nearest end.
+fn asin(x: f32) -> f32 { let s = clamp(x,-1.0,1.0); atan2(s,sqrt(max(0.0,(1-s)*(1+s)))) }
+fn acos(x: f32) -> f32 { let c = clamp(x,-1.0,1.0); atan2(sqrt(max(0.0,(1-c)*(1+c))),c) }
+
 // exp2 and log2 on normal f32 inputs, for tone mapping and texture work.
 fn exp2(x: f32) -> f32 {
     if x < -126.0 { return 0.0; }
