@@ -26,24 +26,24 @@ fn dog_muscle(p: float3, a: float3, b: float3, width: f32, depth: f32) -> f32 {
     oval(q,v(width,length(b-a)*0.5,depth))
 }
 
-// Four arched toes with their own nails around one metacarpal pad. The
-// inner pair reaches farther. The outer pair sits back and turns out.
-const dog_toes = [v(-0.051,0,0.083),v(-0.0195,0,0.113),v(0.0195,0,0.113),v(0.051,0,0.083)];
+// Four long, low toes with their own nails ahead of one pad, like a hare's
+// foot. The inner pair reaches farther. The outer pair sits back and turns out.
+const dog_toes = [v(-0.050,0,0.116),v(-0.0190,0,0.152),v(0.0190,0,0.152),v(0.050,0,0.116)];
 
-// The foot widens and flattens forwards from the end of the shaft, so it
-// runs on from the leg instead of hanging under it.
+// The foot narrows at the joint, clears the ground behind the pad and
+// flattens towards the tips, so the leg rests on toes and not on a stump.
 fn dog_paw(p: float3, web: f32) -> f32 {
-    let heel = oval(p-v(0,-0.033,0.000),v(0.049,0.040,0.050));
-    var d = add(heel,link(p,v(0,0.030,-0.006),v(0,-0.020,0.050),0.044,0.041),0.020);
-    d = add(d,oval(p-v(0,-0.055,0.052),v(0.049,0.022,0.066)),0.014);
-    if web > 0 { return add(d,oval(p-v(0,-0.038,0.064),v(0.070,0.036,0.088)),web); }
+    let heel = oval(p-v(0,-0.018,0.002),v(0.043,0.036,0.041));
+    var d = add(heel,link(p,v(0,0.022,-0.004),v(0,-0.026,0.066),0.040,0.032),0.020);
+    d = add(d,oval(p-v(0,-0.054,0.044),v(0.043,0.022,0.046)),0.016);
+    if web > 0 { return add(d,oval(p-v(0,-0.040,0.084),v(0.068,0.034,0.108)),web); }
     for tip in dog_toes {
-        let base = v(tip.x*0.58,-0.012,tip.z*0.28);
-        // An arched knuckle in front of the pad and a round tip below it.
-        let knuckle = v(tip.x*0.98,-0.016,tip.z*0.78);
-        let end = v(tip.x*1.07,-0.047,tip.z+0.012);
-        let toe = add(link(p,base,knuckle,0.027,0.0265),link(p,knuckle,end,0.0265,0.0255),0.006);
-        let nail = link(p,end+v(0,0.006,0.014),end+v(tip.x*0.06,-0.014,0.044),0.0095,0.0040);
+        let base = v(tip.x*0.55,-0.018,tip.z*0.26);
+        // A low knuckle in front of the pad and a round tip below it.
+        let knuckle = v(tip.x*0.98,-0.027,tip.z*0.70);
+        let end = v(tip.x*1.07,-0.051,tip.z+0.006);
+        let toe = add(link(p,base,knuckle,0.025,0.0235),link(p,knuckle,end,0.0235,0.0215),0.006);
+        let nail = link(p,end+v(0,0.005,0.012),end+v(tip.x*0.06,-0.013,0.040),0.0085,0.0036);
         d = add(d,add(toe,nail,0.002),0.004);
     }
     d
@@ -110,7 +110,7 @@ fn dog_leg(p: float3, a: const Pattern&, front: bool, web: f32) -> f32 {
     }
     let spur = if front { 0.012 } else { 0.040 };
     let heel = oval(p-ankle+v(0,-0.006,spur*0.5),v(0.047,0.058,0.046+0.50*spur));
-    let joint = add(heel,link(p,ankle,foot,if front { 0.044 } else { 0.041 },0.045),0.030);
+    let joint = add(heel,link(p,ankle,foot,if front { 0.044 } else { 0.041 },0.040),0.030);
     d = add(d,joint,0.034);
     if p.y < 0.26 { d = add(d,dog_paw(p-foot,web),0.020); }
     d
@@ -182,12 +182,12 @@ fn dog_coat(pos: float3, a: const Pattern&) -> float3 {
         let toe = p-a.point[foot];
         var claw: f32 = 0;
         for tip in dog_toes {
-            let nail = link(toe,v(tip.x*1.07,-0.044,tip.z+0.034),v(tip.x*1.13,-0.062,tip.z+0.058),0.010,0.007);
+            let nail = link(toe,v(tip.x*1.07,-0.048,tip.z+0.025),v(tip.x*1.13,-0.065,tip.z+0.048),0.0095,0.0065);
             claw = max(claw,1-fade(nail,0,0.003));
         }
         let split = 1-fade(min(abs(toe.x),abs(abs(toe.x)-0.036)),0.001,0.007);
         let paw_pad = 1-fade(p.y,0.003,0.013);
-        let toe_shade = max(0.9*claw,0.42*split*fade(toe.z,0.060,0.100));
+        let toe_shade = max(0.9*claw,0.42*split*fade(toe.z,0.070,0.125));
         c = lerp(c,dog_seal,max(toe_shade,0.67*paw_pad));
     }
     if p.z < -0.72 {

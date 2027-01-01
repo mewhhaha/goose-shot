@@ -146,6 +146,7 @@ fn absorb(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, pose: Report,
         f.residual = distance(joint.translation,f.target);
         if f.limited || !(f.load >= 0 && f.load <= 1 && f.fold >= 0 && f.fold <= 1 &&
            f.cushion >= 0 && f.cushion <= 1 && f.toe >= 0 && is_finite(f.toe)) ||
+           (f.planted && f.fold != 0) ||
            (!shape.hoof && f.toe != 0) || !mesh_finite(f.ground) ||
            !(f.phase >= 0 && f.phase < 1 && f.residual <= 1e-5*leg.height) ||
            !(min(length(joint.rotation-f.rotation),length(joint.rotation+f.rotation)) <= 1e-5) {

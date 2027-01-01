@@ -405,7 +405,37 @@ fn crouch() {
     }
 }
 
+// A dog's weight sinks onto its toes: the wrist stays well behind the paw
+// until the leg passes over it, as in the dogs measured for canine.goose.
+fn sunk_wrist() {
+    let shape = quad::dog();
+    var actor = rig::Skeleton {};
+    let ids,error = quad::build(actor,shape);
+    assert(error == "");
+    let run = gait::gallop(shape);
+    for mode in 3 {
+        let steady = if mode == 0 { gait::walk(shape) } else { gait::trot(shape) };
+        for i in 2 {
+            let duty = if mode == 2 { run.duty[i] } else { steady.duty };
+            let start = if mode == 2 { run.phases[i] } else { steady.phases[i] };
+            let period = if mode == 2 { run.period } else { steady.period };
+            for part in [0.05 as f32,0.2,0.4] {
+                let t = period*(1+start+part*duty);
+                var posed = gait::Report {};
+                if mode == 2 { posed = gait::run(actor,ids,shape,t,run); }
+                else { posed = gait::pose(actor,ids,shape,t,steady); }
+                assert(posed.message == "" && !posed.limited && posed.feet[i].planted);
+                let limb = ids.legs[i];
+                let bone = actor.joints[limb.foot].world.translation-actor.joints[limb.ankle].world.translation;
+                let slope = trig::atan2(bone.z,-bone.y);
+                assert(slope > (if mode == 2 { 0.85 } else { 0.66 }) && slope < 1.25);
+            }
+        }
+    }
+}
+
 fn main() {
+    sunk_wrist();
     crouch();
     for left in [false,true] {
         horse_swing(left);

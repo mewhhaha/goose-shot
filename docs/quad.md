@@ -129,7 +129,8 @@ the shape between 0 and 1. Zero holds the carpus or hock straight.
 A positive ratio bends it in the opposite direction to the elbow or
 stifle. All angles use radians measured from straight. Set `min_flex`
 and `max_flex` in [0, π), and `min_ankle` and `max_ankle` in (−π, π).
-A new `quad::Leg` sets `min_ankle` to zero, permitting flexion only.
+A new `quad::Leg` sets `min_ankle` to zero, permitting flexion only. `quad::dog()`
+lets its front wrists sink by 1.15 radians so the paws can slope forward.
 
 For one pose, `quad::plant_coupled(actor,ids,shape,i,goal,q,ratio)` takes
 a foot orientation `q` and a temporary ratio from −1 to 2. A ratio of 1.5

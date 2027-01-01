@@ -370,6 +370,11 @@ fn run(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, time: f32, r: Run)
     }
     sprint_body(work,ids,shape,r,report);
     for &foot,i in report.feet {
+        // The hock already swings through like the real one at this speed.
+        if digitigrade(shape) && i < 2 {
+            let root = work.joints[ids.legs[i].root].world.translation;
+            foot.coupling = settle_paw(shape,i,foot,r.duty[i],foot.target-root,RUN_SLOPE);
+        }
         let leg = swing_leg(shape,i,foot);
         let pin = quad::plant_coupled(work,ids,shape,i,foot.target,foot.rotation,leg.ratio);
         if pin.message != "" { return Report { pin.message }; }

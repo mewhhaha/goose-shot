@@ -89,6 +89,51 @@ fn swing_leg(shape: quad::Shape, i: i64, foot: Foot) -> quad::Leg {
     folded(hock,foot.cushion,1.10)
 }
 
+// A planted dog rests on its toes with the wrist or hock sunk behind them.
+// Slope of that last bone from vertical, radians, towards the toes. Six
+// values from landing to release, after the measured dogs in canine.goose.
+// The wrist stops near 49 degrees where a walking or trotting leg is straight.
+const WALK_SLOPE: f32[6][2] = [[0.86,1.03,1.00,0.82,0.52,0.15],[0.66,0.60,0.44,0.24,0.02,-0.22]];
+const TROT_SLOPE: f32[6][2] = [[0.84,1.02,1.02,0.84,0.50,0.10],[0.64,0.60,0.48,0.28,0.06,-0.18]];
+const RUN_SLOPE: f32[6] = [1.10,1.18,1.06,0.84,0.50,0.06]; // forelegs
+
+fn sloped(t: const f32[6]&, p: f32) -> f32 {
+    let x = 5*clamp(p,0,1);
+    let i = min(floor(x) as i64,4);
+    let u = x-i;
+    let a = t[max(i-1,0)];
+    let d = t[min(i+2,5)];
+    lerp(t[i],t[i+1],u*u*(3-2*u))+0.5*u*(1-u)*((1-u)*(t[i+1]-a)-u*(d-t[i]))
+}
+
+// Ankle ratio that gives the last bone this slope. `goal` is the foot
+// joint seen from the shoulder or hip, upright over the ground.
+fn slope_coupling(leg: const quad::Leg&, fore: bool, goal: float3, slope: f32) -> f32 {
+    let down = sqrt(goal.x*goal.x+goal.y*goal.y)-leg.distal*trig::cos(slope);
+    let ahead = goal.z-leg.distal*trig::sin(slope);
+    let far = clamp(sqrt(down*down+ahead*ahead),1.02*abs(leg.upper-leg.lower),0.998*(leg.upper+leg.lower));
+    let flex = trig::acos((far*far-leg.upper*leg.upper-leg.lower*leg.lower)/(2*leg.upper*leg.lower));
+    // The forearm points ahead of the line to the wrist, the shank behind.
+    let off = trig::asin(clamp(leg.upper*trig::sin(flex)/far,-1,1));
+    let line = trig::atan2(ahead,down);
+    let ankle = if fore { line+off-slope } else { slope-line+off };
+    fit_coupling(leg,ankle/max(flex,leg.min_flex))
+}
+
+// Hold that slope while the paw carries weight. Take it up at the end of
+// the swing and hand back to the usual coupling as the paw rolls off.
+fn settle_paw(shape: quad::Shape, i: i64, foot: Foot, duty: f32, goal: float3, slope: const f32[6]&) -> f32 {
+    let leg = if i < 2 { shape.fore } else { shape.hind };
+    let p = foot.phase/duty;
+    let u = (foot.phase-duty)/(1-duty);
+    let hold = max(1-curve((p-0.40)/0.95),curve((u-0.55)/0.45));
+    if hold <= 0 { return foot.coupling; }
+    let usual = swing_leg(shape,i,foot).ratio;
+    lerp(usual,slope_coupling(leg,i < 2,goal,sloped(slope,if u < 0.5 { p } else { 0 })),hold as f32)
+}
+
+fn digitigrade(shape: const quad::Shape&) -> bool { !shape.hoof && !quad::feline(shape) }
+
 // Horizontal travel along +Z from the floor origin and actual IK errors.
 struct Report {
     message: const u8[:] = "",
@@ -126,6 +171,9 @@ fn walk(shape: quad::Shape) -> Motion { preset(shape,false) }
 
 // Two diagonal pairs with a brief flight between supports.
 fn trot(shape: quad::Shape) -> Motion { preset(shape,true) }
+
+// Long steps in quick time load the paws like a trot.
+fn table_of(m: Motion) -> f32[6][2] { if m.duty < 0.5 { TROT_SLOPE } else { WALK_SLOPE } }
 
 struct Clock {
     a: Motion,
@@ -339,7 +387,16 @@ fn solve(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, time: f32,
     }
     torso(work,ids,shape,c,result,terrain);
     for &foot,i in result.feet {
-        let pin = quad::plant(work,ids,shape,i,foot.target,foot.rotation);
+        if digitigrade(shape) {
+            let root = work.joints[ids.legs[i].root].world.translation;
+            let pair = if i < 2 { 0 } else { 1 };
+            var slope: f32[6] = [0;6];
+            for &x,k in slope { x = lerp(table_of(a)[pair][k],table_of(b)[pair][k],mix as f32); }
+            let duty = lerp(a.duty,b.duty,mix as f32);
+            foot.coupling = settle_paw(shape,i,foot,duty,rotate(conjugate(terrain),foot.target-root),slope);
+        }
+        let pin = quad::plant_coupled(work,ids,shape,i,foot.target,foot.rotation,
+            if foot.coupling == AUTO_COUPLING { (if i < 2 { shape.fore } else { shape.hind }).ratio } else { foot.coupling });
         if pin.message != "" { return Report { pin.message }; }
         foot.residual = pin.residual;
         foot.limited = pin.limited;

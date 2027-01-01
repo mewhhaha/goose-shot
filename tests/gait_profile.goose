@@ -31,7 +31,9 @@ fn same_profile(base: quad::Shape, fitted: quad::Shape, density: f32) {
                 assert(actual.target == foot.target && actual.rotation == foot.rotation);
                 let ratio = gait::swing_leg(base,i,foot).ratio;
                 let leg = gait::swing_leg(fitted,i,actual);
-                assert(leg.ratio == ratio && gait::hinges_match(b,ids.legs[i],leg,i < 2));
+                // A loaded paw keeps its slope, so its ratio follows the links.
+                assert(foot.coupling != gait::AUTO_COUPLING || leg.ratio == ratio);
+                assert(gait::hinges_match(b,ids.legs[i],leg,i < 2));
             }
         }
     }

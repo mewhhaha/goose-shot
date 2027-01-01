@@ -57,7 +57,7 @@ fn cat(height: f32 = 0.25) -> Shape {
 fn dog(height: f32 = 0.55) -> Shape {
     Shape {
         1.08*height,0.045*height,
-        scaled_leg(Leg { 1,0.17,0.37,0.44,0.225,0.075,0.04,0.26 },height),
+        scaled_leg(Leg { 1,0.17,0.37,0.44,0.225,0.075,0.04,0.26,0.08,2.45,-1.15 },height),
         scaled_leg(Leg { 0.98,0.17,0.395,0.435,0.275,0.075,-0.04,0.80 },height),
         v(0,0.09,0.11)*height,v(0,0.21,0.19)*height,
         [v(0,0.05,-0.13)*height,v(0,-0.05,-0.24)*height,

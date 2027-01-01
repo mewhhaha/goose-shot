@@ -229,7 +229,9 @@ keep the controller and replace the surface and head attachments.
 Look at the feet up close before accepting a body. Four toes with
 grooves between them read as a paw. A smooth block on a tall ankle reads
 as a hoof, even when every joint is right. So do toes that stay square to
-the leg in the air, and a white sock on a thin shaft. The grooves are narrower than
+the leg in the air, a white sock on a thin shaft, and a wrist that stands
+straight above a loaded forefoot. [Slope the foot forward](gait.md#check-the-contacts)
+so the heel stays up and the toes lie flat. The grooves are narrower than
 a cell of the sculpting grid, so `carve_paws` starts from a closed mitten,
 adds detail below the ankle and settles it on the separate toes. The
 shapes follow photographs of [a standing cat](https://www.flickr.com/photos/60858939@N00/540004427),
