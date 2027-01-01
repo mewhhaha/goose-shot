@@ -42,16 +42,31 @@ const TOES: f32 = 0.85;
 // longer legs swing slower.
 fn pace(shape: const quad::Shape&, seconds: f32) -> f32 { seconds*sqrt(shape.fore.height/0.57) }
 
+// The foreleg markers run from the wrist to the toe tip, but the joint of
+// a rig sits at the ball with the toes flat ahead of it. Take the toes off
+// while they lie on the ground, so the leg comes down to the paw first.
+// They measure about half of the bone above them.
+fn to_ball(var t: f32[20][3], duty: f32) -> f32[20][3] {
+    for &angle,i in t[2] {
+        let phase: f32 = i/20.0;
+        let flat = max(1-gait::hoof_ease((phase/duty-0.12)/0.45),gait::hoof_ease((phase-0.80)/0.15));
+        angle -= flat*trig::asin(0.50*trig::cos(angle*PI/180))*180/PI;
+    }
+    t
+}
+
 // Each hind paw lands 14% of a stride before the forepaw on its side.
 fn walk(shape: const quad::Shape&) -> feline::Walk {
-    var b = feline::traced(WALK_FORE,WALK_HIND,float2 { 0.594,0.576 },0.7);
+    let fore = to_ball(WALK_FORE,0.594);
+    var b = feline::traced(fore,WALK_HIND,float2 { 0.594,0.576 },0.7);
     b.curl = TOES;
     b.roll.y = -0.15;
     feline::paced(shape,b,pace(shape,0.69),[0.14,0.64,0,0.5],float2 { 0.70,0.70 },0.30)
 }
 
 fn trot(shape: const quad::Shape&) -> feline::Walk {
-    var b = feline::traced(TROT_FORE,TROT_HIND,float2 { 0.455,0.425 },0.7);
+    let fore = to_ball(TROT_FORE,0.455);
+    var b = feline::traced(fore,TROT_HIND,float2 { 0.455,0.425 },0.7);
     b.curl = TOES;
     b.roll.y = -0.15;
     feline::paced(shape,b,pace(shape,0.50),[0.45,0.95,0,0.5],float2 { 0.55,0.55 },0)
@@ -59,7 +74,8 @@ fn trot(shape: const quad::Shape&) -> feline::Walk {
 
 // A rotary gallop: left hind, right hind, right fore, left fore.
 fn gallop(shape: const quad::Shape&) -> feline::Walk {
-    var b = feline::traced(RUN_FORE,RUN_HIND,float2 { 0.243,0.253 },0.7);
+    let fore = to_ball(RUN_FORE,0.243);
+    var b = feline::traced(fore,RUN_HIND,float2 { 0.243,0.253 },0.7);
     let h = shape.fore.height;
     b.curl = TOES;
     b.roll = float2 { 0.25,0.25 };

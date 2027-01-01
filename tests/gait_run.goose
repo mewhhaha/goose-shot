@@ -406,7 +406,7 @@ fn crouch() {
 }
 
 // A dog's weight sinks onto its toes: the wrist stays well behind the paw
-// until the leg passes over it, as in the dogs measured for canine.goose.
+// until the leg passes over it, as in the photos of Muybridge's plate 707.
 fn sunk_wrist() {
     let shape = quad::dog();
     var actor = rig::Skeleton {};
@@ -428,7 +428,14 @@ fn sunk_wrist() {
                 let limb = ids.legs[i];
                 let bone = actor.joints[limb.foot].world.translation-actor.joints[limb.ankle].world.translation;
                 let slope = trig::atan2(bone.z,-bone.y);
-                assert(slope > (if mode == 2 { 0.85 } else { 0.66 }) && slope < 1.25);
+                assert(slope > 0.66 && slope < 1);
+                // The leg runs down to the ground before the wrist gives, and
+                // the joint is low enough for the toes to lie ahead of it.
+                if mode == 2 && part < 0.1 {
+                    let arm = actor.joints[limb.ankle].world.translation-actor.joints[limb.bend].world.translation;
+                    assert(slope-trig::atan2(arm.z,-arm.y) < 0.20);
+                }
+                assert(shape.fore.sole < 0.05*shape.fore.height);
             }
         }
     }

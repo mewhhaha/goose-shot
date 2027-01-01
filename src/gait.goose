@@ -91,11 +91,12 @@ fn swing_leg(shape: quad::Shape, i: i64, foot: Foot) -> quad::Leg {
 
 // A planted dog rests on its toes with the wrist or hock sunk behind them.
 // Slope of that last bone from vertical, radians, towards the toes. Six
-// values from landing to release, after the measured dogs in canine.goose.
-// The wrist stops near 49 degrees where a walking or trotting leg is straight.
-const WALK_SLOPE: f32[6][2] = [[0.86,1.03,1.00,0.82,0.52,0.15],[0.66,0.60,0.44,0.24,0.02,-0.22]];
-const TROT_SLOPE: f32[6][2] = [[0.84,1.02,1.02,0.84,0.50,0.10],[0.64,0.60,0.48,0.28,0.06,-0.18]];
-const RUN_SLOPE: f32[6] = [1.10,1.18,1.06,0.84,0.50,0.06]; // forelegs
+// values from landing to release. A foreleg lands in one line with the
+// forearm and the wrist sinks under load, as in Muybridge's plate 707. The
+// foreleg angles in canine.goose run to the toe tip, so they lie flatter.
+const WALK_SLOPE: f32[6][2] = [[0.72,0.84,0.82,0.68,0.43,0.12],[0.66,0.60,0.44,0.24,0.02,-0.22]];
+const TROT_SLOPE: f32[6][2] = [[0.74,0.86,0.86,0.72,0.45,0.10],[0.64,0.60,0.48,0.28,0.06,-0.18]];
+const RUN_SLOPE: f32[6] = [0.82,0.88,0.86,0.70,0.40,0.00]; // forelegs
 
 fn sloped(t: const f32[6]&, p: f32) -> f32 {
     let x = 5*clamp(p,0,1);

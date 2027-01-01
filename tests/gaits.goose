@@ -59,6 +59,29 @@ fn check(shape: const quad::Shape&, w: feline::Walk, name: const u8[:], range: f
     }
 }
 
+// The markers of the measured dogs reach the toe tip. Without taking the
+// toes off, the lower foreleg lies too flat and the paw hangs from its end.
+fn lands(shape: const quad::Shape&, w: feline::Walk, most: f32) {
+    var actor = rig::Skeleton {};
+    let ids,err = quad::build(actor,shape);
+    say(err);
+    var t = feline::Take {};
+    say(feline::stroll(t,actor,shape,w));
+    var seen = 0;
+    for k in 1..t.frames {
+        say(feline::play(actor,t,k/t.rate));
+        for i in 2 {
+            if !t.down[k][i] || t.down[k-1][i] { continue; }
+            let leg = ids.legs[i];
+            let bone = actor.joints[leg.foot].world.translation-actor.joints[leg.ankle].world.translation;
+            let slope = trig::atan2(bone.z,-bone.y);
+            assert(slope > 0.4 && slope < most);
+            seen += 1;
+        }
+    }
+    assert(seen >= 2);
+}
+
 fn main() {
     for height in [0.35,0.57] {
         let dog = quad::dog(height as f32);
@@ -74,6 +97,9 @@ fn main() {
             assert(feline::bend_at(slack,fore,0.65).pitch > feline::bend_at(held,fore,0.65).pitch+0.5);
         }
         check(dog,canine::gallop(dog),"a galloping dog",float2 { 3.2*pace,8*pace });
+        lands(dog,canine::walk(dog),0.85);
+        lands(dog,canine::trot(dog),0.75);
+        lands(dog,canine::gallop(dog),1.05);
     }
     let horse = quad::horse();
     check(horse,equine::walk(horse),"a walking horse",float2 { 1.0,2.2 });

@@ -49,6 +49,23 @@ fn dog_paw(p: float3, web: f32) -> f32 {
     d
 }
 
+// The front leg runs straight down to its pad. The joint sits just above
+// the ground there and only the toes turn forward, flat on the path.
+fn dog_forepaw(p: float3, web: f32) -> f32 {
+    let ball = oval(p-v(0,-0.014,0.017),v(0.045,0.028,0.041));
+    var d = add(ball,link(p,v(0,0.010,0),v(0,-0.008,0.066),0.041,0.031),0.024);
+    if web > 0 { return add(d,oval(p-v(0,-0.012,0.084),v(0.068,0.030,0.108)),web); }
+    for tip in dog_toes {
+        let base = v(tip.x*0.55,-0.008,tip.z*0.26);
+        let knuckle = v(tip.x*0.98,-0.008,tip.z*0.68);
+        let end = v(tip.x*1.07,-0.022,tip.z+0.006);
+        let toe = add(link(p,base,knuckle,0.025,0.0235),link(p,knuckle,end,0.0235,0.0200),0.006);
+        let nail = link(p,end+v(0,0.005,0.012),end+v(tip.x*0.06,-0.009,0.040),0.0085,0.0036);
+        d = add(d,add(toe,nail,0.002),0.004);
+    }
+    d
+}
+
 // Join two muscles with a shallow groove between them.
 fn dog_seam(a: f32, b: f32) -> f32 { add(a,b,0.010) }
 
@@ -110,9 +127,12 @@ fn dog_leg(p: float3, a: const Pattern&, front: bool, web: f32) -> f32 {
     }
     let spur = if front { 0.012 } else { 0.040 };
     let heel = oval(p-ankle+v(0,-0.006,spur*0.5),v(0.047,0.058,0.046+0.50*spur));
-    let joint = add(heel,link(p,ankle,foot,if front { 0.044 } else { 0.041 },0.040),0.030);
+    let joint = add(heel,link(p,ankle,foot,if front { 0.044 } else { 0.041 },if front { 0.041 } else { 0.040 }),0.030);
     d = add(d,joint,0.034);
-    if p.y < 0.26 { d = add(d,dog_paw(p-foot,web),0.020); }
+    if p.y < 0.26 {
+        let paw = if front { dog_forepaw(p-foot,web) } else { dog_paw(p-foot,web) };
+        d = add(d,paw,0.020);
+    }
     d
 }
 
@@ -180,9 +200,10 @@ fn dog_coat(pos: float3, a: const Pattern&) -> float3 {
     if p.y < 0.1 {
         let foot = a.ids.legs[if p.z > 0 { 0 } else { 2 }].foot;
         let toe = p-a.point[foot];
+        let rise: f32 = if p.z > 0 { 0.030 } else { 0 };
         var claw: f32 = 0;
         for tip in dog_toes {
-            let nail = link(toe,v(tip.x*1.07,-0.048,tip.z+0.025),v(tip.x*1.13,-0.065,tip.z+0.048),0.0095,0.0065);
+            let nail = link(toe,v(tip.x*1.07,rise-0.048,tip.z+0.025),v(tip.x*1.13,rise-0.065,tip.z+0.048),0.0095,0.0065);
             claw = max(claw,1-fade(nail,0,0.003));
         }
         let split = 1-fade(min(abs(toe.x),abs(abs(toe.x)-0.036)),0.001,0.007);

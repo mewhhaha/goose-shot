@@ -56,7 +56,7 @@ def feedback(frame, row, params, parents):
     travel, speed, cycle, angle, mass, capacity, impulse, limited = row["effort"]
     animal = params["animal"]
     height = (0.55, 0.25, 1.4)[animal]
-    sole = height * (0.075, 0.08, 0.085)[animal]
+    sole = [height * s for s in ((0.042, 0.075), (0.08, 0.08), (0.085, 0.085))[animal]]
     expected_mass = (120, 200, 160)[animal] * height**3
     assert math.isclose(mass, expected_mass, rel_tol=1e-6)
     torque = 0.16 * mass * 9.81 * height * params["strength"] * (1 + 0.35 * params["brace"])
@@ -76,7 +76,7 @@ def feedback(frame, row, params, parents):
         toe = 0.0
         if animal == 2 and params["gait"] == 3:
             toe = height * (0.05730 if leg < 2 else 0.05168)
-        point = (0, -sole, toe)
+        point = (0, -sole[leg // 2], toe)
         joint = 12 + leg * 4
         while joint is not None:
             local = row["bones"][joint]
