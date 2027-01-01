@@ -92,8 +92,8 @@
         "key": 7,
         "field": "span",
         "source_h": 2.96,
-        "skin_h": 2.9651,
-        "delta_h": 0.0051
+        "skin_h": 2.9739,
+        "delta_h": 0.0139
       },
       {
         "source_frame": 176,
@@ -116,16 +116,16 @@
         "key": 16,
         "field": "crossover",
         "source_h": 1.12,
-        "skin_h": 1.027,
-        "delta_h": -0.093
+        "skin_h": 1.0456,
+        "delta_h": -0.0744
       },
       {
         "source_frame": 214,
         "key": 17,
         "field": "crossover",
         "source_h": 0.82,
-        "skin_h": 0.7736,
-        "delta_h": -0.0464
+        "skin_h": 0.788,
+        "delta_h": -0.032
       },
       {
         "source_frame": 209,
