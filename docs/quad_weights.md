@@ -18,7 +18,9 @@ For a coat like [Footfall](footfall.md), use
 `weights::quadruped(data,actor,ids,shape,mesh,true)`. Keep this same
 binding for every pose, including when walking. The `long_stride`
 profile spreads rotation farther along the leg, supports the inner
-crease from the torso and softens the transition into the neck. It
+crease from the torso and softens the transition into the neck. Skin more than a quarter of
+shoulder height behind the base of the neck stays with the chest, so a
+lowered head can't lift the withers. It
 runs 16 smoothing passes. With explicit settings, pass the switch
 after the blend width and pass count, for example
 `weights::quadruped(data,actor,ids,shape,mesh,limits,[],[],0.35,16,true)`.

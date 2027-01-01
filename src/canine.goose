@@ -69,7 +69,7 @@ fn gallop(shape: const quad::Shape&) -> feline::Walk {
     b.shoulders = feline::even(RUN_SHOULDERS[..]);
     b.rise = [float2 { h,h };2];
     var w = feline::paced(shape,b,pace(shape,0.385),[0.61,0.44,0,0.17],float2 { 0.45,0.50 },0);
-    // The tail streams out behind and its tip turns up.
-    for &x,i in w.tail { x += 0.8*((if i == 3 { 0.12 } else if i == 2 { 0.04 } else { -0.05 })-x); }
+    // The tail streams out behind in one line.
+    for &x,i in w.tail { x += 0.8*((if i == 3 { -0.16 } else if i == 2 { 0.04 } else { -0.05 })-x); }
     w
 }

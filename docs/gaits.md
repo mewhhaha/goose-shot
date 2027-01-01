@@ -76,6 +76,9 @@ dog that had no part in the tables, in only seven photos.
   plausible speed.
 - A dog's paw has no marker between wrist and toe tip. We work out that
   bone from both.
+- The neck stays near the angle it has when the animal stands, a little lower
+  at a run. It gives up to 11 degrees either way to steady the head. The head
+  rises and falls with the rest of the shoulders' motion.
 - Tails, heads and the sway of the trunk are ours. So are the muscles, and
   the way a dog's toes hang slack while its paw is in the air.
 

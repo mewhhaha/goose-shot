@@ -55,7 +55,7 @@ Z is less than the rearmost coat Z plus 1.7% of the bind shoulder height
 (0.55 m). Average the skinned Y coordinates of those 23 vertices and
 subtract the Y of `TailBase`. For each key take the median over 13 complete
 strides. Divide by the median height of the withers during forepaw
-support (0.555312 m).
+support (0.551898 m).
 
 The dog turns away from the camera, its apparent size changes and fur
 partly hides the root. Allow roughly ±0.08–0.15 H for reading these

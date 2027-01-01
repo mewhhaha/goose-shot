@@ -244,11 +244,25 @@ fn place_paws(s: Stance&, actor: const rig::Skeleton&, shape: const quad::Shape&
     }
 }
 
-// Rise of the neck that holds the head at a height, however the chest moves.
-fn hold(actor: rig::Skeleton&, shape: const quad::Shape&, t: Trunk&, height: f32) {
+// Steady the head at the height it has with the shoulders at `mean` and the
+// neck at its usual rise. The neck gives up to NOD either way for that. The
+// rest of the shoulders' motion carries on into the head.
+const NOD: f32 = 0.20;
+
+fn hold(actor: rig::Skeleton&, shape: const quad::Shape&, t: Trunk&, mean: f32, rise: f32, bob: f32 = 0) {
     carry(actor,shape,t);
     let from = actor.joints[quad::Ids {}.neck].world.translation;
-    t.neck = trig::asin((height-from.y)/length(shape.head));
+    let long = length(shape.head);
+    let goal = shape.origin.y+mean+shape.neck.y+long*trig::sin(rise)+bob;
+    let want = trig::asin(clamp((goal-from.y)/long,-1.0,1.0));
+    t.neck = rise+give(want-rise,NOD);
+}
+
+// Rise of the neck at a run. Cats stretch it out until the head is level
+// with the back. Dogs and horses lower it only a little.
+fn stretched(shape: const quad::Shape&, rise: f32) -> f32 {
+    if quad::feline(shape) { clamp(trig::atan2(shape.head.y,shape.head.z)-0.75,0.35,0.55) }
+    else { rise-(if shape.hoof { 0.35 } else { 0.18 }) }
 }
 
 // The step within one cycle where the bones turn most evenly. A loop that
@@ -347,10 +361,10 @@ fn step_at(s: Stance&, actor: rig::Skeleton&, shape: const quad::Shape&, w: cons
     if w.bones.back {
         // The eyes stay on the goal while the shoulders pitch.
         s.trunk.gaze = 0.10+0.05*trig::sin(6.2831853*(cycle-0.06));
-        hold(actor,shape,s.trunk,shape.origin.y+withers(w)-0.035*h+shape.neck.y+(w.head-(if shape.hoof { 0.15 } else { 0.40 }))*length(shape.head));
+        hold(actor,shape,s.trunk,withers(w)-0.035*h,stretched(shape,trig::asin(w.head)));
     } else {
         s.trunk.gaze = 0.13+0.025*trig::sin(12.5663706*(cycle-0.12));
-        hold(actor,shape,s.trunk,shape.origin.y+h-w.sink.x+shape.neck.y+w.head*length(shape.head)+0.012*h*trig::sin(12.5663706*(cycle-0.05)));
+        hold(actor,shape,s.trunk,h-w.sink.x,trig::asin(w.head),0.012*h*trig::sin(12.5663706*(cycle-0.05)));
     }
     carry(actor,shape,s.trunk);
     place_paws(s,actor,shape,w,cycle,marks);

@@ -137,7 +137,12 @@ fn taper(dst: Field&, p: double3, j: const double3[:], shape: const quad::Shape&
     let throat = if !long_stride { 0.0 } else if shape.hoof { 0.18 } else { 0.085 };
     neck = max(neck,chin*ease_band(forward,-0.15-throat,-0.04+throat));
     head = max(head,chin*ease_band(forward,-0.11-throat,0.06+throat));
-    neck *= ease_band(x.z/shape.length,0.03,0.41);
+    if long_stride {
+        // Lowering the head turns the neck about its base. Skin behind that
+        // point would rise like the far end of a seesaw, so the withers
+        // stay with the chest.
+        neck *= ease_band((p.z-j[ids.neck].z)/height,-0.26,0.10);
+    } else { neck *= ease_band(x.z/shape.length,0.03,0.41); }
     dst.value[if x.z > 0 { ids.chest } else { ids.pelvis }] = trunk*(1-neck);
     dst.value[ids.spine] = (1-trunk)*(1-neck);
     dst.value[ids.neck] = neck*(1-head);

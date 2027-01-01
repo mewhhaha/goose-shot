@@ -88,6 +88,21 @@ fn sample(shape: quad::Shape) {
     assert(data.weights == posed.weights && data.reports == posed.reports);
 }
 
+// A lowered neck must not lever up the skin behind its base.
+fn withers(shape: quad::Shape) {
+    var actor = rig::Skeleton {};
+    let ids,err = quad::build(actor,shape);
+    assert(err == "");
+    let h = shape.fore.height;
+    let base = actor.joints[ids.neck].world.translation;
+    var mesh = Mesh {};
+    mesh.positions.append([base+v(0.02,0.15,-0.30)*h,base+v(0.15,0.05,-0.27)*h,lerp(base,actor.joints[ids.head].world.translation,0.6)]);
+    var data = weights::Binding {};
+    assert(weights::quadruped(data,actor,ids,shape,mesh,true) == "");
+    for w in data.weights[..2] { assert(share(w,ids.neck)+share(w,ids.head) < 0.01); }
+    assert(share(data.weights[2],ids.neck)+share(data.weights[2],ids.head) > 0.5);
+}
+
 fn floor_profile() {
     var actor = rig::Skeleton {};
     let shape = quad::dog(1);
@@ -292,6 +307,7 @@ fn export_bib() {
 }
 
 fn main() {
+    for shape in [quad::dog(),quad::cat(),quad::horse()] { withers(shape); }
     var custom = quad::dog(1.7);
     custom.origin = v(-2.2,0.87,3.8);
     custom.length *= 1.4;

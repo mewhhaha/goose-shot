@@ -22,8 +22,12 @@ fn check(shape: const quad::Shape&, w: feline::Walk, name: const u8[:], range: f
     var held: i64[4] = [0;4];
     var least: f32 = 180;
     var most: f32 = 0;
+    let carried = trig::atan2(shape.head.y,shape.head.z);
     for k in t.frames {
         say(feline::play(actor,t,k/t.rate));
+        // The neck stays up as in the photos, however the shoulders heave.
+        let neck = actor.joints[ids.head].world.translation-actor.joints[ids.neck].world.translation;
+        assert(abs(trig::atan2(neck.y,neck.z)-carried) < 0.65);
         for i in 4 {
             let at = actor.joints[quad::Ids {}.legs[i].foot].world.translation;
             if t.down[k][i] && before[i] { assert(distance(at,mark[i]) < 0.002*h); }
