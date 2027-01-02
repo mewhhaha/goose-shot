@@ -218,6 +218,8 @@ struct SceneNode {
     camera: i64 = -1,
     light: i64 = -1,
     source_tangent: i32 = -1,
+    // Number of synthetic identity children for an imported glTF mesh.
+    primitive_count: i32 = 0,
 }
 
 root struct Scene {

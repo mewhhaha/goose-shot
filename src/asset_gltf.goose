@@ -115,14 +115,22 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
 
     var nodes: json::Node?[>..] = [];
     var graph = false;
+    var grouped = false;
+    var matrix = false;
     var node = array_first(node_list);
     while node {
         if !object(node) { return "invalid glTF node"; }
+        let id = integer(json::member(node,"mesh"));
+        if id >= 0 && id < plan.meshes.len && plan.meshes[id].end-plan.meshes[id].start > 1 { grouped = true; }
+        if json::member(node,"matrix") { matrix = true; }
         if json::member(node,"camera") || punctual_extension(node) || json::member(node,"name") || json::member(node,"extras") ||
            json::member(node,"children") || !json::member(node,"mesh") { graph = true; }
         nodes.push(node);
         node .= node.next;
     }
+    // Keep anonymous TRS groups too. Preserve the existing flat path for
+    // anonymous matrices, which can include non-decomposable shear.
+    graph = graph || (grouped && !matrix);
     var poses: NodePose[>..] = [];
     if sample.clip >= 0 {
         let problem = sample_clip(s, root, sample, nodes, views, accessors, poses, plan.meshes, plan.weights);
@@ -244,6 +252,7 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
             // at identity, otherwise keep them as separate untransformed
             // roots to avoid applying the mesh pose twice.
             if owner >= 0 && (skin_id < 0 || world == float4x4_identity) {
+                if primitives.len > 1 { s.nodes[owner].primitive_count = primitives.len as i32; }
                 for part,j in primitives {
                     let child = if primitives.len == 1 { owner }
                                 else { add_node(s,owner,Transform {}) };
