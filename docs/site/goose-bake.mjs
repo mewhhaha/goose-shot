@@ -129,7 +129,10 @@ export function rasterCrossings({positions: p, indices}, width, height, visit, {
       precise = exactCrossing(face,sampleOffset)
       area = precise.area
     }
-    if (!area || Math.abs(area) < minArea) continue
+    // A nonzero projected determinant can be smaller than the least
+    // representable double. Its direction is still known exactly.
+    const sign = Math.sign(area) || precise?.sign
+    if (!sign || Math.abs(area) < minArea) continue
     const x0 = Math.max(0, firstSample(Math.min(ax,bx,cx),sampleOffset))
     const y0 = Math.max(0, firstSample(Math.min(ay,by,cy),sampleOffset))
     const x1 = Math.min(width-1, lastSample(Math.max(ax,bx,cx),sampleOffset))
@@ -138,7 +141,6 @@ export function rasterCrossings({positions: p, indices}, width, height, visit, {
     cost += (x1-x0+1)*(y1-y0+1)
     if (cost > budget || !Number.isSafeInteger(cost)) throw RangeError('Crossing raster budget exceeded')
 
-    const sign = Math.sign(area)
     const ab = owns(bx-ax,by-ay,sign), bc = owns(cx-bx,cy-by,sign), ca = owns(ax-cx,ay-cy,sign)
     const flat = az === bz && az === cz
     const tie = tol/Math.abs(area)*Math.max(Math.abs(az),Math.abs(bz),Math.abs(cz))
@@ -162,7 +164,8 @@ export function rasterCrossings({positions: p, indices}, width, height, visit, {
         if (fixed) {
           if ((!u && !bc) || (!v && !ca) || (!w && !ab)) continue
         } else if (thin || Math.abs(u)<=tol || Math.abs(v)<=tol || Math.abs(w)<=tol ||
-            !Number.isFinite(z) || (!flat && Math.abs(z-(Math.floor(z)+.5)) <= tie)) {
+            !Number.isFinite(z) || (!flat && (Math.abs(z*area)<1e-280 ||
+              Math.abs(z-(Math.floor(z)+.5)) <= tie))) {
           precise ??= exactCrossing(face,sampleOffset)
           z = precise.sample(x,y,ab,bc,ca)
           if (z === undefined) continue
@@ -225,5 +228,5 @@ function exactCrossing(face,offset) {
         (w ? (w>0)!==(det>0) : !ab)) return
     return number(az*u+bz*v+cz*w,det,unit)
   }
-  return {area,sample}
+  return {area,sign:det>0n ? 1 : det<0n ? -1 : 0,sample}
 }

@@ -87,6 +87,16 @@ for (const [b,c,expected] of [[tiny,2*tiny,2*tiny],[tiny,0,0],[1e308,-1e308,0]])
   assert.deepEqual(values,Array(6).fill(expected))
 }
 
+// A depth product or the projected determinant itself can underflow.
+for (const [positions,sampleOffset,expected] of [
+  [[0,0,tiny, .75,0,tiny, 0,.75,2*tiny],.25,tiny],
+  [[-1e-170,-1e-170,3, 1e-170,-1e-170,3, 0,1e-170,6],0,4.5]
+]) {
+  const values = []
+  rasterCrossings({positions,indices:orders.flat()},1,1,(x,y,z)=>values.push(z),{sampleOffset})
+  assert.deepEqual(values,Array(6).fill(expected))
+}
+
 // A sloped plane, a coincident reversed surface and a separate second
 // layer. The callback preserves input face order even for identical hits.
 const vertices = [-4,-4,-1, 4,-4,7, 4,4,23, -4,4,15]
