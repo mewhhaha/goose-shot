@@ -68,6 +68,18 @@ const repeated = uvCharts([0,1,2,2,1,3],4).chart()
 repeated(0,[0,0, 1,0, 1,1])
 assert.throws(() => repeated(1,[0,0, 1,0, 0,1]), /different UVs/)
 
+// An invalid last corner must not commit the first two, even to callbacks.
+const edits = uvCharts([0,1,2], 3), visited = []
+const submit = edits.chart((old,id) => visited.push([old,id]))
+assert.throws(() => submit(0,[0,0,9,9,Infinity,1]), /corner/)
+assert.deepEqual(visited, [])
+submit(0,[0,0,1,0,1,1])
+assert.deepEqual(visited, [[0,0],[1,1],[2,2]])
+assert.deepEqual([...edits.finish().uv], [0,0,1,0,1,1])
+const repeatedCorner = uvCharts([0,1,0],2).chart()
+assert.throws(() => repeatedCorner(0,[0,0,1,0,1,1]), /different UVs/)
+repeatedCorner(0,[0,0,1,0,1,1],4)
+
 function payload(bytes) {
   const n = new DataView(bytes.buffer,bytes.byteOffset).getUint32(12,true)
   const doc = JSON.parse(new TextDecoder().decode(bytes.subarray(20,n+20)))

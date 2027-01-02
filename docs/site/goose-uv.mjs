@@ -10,31 +10,45 @@ export function uvCharts(indices, vertices, width = 1, height = width) {
   let pending = seen.length
 
   function chart(visit) {
-    const ids = new Map()
+    const ids = new Map(), keys = [], coords = []
     return function face(triangle, xy, wrap = 0) {
       if (!Number.isInteger(triangle) || triangle < 0 || triangle >= seen.length || seen[triangle] ||
           xy.length !== 6 || !Number.isInteger(wrap) || wrap < 0 || wrap > 7)
         throw Error('Invalid or repeated UV triangle')
+      // Validate the entire face before assigning IDs or visiting a vertex.
+      // An editor may correct a bad corner and resubmit this triangle.
       for (let j = 0; j < 3; j++) {
-        const at = triangle*3 + j, old = indices[at]
+        const old = indices[triangle*3 + j]
         const u = Math.fround(xy[j*2]/width), v = Math.fround(xy[j*2+1]/height)
         if (!Number.isInteger(old) || old < 0 || old >= vertices || !Number.isFinite(u) || !Number.isFinite(v))
           throw Error('Invalid UV corner')
         const key = (wrap & (1 << j)) ? -old - 1 : old
+        const id = ids.get(key)
+        if (id !== undefined && (uv[2*id] !== u || uv[2*id+1] !== v))
+          throw Error('Split different UVs into separate charts or wrap sides')
+        for (let k = 0; k < j; k++)
+          if (keys[k] === key && (coords[2*k] !== u || coords[2*k+1] !== v))
+            throw Error('Split different UVs into separate charts or wrap sides')
+        keys[j] = key
+        coords[2*j] = u
+        coords[2*j+1] = v
+      }
+      const start = source.length
+      for (let j = 0; j < 3; j++) {
+        const key = keys[j]
         let id = ids.get(key)
         if (id === undefined) {
           id = source.length
-          source.push(old)
+          source.push(indices[triangle*3+j])
           ids.set(key, id)
-          uv.push(u,v)
-          if (visit) visit(old, id)
-        } else if (uv[2*id] !== u || uv[2*id+1] !== v) {
-          throw Error('Split different UVs into separate charts or wrap sides')
+          uv.push(coords[2*j],coords[2*j+1])
         }
-        dst[at] = id
+        dst[triangle*3+j] = id
       }
       seen[triangle] = 1
       pending--
+      const end = source.length
+      if (visit) for (let i = start; i < end; i++) visit(source[i],i)
     }
   }
 
