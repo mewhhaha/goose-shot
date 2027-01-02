@@ -50,6 +50,9 @@ struct Pattern {
 }
 
 // glTF / WebGL codes. Scene-created images retain bilinear repeat.
+// An omitted filter leaves the choice to the reader. Our CPU renderer
+// samples it as linear, but a consumer may choose mipmapped filtering.
+let AUTO_FILTER: i32 = -1;
 struct TextureSampler {
     wrap_s: i32 = 10497, wrap_t: i32 = 10497,
     mag: i32 = 9729, minify: i32 = 9729,
@@ -63,8 +66,8 @@ fn valid_sampler(s: TextureSampler) -> bool {
     for mode in [s.wrap_s,s.wrap_t] {
         if mode != 10497 && mode != 33071 && mode != 33648 { return false; }
     }
-    (s.mag == 9728 || s.mag == 9729) &&
-    (s.minify == 9728 || s.minify == 9729 || (s.minify >= 9984 && s.minify <= 9987))
+    (s.mag == AUTO_FILTER || s.mag == 9728 || s.mag == 9729) &&
+    (s.minify == AUTO_FILTER || s.minify == 9728 || s.minify == 9729 || (s.minify >= 9984 && s.minify <= 9987))
 }
 
 enum Texture {

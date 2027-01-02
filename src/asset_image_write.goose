@@ -34,6 +34,13 @@ fn map_labels(s: const Scene&, id: i32) -> TextureLabels {
     TextureLabels {}
 }
 
+// A sampler may consist of any subset of the fields, including just
+// a name or extras. Call after the opening brace or a complete value.
+fn map_member(out: u8[>..]&, key: const u8[:]) {
+    if out[out.len-1] != '{' { out.push(','); }
+    format(out,"\"",key,"\":");
+}
+
 fn write_map_label(out: u8[>..]&, s: const Scene&, label: i32) -> bool {
     if label == -1 { return true; }
     if label < 0 || label >= s.map_labels.len { return false; }
@@ -45,7 +52,7 @@ fn write_map_label(out: u8[>..]&, s: const Scene&, label: i32) -> bool {
     if text.name_len >= 0 {
         let name = s.look_text[text.start..text.start+len];
         if !events::valid_text(name) { return false; }
-        out.append(",\"name\":");
+        map_member(out,"name");
         json::format_string(out,name);
     }
     if text.extras_len > 0 {
@@ -55,7 +62,7 @@ fn write_map_label(out: u8[>..]&, s: const Scene&, label: i32) -> bool {
         var r = json::reader(value);
         json::skip(r);
         if !json::finish(r) { return false; }
-        out.append(",\"extras\":");
+        map_member(out,"extras");
         out.append(value);
     }
     true
@@ -125,11 +132,14 @@ fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
                         ids.push(ImageUse { id,srgb });
                     }
                     let state = FileSampler { img.sampler,labels.sampler };
-                    let mode = modes.get(state);
-                    let sampler = if mode { mode } else { samplers.len as i32 };
-                    if !mode {
-                        modes.insert(state,sampler);
-                        samplers.push(state);
+                    var sampler: i32 = -1;
+                    if state.label != -1 || state.mode != IMPLICIT_SAMPLER {
+                        let mode = modes.get(state);
+                        sampler = if mode { mode } else { samplers.len as i32 };
+                        if !mode {
+                            modes.insert(state,sampler);
+                            samplers.push(state);
+                        }
                     }
                     let mapped = textures.len as i32;
                     if srgb { indices[id].color = mapped; } else { indices[id].data = mapped; }
@@ -167,20 +177,25 @@ fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
         if !write_map_label(out,s,map_labels(s,use.id).image) { return "invalid glTF image metadata"; }
         out.push('}');
     }
-    out.append("],\"samplers\":[");
+    out.push(']');
+    if samplers.len != 0 { out.append(",\"samplers\":["); }
     for state,i in samplers {
         let mode = state.mode;
         if i != 0 { out.push(','); }
-        format(out,"{\"magFilter\":",mode.mag,",\"minFilter\":",mode.minify);
-        if mode.wrap_s != 10497 { format(out,",\"wrapS\":",mode.wrap_s); }
-        if mode.wrap_t != 10497 { format(out,",\"wrapT\":",mode.wrap_t); }
+        out.push('{');
+        if mode.mag != AUTO_FILTER { map_member(out,"magFilter"); format(out,mode.mag); }
+        if mode.minify != AUTO_FILTER { map_member(out,"minFilter"); format(out,mode.minify); }
+        if mode.wrap_s != 10497 { map_member(out,"wrapS"); format(out,mode.wrap_s); }
+        if mode.wrap_t != 10497 { map_member(out,"wrapT"); format(out,mode.wrap_t); }
         if !write_map_label(out,s,state.label) { return "invalid glTF sampler metadata"; }
         out.push('}');
     }
-    out.append("],\"textures\":[");
+    if samplers.len != 0 { out.push(']'); }
+    out.append(",\"textures\":[");
     for tex,i in textures {
         if i != 0 { out.push(','); }
-        format(out,"{\"source\":",tex.source,",\"sampler\":",tex.sampler);
+        format(out,"{\"source\":",tex.source);
+        if tex.sampler >= 0 { format(out,",\"sampler\":",tex.sampler); }
         if !write_map_label(out,s,tex.label) { return "invalid glTF texture metadata"; }
         out.push('}');
     }
