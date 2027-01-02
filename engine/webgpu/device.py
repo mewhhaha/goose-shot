@@ -236,7 +236,7 @@ def _validate_settings(view, offset, sizes, maps_offset=None):
         raise ValueError("WebGPU settings counts exceed buffer sizes")
     if graph_base > 0 and maps_offset is not None:
         _validate_graphs(view, maps_offset, maps, mat_count, (tex_end - textures) // 4, graph_base)
-    features = (bool(projection), bool(graph_base), bool(optics_base), bool(finish_base))
+    features = (bool(projection), bool(graph_base), bool(optics_base), bool(finish_base), bool(p[15] & 0x80000000))
     return w, h, features
 
 
@@ -332,9 +332,9 @@ class Device:
         self.info = dict(info)
 
     def _pipeline(self, features):
-        # The four validated table offsets bound the cache to 16 variants.
+        # Four validated table offsets and one packing bit bound the cache to 32 variants.
         if features not in self._pipelines:
-            names = ("projections", "graphs", "optics", "finishing")
+            names = ("projections", "graphs", "optics", "finishing", "paletteImages")
             compute = {"module": self._shader, "entry_point": "main",
                        "constants": dict(zip(names, map(float, features)))}
             pipeline = self.device.create_compute_pipeline(layout=self._layout, compute=compute)

@@ -205,6 +205,7 @@ export function parsePacket(data) {
     constants: {
       projections: Number(projection > 0), graphs: Number(graphBase > 0),
       optics: Number(opticsBase > 0), finishing: Number(finishBase > 0),
+      paletteImages: word(15) >>> 31,
     },
     uploadBytes: total - HEADER_BYTES,
     outputBytes: width * height * LIMITS.outputStride,
@@ -472,7 +473,7 @@ export async function openPreview(options) {
       }
 
       // Upload all caller-owned bytes before the first await. Reuse up to
-      // sixteen pipelines, keyed only by the presence of validated tables.
+      // 32 pipelines, keyed by four table offsets and one packing bit.
       const key = Object.values(pkt.constants).join('')
       let pipeline = g.pipelines.get(key)
       let pipelineMs = 0
@@ -547,12 +548,15 @@ export async function openPreview(options) {
     }
   }
 
-  function draw(data) {
+  function submit(data, owned) {
     if (closed) return Promise.reject(new Error('WebGPU preview: device is closed'))
     let pkt
     try { pkt = parsePacket(data) } catch (err) { return Promise.reject(err) }
     const queued = active > 0
-    if (queued) pkt = { ...pkt, bytes: pkt.bytes.slice() }
+    // Only an immediate GPU-only draw finishes reading the caller's
+    // bytes synchronously. A CPU fallback can run after compilation,
+    // upload or readback fails. A fetched replay already owns its bytes.
+    if (!owned && (queued || !gpu || (mode === 'auto' && fallback))) pkt.bytes = pkt.bytes.slice()
     active++
     const step = async () => { try { return await execute(pkt) } finally { active-- } }
     const result = queued ? tail.then(step, step) : step()
@@ -560,13 +564,15 @@ export async function openPreview(options) {
     return result
   }
 
+  function draw(data) { return submit(data, false) }
+
   async function replay(source, options) {
     if (closed) fail('device is closed')
     const { signal: replaySignal } = checkOptions(options, ['signal'])
     if (isBufferSource(source)) return draw(source)
     if (typeof Blob !== 'undefined' && source instanceof Blob) {
       if (source.size > LIMITS.maxTotalBytes) fail('payload exceeds 384 MiB limit')
-      return draw(await source.arrayBuffer())
+      return submit(await source.arrayBuffer(), true)
     }
     let res = null
     if (typeof Response !== 'undefined' && source instanceof Response) res = source
@@ -578,7 +584,7 @@ export async function openPreview(options) {
       await res.body?.cancel?.()
       fail('payload exceeds 384 MiB limit')
     }
-    return draw(await res.arrayBuffer())
+    return submit(await res.arrayBuffer(), true)
   }
 
   function close() {

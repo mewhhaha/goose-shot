@@ -12,6 +12,7 @@ import tempfile
 
 from cli import run
 from wgpu_parity import compare_linear, compare_rgba, render_pair
+from wgpu_texels import indexed
 
 
 PASSES = ("albedo", "normal", "roughness", "metallic", "emission")
@@ -95,6 +96,9 @@ def check_packet_and_safety(device, tmp):
     raw, sizes, tex_off, count, pano = capture("wgpu_projection", "proj-on", "--at", "f0")
     base = int(pano[3])
     assert tex_off <= base == pano[3] < count
+    # The decal's alpha mask has a different stride after indexing.
+    # Include the following procedural texture and projection metadata.
+    assert device.draw(indexed(raw, base))[0] == device.draw(raw)[0]
     assert capture("wgpu_projection", "proj-off", "--at", "f2")[-1][3] == 0.0
     table = 28 + sum(sizes[:5]) + 16 * base
     offset = 28 + 64 + 784 * 8 + 28
