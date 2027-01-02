@@ -244,6 +244,7 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
             // at identity, otherwise keep them as separate untransformed
             // roots to avoid applying the mesh pose twice.
             if owner >= 0 && (skin_id < 0 || world == float4x4_identity) {
+                if primitives.len > 1 { s.nodes[owner].primitive_count = primitives.len as i32; }
                 for part,j in primitives {
                     let child = if primitives.len == 1 { owner }
                                 else { add_node(s,owner,Transform {}) };

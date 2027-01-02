@@ -214,9 +214,26 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
     return true;
 }
 
+// The importer gives each primitive a pickable instance. A static export
+// can put them back on the owning node while all those synthetic leaves
+// still have identity poses. Preserve edits to any one leaf as a node.
+fn group_length(nodes: const SceneNode[:], first: const i64[:], owner: i64) -> i64 {
+    let node .= nodes[owner];
+    let length = node.primitive_count as i64;
+    if length < 2 || length >= nodes.len-owner || node.instance_id >= 0 ||
+       node.physics_root || node.camera >= 0 || node.light >= 0 || first[owner] != owner+1 { return 0; }
+    for i in owner+1..owner+1+length {
+        let part .= nodes[i];
+        if part.parent != owner || part.instance_id < 0 || part.local != (Transform {}) ||
+           part.name_len != 0 || part.extras_len != 0 || part.camera >= 0 ||
+           part.light >= 0 || first[i] >= 0 { return 0; }
+    }
+    length
+}
+
 fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets: const i32[:], nodes: const SceneNode[:],
                    first_pair: i64, pairs: i64, shapes: Shapes, first_shape: i64, lightmap: const i64[:], colors: const i64[:], costs: ExportCosts&,
-                   skins: const SceneSkins&) {
+                   skins: const SceneSkins&, compact: bool) {
     // Link siblings in reverse order for a linear-time walk in scene order.
     var first: i64[>..] = [];
     var sibling: i64[>..] = [];
@@ -228,6 +245,19 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
         if parent >= 0 {
             sibling[i] = first[parent];
             first[parent] = i;
+        }
+    }
+    var remap: i64[>..] = [];
+    var hidden = 0;
+    var index = 0;
+    for &node,i in nodes {
+        if i < hidden { remap.push(-1); continue; }
+        let count = if compact { group_length(nodes,first,i) } else { 0 };
+        remap.push(index);
+        index++;
+        if count > 0 {
+            first[i] = sibling[i+count];
+            hidden = i+count+1;
         }
     }
     var override: i64[>..] = [];
@@ -244,18 +274,20 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
         heads.push(maps.get_or_insert(VariantMap { entry.variant,entry.material,next },i as i32));
     }
     var variants = dictionary<LookKey,i64> {};
+    var tails = dictionary<LookKey,i64> {};
     var meshes: u8[>..] = [];
     out.append(",\"scene\":0,\"scenes\":[{\"nodes\":[");
     var comma = false;
     for &n,i in nodes {
         if n.parent >= 0 { continue; }
         if comma { out.push(','); }
-        format(out,i);
+        format(out,remap[i]);
         comma = true;
     }
     out.append("]}],\"nodes\":[");
     for &n,i in nodes {
-        if i != 0 { out.push(','); }
+        if remap[i] < 0 { continue; }
+        if remap[i] != 0 { out.push(','); }
         out.push('{');
         if n.name_len > 0 {
             out.append("\"name\":");
@@ -276,17 +308,20 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
             out.append("\"children\":[");
             var child = first[i];
             while child >= 0 {
-                format(out,child);
+                format(out,remap[child]);
                 child = sibling[child];
                 if child >= 0 { out.push(','); }
             }
             out.append("],");
         }
-        if n.instance_id >= 0 {
+        let grouped = i+1 < remap.len && remap[i+1] == -1;
+        if n.instance_id >= 0 || grouped {
+            let start = if grouped { i+1 } else { i };
+            let count = if grouped { n.primitive_count as i64 } else { 1 };
             if pairs > 0 { out.append("\"skin\":0,"); }
-            let item = export_instance(s,n);
-            if skins.palette.len > 0 && skins.palette[item.mesh] >= 0 {
-                format(out,"\"skin\":",skins.palette[item.mesh],",");
+            if skins.palette.len > 0 {
+                let mesh = export_instance(s,n).mesh;
+                if skins.palette[mesh] >= 0 { format(out,"\"skin\":",skins.palette[mesh],","); }
             }
             if override.len > 0 && override[i] >= 0 {
                 out.append("\"weights\":[");
@@ -296,19 +331,32 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
                 }
                 out.append("],");
             }
-            let mapping = if item.mapping < 0 { -1 } else { heads[item.mapping] };
-            let key = LookKey { item.mesh,item.material,mapping,item.tangent };
+            // Intern ordered suffixes, so e.g. [A,B] and [A,C] stay
+            // distinct while two placements of [A,B] still share a mesh.
+            var tail = -1;
+            var id = -1;
             let next = variants.count;
-            let id = variants.get_or_insert(key, next);
-            if i < costs.node_meshes.len { costs.node_meshes[i] = id; }
-            if costs.enabled {
-                costs.meshes[item.mesh].placements += 1;
-                if id == next { costs.meshes[item.mesh].primitives += 1; }
+            for j in count {
+                let item = export_instance(s,nodes[start+count-j-1]);
+                let mapping = if item.mapping < 0 { -1 } else { heads[item.mapping] };
+                let key = LookKey { item.mesh,item.material,mapping,item.tangent,tail };
+                if j+1 == count { id = variants.get_or_insert(key,next); }
+                else { tail = tails.get_or_insert(key,tails.count); }
             }
-            if id == next {
-                if id != 0 { meshes.push(','); }
+            if i < costs.node_meshes.len { costs.node_meshes[i] = id; }
+            for j in count {
+                let item = export_instance(s,nodes[start+j]);
+                if costs.enabled {
+                    costs.meshes[item.mesh].placements += 1;
+                    if id == next { costs.meshes[item.mesh].primitives += 1; }
+                }
+                if id != next { continue; }
+                if j == 0 {
+                    if id != 0 { meshes.push(','); }
+                    meshes.append("{\"primitives\":[");
+                } else { meshes.push(','); }
                 let a = (item.mesh as i64) * 4;
-                format(meshes, "{\"primitives\":[{\"attributes\":{\"POSITION\":", a, ",\"NORMAL\":", a + 1,
+                format(meshes, "{\"attributes\":{\"POSITION\":", a, ",\"NORMAL\":", a + 1,
                        ",\"TEXCOORD_0\":", a + 2);
                 if colors[item.mesh] >= 0 { format(meshes,",\"COLOR_0\":",colors[item.mesh]); }
                 if lightmap[item.mesh] >= 0 { format(meshes,",\"TEXCOORD_1\":",lightmap[item.mesh]); }
@@ -316,9 +364,9 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
                     let joints = skins.attributes[item.mesh];
                     format(meshes,",\"JOINTS_0\":",joints,",\"WEIGHTS_0\":",joints+1);
                 }
-                for group in pairs {
-                    format(meshes,",\"JOINTS_",group,"\":",first_pair+2*group,
-                           ",\"WEIGHTS_",group,"\":",first_pair+2*group+1);
+                for lane in pairs {
+                    format(meshes,",\"JOINTS_",lane,"\":",first_pair+2*lane,
+                           ",\"WEIGHTS_",lane,"\":",first_pair+2*lane+1);
                 }
                 let tangent = tangent_key(s,item,sets);
                 if tangent >= 0 {
@@ -328,7 +376,8 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
                 write_mappings(meshes,s,item.mapping);
                 if item.mesh == shapes.mesh && shapes.targets.len > 0 {
                     shape_keys(meshes,first_shape,shapes);
-                } else { meshes.append("}]}"); }
+                } else if j+1 == count { meshes.append("}]}"); }
+                else { meshes.push('}'); }
             }
             format(out,"\"mesh\":",id,",");
         }
@@ -405,8 +454,8 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
     tangents.resize(s.meshes.len*2+s.tangent_streams.len, -1);
     var sets: i32[>..] = [];
     tangent_sets(s,sets);
-    var first_view = write_tangents(s,bind,bin,views,acc,tangents,nodes,sets);
-    if first_view < 0 { return "glTF tangent stream exceeds the buffer limit"; }
+    var first_view,tangent_issue = write_tangents(s,bind,bin,views,acc,tangents,nodes,sets);
+    if tangent_issue != "" { return tangent_issue; }
     var lightmap: i64[>..] = [];
     lightmap.resize(s.meshes.len,-1);
     var colors: i64[>..] = [];
@@ -465,7 +514,10 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
         }
     }
     write_cameras(text,s);
-    write_instances(text,s,tangents,sets,nodes,first_pair,pairs,shapes,first_shape,lightmap,colors,costs,skins);
+    // Skin joints, tracks and engine binding sidecars can refer to node IDs.
+    let compact = clip.times.len == 0 && curves.len == 0 && actions.len == 0 && pairs == 0 &&
+                  shapes.targets.len == 0 && costs.node_meshes.len == 0;
+    write_instances(text,s,tangents,sets,nodes,first_pair,pairs,shapes,first_shape,lightmap,colors,costs,skins,compact);
     if curves.len != 0 {
         if !write_curves(text,bin,views,acc,curves,clip.name,s.meshes.len,first_view,shapes.targets.len,skins.mirror) {
             return "glTF curves exceed the buffer limit";

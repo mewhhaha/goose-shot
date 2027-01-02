@@ -164,6 +164,22 @@ omitted. A sampled skin in world space may export separately from its
 original node. Static composed shear keeps its local hierarchy on export,
 but editing a pose that needs shear baking requires reimporting it.
 
+On a static glTF or GLB export, Goose Shot puts the primitives back
+on their owner in source order. This avoids moving the mesh behind
+single-primitive siblings in a breadth-first reload and decomposing a
+rotated pivot a second time. Repeated groups share a mesh when their
+ordered geometry, materials, variant mappings and tangent streams agree.
+Named children and sockets stay attached to their original owner.
+
+The writer keeps the individual nodes if you transform a generated
+child, give it a name, extras, a light or a camera, or attach a socket
+to it. Owners carrying cameras, lights or physics bodies also retain
+separate mesh children so engines can instantiate each role.
+Animation, rig, morph and engine binding exports keep explicit
+node indices too. Flat, anonymous mesh-only scenes and files with no
+scene or node table retain the flat loading path. Check an imported assembly
+by comparing its fitted view before and after a static round trip.
+
 ### Sample a transform animation
 
 Use `--input` with `--clip` to sample an animation. By default, the film
@@ -675,6 +691,8 @@ when a single UV set serves all normal maps or directional materials on
 the primitive. Conflicting variant UV sets and procedural surfaces without
 a stream use the active triangle’s UV gradients. Both normal bakers encode
 in the destination frame, which can differ from the input frame.
+For [material variants](variants.md#export-and-verify), a default
+anisotropy texture without a normal map requires a tangent stream.
 The writer generates object-space tangents before
 applying the material transform. Split hard edges and mirrored
 UV seams into separate vertices. Collapsed UV charts receive a perpendicular

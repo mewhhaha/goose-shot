@@ -164,7 +164,10 @@ stderr before assessing the image.
 ## Hand off
 
 Choose `recipes export-model` for one pose or `recipes export-animation`
-for transform tracks. If contacts slip between keys, drive motion with
+for transform tracks. For a [multi-primitive assembly](../../docs/interchange.md),
+compare fitted views after reloading the pose. Static export regroups
+untouched primitive children. Animation keeps the explicit nodes.
+If contacts slip between keys, drive motion with
 `Frame.time`, add [`--animation-substeps 2`](../../docs/interchange.md#export-a-transform-animation)
 and verify the midpoints in the target engine.
 For changing vertices, choose the [rig, morph or
