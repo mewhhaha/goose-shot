@@ -115,8 +115,10 @@ fn main() {
         var s = Scene {};
         assert(load_scene(s,"build/group.gltf") == "");
         assert(s.instances.len == 7);
-        let count = if named { 5 } else { 4 };
-        assert(s.nodes.len == count+6);
+        // Flat anonymous scenes already store each part with its own TRS.
+        // They have no synthetic children and keep the flat export contract.
+        let count = if named { 5 } else { 7 };
+        assert(s.nodes.len == (if named { 11 } else { 0 }));
         assert(save_scene(s,"build/group.glb") == "");
         inspect("build/group.glb",count,3);
         assert(fit_camera(s,384,320) == "");

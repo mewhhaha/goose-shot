@@ -174,8 +174,8 @@ child, give it a name, extras, a light or a camera, or attach a socket
 to it. Owners carrying cameras, lights or physics bodies also retain
 separate mesh children so engines can instantiate each role.
 Animation, rig, morph and engine binding exports keep explicit
-node indices too. Anonymous matrix-only scenes and files with no scene
-or node table retain the flat loading path. Check an imported assembly
+node indices too. Flat, anonymous mesh-only scenes and files with no
+scene or node table retain the flat loading path. Check an imported assembly
 by comparing its fitted view before and after a static round trip.
 
 ### Sample a transform animation
