@@ -454,8 +454,8 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
     tangents.resize(s.meshes.len*2+s.tangent_streams.len, -1);
     var sets: i32[>..] = [];
     tangent_sets(s,sets);
-    var first_view = write_tangents(s,bind,bin,views,acc,tangents,nodes,sets);
-    if first_view < 0 { return "glTF tangent stream exceeds the buffer limit"; }
+    var first_view,tangent_issue = write_tangents(s,bind,bin,views,acc,tangents,nodes,sets);
+    if tangent_issue != "" { return tangent_issue; }
     var lightmap: i64[>..] = [];
     lightmap.resize(s.meshes.len,-1);
     var colors: i64[>..] = [];

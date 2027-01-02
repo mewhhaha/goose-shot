@@ -691,6 +691,8 @@ when a single UV set serves all normal maps or directional materials on
 the primitive. Conflicting variant UV sets and procedural surfaces without
 a stream use the active triangle’s UV gradients. Both normal bakers encode
 in the destination frame, which can differ from the input frame.
+For [material variants](variants.md#export-and-verify), a default
+anisotropy texture without a normal map requires a tangent stream.
 The writer generates object-space tangents before
 applying the material transform. Split hard edges and mirrored
 UV seams into separate vertices. Collapsed UV charts receive a perpendicular

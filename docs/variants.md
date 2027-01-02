@@ -76,6 +76,22 @@ gradients and omits the generated stream. The glTF validator can report
 a different frame. Supply an explicit tangent or use a common chart when
 you need the same basis in those readers.
 
+There is one stricter case. If the default material has an anisotropy
+texture and no exported normal map, glTF requires a tangent stream on
+the primitive. A variant on another chart would leave the default
+without that stream. Export then fails before replacing the file,
+even while previewing another look. Supply an authored `TANGENT` or
+use a common UV set for the directional and normal maps.
+
+The [CLI regression](../tests/variant_export.py) adds a direction map
+to Jade and a second UV set for Ember’s normal map. These views use
+the same explicit frame on both materials. Each pair shows Jade and
+Ember at frame zero with 48 samples per pixel.
+
+| Input glTF | Exported GLB |
+| --- | --- |
+| ![Jade and Ember before export](gallery/brush-reference.png) | ![Jade and Ember after export](gallery/brush-export.png) |
+
 Run the regular suite first. The additional glTF Transform check reads
 the test assets twice, enabling extension support on the second read.
 
