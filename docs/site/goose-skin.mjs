@@ -22,7 +22,7 @@ export function combineInfluences({joints,weights}, jointCount) {
   const Value=scale===255 ? Uint8Array : scale===65535 ? Uint16Array :
     weights instanceof Float32Array ? Float32Array : Float64Array
   const ids=new Id(joints), values=new Value(weights)
-  let merged=0, cleared=0
+  let merged=0, cleared=0, adjusted=0
   for (let first=0;first<ids.length;first+=4) {
     let sum=0
     for (let i=first;i<first+4;i++) {
@@ -35,7 +35,7 @@ export function combineInfluences({joints,weights}, jointCount) {
       sum+=w
     }
     if (Math.abs(sum/scale-1)>1e-6) throw Error('Skin weights must sum to one')
-    let stored=0
+    let stored=0, packed=0, active=0, largest=first
     for (let i=first;i<first+4;i++) {
       if (!values[i]) continue
       let total=values[i]
@@ -48,10 +48,19 @@ export function combineInfluences({joints,weights}, jointCount) {
       // roundoff only after checking the original total for this row.
       values[i]=Math.min(total,scale)
       stored+=values[i]
+      if (values[i]>values[largest]) largest=i
+      packed=Math.fround(packed+Math.fround(values[i]))
+      active++
     }
-    if (Math.abs(stored/scale-1)>1e-6) throw Error('Combined skin weights must sum to one')
+    // glTF checks a float32 sum with a tolerance per active slot.
+    // A row accepted with two weights can miss the tighter bound after
+    // they become one. Correct only this residual on the strongest slot.
+    if (scale===1 && (Math.abs(packed-1)>2e-7*active || Math.abs(stored-1)>1e-6)) {
+      values[largest]+=1-stored
+      adjusted++
+    }
   }
-  return {joints:ids, weights:values, merged, cleared}
+  return {joints:ids, weights:values, merged, cleared, adjusted}
 }
 
 export function blendTransform(out, palette, joints, weights, vertex) {

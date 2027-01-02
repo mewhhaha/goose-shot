@@ -383,7 +383,7 @@ const result = combineInfluences({
   weights: Uint8Array.of(80, 55, 120, 0)
 }, 6)
 // joints [2, 1, 0, 0], weights [200, 55, 0, 0]
-// merged 1, cleared 1
+// merged 1, cleared 1, adjusted 0
 ```
 
 Pass one four-slot binding and the joint count (1–65,536). Supply
@@ -394,12 +394,18 @@ weight or invalid total throws. The pose functions still reject
 repeated positive slots.
 
 The two returned arrays have the same types as the inputs and their own
-storage. The first positive slot for each joint receives the sum, rounded
-once to the target type. A sum just over one within the float tolerance
-is capped at one. Other joints stay in their slots. `merged` counts the
+storage. The first positive slot for each joint receives the sum in
+JavaScript number precision, stored in the input type. A sum just over
+one within the float tolerance is capped at one. Other joints stay in
+their slots. `merged` counts the
 redundant positive slots and `cleared` counts nonzero IDs on already
-empty slots. The operation never selects a different bone or drops a
-positive influence. It only works on a single four-slot set.
+empty slots. The operation only works on a single four-slot set.
+
+The glTF validator allows 2e−7 per active weight in its float32 sum.
+Combining slots reduces that allowance. For float rows that pass the
+original 1e−6 total check but exceed the output tolerance, the strongest
+weight receives the rounding residual. `adjusted` counts those rows.
+Integer rows keep their exact totals.
 
 `node tests/portable_influences.mjs --trace` splits a live weight across
 two slots on 3,338 vertices of the Trace cat, combines the pairs and

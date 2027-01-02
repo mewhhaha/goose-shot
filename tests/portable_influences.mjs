@@ -24,6 +24,7 @@ for (const Id of [B,U]) for (const Weight of [B,U,F,D]) {
     0,scale-q,q,0, 0,scale,0,0))
   assert.equal(clean.merged,5)
   assert.equal(clean.cleared,3)
+  assert.equal(clean.adjusted,0)
   assert.deepEqual([joints,weights],original)
   const again=combineInfluences(clean,palette.length)
   assert.deepEqual(again,{...clean,merged:0,cleared:0})
@@ -40,8 +41,23 @@ for (const Id of [B,U]) for (const Weight of [B,U,F,D]) {
 }
 const valid={joints:B.of(1,1,255,1),weights:F.of(1/3,2/3,0,0)}
 const clean=combineInfluences(valid,2)
-assert.deepEqual(clean,{joints:B.of(1,0,0,0),weights:F.of(1,0,0,0),merged:1,cleared:2})
+assert.deepEqual(clean,{joints:B.of(1,0,0,0),weights:F.of(1,0,0,0),merged:1,cleared:2,adjusted:0})
 assert.doesNotThrow(()=>preparePointSkin(clean))
+// This total passes a two-slot float32 check, then fails after combining.
+const near=F.of(.5,.4999997615814209,0,0)
+const single=combineInfluences({joints:B.of(1,1,0,0),weights:near},2)
+assert.equal(single.adjusted,1)
+assert.deepEqual(single.weights,F.of(1,0,0,0))
+const pair=combineInfluences({joints:B.of(1,0,0,0),weights:near},2)
+assert.equal(pair.adjusted,0)
+assert.deepEqual(pair.weights,near)
+for (const sign of [-1,1]) {
+  const weights=F.of(.25,.5+sign*2**-20,.25,0)
+  const result=combineInfluences({joints:B.of(0,1,2,0),weights},3)
+  assert.deepEqual(result.weights,F.of(.25,.5,.25,0))
+  assert.equal(result.adjusted,1)
+  assert.equal(combineInfluences(result,3).adjusted,0)
+}
 for (const count of [0,-1,1.5,65537,Infinity,undefined]) assert.throws(()=>combineInfluences(valid,count))
 for (const bad of [{joints:[1,2,0,0]},{weights:[1,0,0,0]},{joints:new U(3)},{weights:new B(8)},
   {joints:new U(0),weights:new B(0)},{joints:F.of(0,0,0,0)},{joints:B.of(1,2,0,0)},
@@ -62,7 +78,8 @@ if (process.argv.includes('--trace')) {
   let split=0
   for (let i=0;i<weights.length;i+=4) if (!weights[i+3]) {
     joints[i+3]=joints[i]
-    weights[i+3]=weights[i]*=.5
+    weights[i]*=.5
+    weights[i+3]=weights[i]
     split++
   }
   assert(split>0)
