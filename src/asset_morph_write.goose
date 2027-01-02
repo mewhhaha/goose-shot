@@ -82,7 +82,11 @@ fn asset::shape_tangents(data: float3[:], pose: Mesh&, s: const Scene&, r: MeshR
             return "invalid morph tangent pose";
         }
     }
-    tangent_sums(pose,whole_mesh(pose),sums,second);
+    let start = r.first_vertex;
+    let end = start+r.vertex_count;
+    if !tangent_sums(pose,whole_mesh(pose),sums,second,s.positions[start..end],s.normals[start..end]) {
+        return "morph cannot reverse tangent handedness";
+    }
     for &sum,i in sums {
         let t = tangent_frame(unit_normal(pose.normals[i]),sum);
         if t.w != base[i].w { return "morph cannot reverse tangent handedness"; }

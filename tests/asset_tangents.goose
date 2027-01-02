@@ -1,4 +1,4 @@
-import interchange from "../src";
+import shot from "../src";
 
 fn chart(m: Mesh&, origin: float3, u: float3, v0: float3, mirror: bool, collapsed: bool) {
     let i = m.positions.len as i32;
@@ -150,8 +150,21 @@ fn skewed_chart() {
     let shapes = [MorphTarget { "Slide",up[..] }];
     let result,_ = save_morphs(s,"build/tangent-slide.glb",id,shapes,[],[],"Slide",true);
     assert(result == "");
+    // Fit both charts inside the bake tile. The same reflection must
+    // not produce an artificial seam or leave a hole in the normal map.
+    for &uv in m.uvs { uv = float2 { 0.5+uv.x/8,0.5+uv.y/8 }; }
+    for &uv in m.uvs1 { uv = float2 { 0.5+uv.x/8,0.5+uv.y/8 }; }
+    var high = Mesh {};
+    rectangle(high,v(0,0,0.03),v(12,0,0),v(0,12,0));
+    var out = normal_bake::Result {};
+    // Overturn only the third face. Its three neighbours dominate the
+    // vertex averages and previously concealed the reversed orientation.
+    let flip = [rig::Delta { 0,v(0.75,-0.25,0) }];
     var sums: asset::TangentSum[>..] = [];
     for second in [false,true] {
+        s.materials[0].uv_sets.normal = if second { 1 } else { 0 };
+        let bad,_ = save_morphs(s,"build/tangent-slide.glb",id,[MorphTarget { "Flip",flip[..] }],[],[],"Flip",true);
+        assert(bad == "morph cannot reverse tangent handedness");
         let expected: f32 = if second { -1.0 } else { 1.0 };
         asset::tangent_sums(m,asset::whole_mesh(m),sums,second);
         for &sum,i in sums {
@@ -159,6 +172,9 @@ fn skewed_chart() {
             assert(t.w == expected);
             assert(abs(length(xyz(t))-1) < 1e-6 && abs(t.z) < 1e-6);
         }
+        let cfg = normal_bake::Settings { width:128,height:128,uv_set:s.materials[0].uv_sets.normal };
+        assert(normal_bake::project(out,high,m,cfg) == "");
+        assert(out.stats.hits == 3328 && out.stats.missed == 0);
     }
 }
 

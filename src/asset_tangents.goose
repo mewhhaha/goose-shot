@@ -24,8 +24,11 @@ fn tangent_frame(n: float3, sum: TangentSum) -> float4 {
 }
 
 // Shared by the high-to-low normal baker and the glTF tangent stream.
-fn tangent_sums<Source>(s: const Source&, r: MeshRange, sums: TangentSum[>..]&, second: bool) {
+// When given the bind pose, return false on a changed corner sign.
+fn tangent_sums<Source>(s: const Source&, r: MeshRange, sums: TangentSum[>..]&, second: bool,
+                        rest: const float3[:] = [], normals: const float3[:] = []) -> bool {
     sums.clear();
+    if rest.len != normals.len || (rest.len > 0 && rest.len != s.positions.len) { return false; }
     sums.resize(r.vertex_count, TangentSum {});
     let positions = s.positions[..];
     let uvs = if second { s.uvs1[..] } else { s.uvs[..] };
@@ -48,6 +51,8 @@ fn tangent_sums<Source>(s: const Source&, r: MeshRange, sums: TangentSum[>..]&, 
         let signed_area = if det < 0.0 { -area } else { area };
         let du = u * (signed_area / sqrt(su));
         let dv = v0 * (signed_area / sqrt(sv));
+        var original = float3_0;
+        if rest.len > 0 { original = cross(rest[f.y]-rest[f.x],rest[f.z]-rest[f.x]); }
         for index in [f.x, f.y, f.z] {
             let sum .= sums[index - r.first_vertex];
             sum.u += du;
@@ -57,9 +62,16 @@ fn tangent_sums<Source>(s: const Source&, r: MeshRange, sums: TangentSum[>..]&, 
             let facing = dot(face,s.normals[index]);
             if facing != 0 && finite(facing) {
                 sum.signs |= if (facing < 0) == (det < 0) { 1 } else { 2 };
+                // Inverting one triangle can leave an average unchanged
+                // when its neighbours dominate all three shared vertices.
+                if rest.len > 0 {
+                    let before = dot(original,normals[index]);
+                    if before != 0 && finite(before) && (before < 0) != (facing < 0) { return false; }
+                }
             }
         }
     }
+    true
 }
 
 fn tangent_stream(s: const Scene&, r: MeshRange, bin: u8[>..]&, second: bool = false) {
