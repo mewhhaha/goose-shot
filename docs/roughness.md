@@ -48,7 +48,9 @@ The last argument selects smoothness conversion. Only green is replaced.
 An existing packed input supplies red and blue, even when both files
 are set in either order on the command line. Without one, red and blue
 are 1. The factor, metalness, occlusion, clearcoat maps, UV set and
-texture transform are unchanged. Materials that shared the old image
+texture transform are unchanged. The packed image keeps its sampler,
+including clamp and mirror choices. If there was no packed image, the
+scalar input supplies its sampler. Materials that shared the old image
 keep it. All instances sharing the edited material see its new map.
 
 The packer combines matching dimensions, broadcasting any axis of length

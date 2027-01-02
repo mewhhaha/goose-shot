@@ -182,8 +182,12 @@ fn prepare(s: const Scene&, cfg: Render, w: World&, tree: Tree&, grid: ShadowGri
     bake(w, s);
     if cfg.filter_gloss { gloss::prepare(shaders,s); }
     var done = false;
-    shaders.emission_only = only_emission(s,cfg);
-    let point = cfg.pass == Pass.Beauty && !shaders.emission_only && !masked_scene(s) &&
+    // A camera inside glass sees attenuated emission, even at depth one.
+    // The single-light shortcut has no camera-to-hit distance.
+    var absorption = false;
+    for &m in s.materials { if absorbs(m) { absorption = true; break; } }
+    shaders.emission_only = !absorption && only_emission(s,cfg);
+    let point = cfg.pass == Pass.Beauty && !shaders.emission_only && !(absorption && cfg.bounces == 1) && !masked_scene(s) &&
                 s.suns.len == 0 && s.lights.len == 1 && unbounded_point(s.lights[0]);
     grid.size = 0;
     if point {
@@ -308,7 +312,7 @@ inline fn light_half(wi: float3, wo: float3) -> float3 {
 fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGrid&,
                f: const Finish&, view: const ViewTerms&, pt: const SamplePoint&, id: i32, weights: const Lobes&,
                paired: bool, key: u32, sample: i64, spp: i64, panels: const ShadowPanel[:] = [],
-               diffuse_only: bool = false) -> float3 {
+               diffuse_only: bool = false, inside: Absorption = Absorption {}) -> float3 {
     var light = float3_0;
     let wo = view.wo;
     // Keep light sampling scalar in the hot loop. Goose's Wasm output
@@ -343,7 +347,7 @@ fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGr
         if grid.size > 0 {
             if !grid.unoccluded[id] && blocked(grid, pt.p, id) { continue; }
         } else {
-            let ray = trace(tree, origin, wi, dist - 0.00002, id, true);
+            let ray = trace(tree,origin,wi,dist-0.00002,id,true,1.0e-6,mix_bits(key+0x795ca193+(i as u32))+(sample as u32));
             if ray.id >= 0 { continue; }
         }
         let h = light_half(wi,wo);
@@ -355,7 +359,8 @@ fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGr
             let pdf = masked_density(weights,f,view.base_gv,view.coat_gv,nl,nh,h);
             scale *= power_heuristic(1.0/(l.area*scale), pdf);
         }
-        let term = evaluate_view(f, view, nl, dot(wo,h), nh,h,diffuse_only);
+        var term = evaluate_view(f, view, nl, dot(wo,h), nh,h,diffuse_only);
+        if inside.interval > 0 { term *= transmittance(inside,dist); }
         light.x += term.x*l.intensity.x*scale;
         light.y += term.y*l.intensity.y*scale;
         light.z += term.z*l.intensity.z*scale;
@@ -366,7 +371,8 @@ fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGr
 // Secondary rays sample the same panels through the BSDF. Combine both
 // estimates with the power heuristic. Include the first opaque panel
 // itself, even though its distance is the limit for other emitters.
-fn reflect_panels(lights: const Emitter[:], p: float3, path: const Scatter&, hit: PanelHit) -> float3 {
+fn reflect_panels(lights: const Emitter[:], p: float3, path: const Scatter&, hit: PanelHit,
+                  inside: Absorption = Absorption {}) -> float3 {
     var sum = float3_0;
     for &l,i in lights {
         if l.area <= 0.0 { continue; }
@@ -384,9 +390,11 @@ fn reflect_panels(lights: const Emitter[:], p: float3, path: const Scatter&, hit
             power_heuristic(path.pdf, t*t / (l.area*side))
         };
         let scale = weight / l.area;
-        sum.x += l.intensity.x*scale;
-        sum.y += l.intensity.y*scale;
-        sum.z += l.intensity.z*scale;
+        var intensity = l.intensity;
+        if inside.interval > 0 { intensity *= transmittance(inside,t); }
+        sum.x += intensity.x*scale;
+        sum.y += intensity.y*scale;
+        sum.z += intensity.z*scale;
     }
     sum
 }
@@ -396,22 +404,21 @@ fn reflect_panels(lights: const Emitter[:], p: float3, path: const Scatter&, hit
 // visible-normal sample for those lobes, testing visibility only if the
 // reflected ray would actually reach an emitter.
 fn terminal_light(tree: const Tree&, shaders: const Shading&, pt: const SamplePoint&,
-                  id: i32, path: const Scatter&) -> float3 {
+                  id: i32, path: const Scatter&, opacity_key: u32, inside: Absorption = Absorption {}) -> float3 {
     if path.pdf <= 0.0 || dot(pt.g,path.wi) <= 0.0 { return float3_0; }
     let lights = shaders.lights[..];
     let panel = if shaders.opaque.len > 0 { nearest_panel(shaders.opaque,pt.p,path.wi,1.0e30) }
                 else { PanelHit { distance: 1.0e30 } };
-    var sum = reflect_panels(lights,pt.p,path,panel);
+    var sum = reflect_panels(lights,pt.p,path,panel,inside);
     if shaders.has_disk && panel.id < 0 { sum += reflected_suns(shaders.suns,path); }
     if sum == float3_0 { return float3_0; }
-    let hit = trace(tree,pt.p + pt.g*0.00001,path.wi,panel.distance,id,false);
+    let hit = trace(tree,pt.p + pt.g*0.00001,path.wi,panel.distance,id,false,1.0e-6,opacity_key);
     if hit.id < 0 { return sum; }
-    reflect_panels(lights,pt.p,path,PanelHit { distance: hit.t })
+    reflect_panels(lights,pt.p,path,PanelHit { distance: hit.t },inside)
 }
 
 inline fn map_finish(look: Finish&, swatch: const Pigment&) {
-    look.f0 = lerp(rgb(look.dielectric),swatch.albedo,swatch.metallic);
-    look.glossy = look.dielectric > 0.0 || swatch.metallic > 0.0;
+    reflectance(look,swatch.albedo,swatch.metallic,swatch.specular,swatch.specular_color);
     look.kd = swatch.albedo * ((1.0-swatch.metallic)*(1.0-swatch.transmission));
     look.rough = clamp(swatch.roughness,0.02,1.0);
     look.a2 = sq(sq(look.rough));
@@ -510,7 +517,7 @@ fn diffusion::gather(s: const Scene&, w: const World&, tree: const Tree&, grid: 
             let lift = max(0.00001,radius*0.5);
             let start = pt.p+dir*radius+pt.g*lift;
             if !finite3(start) { continue; }
-            let hit = trace(tree,start,-pt.g,lift*2,-1,false);
+            let hit = trace(tree,start,-pt.g,lift*2,-1,false,1.0e-6,mix_bits(key+0xc70f6907)+(sample*taps+i) as u32);
             if hit.id < 0 || w.facets[id].object != w.facets[hit.id].object ||
                w.facets[id].material != w.facets[hit.id].material { continue; }
             let p = start-pt.g*hit.t;
@@ -530,11 +537,41 @@ fn diffusion::gather(s: const Scene&, w: const World&, tree: const Tree&, grid: 
     delta*(m.subsurface/taps)
 }
 
+// Raster depth can lose low bits when the sensor is far from a thin
+// object. Put a volume hit back on its geometric plane before tracing
+// the next segment. Offsetting along the normal changes the optical
+// path at oblique angles and can skip the opposite surface entirely.
+inline fn boundary_position(w: const World&, id: i32, p: float3, g: float3) -> float3 {
+    let a = w.vertices[w.facets[id].idx.x].p;
+    p-g*dot(p-a,g)
+}
+
+// Adjacent coplanar faces can disagree by a few f32 ulps at a shared
+// edge. Allow one relative epsilon for the world-space hit and four
+// for local edge arithmetic, projected along the ray.
+let BOUNDARY_EPSILON: f32 = 1.1920929e-7;
+inline fn boundary_min(w: const World&, id: i32, p: float3, g: float3, wi: float3) -> f32 {
+    let f = w.facets[id].idx;
+    let a = w.vertices[f.x].p-p;
+    let b = w.vertices[f.y].p-p;
+    let c = w.vertices[f.z].p-p;
+    let x = abs(p.x)+4*max(abs(a.x),max(abs(b.x),abs(c.x)));
+    let y = abs(p.y)+4*max(abs(a.y),max(abs(b.y),abs(c.y)));
+    let z = abs(p.z)+4*max(abs(a.z),max(abs(b.z),abs(c.z)));
+    (abs(g.x)*x+abs(g.y)*y+abs(g.z)*z)*BOUNDARY_EPSILON/max(0.01,abs(dot(g,wi)))
+}
+
 fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
             lut: const Energy&, shaders: const Shading&, cfg: Render, var pt: SamplePoint,
-            var id: i32, var wo: float3, key: u32, sample: i64) -> float3 {
+            var id: i32, var wo: float3, key: u32, sample: i64, sensor: float3 = float3_0) -> float3 {
     var state = mix_bits(key) ^ mix_bits((sample as u32) + 0x8efd1463);
     var throughput = float3_1;
+    var inside = Absorption {};
+    if s.materials[w.facets[id].material].thickness > 0 { pt.p = boundary_position(w,id,pt.p,pt.g); }
+    if !pt.front {
+        inside = medium(s.materials[w.facets[id].material]);
+        if inside.interval > 0 { throughput = transmittance(inside,distance(sensor,pt.p)); }
+    }
     var result = float3_0;
     for bounce in cfg.bounces {
         let mat = w.facets[id].material;
@@ -573,7 +610,7 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
             weights = Lobes { 0.0,base,1.0-base,0.0 };
         }
         let light = direct_view(shaders.lights, tree, grid, look, view, pt, id, weights, more || sharp,
-                                 key + (bounce as u32)*0x36ab29d7, sample, cfg.spp, shaders.opaque);
+                                 key + (bounce as u32)*0x36ab29d7, sample, cfg.spp, shaders.opaque,false,inside);
         result.x += throughput.x * (swatch.emission.x + light.x);
         result.y += throughput.y * (swatch.emission.y + light.y);
         result.z += throughput.z * (swatch.emission.z + light.z);
@@ -597,7 +634,7 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         throughput.z *= path.weight.z;
         if peak(throughput) <= 0.0 || !finite3(throughput) { break; }
         if sharp {
-            let last = terminal_light(tree,shaders,pt,id,path);
+            let last = terminal_light(tree,shaders,pt,id,path,state,inside);
             result.x += throughput.x * last.x;
             result.y += throughput.y * last.y;
             result.z += throughput.z * last.z;
@@ -614,13 +651,24 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         }
         let side: f32 = if dot(pt.g,path.wi) < 0.0 { -1.0 } else { 1.0 };
         if side * dot(pt.n,path.wi) < 0.0 { break; }
-        let epsilon = side*0.00001;
+        // Only a transmitted ray crosses the boundary. An internal
+        // reflection stays in the same medium for the next segment.
+        if side < 0 && m.thickness > 0 {
+            inside = if pt.front { medium(m) } else { Absorption {} };
+        }
+        // trace already excludes the facet we leave. Start a volume
+        // ray on its boundary and only skip roundoff at shared edges.
+        let boundary = m.thickness > 0 || inside.interval > 0;
+        let epsilon = if boundary { 0.0 } else { side*0.00001 };
         let origin = v(pt.p.x + pt.g.x*epsilon,pt.p.y + pt.g.y*epsilon,pt.p.z + pt.g.z*epsilon);
-        let h = trace(tree, origin, path.wi, 1.0e30, id, false);
+        let after = if boundary { boundary_min(w,id,pt.p,pt.g,path.wi) } else { 1.0e-6 };
+        let interior = inside.interval > 0 || (m.thickness > 0 && (side < 0) == pt.front);
+        let edge_slack = if interior { 4*BOUNDARY_EPSILON } else { 0.0 };
+        let h = trace(tree, origin, path.wi, 1.0e30, id, false, after, state,edge_slack);
         if shaders.has_panels {
             let panel = if shaders.opaque.len > 0 { nearest_panel(shaders.opaque,pt.p,path.wi,h.t) }
                         else { PanelHit { distance: h.t } };
-            let glow = reflect_panels(shaders.lights,pt.p,path,panel);
+            let glow = reflect_panels(shaders.lights,pt.p,path,panel,inside);
             result.x += throughput.x * glow.x;
             result.y += throughput.y * glow.y;
             result.z += throughput.z * glow.z;
@@ -636,7 +684,9 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         }
         id = h.id;
         let p = v(origin.x + path.wi.x*h.t,origin.y + path.wi.y*h.t,origin.z + path.wi.z*h.t);
+        if inside.interval > 0 { throughput *= transmittance(inside,h.t*length(path.wi)); }
         pt = surface(w,id,p,path.wi,h.u,h.v);
+        if s.materials[w.facets[id].material].thickness > 0 { pt.p = boundary_position(w,id,p,pt.g); }
         wo = v(-path.wi.x,-path.wi.y,-path.wi.z);
     }
     result
@@ -671,13 +721,14 @@ fn primary_color(s: const Scene&, w: const World&, tree: const Tree&, grid: cons
         return environment_color(s, unit(camera_ray(cam,x,y)));
     }
     let dir = camera_ray(cam,x,y);
-    let pt = primary_surface(w,shaders,camera_origin(cam,x,y),dir,hit);
+    let sensor = camera_origin(cam,x,y);
+    let pt = primary_surface(w,shaders,sensor,dir,hit);
     let key = (slot as u32) + cfg.seed;
-    radiance(s,w,tree,grid,lut,shaders,cfg,pt,hit.id,-unit(dir),key,sample)
+    radiance(s,w,tree,grid,lut,shaders,cfg,pt,hit.id,-unit(dir),key,sample,sensor)
 }
 
 inline fn smooth_receiver(m: const Material&) -> bool {
-    !diffusion_enabled(m) && m.anisotropy == 0 && m.sheen_color == float3_0 && !has_finish_maps(m) && m.emission_texture < 0 && m.normal_texture < 0 && m.transmission <= 0.0 &&
+    !absorbs(m) && !diffusion_enabled(m) && m.anisotropy == 0 && m.sheen_color == float3_0 && !has_finish_maps(m) && m.emission_texture < 0 && m.normal_texture < 0 && m.transmission <= 0.0 &&
     m.roughness >= 0.12 && (m.clearcoat == 0.0 || m.coat_roughness >= 0.12)
 }
 
@@ -796,7 +847,8 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
             let dir = if cam.orthographic { cam.forward } else { v(cam.forward.x + cam.right.x*sx + ux,
                         cam.forward.y + cam.right.y*sx + uy,
                         cam.forward.z + cam.right.z*sx + uz) };
-            let pt = primary_surface(w,shaders,camera_origin(cam,x,y),dir,hits[i]);
+            let sensor = camera_origin(cam,x,y);
+            let pt = primary_surface(w,shaders,sensor,dir,hits[i]);
             var rgb_out = float3_0;
             match pass {
                 Beauty => {
@@ -805,7 +857,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
                         rgb_out = mapped_point(s,w,grid,lut,shaders,pt,id,wo);
                     } else {
                         let key = (y*cam.width + x) as u32 + cfg.seed;
-                        rgb_out = radiance(s, w, tree, grid, lut, shaders, cfg, pt, id, wo, key, sample);
+                        rgb_out = radiance(s, w, tree, grid, lut, shaders, cfg, pt, id, wo, key, sample,sensor);
                     }
                 },
                 VertexAlpha => { rgb_out = rgb(pt.tint.w); },
@@ -897,6 +949,11 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
     expose_samples(s,w,tree,grid,lut,shaders,cfg,crop,true,false) { cam,band,hits => };
 }
 
+// Keep coverage independent of the tile schedule and which edge path is used.
+fn coverage_probe(tree: const Tree&, cfg: Render, sample: i64) -> MaskProbe {
+    mask_probe(tree,mix_bits(cfg.seed+(sample as u32)*0x9e3779b9))
+}
+
 // A layered exposure consumes each visible strip before the next sample
 // overwrites it. Keep all samples for a pixel on one worker in that mode.
 fn expose_samples<Observe>(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
@@ -969,7 +1026,7 @@ fn expose_samples<Observe>(s: const Scene&, w: const World&, tree: const Tree&, 
                     let pixel = pixel_sample(sample,cfg.spp,cfg.seed);
                     let cam = view(s.camera,cfg.width,cfg.height,pixel);
                     let jitter = float2 { cam.cx-0.5*(cfg.width-1), cam.cy-0.5*(cfg.height-1) };
-                    rasterize_tile(cam,band,jitter,hits,none,shaders.plan,span,false,mask_probe(tree));
+                    rasterize_tile(cam,band,jitter,hits,none,shaders.plan,span,false,coverage_probe(tree,cfg,sample));
                     if cfg.transparent && !observe { count_covered(hits,GUARD+top*cfg.width); }
                     if shade { shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels,area); }
                     if observe { Observe(cam,band,hits); }
@@ -999,7 +1056,7 @@ fn expose_samples<Observe>(s: const Scene&, w: const World&, tree: const Tree&, 
                     if (split || sample == 0) && start-GUARD+end*cfg.width > blank {
                         clear_blank(plate[top*cfg.width..end*cfg.width],blank_rgb);
                     }
-                    rasterize_tile(cam,band,float2_0,hits,none,edges,order[offsets[tile]..offsets[tile+1]],false,mask_probe(tree));
+                    rasterize_tile(cam,band,float2_0,hits,none,edges,order[offsets[tile]..offsets[tile+1]],false,coverage_probe(tree,cfg,sample));
                     if cfg.transparent && !observe { count_covered(hits,start+top*cfg.width); }
                     if shade { shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,plate,area); }
                     if observe { Observe(cam,band,hits); }

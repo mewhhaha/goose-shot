@@ -70,14 +70,14 @@ fn sampled_lobes(f: const Finish&, nv: f32, metal: f32, transmission: f32) -> Lo
     // grazing incidence. Correct this sampling probability at the hit.
     // Match the full Schlick term in evaluate_view even for IOR < 1.5.
     // Keep the legacy grazing response only for the ideal interface.
-    let transmission_edge = if f.glass_roughness > 0 { edge*(1.0-f.rough) } else { f.tail*edge };
+    let transmission_edge = if f.glass_roughness > 0 { f.rough_tail*edge*(1.0-f.rough) } else { f.tail*edge };
     let g = (1.0 - metal)*transmission*(1.0 - f.dielectric)*(1.0-transmission_edge)*(1.0-reflection);
     let d = peak(f.kd)+peak(f.sheen);
     let r = peak(f.f0);
     // Give each active glossy lobe a nonzero sampling weight. A floor
     // only on the sum would leave an unreported diffuse probability on
     // a black conductor viewed along the normal.
-    let b = if f.glossy { max(0.0000001,r + (1.0-r)*edge) } else { 0.0 };
+    let b = if f.glossy { max(0.0000001,r + (f.f90-r)*edge) } else { 0.0 };
     let c = if f.coat > 0.0 { max(0.0000001,reflection) } else { 0.0 };
     if b+c == 0.0 { return Lobes { g,0,0,1.0-g }; }
     let k = (1.0-g) / (b+c+d);
@@ -114,6 +114,39 @@ struct Scatter {
     wi: float3 = float3_0, weight: float3 = float3_0, pdf: f32 = 0.0,
 }
 
+// A single homogeneous medium in air. Zero distance represents the
+// omitted glTF attenuationDistance (infinity), so clear paths are cheap.
+struct Absorption {
+    tint: float3 = float3_1, interval: f32 = 0,
+}
+
+inline fn medium(m: const Material&) -> Absorption {
+    if absorbs(m) { Absorption { m.attenuation_color,m.attenuation_distance } }
+    else { Absorption {} }
+}
+
+inline fn beer_channel(c: f32, units: f32) -> f32 {
+    // Avoid infinity times zero for a clear channel and a tiny interval.
+    if c == 1 { return 1; }
+    if c == 0 || !is_finite(units) { return 0; }
+    if c > 0.9375 {
+        // Avoid cancellation near one. With a nearly clear material,
+        // long paths amplify ulps in log2(c) into visible color shifts.
+        let x = 1-c;
+        let density = x*(1+x*(0.5+x*(1.0/3+x*(0.25+x*(0.2+x/6)))));
+        return trig::exp2(-1.44269504*density*units);
+    }
+    // log2 expects a normal f32. Rescale subnormal authored values.
+    let power = if c < 1.1754944e-38 { trig::log2(c*16777216)-24 } else { trig::log2(c) };
+    trig::exp2(power*units)
+}
+
+fn transmittance(a: Absorption, travel: f32) -> float3 {
+    if a.interval == 0 || travel <= 0 { return float3_1; }
+    let units = travel/a.interval;
+    v(beer_channel(a.tint.x,units),beer_channel(a.tint.y,units),beer_channel(a.tint.z,units))
+}
+
 // Both lobes sample exactly the same visible microfacet distribution.
 fn base_facet(f: const Finish&, b: const Basis&, wo: float3, p: float2) -> float3 {
     if f.anisotropy > 0 && f.tangent != float3_0 {
@@ -123,7 +156,7 @@ fn base_facet(f: const Finish&, b: const Basis&, wo: float3, p: float2) -> float
     world_axes(b,visible_normal(local_axes(b,wo),sqrt(f.a2),p))
 }
 
-// Single-scattering GGX BTDF, for one closed dielectric in air. In the
+// Single-scattering GGX BTDF, for a sheet or closed dielectric in air. In the
 // ratio of BTDF to visible-normal sampling density, D, G1(wo) and the
 // refraction Jacobian cancel. G1(wi), the Fresnel correction and the
 // radiance eta² factor remain. Only continuation samples this component,
@@ -134,22 +167,29 @@ fn rough_interface(m: const Material&, f: const Finish&, view: const ViewTerms&,
     let h = base_facet(f,b,view.wo,p);
     let vh = cosine(dot(view.wo,h));
     if vh <= 0 { return Scatter {}; }
-    let eta = if front { 1.0/m.ior } else { m.ior };
+    let thin = m.thickness == 0;
+    let eta = if thin { 1.0 } else if front { 1.0/m.ior } else { m.ior };
     let k = 1.0-eta*eta*max(0.0,1.0-vh*vh);
-    let tir = k <= 0 || !is_finite(k);
-    let wi = if tir { unit(h*(2*vh)-view.wo) }
+    let tir = !thin && (k <= 0 || !is_finite(k));
+    // Invert the thin-sheet transmission half-vector by reflecting the
+    // GGX sample across the macro surface. No bulk change of index.
+    let wi = if thin {
+                 let r = h*(2*vh)-view.wo;
+                 unit(r-n*(2*dot(n,r)))
+             } else if tir { unit(h*(2*vh)-view.wo) }
              else { unit(h*(eta*vh-sqrt(k))-view.wo*eta) };
+    if thin && dot(h,wi) >= 0 { return Scatter {}; }
     let cosine_i = dot(n,wi);
     if !finite3(wi) || (if tir { cosine_i <= 0 } else { cosine_i >= 0 }) { return Scatter {}; }
     let nl = abs(cosine_i);
     let gl = if f.anisotropy > 0 && f.tangent != float3_0 { brushed_mask(f,wi,nl) }
              else { smith_denominator(nl,f.a2) };
     let g1 = 2.0*nl/gl;
-    let macro = 1.0-fifth(1.0-view.nv)*(1.0-f.rough);
-    let travel = (1.0-fifth(1.0-vh))/macro;
+    let macro = 1.0-f.rough_tail*fifth(1.0-view.nv)*(1.0-f.rough);
+    let travel = (1.0-f.rough_tail*fifth(1.0-vh))/macro;
     // At total internal reflection redirect the would-be transmitted
     // share, leaving the ordinary reflected component undisturbed.
-    let tint = if front && !tir { color } else { float3_1 };
+    let tint = if thin || (front && !tir) { color } else { float3_1 };
     let weight = tint*(travel*g1*(if tir { 1.0 } else { eta*eta }));
     if !finite3(weight) { return Scatter {}; }
     return Scatter { wi:wi,weight:weight };
@@ -171,6 +211,7 @@ fn scatter_view(m: const Material&, f: const Finish&, view: const ViewTerms&, we
         if f.glass_roughness > 0 {
             return rough_interface(m,f,view,n,front,color,unit_disk(state));
         }
+        if m.thickness == 0 { return Scatter { wi:-wo,weight:color }; }
         // Ideal refraction with a tinted entry interface. The radiance
         // change across the exit interface cancels the entry eta squared.
         let eta = if front { 1.0/m.ior } else { m.ior };

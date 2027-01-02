@@ -15,11 +15,11 @@ struct Layout {
     objects: i64 = 0, materials: i64 = 0,
 }
 
-fn layout(result: const Frame&, cfg: Render) -> Layout {
+fn layout(result: const Frame&, cfg: Render, blended: bool) -> Layout {
     let p = result.passes;
     let spp: f32 = cfg.spp;
     var l = Layout { result.area,1.0/spp };
-    if p.depth && cfg.spp == 1 { l.depth = l.stride; l.stride++; }
+    if p.depth && cfg.spp == 1 && !blended { l.depth = l.stride; l.stride++; }
     if p.normal { l.normal = l.stride; l.stride += 3; }
     if p.emission { l.emission = l.stride; l.stride += 3; }
     if p.object { l.object = l.stride; l.objects = result.object_ranks; l.stride += 2*l.objects; }
@@ -215,7 +215,7 @@ fn render(result: Frame&, s: const Scene&, var cfg: Render, passes: Passes = Pas
         if err.len > 0 { return err; }
         out.material_ranks = min(slots,materials.ids.len);
     }
-    let l = layout(out,cfg);
+    let l = layout(out,cfg,blended_scene(s));
     prepare_pages(cfg,area.width*area.height*l.stride);
     var world = World {};
     var tree = Tree {};
@@ -231,9 +231,9 @@ fn render(result: Frame&, s: const Scene&, var cfg: Render, passes: Passes = Pas
     expose_samples(s,world,tree,grid,film_energy,shaders,cfg,area,passes.beauty,true) { cam,band,hits =>
         capture(s,world,shaders,cam,band,hits,l,objects.ids,materials.ids);
     };
-    // Depth is defined at the center ray. With jitter or a finite lens
+    // Depth is defined at the center ray. With jitter or blended surfaces
     // run the same depth-only raster step as the standalone depth pass.
-    if passes.depth && cfg.spp > 1 {
+    if passes.depth && l.depth == 0 {
         cfg.pass = Pass.Depth;
         if shaders.offsets.len == 0 { plan_camera(s,cfg,world,shaders); }
         let cam = view(s.camera,cfg.width,cfg.height);

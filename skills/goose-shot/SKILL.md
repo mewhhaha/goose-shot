@@ -32,6 +32,11 @@ solved stride to `bind --stride`. Put any dog, cat or horse clip next to the
 film with `beside` before you call it realistic. Dogs and horses move [as
 measured](../../docs/gaits.md) without a film.
 
+For hair cards and other [blended surfaces](../../docs/textures.md#blended-coverage),
+use `alpha_blend:true` and increase `--spp`. Check the back of each card
+and use `double_sided:true` where both faces should be visible. Picks and
+depth use the half-opacity contour.
+
 ## Start small
 
 Use a trusted checkout and project. A film can read project files and
@@ -60,6 +65,13 @@ and read the closest working example.
   editing. Use `main` for controls and `draw` for frame-dependent poses,
   lighting and camera. Name tracked nodes with `add_node` and materials
   with `name_material`. Check direct seeks for stateful simulations.
+- For a softer [dielectric highlight](../../docs/textures.md#dielectric-reflection),
+  lower `Material.specular`. Check `specular` and `specular_color` with
+  `--pick X,Y --json` on a mapped surface and again after GLB export.
+- For [absorbing glass](../../docs/frost.md#absorption-through-glass),
+  use a closed, outward-wound mesh with positive `thickness`, a linear
+  `attenuation_color` and a world-space `attenuation_distance`.
+  Allow three or more CPU bounces. Scale the mesh to check absorption.
 - Search the [prop library](../../docs/library.md) with `recipes make-prop`
   for a seeded GLB workflow. For an [MCP client](../../docs/mcp.md), run
   `./goose-shot mcp --project DIR` on a trusted local project. Add

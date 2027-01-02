@@ -14,12 +14,15 @@ fn fits_float(x: f64) -> bool {
 
 // glTF texture roles drive both the transfer curve and the JSON key.
 enum MapSlot { BaseColor, Normal, MetallicRoughness, Emission, Clearcoat, CoatRoughness, Transmission, Occlusion,
-               Anisotropy, SheenColor, SheenRoughness }
+               Anisotropy, SheenColor, SheenRoughness, Specular, SpecularColor, Thickness }
 let MAP_SLOTS = [MapSlot.BaseColor, MapSlot.Normal, MapSlot.MetallicRoughness, MapSlot.Emission,
                  MapSlot.Clearcoat, MapSlot.CoatRoughness, MapSlot.Transmission, MapSlot.Occlusion,
-                 MapSlot.Anisotropy, MapSlot.SheenColor, MapSlot.SheenRoughness];
+                 MapSlot.Anisotropy, MapSlot.SheenColor, MapSlot.SheenRoughness,
+                 MapSlot.Specular, MapSlot.SpecularColor, MapSlot.Thickness];
 
-fn color_map(slot: MapSlot) -> bool { slot == MapSlot.BaseColor || slot == MapSlot.Emission || slot == MapSlot.SheenColor }
+fn color_map(slot: MapSlot) -> bool {
+    slot == MapSlot.BaseColor || slot == MapSlot.Emission || slot == MapSlot.SheenColor || slot == MapSlot.SpecularColor
+}
 
 fn map_key(slot: MapSlot) -> const u8[:] {
     match slot {
@@ -34,6 +37,9 @@ fn map_key(slot: MapSlot) -> const u8[:] {
         Anisotropy => "anisotropyTexture",
         SheenColor => "sheenColorTexture",
         SheenRoughness => "sheenRoughnessTexture",
+        Specular => "specularTexture",
+        SpecularColor => "specularColorTexture",
+        Thickness => "thicknessTexture",
     }
 }
 
@@ -50,6 +56,9 @@ fn map_texture(m: const Material&, slot: MapSlot) -> i32 {
         Anisotropy => m.anisotropy_texture,
         SheenColor => m.sheen_color_texture,
         SheenRoughness => m.sheen_roughness_texture,
+        Specular => m.specular_texture,
+        SpecularColor => m.specular_color_texture,
+        Thickness => m.thickness_texture,
     }
 }
 
@@ -61,6 +70,9 @@ fn map_uv(m: const Material&, slot: MapSlot) -> u8 {
         Transmission => m.uv_sets.transmission, Occlusion => m.uv_sets.occlusion,
         Anisotropy => m.uv_sets.anisotropy, SheenColor => m.uv_sets.sheen_color,
         SheenRoughness => m.uv_sets.sheen_roughness,
+        Specular => m.uv_sets.specular,
+        SpecularColor => m.uv_sets.specular_color,
+        Thickness => m.uv_sets.thickness,
     }
 }
 

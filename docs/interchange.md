@@ -101,10 +101,12 @@ are rejected.
   Composed transforms with shear are baked. Instances need invertible transforms.
 - Export writes interleaved attributes and chooses 16- or 32-bit indices.
   Base color, metallic, roughness, emission, IOR, transmission and clearcoat
-  factors round-trip. Keep all color and unit factors in the range [0, 1],
-  emission nonnegative and IOR at least 1.
+  factors round-trip. Keep base colors and unit factors in the range [0, 1],
+  emission and specular tint nonnegative and IOR at least 1.
 - The importer supports `KHR_materials_ior`, `KHR_materials_emissive_strength`,
   [`KHR_materials_anisotropy` and `KHR_materials_sheen`](fibers.md),
+  [`KHR_materials_specular`](textures.md#dielectric-reflection),
+  [`KHR_materials_volume`](frost.md#absorption-through-glass),
   `KHR_materials_unlit`, `KHR_materials_variants`, `KHR_texture_transform` and the factors and [scalar maps](#material-textures) of
   `KHR_materials_transmission` and `KHR_materials_clearcoat`. Other required
   extensions produce an error.
@@ -602,7 +604,10 @@ from buffer views, local files or base64 data URIs. Use `image/png` or
 | `anisotropy_texture` | `anisotropyTexture` | Linear RG direction and B strength |
 | `sheen_color_texture` | `sheenColorTexture` | sRGB fabric tint |
 | `sheen_roughness_texture` | `sheenRoughnessTexture` | Linear alpha scales sheen roughness |
+| `specular_texture` | `specularTexture` | Linear alpha multiplied by `specular` |
+| `specular_color_texture` | `specularColorTexture` | sRGB multiplied by the linear `specular_color` |
 | `transmission_texture` | `transmissionTexture` | Linear red multiplied by `transmission` |
+| `thickness_texture` | `thicknessTexture` | Linear green multiplied by the mesh-space `thickness` estimate |
 
 Color maps are decoded to linear light before filtering. Data maps retain
 the normalized channel values. References to the same image share texels
@@ -638,8 +643,9 @@ occlusion, use `uv_sets: UVSets { occlusion: 1 }`. Each slot can select
 `KHR_texture_transform`. Maps on one material share the same scale, rotation
 and offset, applied in that order. Incompatible transforms return an error.
 Missing UVs for a referenced image report the zero-based material and
-primitive. `load_mesh` skips image decoding. The renderer uses bilinear repeat
-filtering and ignores custom glTF sampler settings.
+primitive. `load_mesh` skips image decoding. The glTF reader and writer retain
+[wrap and filter modes](textures.md#image-samplers) per texture. Two
+samplers can address the same decoded image.
 
 The [six-chart box test](../tests/lightmap.goose) reuses one packed image
 for occlusion, roughness and metallic. It also checks two normal maps on the
@@ -655,8 +661,9 @@ streams are regenerated. Split hard edges and mirrored UV seams into
 separate vertices. Collapsed UV charts receive a perpendicular fallback
 tangent in the exported file.
 
-Unsupported image formats such as WebP on import and procedural textures
-on export leave the material's constant factors in place. An unreadable PNG
+Unsupported image formats such as WebP on import and most procedural textures
+on export leave the material's constant factors in place. The specular
+strength and thickness slots require images. An unreadable PNG
 or JPEG returns an error. To embed procedural base color,
 [bake it to an image](bake_texture.md) before saving.
 
