@@ -12,8 +12,6 @@ extends Node3D
 
 const HEIGHTS := [0.55, 0.25, 1.40]
 const LENGTHS := [1.08, 1.18, 1.06] # Pelvis to chest in shoulder heights
-# Fore and hind foot pivots above the ground, in shoulder heights.
-const SOLES := [[0.036, 0.075], [0.06, 0.08], [0.085, 0.085]]
 # Distance from the hoof centre to the forward edge of the flat sole,
 # as a fraction of bind shoulder height. Only gallops use this pivot.
 const TOE := [0.05730, 0.05168]
@@ -27,6 +25,7 @@ var limb_bones: Array[Dictionary] = []
 var roots: Array[Node3D] = []
 var players: Array[AnimationPlayer] = []
 var feet: Array[Array] = []
+var soles: Array[PackedFloat32Array] = []
 var durations: Array[float] = []
 var camera := Camera3D.new()
 var meadow := preload("meadow.gd").new()
@@ -57,7 +56,7 @@ func add_clip(path: String) -> bool:
     var pivots: Array[Node3D] = []
     for label in ["ForeL", "ForeR", "HindL", "HindR"]:
         pivots.append(model.find_child(label, true, false) as Node3D)
-    if not root or not skin or null in pivots or clips.size() != 1:
+    if not root or not skin or not coat.skin or null in pivots or clips.size() != 1:
         model.free()
         return false
     # Footfall exports four nodes from each shoulder or hip to the paw or
@@ -71,6 +70,20 @@ func add_clip(path: String) -> bool:
                 return false
             bones[joint] = bone
             joint = joint.get_parent() as Node3D
+    # In the bind pose every sole rests flat at y=0. Read its pivot height
+    # from the coat, even if the first animation key is airborne.
+    var offsets := {}
+    for bind in coat.skin.get_bind_count():
+        var id := coat.skin.get_bind_bone(bind)
+        if id < 0:
+            id = skin.find_bone(coat.skin.get_bind_name(bind))
+        offsets[id] = coat.skin.get_bind_pose(bind).origin.y
+    var sole := PackedFloat32Array()
+    for pivot in pivots:
+        if not offsets.has(bones[pivot]):
+            model.free()
+            return false
+        sole.append(offsets[bones[pivot]])
     var player: AnimationPlayer = clips[0]
     var names := player.get_animation_list()
     if names.size() != 1 or player.get_animation(names[0]).length <= 0.0:
@@ -123,6 +136,7 @@ func add_clip(path: String) -> bool:
     models.append(model)
     roots.append(root)
     feet.append(pivots)
+    soles.append(sole)
     players.append(player)
     durations.append(player.get_animation(names[0]).length)
     return true
@@ -173,7 +187,7 @@ func read_keys(t: float) -> void:
 
 func contact_offset(leg: int) -> Vector3:
     var toe: float = TOE[leg >> 1] if clip == 5 else 0.0
-    return Vector3(0, -SOLES[animal][leg >> 1], toe) * HEIGHTS[animal]
+    return Vector3(0, soles[clip][leg], toe * HEIGHTS[animal])
 
 
 func seek() -> void:

@@ -56,7 +56,7 @@ func verify(game: Node, clip: int, seconds: int, left_lead := false) -> String:
     if sockets.size() != 25 or null in sockets:
         return "Missing logical joints"
     var h: float = [0.55, 0.25, 1.40][species]
-    var soles: Array = [[0.036, 0.075], [0.06, 0.08], [0.085, 0.085]][species]
+    var soles: Array = [[0.036, 0.036], [0.06, 0.08], [0.085, 0.085]][species]
     var lifted := [0.0, 0.0, 0.0, 0.0]
     var anchors := {}
     var steps := [0, 0, 0, 0]

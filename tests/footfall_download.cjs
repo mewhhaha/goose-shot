@@ -118,6 +118,12 @@ async function main() {
   const originals = animals.map(name => read(name+".glb"));
   const files = originals.map(d => Uint8Array.from(d).buffer);
   const rig = await bindRig(files, binary);
+  // The shadow uses each model's sole offset, in metres below the foot joint.
+  for (const [i, model] of rig.models.entries()) {
+    const [front, back] = [[.0198, .0198], [.015, .020], [.119, .119]][i];
+    for (const [leg, y] of [front, front, back, back].entries())
+      assert(Math.abs(model.soles[leg] + y) < 1e-6);
+  }
   // Match the endpoints used to draw each dimension on the actual skin.
   const {measure} = await import(pathToFileURL(file("footfall-marks.js")).href);
   const reports = JSON.parse(fs.readFileSync("docs/site/footfall-reference.json"));
