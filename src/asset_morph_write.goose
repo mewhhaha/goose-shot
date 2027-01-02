@@ -1,4 +1,5 @@
 import .asset_curves;
+import .asset_morph;
 import .mesh_parts;
 import .rig;
 
@@ -23,7 +24,7 @@ struct asset::Shapes {
 
 fn asset::check_shapes(s: const Scene&, nodes: const SceneNode[:], shapes: Shapes) -> const u8[:], i64 {
     let count = shapes.targets.len;
-    if count < 1 || count > 128 { return "expected 1 to 128 morph targets",-1; }
+    if count < 1 || count > MAX_MORPH_TARGETS { return "expected 1 to 256 morph targets",-1; }
     if shapes.mesh < 0 || shapes.mesh >= s.meshes.len { return "invalid morph mesh",-1; }
     var seen = false;
     for &node in nodes {

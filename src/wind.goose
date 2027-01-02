@@ -287,8 +287,16 @@ fn save(b: const Bundle&, s: const Scene&, f: Field, prefix: const u8[:],
     }
     if count == 0 { return "no wind instances in scene"; }
     out.append("]}\n");
-    let err = save_scene(s,str(prefix,".glb"));
+    // The sidecar refers to every node by its original table index.
+    // Request the same explicit node layout as other engine bindings.
+    let checked = asset::check_scene(s);
+    if checked != "" { return checked; }
+    var glb: u8[>..] = [];
+    var bindings = asset::ExportCosts {};
+    bindings.node_meshes.resize(nodes.len,-1);
+    let err = asset::encode_document(glb,s,true,asset::TransformClip {},bindings);
     if err != "" { return err; }
+    if !write_file_atomic(str(prefix,".glb"),glb) { return "unable to write model file"; }
     if !write_file_atomic(str(prefix,".wind.bin"),b.bytes) ||
        !write_file_atomic(str(prefix,".wind.json"),out) { return "unable to write wind weights or manifest"; }
     return "";

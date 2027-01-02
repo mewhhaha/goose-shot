@@ -6,6 +6,8 @@ Use [triplanar projection](triplanar.md) to tile images across rocks and cliffs 
 
 Set [the grain of brushed metal or the sheen of cloth](fibers.md) with image maps or constant factors.
 
+Use [dielectric reflection](#dielectric-reflection) to soften a fabric highlight or tint a ceramic glaze.
+
 Try [subsurface scattering](subsurface.md) to soften shadows on wax, skin or jade.
 
 Project [decals](decals.md) across UV seams or polish just the roughness of a prop.
@@ -138,6 +140,9 @@ use its index for both coat slots. Set `clearcoat: 1.0, coat_roughness: 1.0`
 to use the channels directly. The default `clearcoat` and `transmission`
 are zero, so assigning a map alone leaves those effects off. Transmission
 controls the refracted fraction. See [rough transmission](frost.md) for etched masks. Give the path enough bounces to leave the object.
+For [absorbing glass](frost.md#absorption-through-glass), `material_thickness(s,m,pt)`
+reads the green channel of `thickness_texture` for the mesh-space
+estimate. CPU rendering uses the distance traveled inside the glass.
 
 The tangent frame uses the triangle's UV derivatives, orthogonalized
 against the interpolated normal. It preserves mirrored UV handedness.
@@ -152,6 +157,33 @@ Transfer raised edges or sculpted detail onto a simpler mesh with a
 Inspect the result with `--pass normal`, compare it with `--pass geometric`
 or use `--pick X,Y --json` to read sampled factors. See [baking](bake_texture.md)
 to turn procedural color into an image for a GLB.
+
+## Dielectric reflection
+
+`Material.specular` controls the strength of the dielectric reflection
+from zero to one. Lower values let more light reach the diffuse or
+transmitting layer. The metallic response and separate clearcoat stay
+unchanged. Set `specular_color` to a nonnegative linear RGB tint.
+Values above one are allowed. The renderer clamps the tinted normal
+incidence reflectance before applying the strength. Both controls
+default to one. See the [Khronos material definition](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_specular).
+
+Use the alpha channel of `specular_texture` as a linear multiplier.
+An RGB-only image supplies a strength of one. The RGB of
+`specular_color_texture` uses sRGB. Both can sample the same RGBA
+image. Choose `uv_sets.specular` and `uv_sets.specular_color` separately.
+`--pick X,Y --json` reports both sampled factors on a custom material.
+Use CPU rendering. The GPU preview and the Godot shader and decal
+bundles cannot reproduce this response. The regular glTF writer
+records it as `KHR_materials_specular`.
+
+The four spheres share the same shape, roughness and base color.
+Their strengths are 0, 0.38, 1 and 1. The last uses a warm tint.
+Both frames use the Bonbon lighting setup at frame zero.
+
+| Without the extension | With the extension |
+| --- | --- |
+| ![Four similar blue highlights](gallery/reflection-previous.png) | ![Matte, reduced, full and tinted highlights](gallery/reflection-fixed.png) |
 
 ## Latitude and longitude panoramas
 

@@ -75,17 +75,17 @@ fn point_color(data: const PointData&, material: i32, dx: f32, dy: f32, dz: f32,
     let r = mat.f0.x;
     let g = mat.f0.y;
     let b = mat.f0.z;
-    // A dielectric has the same Fresnel response in all three channels.
+    // Neutral reflections need only one Fresnel evaluation.
     if r == g && g == b {
-        let reflection = spec*(1.0+r*comp)*(r+(1.0-r)*p5);
+        let reflection = spec*(1.0+r*comp)*(r+(mat.f90-r)*p5);
         let red = scale*lamp.intensity.x*(diffuse*mat.kd.x + reflection + coat);
         let green = scale*lamp.intensity.y*(diffuse*mat.kd.y + reflection + coat);
         let blue = scale*lamp.intensity.z*(diffuse*mat.kd.z + reflection + coat);
         return float3 { red, green, blue };
     }
-    let red = scale*lamp.intensity.x*(diffuse*mat.kd.x + spec*(1.0+r*comp)*(r+(1.0-r)*p5) + coat);
-    let green = scale*lamp.intensity.y*(diffuse*mat.kd.y + spec*(1.0+g*comp)*(g+(1.0-g)*p5) + coat);
-    let blue = scale*lamp.intensity.z*(diffuse*mat.kd.z + spec*(1.0+b*comp)*(b+(1.0-b)*p5) + coat);
+    let red = scale*lamp.intensity.x*(diffuse*mat.kd.x + spec*(1.0+r*comp)*(r+(mat.f90-r)*p5) + coat);
+    let green = scale*lamp.intensity.y*(diffuse*mat.kd.y + spec*(1.0+g*comp)*(g+(mat.f90-g)*p5) + coat);
+    let blue = scale*lamp.intensity.z*(diffuse*mat.kd.z + spec*(1.0+b*comp)*(b+(mat.f90-b)*p5) + coat);
 
     return float3 { red, green, blue };
 }

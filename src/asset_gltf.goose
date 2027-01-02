@@ -5,6 +5,7 @@ import .asset_json;
 import .asset_animation;
 import .asset_skin;
 import .asset_flat;
+import .asset_tangents;
 
 fn column(a: f32[:], i: i64) -> float4 { float4 { a[i], a[i + 1], a[i + 2], a[i + 3] } }
 
@@ -63,21 +64,36 @@ fn decompose(m: float4x4) -> Transform, bool {
     return tr, valid_transform(tr);
 }
 
-fn place_parts(s: Scene&, world: float4x4, parts: const Primitive[:]) -> const u8[:] {
+// A composed shear needs a private render mesh. Keep its frame aligned
+// with the mesh-local one that is exported under the original hierarchy.
+fn transform_frame(s: Scene&, source: i32, mesh: i32, world: float4x4) -> i32,const u8[:] {
+    if source < 0 { return -1,""; }
+    let r = s.meshes[mesh];
+    if r.vertex_count > 536870912/16-s.tangents.len { return -1,"glTF tangent storage exceeds 512 MiB"; }
+    let linear = to3x3(world);
+    let flip = determinant(linear) < 0;
+    let original = s.tangent_streams[source];
+    if s.meshes[original.mesh].vertex_count != r.vertex_count { return -1,"invalid baked tangent count"; }
+    let frame = s.tangent_streams.len as i32;
+    s.tangent_streams.push(frame_binding(s,mesh,original.generated_uv));
+    for i in r.vertex_count {
+        let t = s.tangents[original.first+i];
+        let d = mul(linear,xyz(t));
+        if !finite(length_sq(d)) { return -1,"non-finite transformed tangent"; }
+        s.tangents.push(orthogonal_tangent(d,s.normals[r.first_vertex+i],if flip { -t.w } else { t.w }));
+    }
+    return frame,"";
+}
+
+// Defer flattening until each source has its final vertex numbering.
+// Splitting flat faces independently in two spaces can disagree by a
+// rounding bit about whether adjacent triangles are coplanar.
+fn place_parts(s: Scene&, world: float4x4, parts: const Primitive[:], shears: ShearedPlacement[>..]&) {
     let transform, simple = decompose(world);
     for part in parts {
-        if simple {
-            s.instances.push(Instance { part.mesh, part.material, transform,part.mapping });
-        } else {
-            var baked = Mesh {};
-            let r = s.meshes[part.mesh];
-            let err = bake(baked, s, r, world, s.normals[r.first_vertex] == float3_0);
-            if err.len != 0 { return err; }
-            let id = add_mesh(s, baked);
-            s.instances.push(Instance { id, part.material, Transform {},part.mapping });
-        }
+        if !simple { shears.push(ShearedPlacement { s.instances.len,world }); }
+        s.instances.push(Instance { part.mesh,part.material,transform,part.mapping,-1,part.tangent });
     }
-    return "";
 }
 
 struct Visit { id: i64, parent: float4x4, collapsed: bool, parent_node: i64 = -1 }
@@ -92,8 +108,7 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
             var current: Primitive[>..] = [];
             let parts, err = mesh_parts(s, plan, current, id, null, -1, views, accessors);
             if err.len != 0 { return err; }
-            let problem = place_parts(s, float4x4_identity, parts);
-            if problem.len != 0 { return problem; }
+            place_parts(s,float4x4_identity,parts,plan.shears);
         }
         return "";
     }
@@ -208,6 +223,7 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
             let primitives, problem = mesh_parts(s,plan,current,id,field,sampled,views,accessors);
             if problem.len != 0 { return problem; }
             let first = s.instances.len;
+            let deferred = plan.shears.len;
             if skin_id >= 0 {
                 // A joint may appear later in this traversal, even under
                 // another root. Reserve the instance and pose it afterwards.
@@ -215,26 +231,27 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
                 for part, i in primitives {
                     let key = SkinKey { skin_id, plan.meshes[id].start+i, part.mesh };
                     skins.jobs.push(SkinJob { key, part.attributes, s.instances.len });
-                    s.instances.push(Instance { -1, part.material, Transform {},part.mapping });
+                    s.instances.push(Instance { -1, part.material, Transform {},part.mapping,-1,part.tangent });
                 }
             } else if entry.parent == float4x4_identity && !json::member(n, "matrix") {
                 // Preserve signed scales and avoid roundoff from composing
                 // and decomposing the same local TRS on every round trip.
-                for part in primitives { s.instances.push(Instance { part.mesh, part.material, trs,part.mapping }); }
+                for part in primitives { s.instances.push(Instance { part.mesh, part.material, trs,part.mapping,-1,part.tangent }); }
             } else {
-                let err = place_parts(s, world, primitives);
-                if err.len != 0 { return err; }
+                place_parts(s,world,primitives,plan.shears);
             }
             // Skin positions are in world space. Only bind them directly
             // at identity, otherwise keep them as separate untransformed
             // roots to avoid applying the mesh pose twice.
             if owner >= 0 && (skin_id < 0 || world == float4x4_identity) {
+                if primitives.len > 1 { s.nodes[owner].primitive_count = primitives.len as i32; }
                 for part,j in primitives {
                     let child = if primitives.len == 1 { owner }
                                 else { add_node(s,owner,Transform {}) };
                     s.nodes[child].instance_id = first+j;
-                    if skin_id < 0 && part.mesh != s.instances[first+j].mesh {
+                    if plan.shears.len > deferred {
                         s.nodes[child].source_mesh = part.mesh;
+                        s.nodes[child].source_tangent = part.tangent;
                     }
                 }
             }
@@ -280,7 +297,57 @@ fn pose_model(s: Scene&, source: const Document&, sample: AnimationSample) -> co
     plan.weights.append(source.defaults);
     let err = read_nodes(s, root, plan, source.views, source.accessors, sample);
     if err.len != 0 { return err; }
-    return finish_flat_normals(s);
+    let flat = finish_flat_normals(s);
+    if flat != "" { return flat; }
+    return finish_frames(s,plan.shears);
+}
+
+// An imported normal map without a TANGENT stream must see the same
+// per-vertex frame that static export will supply. Generate after skinning,
+// morphs and flat splits. Cache one stream per mesh and selected UV set.
+fn generated_frame(s: Scene&, key: i64, cache: i32[>..]&) -> i32,const u8[:] {
+    if cache.len == 0 { cache.resize(2*s.meshes.len,-1); }
+    if cache[key] >= 0 { return cache[key],""; }
+    let r = s.meshes[key/2];
+    if r.vertex_count > 536870912/16-s.tangents.len { return -1,"glTF tangent storage exceeds 512 MiB"; }
+    cache[key] = s.tangent_streams.len as i32;
+    s.tangent_streams.push(frame_binding(s,key/2,key%2));
+    var sums: TangentSum[>..] = [];
+    tangent_sums(s,r,sums,key%2 == 1);
+    for &sum,i in sums {
+        s.tangents.push(tangent_frame(unit_normal(s.normals[r.first_vertex+i]),sum));
+    }
+    return cache[key],"";
+}
+
+fn finish_frames(s: Scene&, shears: const ShearedPlacement[:]) -> const u8[:] {
+    var sets: i32[>..] = [];
+    tangent_sets(s,sets);
+    var cache: i32[>..] = [];
+    for i in s.instances.len {
+        let item = s.instances[i];
+        if item.tangent >= 0 { continue; }
+        // A subsequent map override may introduce the first normal map.
+        s.instances[i].frame_mesh = item.mesh;
+        let key = tangent_key(s,item,sets);
+        if key < 0 { continue; }
+        let frame,err = generated_frame(s,key,cache);
+        if err != "" { return err; }
+        s.instances[i].tangent = frame;
+    }
+    for job in shears {
+        let item = s.instances[job.instance];
+        var baked = Mesh {};
+        let err = bake(baked,s,s.meshes[item.mesh],job.world);
+        if err != "" { return err; }
+        let id = add_mesh(s,baked);
+        let frame,issue = transform_frame(s,item.tangent,id,job.world);
+        if issue != "" { return issue; }
+        s.instances[job.instance].mesh = id;
+        s.instances[job.instance].tangent = frame;
+        s.instances[job.instance].transform = Transform {};
+    }
+    return "";
 }
 
 // Include the unsupported key without borrowing a slice of the decoded
@@ -316,9 +383,9 @@ fn with_document<Use>(s: Scene&, path: const u8[:], text: const u8[:], bin: cons
         if key == "KHR_materials_clearcoat" { required_coat = true; }
         else if key == "KHR_lights_punctual" { required_lights = true; }
         else if key == "KHR_materials_variants" { required_variants = true; }
-        else if key != "KHR_materials_anisotropy" && key != "KHR_materials_sheen" &&
+        else if key != "KHR_materials_anisotropy" && key != "KHR_materials_sheen" && key != "KHR_materials_specular" &&
                 key != "KHR_animation_pointer" && key != "KHR_materials_transmission" && key != "KHR_materials_ior" && key != "KHR_materials_emissive_strength" &&
-                key != "KHR_materials_unlit" && key != "KHR_texture_transform" {
+                key != "KHR_materials_volume" && key != "KHR_materials_unlit" && key != "KHR_texture_transform" {
             return unsupported(key);
         }
         ext .= ext.next;
