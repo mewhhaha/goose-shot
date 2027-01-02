@@ -34,6 +34,13 @@ function add(s,i,x,y,z,w) {
   s[i+2] += z*w
 }
 
+// A small angle divided by a large length can round to zero even
+// though its contribution along the unit direction is representable.
+function weighted(s,i,x,y,z,size,angle,factor) {
+  if (factor>=2**-1022 && factor<Infinity) add(s,i,x,y,z,factor)
+  else add(s,i,x/size,y/size,z/size,angle)
+}
+
 // A narrow triangle can have a finite cross product while its dot
 // product overflows. Divide both arguments of atan2 by the same
 // positive factor without forming the product of the edge scales.
@@ -157,9 +164,9 @@ export function prepareSurface({indices, weld, uv}, {
       normalWeight[gb]+=B
       normalWeight[gc]+=C
       if (fast) {
-        add(sums,3*ga,nx,ny,nz,A/area)
-        add(sums,3*gb,nx,ny,nz,B/area)
-        add(sums,3*gc,nx,ny,nz,C/area)
+        weighted(sums,3*ga,nx,ny,nz,area,A,A/area)
+        weighted(sums,3*gb,nx,ny,nz,area,B,B/area)
+        weighted(sums,3*gc,nx,ny,nz,area,C,C/area)
       } else {
         const d=1/area, dx=nx*d, dy=ny*d, dz=nz*d
         add(sums,3*ga,dx,dy,dz,A)
@@ -184,9 +191,9 @@ export function prepareSurface({indices, weld, uv}, {
         tangentWeight[a]+=A
         tangentWeight[b]+=B
         tangentWeight[c]+=C
-        add(along,3*a,tx,ty,tz,A*d)
-        add(along,3*b,tx,ty,tz,B*d)
-        add(along,3*c,tx,ty,tz,C*d)
+        weighted(along,3*a,tx,ty,tz,size,A,A*d)
+        weighted(along,3*b,tx,ty,tz,size,B,B*d)
+        weighted(along,3*c,tx,ty,tz,size,C,C*d)
       }
     }
     const signed = t && t.length===4*count

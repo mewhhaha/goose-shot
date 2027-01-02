@@ -76,6 +76,24 @@ for (const fast of [true,false]) for (const scale of [1,1e155]) {
     xyz(out,0,0,Math.SQRT1_2,Math.SQRT1_2)
   }
 }
+// A representable angle of 1e-23 divided by 1e303 rounds to zero.
+// Normal and tangent sums both need that corner's contribution.
+for (const fast of [true,false]) {
+  const positions=D.of(0,0,0, 1e163,0,0, 1e163,1e140,0, 1e150,0,1e127)
+  for (const indices of [[0,1,2,0,3,1],[2,0,1,1,0,3],[1,2,0,3,1,0]]) {
+    const out=new D(12)
+    prepareSurface({indices,weld:[0,1,2,3]},{fast})(positions,out)
+    xyz(out,0,0,Math.SQRT1_2,Math.SQRT1_2)
+    updateNormals({positions,indices},out,{weight:'angle',fast})
+    xyz(out,0,0,Math.SQRT1_2,Math.SQRT1_2)
+  }
+  const uv=D.of(0,0,1e-140,0,1e-140,1), out=new D(9), tangents=new D(9)
+  prepareSurface({indices:[0,1,2],weld:[0,1,2],uv},{fast})(positions.slice(0,9),out,tangents)
+  for (const row of [0,1,2]) {
+    xyz(out,row,0,0,1)
+    xyz(tangents,row,1,0,0)
+  }
+}
 // A real-time path stores each intermediate result in the target
 // precision. This asymmetric fan distinguishes it from a double sum.
 const fan=F.of(0,0,0, 1,0,0, 0,.3,0, 0,.7,1, 0,-1.1,.05)
