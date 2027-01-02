@@ -72,6 +72,26 @@ for (const fast of [true,false]) {
 update(skinny,nr,tr)
 vector(nr,6,[0,0,-1])
 vector(tr,8,[0,1,0,1])
+// A distant corner can lose the edge between two almost coincident
+// points. Test the UV determinant, normal, angle and tangent separately.
+for (const P of [Float32Array,Float64Array]) for (const fast of [true,false]) {
+  const d=2**-56, s=4096, h=Math.SQRT1_2
+  const wide=P.of(s,s,5*s*d,4*s*d,8*s*d,6*s*d)
+  const far=P.of(s,s,0,5*s*d,4*s*d,0,8*s*d,6*s*d,0)
+  const rotated=P.of(0,0,0,1,-1,0,1e17,1e17,0)
+  const xy=P.of(0,0,0,1,0,0,0,1,0)
+  for (const indices of [[0,1,2],[1,2,0],[2,0,1]]) {
+    for (const [p,uv,dir] of [[xy,wide,-1],[far,flat.uv,0],[rotated,flat.uv,1]]) {
+      const job=prepareSurface({indices,uv,weld:flat.weld},{fast,minDoubleArea:1e-13,minUVDet:1e-10})
+      job(p,nr,tr)
+      for (let k=0;k<3;k++) {
+        vector(nr,k*3,[0,0,1])
+        vector(tr,k*4,dir ? [dir*h,-dir*h,0,1] : [-h,-h,0,1])
+      }
+    }
+  }
+}
+
 const snapshot=structuredClone(flat)
 const frozen=prepareSurface(snapshot)
 for (const a of Object.values(snapshot)) a.fill(0)

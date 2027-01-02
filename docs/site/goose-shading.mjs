@@ -1,3 +1,5 @@
+import {signedArea2} from './goose-tangent.mjs'
+
 // Recompute a smooth frame on a moving, indexed triangle surface. Coincident
 // chart vertices share a normal via weld, but keep their own UV derivatives.
 // Topology is copied and the double precision accumulators are reused.
@@ -32,10 +34,12 @@ function add(s,i,x,y,z,w) {
   s[i+2] += z*w
 }
 
-function corner(p,a,b,c) {
+function corner(p,a,b,c,area) {
   const x=p[b]-p[a], y=p[b+1]-p[a+1], z=p[b+2]-p[a+2]
   const u=p[c]-p[a], v=p[c+1]-p[a+1], w=p[c+2]-p[a+2]
-  return Math.atan2(Math.hypot(y*w-z*v,z*u-x*w,x*v-y*u),x*u+y*v+z*w)
+  const dot=x*u+y*v+z*w
+  const local=Math.hypot(y*w-z*v,z*u-x*w,x*v-y*u)
+  return Math.atan2(local<1e-8*Math.abs(dot) ? area : local,dot)
 }
 
 export function prepareSurface({indices, weld, uv}, {
@@ -71,11 +75,12 @@ export function prepareSurface({indices, weld, uv}, {
   const along = uv && new Float64Array(width)
   const tangentWeight = uv && new Float64Array(count)
   const signs = uv && new Int8Array(count)
+  const vCoord = uv && Float64Array.from(refs,(_,i)=>uv[2*i+1])
   const coeff = uv && new Float64Array(2*(faces.length/3))
   if (uv) for (let f=0,h=0; f<faces.length; f+=3,h+=2) {
     const a=2*faces[f], b=2*faces[f+1], c=2*faces[f+2]
-    const du=uv[b]-uv[a], dv=uv[b+1]-uv[a+1], eu=uv[c]-uv[a], ev=uv[c+1]-uv[a+1]
-    const det=du*ev-eu*dv
+    const dv=uv[b+1]-uv[a+1], ev=uv[c+1]-uv[a+1]
+    const det=signedArea2(uv[a],uv[a+1],uv[b],uv[b+1],uv[c],uv[c+1])
     if (!(Math.abs(det)>minUVDet) || !Number.isFinite(det))
       throw Error('Degenerate UV face')
     coeff[h]=ev/det
@@ -104,10 +109,18 @@ export function prepareSurface({indices, weld, uv}, {
       const a=faces[f], b=faces[f+1], c=faces[f+2], i=at[a], j=at[b], k=at[c]
       const x=p[j]-p[i], y=p[j+1]-p[i+1], z=p[j+2]-p[i+2]
       const u=p[k]-p[i], v=p[k+1]-p[i+1], w=p[k+2]-p[i+2]
-      const nx=y*w-z*v, ny=z*u-x*w, nz=x*v-y*u
-      const area=length(nx,ny,nz,fast)
-      if (!(area>minDoubleArea) || !Number.isFinite(area)) throw Error('Collapsed or invalid surface face')
       const dot=x*u+y*v+z*w
+      let nx=y*w-z*v, ny=z*u-x*w, nz=x*v-y*u
+      let area=length(nx,ny,nz,fast)
+      if (area<1e-8*Math.abs(dot)) {
+        // Two long edges can round to the same vector at a distant
+        // corner. Recover the cross product from the original points.
+        nx=signedArea2(p[i+1],p[i+2],p[j+1],p[j+2],p[k+1],p[k+2])
+        ny=signedArea2(p[i+2],p[i],p[j+2],p[j],p[k+2],p[k])
+        nz=signedArea2(p[i],p[i+1],p[j],p[j+1],p[k],p[k+1])
+        area=length(nx,ny,nz,fast)
+      }
+      if (!(area>minDoubleArea) || !Number.isFinite(area)) throw Error('Collapsed or invalid surface face')
       const A=Math.atan2(area,dot)
       // Moving surfaces can save one atan2 per triangle. At a small
       // angle the subtraction loses precision, so use local edges again.
@@ -117,8 +130,8 @@ export function prepareSurface({indices, weld, uv}, {
         C=Math.PI-A-B
       }
       if (!fast || !(A>1e-6 && B>1e-6 && C>1e-6)) {
-        B=corner(p,j,k,i)
-        C=corner(p,k,i,j)
+        B=corner(p,j,k,i,area)
+        C=corner(p,k,i,j,area)
       }
       normalWeight[refs[a]/3]+=A
       normalWeight[refs[b]/3]+=B
@@ -134,8 +147,19 @@ export function prepareSurface({indices, weld, uv}, {
         add(sums,refs[c],dx,dy,dz,C)
       }
       if (along) {
-        const l=coeff[h], r=coeff[h+1], tx=l*x+r*u, ty=l*y+r*v, tz=l*z+r*w
-        const d=1/length(tx,ty,tz,fast)
+        const l=coeff[h], r=coeff[h+1]
+        let tx=l*x+r*u, ty=l*y+r*v, tz=l*z+r*w
+        let size=length(tx,ty,tz,fast)
+        if (size<1e-8*(Math.abs(l*x)+Math.abs(l*y)+Math.abs(l*z)) || !Number.isFinite(size)) {
+          // Use signed UV minors when the two scaled edges cancel.
+          // Normalization removes the common absolute determinant.
+          const sign=invertV ? -signs[a] : signs[a]
+          tx=sign*signedArea2(p[i],vCoord[a],p[j],vCoord[b],p[k],vCoord[c])
+          ty=sign*signedArea2(p[i+1],vCoord[a],p[j+1],vCoord[b],p[k+1],vCoord[c])
+          tz=sign*signedArea2(p[i+2],vCoord[a],p[j+2],vCoord[b],p[k+2],vCoord[c])
+          size=length(tx,ty,tz,fast)
+        }
+        const d=1/size
         if (!(d>0 && d<Infinity)) throw Error('Undefined surface derivative')
         tangentWeight[a]+=A
         tangentWeight[b]+=B
