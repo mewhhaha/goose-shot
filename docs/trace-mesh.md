@@ -168,8 +168,11 @@ if (result.skipped || result.zero) throw Error('Check collapsed faces and vertex
   the incident weight. Grouping by weld ID needs a second XYZ buffer.
 - `skipped` counts collapsed faces. `zero` counts output vertices with
   no resolvable normal, including unused vertices and nearly cancelling
-  fans. Those rows are zero. The cutoff is 2⁻²¹ of the incident weight
-  for float32 and 2⁻²⁶ for float64. Check both counts before export.
+  fans. Those rows are zero. The cutoff applies to the **rounded** sum,
+  at 2⁻²¹ of the incident weight for float32 and 2⁻²⁶ for float64.
+  Repeated small contributions can disappear in float32 even when the
+  exact sum would cancel. Use float64 for cancellation-sensitive meshes
+  and check both counts before export.
   Rescale extreme coordinates if the area or the running sum is outside
   the numeric range. Discard output after a failed call.
 - For a fixed topology with animated tangent frames use
