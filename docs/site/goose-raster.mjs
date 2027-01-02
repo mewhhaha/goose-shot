@@ -1,11 +1,11 @@
-// Orthographic visibility for JS clients. Matches the half-open scanlines
-// in src/raster.goose. The caller projects vertices and owns all buffers.
-// Integers are pixel centres. Larger Z wins, so clear depth to -Infinity.
+// Visibility for JS clients. The caller projects vertices and owns all buffers.
 const validSize = n => Number.isSafeInteger(n) && n > 0
 const floating = a => a instanceof Float32Array || a instanceof Float64Array
 const limit = a => a instanceof Uint8Array ? 255 : a instanceof Uint16Array ? 65535 :
                    a instanceof Uint32Array ? 4294967295 : -1
 
+// Match the half-open scanlines in src/raster.goose. Integers are
+// pixel centres. Larger Z wins, so clear depth to -Infinity.
 export function rasterOrtho(mesh, target, {
   id = 0, labels, cull = 'none', minArea = 0, inclusive = false, epsilon = 0,
   clip, accept, write, budget = Infinity
@@ -142,4 +142,84 @@ export function rasterOrtho(mesh, target, {
     }
   }
   return cost
+}
+
+// Canvas pixel centres at (x+.5, y+.5), +Y down. Submit [x,y,z]
+// (linear NDC depth), or [x,y,1/w] with perspective {scale,bias}.
+// The closest sample in [-1,1] wins. Clear depth to +Infinity.
+export function projectedRaster({width, height, depth}, {
+  perspective, winding = 'both', minArea = 0, write, budget = Infinity
+} = {}) {
+  if (!validSize(width) || !validSize(height) || !floating(depth) || depth.length !== width*height)
+    throw Error('Invalid projected target')
+  const {scale, bias} = perspective ?? {}
+  if ((perspective != null && (!Number.isFinite(scale) || scale >= 0 || !Number.isFinite(bias))) ||
+      !['both','cw','ccw'].includes(winding) || !Number.isFinite(minArea) || minArea < 0 ||
+      (write !== undefined && typeof write !== 'function') ||
+      !(budget === Infinity || (Number.isSafeInteger(budget) && budget >= 0)))
+    throw Error('Invalid projected options')
+
+  // One frame can include immediate triangles and indexed batches with
+  // extra attributes. Keep a single budget across all submissions.
+  let cost = 0
+  return function draw({positions: p, indices, stride = 3}) {
+    const count = p.length / stride, size = indices == null ? count : indices.length
+    if (!Number.isSafeInteger(p.length) || !Number.isSafeInteger(stride) || stride < 3 ||
+        !Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(size) || size%3 || size < 0)
+      throw Error('Invalid projected streams')
+    for (let k=0; k<size; k+=3) {
+      const i = indices ? indices[k] : k
+      const j = indices ? indices[k+1] : k+1
+      const l = indices ? indices[k+2] : k+2
+      if (!Number.isInteger(i) || !Number.isInteger(j) || !Number.isInteger(l) ||
+          Math.min(i,j,l)<0 || Math.max(i,j,l)>=count)
+        throw Error('Invalid projected index')
+      const a=i*stride, b=j*stride, c=l*stride
+      const ax=p[a], ay=p[a+1], qa=p[a+2]
+      const bx=p[b], by=p[b+1], qb=p[b+2]
+      const cx=p[c], cy=p[c+1], qc=p[c+2]
+      const area = (bx-ax)*(cy-ay) - (by-ay)*(cx-ax)
+      if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(qa) ||
+          !Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(qb) ||
+          !Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(qc) || !Number.isFinite(area))
+        throw Error('Non-finite projected triangle')
+      if (Math.abs(area) <= minArea || (winding === 'ccw' && area > 0) || (winding === 'cw' && area < 0)) continue
+      // Geometry crossing the eye plane needs clipping before projection.
+      if (perspective && Math.min(qa,qb,qc) <= 0) continue
+      const left = Math.max(0, Math.ceil(Math.min(ax,bx,cx)-.5))
+      const right = Math.min(width-1, Math.floor(Math.max(ax,bx,cx)-.5))
+      const top = Math.max(0, Math.ceil(Math.min(ay,by,cy)-.5))
+      const bottom = Math.min(height-1, Math.floor(Math.max(ay,by,cy)-.5))
+      if (left > right || top > bottom) continue
+      cost += (right-left+1)*(bottom-top+1)
+      if (!Number.isSafeInteger(cost) || cost > budget) throw Error('Projected raster budget exceeded')
+      for (let y=top; y<=bottom; y++) {
+        const py = y+.5
+        for (let x=left; x<=right; x++) {
+          const px = x+.5
+          const u = ((bx-px)*(cy-py) - (by-py)*(cx-px)) / area
+          const v = ((cx-px)*(ay-py) - (cy-py)*(ax-px)) / area
+          if (u < 0 || v < 0) continue
+          let w = 1-u-v
+          if (w < 0) {
+            w = ((ax-px)*(by-py) - (ay-py)*(bx-px)) / area
+            if (w < 0) continue
+          }
+          // A constant plane at either clip limit must stay on the
+          // plane even if the weights sum to one plus a rounding error.
+          const q = qa === qb && qa === qc ? qa : u*qa + v*qb + w*qc
+          const z = perspective ? scale*q+bias : q
+          const at = x + width*y
+          if (!Number.isFinite(z) || (perspective && !(q > 0))) throw Error('Invalid projected depth')
+          if (z < -1 || z > 1 || z >= depth[at]) continue
+          depth[at] = z
+          if (write) {
+            if (perspective) write(at, k/3, u*qa/q, v*qb/q, w*qc/q)
+            else write(at, k/3, u, v, w)
+          }
+        }
+      }
+    }
+    return cost
+  }
 }
