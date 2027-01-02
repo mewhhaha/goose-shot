@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs'
-import {tangentCharts, updateTangents} from '../docs/site/goose-tangent.mjs'
+import {signedArea2, tangentCharts, updateTangents} from '../docs/site/goose-tangent.mjs'
 import {buildModel, exportGLB, initTrace, parseProject} from '../docs/site/trace-core.mjs'
 import {texturePNG} from '../docs/site/trace-colors.mjs'
 import {paint} from '../docs/site/trace-ui-paint.mjs'
@@ -20,6 +20,34 @@ function normalStream(count) {
   for (let i=2; i<values.length; i+=3) values[i]=1
   return values
 }
+
+// Near a chart corner, subtracting the far UV first can erase or
+// reverse the determinant. All three cyclic orders must agree.
+for (const s of [1,4096]) for (const indices of [[0,1,2],[1,2,0],[2,0,1]]) {
+  const d=2**-56, normals=normalStream(3), out=new F(12)
+  const uv=F.of(s,s,5*s*d,4*s*d,8*s*d,6*s*d)
+  const positions=F.of(0,0,0, 1,0,0, 0,1,0)
+  const far=F.of(0,0,0, 1,-1,0, 1e17,1e17,0)
+  for (const [mesh,direction] of [
+    [{positions,uv,normals,indices},-1],
+    [{positions:far,uv:F.of(0,0,1,0,0,1),normals,indices},1]
+  ]) {
+    const frame=tangentCharts(mesh)
+    assert.equal(frame.skipped+frame.fallback,0)
+    for (const weight of ['area','derivative']) {
+      assert.deepEqual(updateTangents(mesh,out,{weight}),{skipped:0,fallback:0})
+      for (const t of [frame.tangents,out]) for (let k=0;k<t.length;k+=4) {
+        assert(Math.abs(t[k]-direction*Math.SQRT1_2)<1e-6)
+        assert(Math.abs(t[k+1]+direction*Math.SQRT1_2)<1e-6)
+        assert.equal(t[k+3],1)
+      }
+    }
+  }
+}
+const small=1.25*2**-538
+assert.equal(signedArea2(0,0,small,small,-small,small),Number.MIN_VALUE)
+assert.equal(signedArea2(1e300,1e300,1,1,1,2),-1e300)
+assert.equal(signedArea2(1e300,1e300,1,1,2,2),0)
 
 // Two mirrored triangles meet along the diagonal. Their common
 // vertices need opposite bitangents, including after a pose change.

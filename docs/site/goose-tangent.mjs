@@ -1,3 +1,57 @@
+// Twice the signed area of a triangle. A far first vertex can erase
+// the difference between the other two when subtracting coordinates.
+// Keep the usual two products unless cancellation threatens the result.
+export function signedArea2(ax,ay,bx,by,cx,cy) {
+  const x=(bx-ax)*(cy-ay), y=(cx-ax)*(by-ay), det=x-y
+  if ((ax===bx || ay===cy) && (ax===cx || ay===by) && det===0) return 0
+  if (Math.abs(det)>1e-8*(Math.abs(x)+Math.abs(y)) && Math.abs(det)>1e-290) return det
+  return preciseArea(ax,ay,bx,by,cx,cy)
+}
+
+const lane = new DataView(new ArrayBuffer(8))
+function preciseArea(...values) {
+  if (!values.every(Number.isFinite)) return NaN
+  // Put all six binary values on one exact integer grid. The signed
+  // determinant now uses the square of the grid spacing.
+  let unit=1024
+  const parts=values.map(value=>{
+    lane.setFloat64(0,Math.abs(value))
+    const bits=lane.getBigUint64(0), expo=Number(bits>>52n)
+    const whole=(bits & ((1n<<52n)-1n)) | (expo ? 1n<<52n : 0n)
+    const power=(expo || 1)-1075
+    if (whole) unit=Math.min(unit,power)
+    return [value<0 ? -whole : whole,power]
+  })
+  const [a,b,c,d,e,f]=parts.map(([n,power])=>n ? n<<BigInt(power-unit) : 0n)
+  let result=(c-a)*(f-b)-(e-a)*(d-b)
+  if (!result) return 0
+  // Scale in stages so a wide grid doesn't overflow the conversion
+  // or underflow to zero before multiplying by the integer.
+  let power=2*unit
+  const limit=1n<<900n
+  while (result>limit || result < -limit) {
+    result >>= 512n
+    power += 512
+  }
+  let out=Number(result)
+  while (power < -1022) { out *= 2**-1022; power+=1022 }
+  return out*2**power
+}
+
+// Re-evaluate the whole direction only if the two scaled edges
+// almost cancel. These paths are cold on ordinary animated surfaces.
+function derivative(p,a,b,c,s,t,u) {
+  return [signedArea2(p[a],s,p[b],t,p[c],u),
+    signedArea2(p[a+1],s,p[b+1],t,p[c+1],u),
+    signedArea2(p[a+2],s,p[b+2],t,p[c+2],u)]
+}
+
+function faceNormal(p,a,b,c) {
+  return [signedArea2(p[a+1],p[a+2],p[b+1],p[b+2],p[c+1],p[c+2]),
+    signedArea2(p[a+2],p[a],p[b+2],p[b],p[c+2],p[c]),
+    signedArea2(p[a],p[a+1],p[b],p[b+1],p[c],p[c+1])]
+}
+
 // Normal mapping on indexed triangle meshes. Geometry uses the same
 // packed float32 streams as glTF. Intermediate sums are double precision.
 function vertexCount({positions:p, normals:n, uv, indices:f}) {
@@ -45,13 +99,21 @@ export function updateTangents(mesh, out, {weight='area', scratch, invertV=false
     const i=f[k], j=f[k+1], l=f[k+2], a=3*i, b=3*j, c=3*l
     const du=uv[2*j]-uv[2*i], dv=uv[2*j+1]-uv[2*i+1]
     const eu=uv[2*l]-uv[2*i], ev=uv[2*l+1]-uv[2*i+1]
-    const det = du*ev - eu*dv
+    let det = du*ev-eu*dv
+    if (Math.abs(det)<1e-8*(Math.abs(du*ev)+Math.abs(eu*dv)))
+      det=signedArea2(uv[2*i],uv[2*i+1],uv[2*j],uv[2*j+1],uv[2*l],uv[2*l+1])
     if (!det || (area && Math.abs(det)<1e-20)) { skipped++; continue }
     const u=p[b]-p[a], v=p[b+1]-p[a+1], w=p[b+2]-p[a+2]
     const r=p[c]-p[a], s=p[c+1]-p[a+1], t=p[c+2]-p[a+2]
-    const x=u*ev-r*dv, y=v*ev-s*dv, z=w*ev-t*dv
-    const h=r*du-u*eu, m=s*du-v*eu, q=t*du-w*eu
-    const ax=v*t-w*s, ay=w*r-u*t, az=u*s-v*r
+    let x=u*ev-r*dv, y=v*ev-s*dv, z=w*ev-t*dv
+    let h=r*du-u*eu, m=s*du-v*eu, q=t*du-w*eu
+    let ax=v*t-w*s, ay=w*r-u*t, az=u*s-v*r
+    const ab=u*u+v*v+w*w, ac=r*r+s*s+t*t
+    if (x*x+y*y+z*z<1e-16*(ab*ev*ev+ac*dv*dv))
+      [x,y,z]=derivative(p,a,b,c,uv[2*i+1],uv[2*j+1],uv[2*l+1])
+    if (h*h+m*m+q*q<1e-16*(ab*eu*eu+ac*du*du))
+      [h,m,q]=derivative(p,a,b,c,-uv[2*i],-uv[2*j],-uv[2*l])
+    if (ax*ax+ay*ay+az*az<1e-16*ab*ac) [ax,ay,az]=faceNormal(p,a,b,c)
     let along = 1/det, across = along
     if (area) {
       const lu=x*x+y*y+z*z, lv=h*h+m*m+q*q
@@ -78,7 +140,7 @@ export function updateTangents(mesh, out, {weight='area', scratch, invertV=false
   return {skipped,fallback}
 }
 
-function finish(out,n,sums,threshold,orientation,duplicates) {
+function finish(out,n,sums,threshold,orientation,duplicates,angles) {
   let fallback = 0
   const original = n.length/3, width = orientation ? 3 : 6
   for (let i=0; i<out.length/4; i++) {
@@ -102,7 +164,8 @@ function finish(out,n,sums,threshold,orientation,duplicates) {
       x = u-scale*nx; y = v-scale*ny; z = w-scale*nz
       size = x*x+y*y+z*z
     }
-    if (size <= Math.max(threshold,1e-24*d*d) || Math.abs(nx*x+ny*y+nz*z)>1e-5*Math.sqrt(size)) {
+    const floor = angles ? threshold*Math.min(1,angles[i])**2 : threshold
+    if (size <= Math.max(floor,1e-24*d*d) || Math.abs(nx*x+ny*y+nz*z)>1e-5*Math.sqrt(size)) {
       const first = Math.abs(nx) < (orientation ? .8 : .9)
       const scale = (first ? nx : ny)/(nx*nx+ny*ny+nz*nz)
       x = Number(first)-scale*nx; y = Number(!first)-scale*ny; z = -scale*nz
@@ -138,7 +201,7 @@ export function tangentCharts(mesh, {invertV=false}={}) {
   let skipped = 0
   for (let k=0; k<f.length; k+=3) {
     const a=2*f[k], b=2*f[k+1], c=2*f[k+2]
-    const det = (uv[b]-uv[a])*(uv[c+1]-uv[a+1]) - (uv[c]-uv[a])*(uv[b+1]-uv[a+1])
+    const det = signedArea2(uv[a],uv[a+1],uv[b],uv[b+1],uv[c],uv[c+1])
     if (!det) { skipped++; continue }
     const sign = Math.sign(det)*(invertV ? -1 : 1)
     face[k/3] = sign
@@ -168,14 +231,15 @@ export function tangentCharts(mesh, {invertV=false}={}) {
   // Project unit +U onto each corner's tangent plane and weight
   // its contribution by the geometric angle there.
   const total = count + duplicates.length, sums = new Float64Array(3*total)
+  const angles = new Float64Array(total)
   for (let k=0; k<f.length; k+=3) {
     if (!face[k/3]) continue
     const a=3*f[k], b=3*f[k+1], c=3*f[k+2]
-    const ev=uv[2*f[k+2]+1]-uv[2*f[k]+1], dv=uv[2*f[k+1]+1]-uv[2*f[k]+1]
+    const v0=uv[2*f[k]+1], v1=uv[2*f[k+1]+1], v2=uv[2*f[k+2]+1]
     const orientationU = face[k/3]*(invertV ? -1 : 1)
-    const x=((p[b]-p[a])*ev-(p[c]-p[a])*dv)*orientationU
-    const y=((p[b+1]-p[a+1])*ev-(p[c+1]-p[a+1])*dv)*orientationU
-    const z=((p[b+2]-p[a+2])*ev-(p[c+2]-p[a+2])*dv)*orientationU
+    const x=signedArea2(p[a],v0,p[b],v1,p[c],v2)*orientationU
+    const y=signedArea2(p[a+1],v0,p[b+1],v1,p[c+1],v2)*orientationU
+    const z=signedArea2(p[a+2],v0,p[b+2],v1,p[c+2],v2)*orientationU
     const len = Math.sqrt(x*x+y*y+z*z)
     if (!len) continue
     const inv = 1/len, tx=x*inv, ty=y*inv, tz=z*inv
@@ -185,7 +249,12 @@ export function tangentCharts(mesh, {invertV=false}={}) {
       const h=p[last]-p[i], m=p[last+1]-p[i+1], q=p[last+2]-p[i+2]
       const den = Math.sqrt((u*u+v*v+w*w)*(h*h+m*m+q*q))
       if (!den) continue
-      const angle = Math.acos(Math.max(-1,Math.min(1,(u*h+v*m+w*q)/den)))
+      const projection=u*h+v*m+w*q
+      let angle = Math.acos(Math.max(-1,Math.min(1,projection/den)))
+      if (angle<1e-6) {
+        // A narrow triangle can have an angle whose cosine rounds to 1.
+        angle=Math.atan2(Math.hypot(...faceNormal(p,a,b,c)),projection)
+      }
       const nx=n[i], ny=n[i+1], nz=n[i+2]
       let dot=tx*nx+ty*ny+tz*nz
       if (Math.abs(dot)>.9999) dot /= nx*nx+ny*ny+nz*nz
@@ -194,13 +263,14 @@ export function tangentCharts(mesh, {invertV=false}={}) {
       if (size <= 1e-24) continue
       const r = 1/Math.sqrt(size)
       const at = indices[k+j]*3
+      angles[indices[k+j]] += angle
       sums[at] += dx*r*angle
       sums[at+1] += dy*r*angle
       sums[at+2] += dz*r*angle
     }
   }
   const tangents = new Float32Array(total*4)
-  const fallback = finish(tangents,n,sums,1e-14,orientation,duplicates)
+  const fallback = finish(tangents,n,sums,1e-14,orientation,duplicates,angles)
   function copy(data, components) {
     if (!ArrayBuffer.isView(data) || !Number.isSafeInteger(components) || components <= 0 ||
         data.length !== components*count) throw Error('Invalid tangent attribute')

@@ -112,6 +112,11 @@ changes the sign, leaving the UVs and tangent direction intact.
   chart, `tangentCharts` assumes V down on an upright XY panel.
   Supply authored frames when the normal map depends on a particular
   tool's tangent convention.
+- `signedArea2(ax,ay,bx,by,cx,cy)` returns twice the signed area of a
+  2D triangle. When the two products nearly cancel, the module computes
+  the determinant on an exact binary integer grid before converting
+  back to a JavaScript number. This protects the chart sign when a UV
+  edge is very short compared with the distance to the third vertex.
 
 Run `scripts/build examples/orbit.goose build/tests/orbit` and
 `node tests/portable_tangents.mjs --native` from the repository root.
