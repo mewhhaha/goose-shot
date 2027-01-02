@@ -102,6 +102,7 @@ fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
                 },
                 Procedural _ => {
                     if slot == MapSlot.Specular { return "specular strength requires an image alpha channel"; }
+                    if slot == MapSlot.Thickness { return "volume thickness requires an image"; }
                 },
             }
         }

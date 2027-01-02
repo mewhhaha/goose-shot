@@ -68,6 +68,10 @@ and read the closest working example.
 - For a softer [dielectric highlight](../../docs/textures.md#dielectric-reflection),
   lower `Material.specular`. Check `specular` and `specular_color` with
   `--pick X,Y --json` on a mapped surface and again after GLB export.
+- For [absorbing glass](../../docs/frost.md#absorption-through-glass),
+  use a closed, outward-wound mesh with positive `thickness`, a linear
+  `attenuation_color` and a world-space `attenuation_distance`.
+  Allow three or more CPU bounces. Scale the mesh to check absorption.
 - Search the [prop library](../../docs/library.md) with `recipes make-prop`
   for a seeded GLB workflow. For an [MCP client](../../docs/mcp.md), run
   `./goose-shot mcp --project DIR` on a trusted local project. Add
@@ -160,13 +164,19 @@ stderr before assessing the image.
 ## Hand off
 
 Choose `recipes export-model` for one pose or `recipes export-animation`
-for transform tracks. If contacts slip between keys, drive motion with
+for transform tracks. For a [multi-primitive assembly](../../docs/interchange.md),
+compare fitted views after reloading the pose. Static export regroups
+untouched primitive children. Animation keeps the explicit nodes.
+If contacts slip between keys, drive motion with
 `Frame.time`, add [`--animation-substeps 2`](../../docs/interchange.md#export-a-transform-animation)
 and verify the midpoints in the target engine.
 For changing vertices, choose the [rig, morph or
 VAT pipeline](../../docs/game_pipeline.md). Reimport the result, seek
 representative poses and check scale, materials and animation in the
 [target application](../../docs/engine_checks.md).
+Keep a [glTF scene](../../docs/interchange.md#gltf-20) intact to preserve
+authored tangent frames. Check `--pass normal` on mirrored seams and
+deformed poses before and after static export.
 
 For batches start with `recipes build-assets`. Declare runtime reads and
 dependencies in the [manifest](../../docs/assets.md). Check `failed` and

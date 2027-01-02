@@ -140,6 +140,9 @@ use its index for both coat slots. Set `clearcoat: 1.0, coat_roughness: 1.0`
 to use the channels directly. The default `clearcoat` and `transmission`
 are zero, so assigning a map alone leaves those effects off. Transmission
 controls the refracted fraction. See [rough transmission](frost.md) for etched masks. Give the path enough bounces to leave the object.
+For [absorbing glass](frost.md#absorption-through-glass), `material_thickness(s,m,pt)`
+reads the green channel of `thickness_texture` for the mesh-space
+estimate. CPU rendering uses the distance traveled inside the glass.
 
 The tangent frame uses the triangle's UV derivatives, orthogonalized
 against the interpolated normal. It preserves mirrored UV handedness.

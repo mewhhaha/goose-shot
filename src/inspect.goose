@@ -201,7 +201,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         // Hidden cards are absent only from the camera's acceleration structure.
         if tree.triangles.len < w.facets.len { build_tree(tree,w); prepare_masks(tree,w,s); }
         let key = ((y*cam.width+x) as u32) + seed;
-        let problem = probe_lights(reports,s,w,tree,m,color,pt,h.id,normal,toward_eye,reflected,key);
+        let problem = probe_lights(reports,s,w,tree,m,color,pt,h.id,normal,toward_eye,reflected,key,origin);
         if problem.len > 0 { return problem; }
     }
     if as_json {
@@ -262,6 +262,11 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         if custom_specular(m) {
             format(line,",\"specular\":",color.specular);
             vector(line,"specular_color",color.specular_color);
+        }
+        if m.thickness >= 0 {
+            format(line,",\"thickness_factor\":",m.thickness,",\"thickness\":",material_thickness(s,m,pt));
+            vector(line,"attenuation_color",m.attenuation_color);
+            if m.attenuation_distance > 0 { format(line,",\"attenuation_distance\":",m.attenuation_distance); }
         }
         if diffusion_enabled(m) {
             format(line,",\"subsurface\":",m.subsurface);

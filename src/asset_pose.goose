@@ -8,7 +8,7 @@ inline fn skin_cross(a: const float4&, b: const float4&) -> float3 {
 
 // Reuse the same normal, reflection and singular-blend handling for
 // editable characters whose influence streams are already decoded.
-fn pose_geometry<Blend>(s: Scene&, range: MeshRange, supplied: bool) -> const u8[:] {
+fn pose_geometry<Blend>(s: Scene&, range: MeshRange, supplied: bool, first_tangent: i64 = -1) -> const u8[:] {
     var generate = false;
     var reflected: bool[>..] = [];
     for i in range.vertex_count {
@@ -52,6 +52,13 @@ fn pose_geometry<Blend>(s: Scene&, range: MeshRange, supplied: bool) -> const u8
         }
         if normal == float3_0 { generate = true; }
         s.normals[k] = normal;
+        if first_tangent >= 0 {
+            let j = first_tangent+i;
+            let old = s.tangents[j];
+            let d = mul(to3x3(blend),xyz(old));
+            if !finite(length_sq(d)) { return "non-finite glTF skinned tangent"; }
+            s.tangents[j] = float4 { d.x,d.y,d.z,if det < 0 { -old.w } else { old.w } };
+        }
     }
     if reflected.len > 0 {
         let v0 = range.first_vertex;
@@ -63,5 +70,12 @@ fn pose_geometry<Blend>(s: Scene&, range: MeshRange, supplied: bool) -> const u8
         }
     }
     if generate { generate_normals(s,range); }
+    if first_tangent >= 0 {
+        for i in range.vertex_count {
+            let j = first_tangent+i;
+            let t = s.tangents[j];
+            s.tangents[j] = orthogonal_tangent(xyz(t),s.normals[range.first_vertex+i],t.w);
+        }
+    }
     return "";
 }

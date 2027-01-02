@@ -53,6 +53,70 @@ glTF without this key retains ideal refraction in Goose. The standard
 glTF transmission, IOR and metallic-roughness fields remain usable by
 other engines. They choose their own refraction model.
 
+## Absorption through glass
+
+Use a closed mesh with outward winding. Set a positive
+`Material.thickness` in mesh units and choose an
+`attenuation_distance` in **world units**. After that distance,
+white light has the linear RGB value of `attenuation_color`. Twice
+that distance squares each channel. The CPU traces the actual path,
+including reflections inside the object. Scaling the object changes the
+distance. Changing a positive thickness estimate alone leaves the
+traced path unchanged. See [Khronos material volumes](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_volume).
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var s = Scene {};
+    var bead = Mesh {};
+    sphere(bead,0.57,4);
+    let amber = Material { albedo:float3_1,roughness:0.16,ior:1.46,transmission:1,
+        thickness:1.14,attenuation_color:v(0.95,0.38,0.051),attenuation_distance:0.9 };
+    instance(s,add_mesh(s,bead),Transform {},amber);
+    assert(save_scene(s,"build/amber.glb") == "");
+}
+```
+
+In the [four-sphere test](../tests/absorption.goose), each sphere has a
+diameter of 1.14. From left to right the attenuation distance is infinite,
+1.8, 0.9 and 0.45. Both frames use the same GLB, camera, lights, sample
+count and eight bounces.
+
+| Reader ignoring absorption | After a static GLB round trip |
+| --- | --- |
+| ![Four clear glass spheres](gallery/absorption-previous.png) | ![Clear glass through deep amber](gallery/absorption-fixed.png) |
+
+The defaults keep existing films unchanged.
+
+- `thickness:-1` omits the extension and retains the original Goose
+  refraction model. This also applies to files without the extension.
+- `thickness:0` denotes a thin sheet. An empty volume extension has
+  the same meaning. The ideal path continues straight through. With
+  `rough_transmission:true` the sampled GGX facet scatters around
+  that direction. Either side applies the surface tint once.
+  See [Khronos transmission](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_transmission).
+- `attenuation_distance:0` means infinite distance in the Goose API.
+  The writer omits this field in glTF. If supplied in a file, the
+  distance must be positive. Attenuation channels range from 0 to 1.
+- `thickness_texture` supplies the green channel of a linear image
+  for rasterizers. Select `uv_sets.thickness` independently. Use
+  `material_thickness(s,m,pt)` or `--pick X,Y --json` to check the
+  mapped value. The renderer uses the positive factor to identify a
+  volume even at a zero texel. The texture must share the material's
+  UV transform. The GPU preview and specialized Godot shader and
+  decal exports cannot represent volumes.
+
+Keep the camera outside the glass, or inside a closed medium where its
+first visible surface is the exit boundary. Enclosed lights and
+internal reflections are supported. Keep the two faces of a thin
+pane well separated at the precision of world-space f32 coordinates.
+For example, model a micrometre film near the origin. At a translation
+of tens of metres the entry and exit can round to the same point.
+A material volume models absorption
+in a homogeneous medium. For a varying density field and scattering
+use [the grid volume tools](volume.md).
+
 ## Sampling and checks
 
 A visible GGX microfacet supplies the normal for Snell refraction.

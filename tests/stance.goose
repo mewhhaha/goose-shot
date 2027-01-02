@@ -96,10 +96,27 @@ fn check_people() {
         shape.arm_spread = spread;
         figure(s,truth,shape);
         let parts = s.instances.len;
+        // A glTF can have additional meshes in another scene. Give the
+        // active first placement and an unplaced copy separate frames.
+        var offstage = Mesh {};
+        say(extract_mesh(offstage,s,s.instances[0]));
+        let hidden = add_mesh(s,offstage);
+        for id in [s.instances[0].mesh,hidden] {
+            s.tangent_streams.push(TangentStream { id,s.tangents.len });
+            for n in offstage.normals {
+                s.tangents.push(asset::orthogonal_tangent(v(1,0,0),n,-1));
+            }
+        }
+        s.instances[0].tangent = 0;
+        let direction = xyz(s.tangents[0]);
         var actor = rig::Skeleton {};
         var fit = stance::Fit {};
         say(stance::bind(s,actor,fit));
         assert(fit.kind == stance::Kind.Person && s.instances.len == parts);
+        say(asset::check_scene(s));
+        assert(s.tangent_streams.len == 1 && s.tangents.len == offstage.positions.len);
+        assert(s.instances[0].tangent == 0 && s.instances[1].tangent == -1);
+        assert(s.tangents[0].w == -1 && distance(direction,xyz(s.tangents[0])) < 1e-6);
         let off = worst(actor,truth,1.7,truth.joints.len,[]);
         print("person ",spread," worst joint ",100*off,"% of height");
         assert(off < 0.03);
