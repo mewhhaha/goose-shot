@@ -44,6 +44,14 @@ for (let i=0;i<size;i++) for (const card of cards) {
     blend(reference,i,card,j)
 }
 
+// A formatted assertion diff of two full images can exhaust Node's heap.
+function sameSamples(name, actual, expected) {
+  assert.equal(actual.length, expected.length)
+  const first = actual.findIndex((value,i) => !Object.is(value,expected[i]))
+  if (first >= 0)
+    assert.equal(actual[first],expected[first],`${name} differs at sample ${first}`)
+}
+
 function layers(depthWrite) {
   const depth = current.depth.slice(), dst = backdrop.slice()
   for (const card of cards) {
@@ -55,12 +63,12 @@ function layers(depthWrite) {
       write(i) { blend(dst,i,card,i-x) }
     })
   }
-  if (!depthWrite) assert.deepEqual(depth,current.depth)
+  if (!depthWrite) sameSamples('Opaque depth',depth,current.depth)
   return dst
 }
 
 const readOnly = layers(false), occluding = layers(true)
-assert.deepEqual(readOnly,reference)
+sameSamples('Composite RGB',readOnly,reference)
 let lost = 0
 for (let i=0;i<3*size;i+=3)
   if (occluding[i]!==reference[i] || occluding[i+1]!==reference[i+1] || occluding[i+2]!==reference[i+2]) lost++
