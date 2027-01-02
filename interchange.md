@@ -4,6 +4,7 @@ Choose a file format by its extension. Each function returns an empty byte
 slice on success or an error message on failure. Loads replace the destination
 only after successful parsing. Saves use atomic file replacement.
 
+For browser or Node tooling, see the [portable GLB writer](portable-glb.md).
 Use [material variants](variants.md) for named finishes on shared meshes.
 For project-specific formats, [register a Goose reader](readers.md).
 Use [asset budgets](budgets.md) to check geometry, materials and texture
@@ -89,22 +90,46 @@ inside the model directory. Absolute paths, parent traversal and network URLs
 are rejected.
 
 - Import indexed or non-indexed triangles, strips and fans. Accessors may be
-  interleaved or sparse. Positions and normals use float32, UVs can also use
+  interleaved or sparse. An accessor without a buffer view starts at zero.
+  With no sparse overrides it reuses a single zero row, subject to the same
+  512 MiB expanded size limit. Omit `byteOffset` as well. See the [paired
+  fixture](../tests/asset_zero.goose) and its [normal pass](implicit-zero.png).
+  Positions and normals use float32, UVs can also use
   normalized unsigned bytes or shorts. Index widths of 8, 16 and 32 bits work.
+- Scene imports keep float32 `TANGENT` vectors and bitangent signs when
+  `NORMAL` is present. Different primitives may share geometry while using
+  separate tangent frames. A tangent without a normal is ignored as required
+  by [glTF](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#meshes).
+  Stored frames add 16 bytes per vertex per stream with a 512 MiB import limit.
+  Keep the `Scene` to retain these bindings. A plain `Mesh` carries only
+  geometry, colours and UVs.
 - For flat shading, the importer computes normals from the final triangles
   after morphing and skinning. Corners that need different normals get
   separate vertices with matching positions and UVs. These splits can
   change vertex counts and indices between poses. They add at most 512 MiB
   of vertex data per import. Supply `NORMAL` to preserve smooth shading.
+- Static float32 normals keep their components on glTF import and export
+  when each lies in [-1, 1] and their squared lengths differ from one by
+  less than a millionth. Leaf rotations use a tighter squared-length bound
+  of less than four float32 epsilons. Rotations with just one contributing
+  component are normalized exactly. Repeated normalization can otherwise
+  shift a reflection by a pixel. Hierarchy composition uses unit rotations.
+  Parent rotations are written at double precision to avoid accumulating
+  scale in readers that directly compose the serialized components.
+  The largest component is solved from the other three so rounding back
+  to float32 gives a stable rotation on subsequent exports.
+  Morph normal deltas follow the same rescaling as their base normal.
 - The default scene supplies the hierarchy. Mesh primitives become individual
   instances. Repeated geometry shares storage across material variants.
   Composed transforms with shear are baked. Instances need invertible transforms.
 - Export writes interleaved attributes and chooses 16- or 32-bit indices.
   Base color, metallic, roughness, emission, IOR, transmission and clearcoat
-  factors round-trip. Keep all color and unit factors in the range [0, 1],
-  emission nonnegative and IOR at least 1.
+  factors round-trip. Keep base colors and unit factors in the range [0, 1],
+  emission and specular tint nonnegative and IOR at least 1.
 - The importer supports `KHR_materials_ior`, `KHR_materials_emissive_strength`,
   [`KHR_materials_anisotropy` and `KHR_materials_sheen`](fibers.md),
+  [`KHR_materials_specular`](textures.md#dielectric-reflection),
+  [`KHR_materials_volume`](frost.md#absorption-through-glass),
   `KHR_materials_unlit`, `KHR_materials_variants`, `KHR_texture_transform` and the factors and [scalar maps](#material-textures) of
   `KHR_materials_transmission` and `KHR_materials_clearcoat`. Other required
   extensions produce an error.
@@ -154,6 +179,22 @@ mesh gets one identity child per primitive. Fully hidden branches are
 omitted. A sampled skin in world space may export separately from its
 original node. Static composed shear keeps its local hierarchy on export,
 but editing a pose that needs shear baking requires reimporting it.
+
+On a static glTF or GLB export, Goose Shot puts the primitives back
+on their owner in source order. This avoids moving the mesh behind
+single-primitive siblings in a breadth-first reload and decomposing a
+rotated pivot a second time. Repeated groups share a mesh when their
+ordered geometry, materials, variant mappings and tangent streams agree.
+Named children and sockets stay attached to their original owner.
+
+The writer keeps the individual nodes if you transform a generated
+child, give it a name, extras, a light or a camera, or attach a socket
+to it. Owners carrying cameras, lights or physics bodies also retain
+separate mesh children so engines can instantiate each role.
+Animation, rig, morph and engine binding exports keep explicit
+node indices too. Flat, anonymous mesh-only scenes and files with no
+scene or node table retain the flat loading path. Check an imported assembly
+by comparing its fitted view before and after a static round trip.
 
 ### Sample a transform animation
 
@@ -302,15 +343,17 @@ to the base geometry before applying node transforms. This lets two instances
 of one mesh take different shapes. Instances of the same primitive with equal
 weights share their local geometry.
 
-The importer supports position and normal deltas, and UV deltas on both
-texture coordinate sets. Supplied normals are normalized after
-blending. If the base mesh has no normals, they are generated from the
-deformed triangles. The renderer regenerates tangents from the posed surface.
+The importer supports position, normal and tangent XYZ deltas, and UV
+deltas on both texture coordinate sets. After blending, it normalizes
+the normal and projects the tangent onto its plane. Tangent W stays
+fixed through the morph. Skinning then transforms tangents by the blended
+linear matrix, with a sign flip on reflection. If the base mesh has no
+normals, they are generated from the deformed triangles.
 `save_scene` and `--export` bake the current shape into a static mesh.
 
 Primitives with targets in the same mesh need matching target counts.
 Primitives without targets keep their original shape. Each mesh can have
-up to 128 targets. One import allows up to 65,536 distinct morphed primitive
+up to 256 targets. One import allows up to 65,536 distinct morphed primitive
 shapes, 512 MiB of morphed vertex and triangle data and 134,217,728 pairs
 of vertices and targets.
 
@@ -330,11 +373,28 @@ For a normal-mapped surface, pass `true` after the clip name in
 `save_morphs` to export tangent deltas. The writer derives the tangent
 at full weight from each posed triangle and its UVs, including affected
 neighbors outside the sparse change list. All placements of the mesh
-must use a tangent stream on the same UV set. A changed handedness
+must use generated tangents on the same UV set. Automatic deltas cannot
+use an independently authored base frame. A changed handedness
 fails export because glTF morphs can change only XYZ. Each tangent
 target adds 12 bytes per vertex. Engines interpolate those deltas
 between poses, which approximates recomputing the frame at every weight.
 See [Pinna](pinna.md) for an example.
+
+On a skewed UV chart, independently averaging both texture directions
+can reverse a bitangent at the shared centre. Generated tangents use
+the sign of the individual triangles when they agree. Split mirrored
+seams first. If opposite signs meet on the same vertex, a single VEC4
+cannot represent both sides. A morph that flips a triangle relative to
+its normals can still change handedness and prevent export.
+
+The four triangles in `tests/asset_tangents.goose` have positive UV
+determinants. These are the same `build/tangent-skew.glb` fixture in
+Three r187 with the same normal map and lighting. Only the centre
+vertex's sign differs.
+
+| Averaged sign | Consistent chart sign |
+| --- | --- |
+| ![Dark wedge near the shared vertex](gallery/tangent-skew-before.png) | ![Consistent normal lighting](gallery/tangent-skew-after.png) |
 
 ```goose
 import shot from "../src";
@@ -363,7 +423,7 @@ to the next time. The same layout applies to cubic tangents. Mixed
 transform and weight channels can use independent schedules. Names use
 the common glTF `mesh.extras.targetNames` convention. The second return
 value identifies the offending target, override or channel, or -1 for a
-file or scene error. Up to 128 targets and 512 MiB of expanded float32
+file or scene error. Up to 256 targets and 512 MiB of expanded float32
 deltas are supported.
 
 For frame samples, `capture_morph(base,sample,base_ids,mesh,frame,changes,error)`
@@ -375,6 +435,17 @@ keeps the previous deltas. Pass targets as the final argument to
 `save_rig` to apply their defaults before skinning. See the
 [combined test](../tests/morph_export.goose) for a moving joint and
 a shape with both position and normal deltas.
+
+![A corner moves at 0, 0.5 and 1 second beside a fixed second instance](morph-lanes.png)
+
+The [fixed camera](../bench/morph-lanes.goose) shows the last of 256
+weights moving the left corner. The second instance overrides weight
+129 and stays put. After `./goose-shot test`, reproduce the three frames with
+
+```sh
+./goose-shot bench/morph-lanes.goose --input build/long-morph.glb --clip 0 \
+  --at f0,f12,f24 --size 300x160 --columns 3 --atlas build/morph-lanes.png --spp 8
+```
 
 ### Independent keyframe tracks
 
@@ -591,7 +662,10 @@ from buffer views, local files or base64 data URIs. Use `image/png` or
 | `anisotropy_texture` | `anisotropyTexture` | Linear RG direction and B strength |
 | `sheen_color_texture` | `sheenColorTexture` | sRGB fabric tint |
 | `sheen_roughness_texture` | `sheenRoughnessTexture` | Linear alpha scales sheen roughness |
+| `specular_texture` | `specularTexture` | Linear alpha multiplied by `specular` |
+| `specular_color_texture` | `specularColorTexture` | sRGB multiplied by the linear `specular_color` |
 | `transmission_texture` | `transmissionTexture` | Linear red multiplied by `transmission` |
+| `thickness_texture` | `thicknessTexture` | Linear green multiplied by the mesh-space `thickness` estimate |
 
 Color maps are decoded to linear light before filtering. Data maps retain
 the normalized channel values. References to the same image share texels
@@ -627,8 +701,17 @@ occlusion, use `uv_sets: UVSets { occlusion: 1 }`. Each slot can select
 `KHR_texture_transform`. Maps on one material share the same scale, rotation
 and offset, applied in that order. Incompatible transforms return an error.
 Missing UVs for a referenced image report the zero-based material and
-primitive. `load_mesh` skips image decoding. The renderer uses bilinear repeat
-filtering and ignores custom glTF sampler settings.
+primitive. `load_mesh` skips image decoding. The glTF reader and writer retain
+[wrap and filter modes](textures.md#image-samplers) per texture. Two
+samplers can address the same decoded image.
+
+The glTF round trip keeps the optional `name` and opaque `extras` JSON
+on each referenced image, texture and sampler. Two named textures can
+point to the same image and use identical filtering without losing their
+individual labels. A map used for both color and linear data can produce
+two PNGs. Both carry the image metadata. Resolve the labels through each
+material binding because array indices may change. The renderer does
+not interpret application-specific fields in these records.
 
 The [six-chart box test](../tests/lightmap.goose) reuses one packed image
 for occlusion, roughness and metallic. It also checks two normal maps on the
@@ -637,15 +720,33 @@ same geometry with different UV orientations.
 `save_scene` embeds referenced images as 8-bit RGB or RGBA PNGs. This preserves the
 decoded samples from JPEG sources without another lossy compression step.
 Values above 1 clip per channel. The writer keeps both authored UV sets
-and the material transform. Meshes with normal maps get object-space tangents
-derived from the normal map’s selected UV set before the material transform
-and from vertex normals. Imported tangent
-streams are regenerated. Split hard edges and mirrored UV seams into
-separate vertices. Collapsed UV charts receive a perpendicular fallback
-tangent in the exported file.
+and the material transform. Authored scene tangents survive static export,
+even for a primitive without a normal map. The CPU renderer interpolates
+the authored frame for normal maps and directional materials. An instance
+transforms XYZ as a direction and reverses W on reflection. Without an
+authored frame the glTF importer uses the same area-weighted per-vertex
+frame as the writer after posing. It rechecks generated frames after map
+overrides, changes to the mesh and edits to material variants. This works
+when a single UV set serves all normal maps or directional materials on
+the primitive. Conflicting variant UV sets and procedural surfaces without
+a stream use the active triangle’s UV gradients. Both normal bakers encode
+in the destination frame, which can differ from the input frame.
+For [material variants](variants.md#export-and-verify), a default
+anisotropy texture without a normal map requires a tangent stream.
+The writer generates object-space tangents before
+applying the material transform. Split hard edges and mirrored
+UV seams into separate vertices. Collapsed UV charts receive a perpendicular
+fallback tangent in the exported file.
 
-Unsupported image formats such as WebP on import and procedural textures
-on export leave the material's constant factors in place. An unreadable PNG
+The [frame test](../tests/authored_tangents.py) uses the same normal map,
+UVs and camera for all three panels. From left to right the tangent points
+along X, along Y and along X with a reversed bitangent.
+
+![Normal pass with three authored frames](gallery/tangent-after.png)
+
+Unsupported image formats such as WebP on import and most procedural textures
+on export leave the material's constant factors in place. The specular
+strength and thickness slots require images. An unreadable PNG
 or JPEG returns an error. To embed procedural base color,
 [bake it to an image](bake_texture.md) before saving.
 

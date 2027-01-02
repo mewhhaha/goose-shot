@@ -69,3 +69,59 @@ See [textures](textures.md) for procedural parameters and image size limits,
 and [model interchange](interchange.md) for export details. The test
 `tests/bake_texture.goose` generates `build/baked-checker.glb` and reads it
 back to verify the material and texels.
+
+## Baking into an offline editor's atlas
+
+[The portable module](site/goose-bake.mjs) exposes the colour extension
+used by Trace in browsers and Node. It takes the editor's existing charts
+in pixel coordinates. It never loads an image or chooses a colour space.
+
+![From left to right, the covered texels, padded colours and a second channel](gallery/portable-bake.png)
+
+The green and orange rectangles overlap. Each chart reserves one side of
+the diagonal for its colours and a second plane. The dark gap left by
+the triangles is gone after padding. Rebuild with
+`node tests/portable_bake.mjs` and inspect `build/portable-bake.png`.
+
+```js
+import {rasterUV, padTexels} from './docs/site/goose-bake.mjs'
+
+const width = 64, height = 32
+const queue = new Uint32Array(width * height)
+const mask = new Uint8Array(queue.length)
+const roughness = new Float32Array(queue.length)
+let count = 0
+const cost = rasterUV([4, 4, 48, 4, 32, 24], width, height, (x, y, a, b, c) => {
+  const i = y * width + x
+  if (!mask[i]) queue[count++] = i
+  mask[i] = 1
+  roughness[i] = a * .1 + b * .7 + c * .4
+}, {budget: 2048})
+padTexels({width, height, queue, count, mask,
+           copy(to, from) { roughness[to] = roughness[from] }})
+```
+
+- `rasterUV` samples centres, clips to the atlas and visits both windings
+  in row order. It includes shared edges. A callback can keep the first
+  sample, overwrite it, or flag overlaps. Use the native baker for its
+  half-open edge rule and wrapping gutters. A triangle without a covered
+  centre emits no samples. Decide how to handle these at chart level.
+- The returned cost counts the bounding rectangle's texels. Pass the
+  remaining budget per triangle to stop before excess work. Optional
+  `epsilon` tolerates small negative barycentric weights. A supplied
+  `determinant` is the signed twice-area in pixel space, useful if the
+  caller already computed it before translating the UVs.
+- The default `sampleOffset` of 0.5 puts samples at texel centres.
+  Supply 0 when the caller already translated the coordinates by
+  half a texel. Values from 0 to 1 shift both axes together.
+- `padTexels` visits left, right, up and down in breadth-first order. Seed
+  each covered pixel once. A tie goes to the earlier seed. Use a reusable
+  Int32 or Uint32 queue with space for the whole chart. The returned count
+  includes the seeds. A nonzero mask is occupied and is copied with the
+  texel. The mask can hold packed colours if zero means empty.
+- For a finite gutter, set `distance` to a nonnegative integer.
+  Each step reaches four-connected neighbours from the previous step.
+  Zero leaves only the seeds. Omit the option for full propagation.
+- Optional `x, y, w, h` restrict the flood to a rectangle. `allow(i)` can
+  restrict it further to a chart's reserved region. Include all seeds
+  there. Unreachable pixels, holes and other islands stay untouched.

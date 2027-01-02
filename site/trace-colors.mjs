@@ -1,6 +1,7 @@
 // Opt-in side projection. The visible side appears on both faces. Keep the
 // source frame out of the saved project, and the background out of the GLB.
 import {checkFrame} from './trace-outline.mjs'
+import {padTexels} from './goose-bake.mjs'
 
 export function projectColors(p, frame, positions) {
   checkFrame(frame)
@@ -35,21 +36,11 @@ export function projectColors(p, frame, positions) {
   }
   if (!count) for (let i = 0; i < m.length; i++) if (m[i] && src[4 * i + 3]) seed(i)
   if (!count) throw Error('No visible pixels inside the mask')
-  function grow(i, j) {
-    if (filled[j]) return
-    filled[j] = 1
+  padTexels({width: w, height: h, queue, count, mask: filled, copy(j, i) {
     data[3 * j] = data[3 * i]
     data[3 * j + 1] = data[3 * i + 1]
     data[3 * j + 2] = data[3 * i + 2]
-    queue[count++] = j
-  }
-  for (let k = 0; k < count; k++) {
-    const i = queue[k]
-    if (i % w) grow(i, i - 1)
-    if (i % w < w - 1) grow(i, i + 1)
-    if (i >= w) grow(i, i - w)
-    if (i + w < w * h) grow(i, i + w)
-  }
+  }})
   return {uvs, texture: {width: w, height: h, data}}
 }
 

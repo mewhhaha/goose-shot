@@ -188,7 +188,7 @@ For the landing, [follow the right forepaw](footfall.md#render-and-export)
 at frames 11–14. The main pad lands with the four toe pads. The wrist sinks
 toward the trail and rises as the chest passes over the paw. At frame 13
 on the 0.55 m dog, about 27.4 cm² of skin lies flat. At frame 11 on
-the 0.25 m left-lead cat, about 9.6 cm² lies flat. The toe lines and
+the 0.25 m left-lead cat, about 9.5 cm² lies flat. The toe lines and
 pads are painted on one continuous paw. The [surface test](../tests/footfall.goose)
 adds up triangles touching the ground in each part of the footprint.
 This measures contact area. The force on each pad is unknown.
