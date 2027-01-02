@@ -128,7 +128,42 @@ fn morph_frames() {
     }
 }
 
+// A continuous chart with UV determinants 15, 3, 6, 2. At the shared
+// centre, cross(sumU,sumV) points backwards. No triangle is mirrored
+// unless the entire chart is reflected.
+fn skewed_chart() {
+    var m = Mesh {};
+    m.positions.append([float3_0,v(-1,3,0),v(-1,1,0),v(-3,-1,0),v(1,0,0)]);
+    m.normals.resize(5,v(0,0,1));
+    m.faces.append([int3 { 0,1,2 },int3 { 0,2,3 },int3 { 0,3,4 },int3 { 0,4,1 }]);
+    m.uvs.append([float2_0,float2 { 3,2 },float2 { -3,3 },float2 { -2,1 },float2 { -2,-2 }]);
+    for uv in m.uvs { m.uvs1.push(float2 { uv.x,-uv.y }); }
+    var s = Scene {};
+    let image, issue = texture_linear(s,1,1,[v(0.5,0.86,0.85)]);
+    assert(issue == "");
+    let id = add_mesh(s,m);
+    instance(s,id,Transform {},Material { normal_texture:image });
+    assert(save_scene(s,"build/tangent-skew.glb") == "");
+    // The centre stays inside all four edges. Its old averaged sign
+    // changed during the movement and incorrectly rejected this shape.
+    let up = [rig::Delta { 0,v(0,0.25,0) }];
+    let shapes = [MorphTarget { "Slide",up[..] }];
+    let result,_ = save_morphs(s,"build/tangent-slide.glb",id,shapes,[],[],"Slide",true);
+    assert(result == "");
+    var sums: asset::TangentSum[>..] = [];
+    for second in [false,true] {
+        let expected: f32 = if second { -1.0 } else { 1.0 };
+        asset::tangent_sums(m,asset::whole_mesh(m),sums,second);
+        for &sum,i in sums {
+            let t = asset::tangent_frame(m.normals[i],sum);
+            assert(t.w == expected);
+            assert(abs(length(xyz(t))-1) < 1e-6 && abs(t.z) < 1e-6);
+        }
+    }
+}
+
 fn main() {
+    skewed_chart();
     morph_frames();
     var s = Scene {};
     var plain = Mesh {};

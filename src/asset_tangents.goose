@@ -4,7 +4,7 @@
 namespace asset;
 import .asset_common;
 
-struct TangentSum { u: float3 = float3_0, v: float3 = float3_0 }
+struct TangentSum { u: float3 = float3_0, v: float3 = float3_0, signs: u8 = 0 }
 
 fn tangent_frame(n: float3, sum: TangentSum) -> float4 {
     var t = sum.u - n * dot(n, sum.u);
@@ -16,7 +16,10 @@ fn tangent_frame(n: float3, sum: TangentSum) -> float4 {
         t = axis - n * dot(n, axis);
     }
     t = normalize(t);
-    let sign: f32 = if dot(cross(n, t), sum.v) < 0.0 { -1.0 } else { 1.0 };
+    // Strongly skewed charts can reverse cross(sumU,sumV) even when
+    // all triangles agree. Only use the average at an ambiguous vertex.
+    let sign: f32 = if sum.signs == 1 { 1.0 } else if sum.signs == 2 { -1.0 }
+                    else if dot(cross(n, t), sum.v) < 0.0 { -1.0 } else { 1.0 };
     return float4 { t.x, t.y, t.z, sign };
 }
 
@@ -37,7 +40,8 @@ fn tangent_sums<Source>(s: const Source&, r: MeshRange, sums: TangentSum[>..]&, 
         let v0 = ac*p.x - ab*q.x;
         let su = length_sq(u);
         let sv = length_sq(v0);
-        let area = length(cross(ab, ac));
+        let face = cross(ab, ac);
+        let area = length(face);
         if su <= 1e-30 || sv <= 1e-30 || !finite(su) || !finite(sv) || !finite(area) { continue; }
         // Weight unit directions by geometric area. A duplicated vertex
         // at a hard edge or UV seam accumulates its own frame.
@@ -48,6 +52,12 @@ fn tangent_sums<Source>(s: const Source&, r: MeshRange, sums: TangentSum[>..]&, 
             let sum .= sums[index - r.first_vertex];
             sum.u += du;
             sum.v += dv;
+            // Comparing the face to the normal also detects a morph
+            // that turns the geometry over without changing its UVs.
+            let facing = dot(face,s.normals[index]);
+            if facing != 0 && finite(facing) {
+                sum.signs |= if (facing < 0) == (det < 0) { 1 } else { 2 };
+            }
         }
     }
 }
