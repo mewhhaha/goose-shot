@@ -15,6 +15,9 @@ Read the [guide](../../docs/trace.md). Save an editable project alongside the GL
 Check visible paw contacts and occluded joints against the original before
 accepting the track. Only project source colours into a shared model when intended.
 
+For offline JS importers, [place a mesh or split chart seams](../../docs/mesh_convert.md#portable-mesh-operations)
+and keep the same vertex map for skin weights and shape deltas.
+
 For a model from a concept picture, run `./goose-shot carve --prompt "SUBJECT"`
 and give the text with the picture to an image maker. Carve its eight-view
 sheet with [`carve`](../../docs/carve.md) and compare both rows of the proof.

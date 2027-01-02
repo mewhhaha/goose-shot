@@ -23,7 +23,7 @@ export function bakeMesh(source, m, destination, {
   const {positions, normals, tangents, indices} = destination
   const count = p.length / 3, end = vertex + count
   if (![vertex,index,count].every(Number.isSafeInteger) || vertex < 0 || index < 0 ||
-      count < 1 || f.length % 3 || index % 3 || !(unit > 0) || !Number.isFinite(unit) ||
+      count < 1 || f.length % 3 || index % 3 || typeof back !== 'boolean' || !(unit > 0) || !Number.isFinite(unit) ||
       origin.length !== 3 || !origin.every(Number.isFinite) ||
       !(positions instanceof Float32Array) || end*3 > positions.length ||
       (n && (n.length !== p.length || !(normals instanceof Float32Array) || end*3 > normals.length)) ||
@@ -62,12 +62,13 @@ export function bakeMesh(source, m, destination, {
       let i = m[0]*tx + m[1]*ty + m[2]*tz
       let l = m[4]*tx + m[5]*ty + m[6]*tz
       let q = m[8]*tx + m[9]*ty + m[10]*tz
+      const before = Math.hypot(i,l,q)
       const dot = nx*i + ny*l + nz*q
       i -= dot*nx
       l -= dot*ny
       q -= dot*nz
       const length = Math.hypot(i,l,q)
-      if (!Number.isFinite(length) || !length || Math.abs(t[src+3]) !== 1)
+      if (!Number.isFinite(length) || length <= 1e-12*before || Math.abs(t[src+3]) !== 1)
         throw Error('Invalid transformed tangent')
       tangents[out] = i / length
       tangents[out+1] = l / length
