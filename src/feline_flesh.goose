@@ -232,7 +232,8 @@ fn drag(s: Soft&, actor: rig::Skeleton&, shape: const quad::Shape&, dt: f32) {
     // A cat's tail drags. Others carry theirs stiffer.
     let firm: f32 = if quad::feline(shape) { 1 } else { 2 };
     let hz: f32[4] = [8.5,5.6,4.0,3.0];
-    let ground = shape.origin.y+0.07*shape.fore.height;
+    // Leave room for the coat around the tail as it follows a crouch.
+    let ground = shape.origin.y+0.08*shape.fore.height;
     var anchor = goal[0];
     for i in 4 {
         let before = s.tail[i];

@@ -71,6 +71,7 @@ fn main() {
 | --- | --- |
 | `feline::walk`, `feline::trot`, `feline::run` | Steps for this cat's size. Change `stride`, `period`, `duty` or `phases` before you pass them on |
 | `feline::read_stride` | Steps traced from [your own film](footage.md) |
+| `feline::paw_rolls` | How far each paw rolls as it tips forward. On a bound cat or dog, assign `feline::paw_rolls(shape,scene.bind_vertices[..])` to `Walk.paws` or `Leap.paws` before making the move |
 | `feline::stroll` | A loop of two strides. It shortens the steps for legs that can't reach that far |
 | `feline::spring` | One leap. `look` is the time spent aiming, `lean` tilts the launch forward and `gap` starts it farther from the shelf |
 | `feline::play` | The pose at any second |
@@ -78,6 +79,10 @@ fn main() {
 A `Take` also keeps what caused each pose. `force` has the push of every
 paw in body weights, `down` tells which paws hold still and `vitals` has
 the heart rate and the breath. Time footsteps, dust or panting with them.
+
+The [binding tool](bind.md#read-the-report) measures the paws for you.
+If you animate a bare skeleton, the foot pivots about the toe at the
+distance given by `Walk.toes`.
 
 For a move of your own, fill a `feline::Stance` with a trunk and four
 paws and call `feline::set`. Call `feline::settle` after each step of

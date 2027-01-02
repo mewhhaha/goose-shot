@@ -40,6 +40,7 @@ and the leg lengths of the shape.
 | `supple` | How much the trunk sways, 1 for a cat and 0.25 for a horse |
 | `head`, `tail` | Rise of the neck and of the tail's links |
 | `bones` | The angles themselves |
+| `paws` | The [outline of each bound paw](feline.md), used as the foot rolls off the ground |
 
 To use an animal you filmed, see [footage](footage.md).
 
@@ -61,7 +62,7 @@ models, after the feet are placed.
 | Horse walk, plate 576 | 7.6° | 2.1 m/s |
 | Horse trot, plate 601 | 10.9° | 4.0 m/s |
 | Horse gallop, plate 626 | 8.4° | 13.3 m/s |
-| Dog gallop, [plate 707](https://wellcomecollection.org/works/x353z8n2) | 13.4° | 5.5 m/s |
+| Dog gallop, [plate 707](https://wellcomecollection.org/works/x353z8n2) | 12.8° | 5.8 m/s |
 
 The speeds are for a horse 1.41 m and a dog 0.55 m tall at the withers. That
 dog also walks at 1.3 m/s and trots at 2.2 m/s. Plate 707 shows another
@@ -75,7 +76,10 @@ dog that had no part in the tables, in only seven photos.
 - The time of a galloping horse's stride, 0.42 s, is chosen to give a
   plausible speed.
 - A dog's paw has no marker between wrist and toe tip. We work out that
-  bone from both.
+  bone from both. In the greyhound gallop, the distance from the ball to
+  the toe tip is about 70% of the distance from the wrist to the ball.
+  The full paw bears weight before the wrist lifts and the toes leave.
+  The elbow comes back about five degrees to fit the running pose.
 - The neck stays near the angle it has when the animal stands, a little lower
   at a run. It gives up to 11 degrees either way to steady the head. The head
   rises and falls with the rest of the shoulders' motion.

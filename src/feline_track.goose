@@ -76,11 +76,64 @@ fn glide_to(a: f32, da: f32, b: f32, db: f32, u: f32) -> f32 {
     a*w*w*(1+2*u)+da*u*w*w+b*u*u*(3-2*u)-db*u*u*w
 }
 
-// The foot joint of a paw that has rolled over its toes, ahead of and
-// above the spot where it stood flat.
-fn rolled(sole: f32, toe: f32, pitch: f32) -> float2 {
-    let r = rotate(quad::pitch(pitch),v(0,sole,-toe));
-    float2 { r.z+toe,r.y }
+// On a rounded paw the contact moves from the ball to the tip as the
+// foot turns. At each quarter radian store how far the joint has rolled
+// forward and how high it must be to keep the lowest point on the floor.
+const ROLL_STEP: f32 = 0.25;
+struct PawRoll { points: float2[9] = [float2_0;9] }
+
+// Forward distance is the integral of the height as the joint turns
+// about a fixed corner. tan(angle/2) is stable even for tiny steps.
+fn roll_distance(a: f32, b: f32, angle: f32) -> f32 {
+    (a+b)*trig::sin(angle)/(1+trig::cos(angle))
+}
+
+fn paw_rolls(shape: const quad::Shape&, skin: const rig::BindVertex[:]) -> PawRoll[4] {
+    var rolls = [PawRoll {};4];
+    let ids = quad::Ids {};
+    var directions: float2[9] = [float2_0;9];
+    for &d,k in directions {
+        let a: f32 = ROLL_STEP*k;
+        d = float2 { trig::sin(a),-trig::cos(a) };
+    }
+    for limb,i in ids.legs {
+        let foot = quad::neutral(shape,i);
+        for vertex in skin {
+            let p = vertex.position-foot;
+            if p.z <= 0 || p.y > 0.16*shape.fore.height { continue; }
+            for link in vertex.weights.links {
+                if link.joint != limb.foot || link.weight < 0.5 { continue; }
+                for d,k in directions {
+                    let y = p.z*d.x+p.y*d.y;
+                    rolls[i].points[k].y = max(rolls[i].points[k].y,y);
+                }
+            }
+        }
+        if rolls[i].points[0].y <= 0 { continue; }
+        rolls[i].points[0].y = foot.y-shape.origin.y;
+        for k in 1..directions.len {
+            let last = rolls[i].points[k-1];
+            rolls[i].points[k].x = last.x+roll_distance(last.y,rolls[i].points[k].y,ROLL_STEP);
+        }
+    }
+    rolls
+}
+
+fn rolled(sole: f32, toe: f32, pitch: f32, roll: PawRoll = PawRoll {}) -> float2 {
+    // A hand-authored foot without a measured outline pivots about
+    // the end of its flat sole.
+    if roll.points[0].y <= 0 || pitch <= 0 || pitch > 2 {
+        let r = rotate(quad::pitch(pitch),v(0,sole,-toe));
+        return float2 { r.z+toe,r.y };
+    }
+    let k = min(roll.points.len-2,floor(pitch/ROLL_STEP) as i64);
+    let a = roll.points[k];
+    let b = roll.points[k+1];
+    let x: f32 = pitch-ROLL_STEP*k;
+    // The lines tangent to the paw at these two angles meet outside
+    // the skin. Roll about that corner, including its forward travel.
+    let y = (a.y*trig::sin(ROLL_STEP-x)+b.y*trig::sin(x))/trig::sin(ROLL_STEP);
+    float2 { a.x+roll_distance(a.y,y,x),y }
 }
 
 // Steps of a walk, a trot or a run. Touchdowns count from the first hind
@@ -100,6 +153,7 @@ struct Walk {
     stiff: f32 = 158, // degrees an elbow or stifle may open before the steps get shorter
     natural: f32 = 0, // stride the bones would make, 0 to leave them be. A shorter one swings the legs less
     middle: float2 = float2_0, // where a foot swings about, ahead of the shoulder and the hip
+    paws: PawRoll[4] = [PawRoll {};4],
 }
 
 // Angles of the three bones and the paw's pitch, at a phase of the leg's
@@ -146,6 +200,6 @@ struct Mark { print: f32 = 0, off: float3 = float3_0, off_rate: float3 = float3_
 
 // The foot joint on the ground, for a print at z.
 fn grounded(shape: const quad::Shape&, w: const Walk&, i: i64, pitch: f32, print: f32) -> float3 {
-    let r = rolled(leg_of(shape,i).sole,if i < 2 { w.toes.x } else { w.toes.y },pitch);
+    let r = rolled(leg_of(shape,i).sole,if i < 2 { w.toes.x } else { w.toes.y },pitch,w.paws[i]);
     v(0,shape.origin.y+r.y,print+r.x)
 }

@@ -56,6 +56,12 @@ includes the frames where each foot lies flat and must stay still. Above
 1.25 m the allowed slide grows with the model. Run it, then look at
 the proof and play the file.
 
+On a dog or cat the ball and toes share the ground. As the wrist lifts,
+the contact moves towards the tip. `bind` measures each paw's outline and
+rolls it along the ground. It keeps the solver's keys (about 240 per
+second) so long toes still clear the floor between frames. If you reduce
+the keys on import, check push-off from the side in slow motion.
+
 A leap has the front `edge` of its shelf instead of a stride. [Put a shelf
 there](feline.md#start-from-any-cat-model).
 
@@ -69,8 +75,8 @@ model's height. Necks and tails can bend anywhere, so they are left out.
 
 | Model | Farthest joint |
 | --- | --- |
-| Footfall dog | 2.6 |
-| Footfall cat | 0.7 |
+| Footfall dog | 2.4 |
+| Footfall cat | 2.2 |
 | Footfall horse | 1.7 |
 | Mannequin | 1.6 |
 | The same mannequin, carved from eight drawings | 2.5 |

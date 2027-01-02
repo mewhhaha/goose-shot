@@ -45,12 +45,18 @@ fn pace(shape: const quad::Shape&, seconds: f32) -> f32 { seconds*sqrt(shape.for
 // The foreleg markers run from the wrist to the toe tip, but the joint of
 // a rig sits at the ball with the toes flat ahead of it. Take the toes off
 // while they lie on the ground, so the leg comes down to the paw first.
-// They measure about half of the bone above them.
-fn to_ball(var t: f32[20][3], duty: f32) -> f32[20][3] {
+// In a gallop the wrist sinks until the paw carries the full load. The
+// ball then rolls to the toe tip over the rest of the short contact.
+// On the greyhound, ball to tip measures 0.7 of the wrist to ball.
+fn to_ball(var t: f32[20][3], duty: f32, galloping: bool = false) -> f32[20][3] {
+    var toes: f32 = 0.50;
+    var start: f32 = 0.12;
+    var end: f32 = 0.57;
+    if galloping { toes = 0.70; start = 0.25; end = 0.90; }
     for &angle,i in t[2] {
         let phase: f32 = i/20.0;
-        let flat = max(1-gait::hoof_ease((phase/duty-0.12)/0.45),gait::hoof_ease((phase-0.80)/0.15));
-        angle -= flat*trig::asin(0.50*trig::cos(angle*PI/180))*180/PI;
+        let flat = max(1-gait::hoof_ease((phase/duty-start)/(end-start)),gait::hoof_ease((phase-0.80)/0.15));
+        angle -= flat*trig::asin(toes*trig::cos(angle*PI/180))*180/PI;
     }
     t
 }
@@ -74,10 +80,12 @@ fn trot(shape: const quad::Shape&) -> feline::Walk {
 
 // A rotary gallop: left hind, right hind, right fore, left fore.
 fn gallop(shape: const quad::Shape&) -> feline::Walk {
-    let fore = to_ball(RUN_FORE,0.243);
+    let fore = to_ball(RUN_FORE,0.243,true);
     var b = feline::traced(fore,RUN_HIND,float2 { 0.243,0.253 },0.7);
     let h = shape.fore.height;
     b.curl = TOES;
+    // Bring the elbow under the shoulder as the forefoot takes weight.
+    b.lean = -0.08;
     b.roll = float2 { 0.25,0.25 };
     b.back = true;
     b.bow = feline::even(RUN_BOW[..]);

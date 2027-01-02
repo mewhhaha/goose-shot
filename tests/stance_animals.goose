@@ -57,6 +57,50 @@ fn check_weights(s: const Scene&) {
     }
 }
 
+// A correctly placed bone can still drive a long toe through the floor.
+// Check the skinned points at the exported keys and halfway between them.
+fn check_roll(s: const Scene&, actor: rig::Skeleton&, fit: const stance::Fit&) {
+    let shape = fit.animal;
+    let h = shape.fore.height;
+    let cat = fit.like == stance::Like.Cat;
+    var steps = if cat { feline::run(shape) } else { canine::gallop(shape) };
+    steps.paws = feline::paw_rolls(shape,s.bind_vertices[..]);
+    var toes: rig::BindVertex[>..] = [];
+    for b in s.bind_vertices {
+        if b.position.y < shape.origin.y+0.12*h { toes.push(b); }
+    }
+    assert(toes.len > 0);
+    var take = feline::Take {};
+    say(feline::stroll(take,actor,shape,steps));
+    var palette: float4x4[>..] = [];
+    for phase in (if cat { 2 } else { 1 }) {
+        var end = feline::seconds(take)*0.5; // one stride
+        if phase == 1 {
+            let flight = feline::spring(take,actor,shape,feline::Leap { shelf:2.6*h,paws:steps.paws });
+            say(flight.message);
+            end = flight.off+0.02;
+        }
+        let n = floor(end*take.rate*2+0.5) as i64;
+        var low: f32 = 0;
+        for k in n+1 {
+            say(feline::play(actor,take,k/(2*take.rate)));
+            palette.clear();
+            for joint in actor.joints {
+                let local = rig::combine(joint.world,joint.inverse_bind);
+                palette.push(asset::matrix(Transform { local.translation,local.rotation }));
+            }
+            for b in toes {
+                let m,ok = rig::blended(b.weights,palette[..]);
+                assert(ok);
+                let p = mul(to3x3(m),b.position)+xyz(m[3]);
+                low = min(low,p.y-shape.origin.y);
+            }
+        }
+        print("Paw clearance ",low/h," shoulder heights");
+        assert(low > -0.003*h);
+    }
+}
+
 fn check_animals() {
     for kind in 3 {
         let shape = footfall::breed(kind);
@@ -114,6 +158,7 @@ fn check_animals() {
         check_steps(s,actor,fit,stance::Gait.Walk);
         check_steps(s,actor,fit,stance::Gait.Trot);
         check_steps(s,actor,fit,stance::Gait.Gallop);
+        if !shape.hoof { check_roll(s,actor,fit); }
     }
 }
 

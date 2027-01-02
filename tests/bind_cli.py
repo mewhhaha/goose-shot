@@ -35,6 +35,9 @@ def main(tmp):
     joints = report["joints"]
     assert {"Belly", "HaunchL", "RibR"} <= set(joints) and joints["ShoulderL"][0] > 0 > joints["ShoulderR"][0] and joints["Head"][2] > joints["Pelvis"][2]
     assert [clip["name"] for clip in report["clips"]] == ["Walk", "Trot", "Run", "Leap"]
+    # Keep the solver samples so the exported paws clear the floor between keys.
+    for clip in report["clips"]:
+        assert abs(clip["frames"] - 1 - 240 * clip["seconds"]) <= 1.01, clip
     speeds = [clip["speed"] for clip in report["clips"][:3]]
     leap = report["clips"][3]
     assert 0.2 < speeds[0] < speeds[1] < speeds[2] < 6 and [clip["loop"] for clip in report["clips"]] == [True, True, True, False] and all(clip["miss"] < 1e-4 for clip in report["clips"])

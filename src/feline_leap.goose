@@ -8,6 +8,7 @@ struct Leap {
     gap: f32 = 0, // from the standing shoulders to its edge, 0 for the best distance
     look: f32 = 0.75, // seconds of taking aim before the crouch is deepest
     lean: f32 = 0.30, // forward tilt of the launch, radians from vertical
+    paws: PawRoll[4] = [PawRoll {};4],
 }
 
 // The course of one leap, for a film to time its sounds and camera by.
@@ -77,6 +78,7 @@ struct Plan {
     fore_last: float2, // z of the forepaws after they step on
     held: float3, // from the shoulder to the forepaws as they let go
     drawn: float3, // and how fast that changes, metres a second
+    paws: PawRoll[4] = [PawRoll {};4],
 }
 
 // From the middle of the back to the hips, for a pitch and a bow.
@@ -325,9 +327,8 @@ fn leaping(actor: rig::Skeleton&, shape: const quad::Shape&, p: const Plan&, t: 
         if t < f.off {
             // Up onto the toes as the leg straightens.
             let roll = 1.10*softer((t-t2+0.02)/(f.off-t2+0.02));
-            let toe = 0.085*h;
-            let swung = rotate(quad::pitch(roll),v(0,leg.sole,-toe));
-            paw.at = v(x,shape.origin.y+swung.y,from.z+toe+swung.z);
+            let swung = rolled(leg.sole,0.085*h,roll,p.paws[i]);
+            paw.at = v(x,shape.origin.y+swung.y,from.z+swung.x);
             paw.pitch = roll;
             paw.tilt = keyed([float2 { 0,-0.17 },float2 { 0.2*t1,-0.17 },float2 { 0.87*t1,-0.55 },float2 { t2,-0.42 },float2 { f.off,0.25 }],t);
             paw.planted = roll < 1e-4;
@@ -344,9 +345,8 @@ fn leaping(actor: rig::Skeleton&, shape: const quad::Shape&, p: const Plan&, t: 
         // Trail behind, then come up under the belly and forwards.
         let way = (t-f.off)/(touch-f.off);
         let free = tuck(actor,shape,i,b.pitch,0.42+0.50*soft(way));
-        let toe = 0.085*h;
-        let swung = rotate(quad::pitch(1.10),v(0,leg.sole,-toe));
-        let left = v(x,shape.origin.y+swung.y,from.z+toe+swung.z)+f.speed*(0.85*(t-f.off));
+        let swung = rolled(leg.sole,0.085*h,1.10,p.paws[i]);
+        let left = v(x,shape.origin.y+swung.y,from.z+swung.x)+f.speed*(0.85*(t-f.off));
         let go = softer((t-f.off)/0.13);
         let land = softer((t-touch+0.20)/0.20);
         paw.at = lerp(lerp(left,free.at*v(0,1,1)+v(x,0,0),go),to,land);
@@ -383,6 +383,7 @@ fn spring(out: Take&, actor: rig::Skeleton&, shape: const quad::Shape&, leap: Le
     let still = shape.origin;
     var plan = Plan { flight:Flight {},ready:NOTHING,drive:NOTHING,catch:NOTHING,rise:NOTHING,
                       feet:float2_0,fore_to:float2_0,hind_to:float2_0,fore_last:float2_0,held:float3_0,drawn:float3_0 };
+    plan.paws = leap.paws;
     let issue = aim_leap(plan,shape,leap);
     if issue != "" { return Flight { issue }; }
     // The forepaws push the front up until the forelegs run out of length.

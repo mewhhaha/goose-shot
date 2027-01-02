@@ -71,10 +71,14 @@ fn lands(shape: const quad::Shape&, w: feline::Walk, most: f32) {
     for k in 1..t.frames {
         say(feline::play(actor,t,k/t.rate));
         for i in 2 {
-            if !t.down[k][i] || t.down[k-1][i] { continue; }
+            if !t.down[k][i] { continue; }
             let leg = ids.legs[i];
             let bone = actor.joints[leg.foot].world.translation-actor.joints[leg.ankle].world.translation;
             let slope = trig::atan2(bone.z,-bone.y);
+            // Check the wrist through full support, including the instant
+            // when it sinks deepest and the whole pad carries weight.
+            assert(slope < 1.02);
+            if t.down[k-1][i] { continue; }
             assert(slope > 0.4 && slope < most);
             seen += 1;
         }
@@ -99,7 +103,7 @@ fn main() {
         check(dog,canine::gallop(dog),"a galloping dog",float2 { 3.2*pace,8*pace });
         lands(dog,canine::walk(dog),0.85);
         lands(dog,canine::trot(dog),0.75);
-        lands(dog,canine::gallop(dog),1.05);
+        lands(dog,canine::gallop(dog),1.02);
     }
     let horse = quad::horse();
     check(horse,equine::walk(horse),"a walking horse",float2 { 1.0,2.2 });

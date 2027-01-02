@@ -64,7 +64,24 @@ fn chosen(word: const u8[:]) -> bool {
     false
 }
 
-const FPS: f32 = 60.0; // keys per second, and at least 24 per stride
+const FPS: f32 = 60.0; // base rate for people and horses
+
+fn gait_for(shape: const quad::Shape&, like: stance::Like, g: i64) -> feline::Walk {
+    if g == 4 { return feline::walk(shape); }
+    if like == stance::Like.Dog {
+        if g == 0 { return canine::walk(shape); }
+        if g == 1 { return canine::trot(shape); }
+        return canine::gallop(shape);
+    }
+    if like == stance::Like.Horse {
+        if g == 0 { return equine::walk(shape); }
+        if g == 1 { return equine::trot(shape); }
+        return equine::gallop(shape);
+    }
+    if g == 0 { return feline::walk(shape); }
+    if g == 1 { return feline::trot(shape); }
+    feline::run(shape)
+}
 
 fn main() {
     var s = Scene {};
@@ -81,6 +98,8 @@ fn main() {
     let cat = fit.kind == stance::Kind.Animal && fit.like == stance::Like.Cat;
     let dog = fit.kind == stance::Kind.Animal && fit.like == stance::Like.Dog;
     let in_place = option("place") == "1";
+    var paws = [feline::PawRoll {};4];
+    if dog || cat { paws = feline::paw_rolls(fit.animal,s.bind_vertices[..]); }
 
     print("{\"kind\":\"",(if person { "person" } else if fit.like == stance::Like.Cat { "cat" }
           else if fit.like == stance::Like.Horse { "horse" } else { "dog" }),"\",\"height\":",fit.tall,
@@ -118,22 +137,26 @@ fn main() {
             var flight = feline::Flight {};
             var issue: const u8[:] = "";
             var stride: f32 = 0;
-            if g == 0 { issue = feline::stroll(take,actor,fit.animal,if dog { canine::walk(fit.animal) } else if cat { feline::walk(fit.animal) } else { equine::walk(fit.animal) }); }
-            if g == 1 { issue = feline::stroll(take,actor,fit.animal,if dog { canine::trot(fit.animal) } else if cat { feline::trot(fit.animal) } else { equine::trot(fit.animal) }); }
-            if g == 2 { issue = feline::stroll(take,actor,fit.animal,if dog { canine::gallop(fit.animal) } else if cat { feline::run(fit.animal) } else { equine::gallop(fit.animal) }); }
             if g == 3 {
                 let shelf = number("shelf");
-                flight = feline::spring(take,actor,fit.animal,feline::Leap { if shelf > 0 { shelf } else { 2.6*fit.animal.fore.height } });
+                flight = feline::spring(take,actor,fit.animal,feline::Leap {
+                    shelf:if shelf > 0 { shelf } else { 2.6*fit.animal.fore.height },paws:paws });
                 issue = flight.message;
-            }
-            if g == 4 {
-                var steps_of = feline::walk(fit.animal);
-                issue = feline::read_stride(steps_of,fit.animal,option("stride"));
+            } else {
+                var steps_of = gait_for(fit.animal,fit.like,g);
+                if g == 4 { issue = feline::read_stride(steps_of,fit.animal,option("stride")); }
+                steps_of.paws = paws;
                 if issue == "" { issue = feline::stroll(take,actor,fit.animal,steps_of); }
             }
             if issue != "" { fail(issue); }
             let span = feline::seconds(take);
-            steps = max(if g == 3 { 24 } else if g == 2 || g == 4 { 72 } else { 48 },floor(span*FPS+0.5) as i64);
+            // Keep the paw solver's original keys. Re-sampling the rotations
+            // lets long toes sink between frames while the wrist tips forward.
+            steps = take.frames-1;
+            if fit.animal.hoof {
+                let minimum = if g == 2 || g == 4 { 72 } else { 48 };
+                steps = max(minimum,floor(span*FPS+0.5) as i64);
+            }
             worst = take.miss;
             let travel = take.travel.z;
             for k in steps+1 {

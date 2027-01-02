@@ -35,7 +35,9 @@ To make a model without a skeleton move, run
 [`bind`](../../docs/bind.md) on a GLB that stands on its feet. It exports a
 walk, and a trot and gallop for animals. A cat also runs and leaps onto a
 shelf with [`feline`](../../docs/feline.md). Run the `check` command from its
-report for every clip and look at the proof.
+report for every clip and look at the proof. A bound dog or cat rolls on
+the measured outline of each paw. Keep the original animation keys when
+checking floor contact between frames.
 
 With a video of the real animal, use [`footage`](../../docs/footage.md).
 Look at the frames it cuts out, fill in the joints you see and pass the
