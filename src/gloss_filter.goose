@@ -29,15 +29,16 @@ fn footprint(store: const Shading&, w: const World&, id: i32, p: float3, wo: flo
     Footprint { float2 { dot(dx,du),dot(dx,dv) },float2 { dot(dy,du),dot(dy,dv) } }
 }
 
-fn lookup(store: const Shading&, level: i64, uv: float2) -> float3 {
+fn lookup(store: const Shading&, level: i64, uv: float2, mode: TextureSampler) -> float3 {
     let l .= store.mip_levels[level];
-    texture::bilinear(store.mip_pixels[..],l.first,l.width,l.height,uv,false)
+    texture::filtered(store.mip_pixels[..],l.first,l.width,l.height,uv,mode,true)
 }
 
 struct Value { active: bool = false, mean: float3 = float3_0, lod: f32 = 0 }
 
-// A footprint below one texel always uses the existing bilinear sampler.
-// Adjacent levels crossfade in log space. Level zero is read in place.
+// Smaller footprints use the ordinary magnification sampler. The gloss
+// filter opts into mipmaps. Use the specified texel and level filters
+// when present, otherwise crossfade adjacent levels in log space.
 fn sample(store: const Shading&, s: const Scene&, m: const Material&, w: const World&, id: i32,
           pt: const SamplePoint&, fp: Footprint, map: i32, set: u8, normal: bool = false) -> Value {
     if map < 0 || map >= store.mip_links.len { return Value {}; }
@@ -57,10 +58,17 @@ fn sample(store: const Shading&, s: const Scene&, m: const Material&, w: const W
         let det = u.x*v0.y-u.y*v0.x;
         if abs(det) < 1e-20 || !is_finite(det) { return Value {}; }
     }
-    let size = match s.textures[map] {
-        Image img => float2 { img.width,img.height },
-        Procedural _ => float2_0,
-    };
+    var size = float2_0;
+    var mode = TextureSampler {};
+    var first: i64 = 0;
+    match s.textures[map] {
+        Image img => {
+            size = float2 { img.width,img.height };
+            mode = img.sampler;
+            first = img.first;
+        },
+        Procedural _ => { return Value {}; },
+    }
     let x = texture::transform_uv(m,u*fp.x.x+v0*fp.x.y)*size;
     let y = texture::transform_uv(m,u*fp.y.x+v0*fp.y.y)*size;
     let d2 = max(length_sq(x),length_sq(y));
@@ -69,11 +77,13 @@ fn sample(store: const Shading&, s: const Scene&, m: const Material&, w: const W
     if !texture::finite2(q) { return Value {}; }
     let count = store.mip_levels[start].count;
     let lod = clamp(trig::log2(d2)*0.5,0.0,count as f32);
-    let lo = floor(lod) as i64;
-    let lower = if lo == 0 { encode(texture::sample(s,map,q,pt.p),normal) }
-                else { lookup(store,start+lo-1,q) };
-    if lo == count { return Value { true,lower,lod }; }
-    let upper = lookup(store,start+lo,q);
+    let nearest = mode.minify == 9984 || mode.minify == 9985;
+    let lo = floor(if nearest { lod+0.5 } else { lod }) as i64;
+    let lower = if lo == 0 {
+        encode(texture::filtered(image_pixels(s,map),first,size.x as i64,size.y as i64,q,mode,true),normal)
+    } else { lookup(store,start+lo-1,q,mode) };
+    if nearest || lo == count { return Value { true,lower,lod }; }
+    let upper = lookup(store,start+lo,q,mode);
     Value { true,lerp(lower,upper,lod-lo),lod }
 }
 

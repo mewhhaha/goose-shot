@@ -10,20 +10,10 @@ fn default_gltf_material() -> Material {
 
 fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const View[:],
                   with_maps: bool, required_coat: bool) -> const u8[:] {
-    var images: ImageSource[>..] = [];
-    var sources: i64[>..] = [];
+    var refs = MapSources {};
     if with_maps {
-        var image = array_first(json::member(root, "images"));
-        while image {
-            images.push(ImageSource { node: image });
-            image .= image.next;
-        }
-        var texture = array_first(json::member(root, "textures"));
-        while texture {
-            let fallback = if object(json::member(texture, "extensions")) { -1 } else { -2 };
-            sources.push(integer(json::member(texture, "source"), fallback));
-            texture .= texture.next;
-        }
+        let issue = read_sources(refs,root);
+        if issue.len != 0 { return issue; }
     }
     var item = array_first(json::member(root, "materials"));
     while item {
@@ -111,7 +101,7 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
                            rough_transmission:m.rough_transmission,
                            alpha_blend:m.alpha_blend, double_sided:m.double_sided };
         }
-        let err = read_maps(m, s, item, pbr, path, views, sources, images, with_maps, object(unlit));
+        let err = read_maps(m, s, item, pbr, path, views, refs, with_maps, object(unlit));
         if err.len != 0 { return err; }
         s.materials.push(m);
         let name = json::member(item,"name");

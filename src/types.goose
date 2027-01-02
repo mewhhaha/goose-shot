@@ -49,8 +49,27 @@ struct Pattern {
     use_uv: bool = false,
 }
 
+// glTF / WebGL codes. Scene-created images retain bilinear repeat.
+struct TextureSampler {
+    wrap_s: i32 = 10497, wrap_t: i32 = 10497,
+    mag: i32 = 9729, minify: i32 = 9729,
+}
+fn hash(s: TextureSampler) -> u64 {
+    hash_combine(hash_combine(::hash(s.wrap_s),::hash(s.wrap_t)),
+                 hash_combine(::hash(s.mag),::hash(s.minify)))
+}
+
+fn valid_sampler(s: TextureSampler) -> bool {
+    for mode in [s.wrap_s,s.wrap_t] {
+        if mode != 10497 && mode != 33071 && mode != 33648 { return false; }
+    }
+    (s.mag == 9728 || s.mag == 9729) &&
+    (s.minify == 9728 || s.minify == 9729 || (s.minify >= 9984 && s.minify <= 9987))
+}
+
 enum Texture {
-    Image { first: i64, width: i64, height: i64, alpha: bool = false },
+    Image { first: i64, width: i64, height: i64, alpha: bool = false,
+            sampler: TextureSampler = TextureSampler {} },
     Procedural { pattern: Pattern },
 }
 

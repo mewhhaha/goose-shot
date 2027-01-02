@@ -3,11 +3,56 @@
 namespace asset;
 import .asset_buffers;
 import .textures;
+import dictionary;
 
 struct ImageSource {
     node: json::Node?,
     color: i32 = -2, // -2 unread, -1 unsupported format
     data: i32 = -2,
+}
+
+// A glTF texture selects both an image and a sampler. Different
+// samplers can share the same decoded pixels and alpha plane.
+struct TextureSource { source: i64, sampler: TextureSampler }
+struct MapKey { image: i32, sampler: TextureSampler }
+fn hash(k: MapKey) -> u64 { hash_combine(::hash(k.image),::hash(k.sampler)) }
+root struct MapSources {
+    images: ImageSource[>..] = [],
+    textures: TextureSource[>..] = [],
+    maps: dictionary<MapKey,i32> = dictionary<MapKey,i32> {},
+}
+
+fn read_sources(refs: MapSources&, root: json::Node&) -> const u8[:] {
+    var image = array_first(json::member(root,"images"));
+    while image {
+        refs.images.push(ImageSource { node: image });
+        image .= image.next;
+    }
+    let list = json::member(root,"samplers");
+    if list && array_len(list) < 0 { return "invalid glTF sampler array"; }
+    var item = array_first(list);
+    var samplers: TextureSampler[>..] = [];
+    while item {
+        let sampler = TextureSampler {
+            integer(json::member(item,"wrapS"),10497) as! i32,
+            integer(json::member(item,"wrapT"),10497) as! i32,
+            integer(json::member(item,"magFilter"),9729) as! i32,
+            integer(json::member(item,"minFilter"),9729) as! i32,
+        };
+        if !object(item) || !valid_sampler(sampler) { return "invalid glTF sampler"; }
+        samplers.push(sampler);
+        item .= item.next;
+    }
+    var texture = array_first(json::member(root,"textures"));
+    while texture {
+        let fallback = if object(json::member(texture,"extensions")) { -1 } else { -2 };
+        let index = integer(json::member(texture,"sampler"));
+        if index < -1 || index >= samplers.len { return "invalid glTF texture sampler index"; }
+        let sampler = if index == -1 { TextureSampler {} } else { samplers[index] };
+        refs.textures.push(TextureSource { integer(json::member(texture,"source"),fallback),sampler });
+        texture .= texture.next;
+    }
+    ""
 }
 
 fn unpack_image(bytes: const u8[:], jpg: bool, rgb: u8[>..]&) -> i64, i64, const u8[:] {
@@ -71,18 +116,36 @@ fn read_image(s: Scene&, node: json::Node?, path: const u8[:],
 }
 
 fn read_map(s: Scene&, info: json::Node?, path: const u8[:], views: const View[:],
-            sources: const i64[:], images: ImageSource[:], srgb: bool) -> i32, const u8[:] {
-    let id = integer(json::member(info, "index"));
-    if id < 0 || id >= sources.len { return -1, "invalid glTF material texture index"; }
-    let source = sources[id];
-    if source == -1 { return -1, ""; } // Only an optional extension supplies an image.
-    if source < 0 || source >= images.len { return -1, "invalid glTF texture source"; }
-    let cached = if srgb { images[source].color } else { images[source].data };
-    if cached != -2 { return cached, ""; }
-    let texture, err = read_image(s, images[source].node, path, views, srgb);
-    if err.len != 0 { return -1, err; }
-    if srgb { images[source].color = texture; } else { images[source].data = texture; }
-    return texture, "";
+            refs: MapSources&, srgb: bool) -> i32, const u8[:] {
+    let id = integer(json::member(info,"index"));
+    if id < 0 || id >= refs.textures.len { return -1,"invalid glTF material texture index"; }
+    let ref = refs.textures[id];
+    let source = ref.source;
+    if source == -1 { return -1,""; } // Only an optional extension supplies an image.
+    if source < 0 || source >= refs.images.len { return -1,"invalid glTF texture source"; }
+    let cached = if srgb { refs.images[source].color } else { refs.images[source].data };
+    if cached == -1 { return -1,""; }
+    var decoded = cached;
+    if cached == -2 {
+        let image, err = read_image(s,refs.images[source].node,path,views,srgb);
+        if err.len != 0 { return -1,err; }
+        if srgb { refs.images[source].color = image; } else { refs.images[source].data = image; }
+        if image < 0 { return -1,""; }
+        decoded = image;
+    }
+    let key = MapKey { decoded,ref.sampler };
+    let used = refs.maps.get(key);
+    if used { return used,""; }
+    let index = if cached == -2 { decoded } else { s.textures.len as i32 };
+    match s.textures[decoded] {
+        Image img => {
+            let map = Texture.Image { img.first,img.width,img.height,img.alpha,ref.sampler };
+            if cached == -2 { s.textures[index] = map; } else { s.textures.push(map); }
+        },
+        Procedural _ => { return -1,"expected decoded glTF image"; },
+    }
+    refs.maps.insert(key,index);
+    return index,"";
 }
 
 // Normal scale and UV rotation can be signed. A negative sentinel would
@@ -95,8 +158,8 @@ fn signed_factor(n: json::Node?, fallback: f32) -> f32, bool {
 }
 
 fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
-             path: const u8[:], views: const View[:], sources: const i64[:],
-             images: ImageSource[:], with_maps: bool, unlit: bool) -> const u8[:] {
+             path: const u8[:], views: const View[:], refs: MapSources&,
+             with_maps: bool, unlit: bool) -> const u8[:] {
     var mapped = false;
     let extensions = json::member(item, "extensions");
     for slot in MAP_SLOTS {
@@ -117,7 +180,7 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
         let selected = integer(json::member(transform, "texCoord"), base);
         if base < 0 || selected < 0 || selected > 1 { return "invalid glTF texture coordinate set"; }
         if !with_maps { continue; }
-        let texture, err = read_map(s, info, path, views, sources, images, color_map(slot));
+        let texture, err = read_map(s, info, path, views, refs, color_map(slot));
         if err.len != 0 { return err; }
         if texture < 0 { continue; }
 
@@ -250,7 +313,7 @@ fn append_images(scene: Scene&, model: const Scene&, shared: bool) -> i32 {
     for tex in model.textures {
         match tex {
             Image img => {
-                scene.textures.push(Texture.Image { img.first + scene.texels.len, img.width, img.height, img.alpha });
+                scene.textures.push(Texture.Image { img.first + scene.texels.len, img.width, img.height, img.alpha, img.sampler });
             },
             Procedural _ => { scene.textures.push(tex); },
         }

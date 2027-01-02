@@ -70,6 +70,7 @@ fn validate_pose_textures(s: const Scene&) -> const u8[:] {
     for tex,i in s.textures {
         match tex {
             Image img => {
+                if !valid_sampler(img.sampler) { return "invalid texture sampler"; }
                 if !file_format::texture_size(img.width, img.height) || img.first < 0
                     || img.first > image_pixels(s,i).len - img.width * img.height * (if img.alpha { 2 } else { 1 }) {
                     return "image texture points outside its pixel buffer";
@@ -188,24 +189,43 @@ fn load_environment(s: Scene&, path: const u8[:], rotation: f32 = 0.0,
     return "";
 }
 
-// A texel center is at ((x + 0.5)/width, (y + 0.5)/height). Wrap both axes
-// on objects. In a panorama, longitude wraps and latitude stops at the poles.
-fn texture::bilinear(pixels: const float3[:], first: i64, width: i64, height: i64,
-                     uv: float2, panorama: bool) -> float3 {
-    let x = fract(uv.x) * width - 0.5;
-    let y = if panorama { clamp(uv.y * height - 0.5, 0.0, height - 1.0) }
-            else { fract(uv.y) * height - 0.5 };
+// Fold before scaling. At a mirror seam the reflected neighbour is the
+// edge texel itself, just as at a clamped edge. Only repeat crosses it.
+fn texture::coordinate(t: f32, wrap: i32) -> f32 {
+    if wrap == 10497 { return fract(t); }
+    if wrap == 33071 { return clamp(t,0.0,1.0); }
+    1.0 - abs(2.0*fract(0.5*t)-1.0)
+}
+
+fn texture::filtered(pixels: const float3[:], first: i64, width: i64, height: i64,
+                     uv: float2, sampler: TextureSampler, minifying: bool = false) -> float3 {
+    let u = coordinate(uv.x,sampler.wrap_s)*width;
+    let v0 = coordinate(uv.y,sampler.wrap_t)*height;
+    let mode = if minifying { sampler.minify } else { sampler.mag };
+    if mode == 9728 || mode == 9984 || mode == 9986 {
+        let i = min(floor(u) as i64,width-1);
+        let j = min(floor(v0) as i64,height-1);
+        return pixels[first+j*width+i];
+    }
+    let x = if sampler.wrap_s == 10497 { u-0.5 } else { clamp(u-0.5,0.0,width-1.0) };
+    let y = if sampler.wrap_t == 10497 { v0-0.5 } else { clamp(v0-0.5,0.0,height-1.0) };
     let ix = floor(x) as i64;
     let iy = floor(y) as i64;
-    let u0 = if ix < 0 { width - 1 } else { ix };
-    let v0 = if iy < 0 { height - 1 } else { iy };
-    let u1 = if u0 + 1 == width { 0 } else { u0 + 1 };
-    let v1 = if v0 + 1 < height { v0 + 1 } else if panorama { v0 } else { 0 };
-    let row0 = first + v0 * width;
-    let row1 = first + v1 * width;
-    let top = lerp(pixels[row0 + u0], pixels[row0 + u1], x - ix);
-    let bottom = lerp(pixels[row1 + u0], pixels[row1 + u1], x - ix);
-    return lerp(top, bottom, y - iy);
+    let left = if ix < 0 { width-1 } else { ix };
+    let top = if iy < 0 { height-1 } else { iy };
+    let right = if left+1 < width { left+1 } else if sampler.wrap_s == 10497 { 0 } else { left };
+    let bottom = if top+1 < height { top+1 } else if sampler.wrap_t == 10497 { 0 } else { top };
+    let row0 = first + top * width;
+    let row1 = first + bottom * width;
+    let a = lerp(pixels[row0+left],pixels[row0+right],x-ix);
+    let b = lerp(pixels[row1+left],pixels[row1+right],x-ix);
+    lerp(a,b,y-iy)
+}
+
+// Panorama longitude wraps and latitude stops at the poles.
+fn texture::bilinear(pixels: const float3[:], first: i64, width: i64, height: i64,
+                     uv: float2, panorama: bool) -> float3 {
+    filtered(pixels,first,width,height,uv,TextureSampler { wrap_t: if panorama { 33071 } else { 10497 } })
 }
 
 fn environment_color(s: const Scene&, dir: float3) -> float3 {
@@ -309,7 +329,7 @@ fn texture::transform_uv(m: const Material&, uv: float2) -> float2 {
 
 fn texture::sample(s: const Scene&, index: i32, uv: float2, p: float3) -> float3 {
     match s.textures[index] {
-        Image img => bilinear(image_pixels(s,index), img.first, img.width, img.height, uv, false),
+        Image img => filtered(image_pixels(s,index),img.first,img.width,img.height,uv,img.sampler),
         Procedural proc => pattern(proc.pattern, uv, p),
     }
 }
@@ -377,8 +397,8 @@ fn texture::from_maps(s: const Scene&, m: const Material&, uv: float2, p: float3
         match s.textures[m.texture] {
             Image img => {
                 if img.alpha {
-                    sample.alpha *= texture::bilinear(image_pixels(s,m.texture),img.first+img.width*img.height,
-                                                      img.width,img.height,q,false).x;
+                    sample.alpha *= texture::filtered(image_pixels(s,m.texture),img.first+img.width*img.height,
+                                                      img.width,img.height,q,img.sampler).x;
                 }
             },
             Procedural _ => {},
@@ -430,7 +450,7 @@ fn texture::from_maps(s: const Scene&, m: const Material&, uv: float2, p: float3
             Image img => {
                 if img.alpha {
                     let start = img.first+img.width*img.height;
-                    let alpha = texture::bilinear(image_pixels(s,id),start,img.width,img.height,coords,false).x;
+                    let alpha = texture::filtered(image_pixels(s,id),start,img.width,img.height,coords,img.sampler).x;
                     sample.sheen_roughness *= clamp(alpha,0.0,1.0);
                 }
             },
@@ -501,10 +521,10 @@ fn wear::weight(s: const Scene&, layer: const wear::Layer&, pt: const SamplePoin
                 let pixels = image_pixels(s,id);
                 if mask.channel == ScalarChannel.Alpha {
                     if img.alpha {
-                        c.w = texture::bilinear(pixels,img.first+img.width*img.height,img.width,img.height,q,false).x;
+                        c.w = texture::filtered(pixels,img.first+img.width*img.height,img.width,img.height,q,img.sampler).x;
                     }
                 } else {
-                    let rgb0 = texture::bilinear(pixels,img.first,img.width,img.height,q,false);
+                    let rgb0 = texture::filtered(pixels,img.first,img.width,img.height,q,img.sampler);
                     c = float4 { rgb0.x,rgb0.y,rgb0.z,1 };
                 }
             },

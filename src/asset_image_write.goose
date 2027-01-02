@@ -3,6 +3,7 @@ import .asset_common;
 import .format_path;
 import .image_png;
 import .grade;
+import dictionary;
 
 // Optional per-export facts, collected where geometry variants are interned
 // and where compressed PNG spans are still known without a second encode.
@@ -17,6 +18,25 @@ root struct ExportCosts {
 
 struct ImageUse { id: i32, srgb: bool }
 struct ImageIndices { color: i32 = -1, data: i32 = -1 }
+
+// Keep PNG and sampler identities separate. File-backed images can
+// address different pixel arrays at the same offset.
+struct ImageKey { storage: i32, first: i64, width: i64, height: i64, alpha: bool, srgb: bool }
+fn hash(k: ImageKey) -> u64 {
+    hash_combine(hash_combine(::hash(k.storage),::hash(k.first)),
+                 hash_combine(::hash(k.width),::hash(k.height)))
+}
+fn storage_of(s: const Scene&, id: i32) -> i32 {
+    match s.file_images {
+        None => {},
+        Shared b => {
+            if id >= b.first && id < b.end { return if id < b.split { 1 } else { 2 }; }
+        },
+    }
+    0
+}
+
+struct TextureUse { source: i32, sampler: i32 }
 
 fn write_image(bin: u8[>..]&, s: const Scene&, use: ImageUse,
                table: const GradeStep[:]) -> const u8[:] {
@@ -58,6 +78,10 @@ fn write_image(bin: u8[>..]&, s: const Scene&, use: ImageUse,
 fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
                 indices: ImageIndices[:], first_view: i64, costs: ExportCosts&) -> const u8[:] {
     var ids: ImageUse[>..] = [];
+    var textures: TextureUse[>..] = [];
+    var samplers: TextureSampler[>..] = [];
+    var images = dictionary<ImageKey,i32> {};
+    var modes = dictionary<TextureSampler,i32> {};
     for &m in s.materials {
         for slot in MAP_SLOTS {
             let id = map_texture(m, slot);
@@ -67,10 +91,24 @@ fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
             let existing = if srgb { indices[id].color } else { indices[id].data };
             if existing >= 0 { continue; }
             match s.textures[id] {
-                Image _ => {
-                    let mapped = ids.len as i32;
+                Image img => {
+                    if !valid_sampler(img.sampler) { return "invalid texture sampler"; }
+                    let key = ImageKey { storage_of(s,id),img.first,img.width,img.height,img.alpha,srgb };
+                    let found = images.get(key);
+                    let source = if found { found } else { ids.len as i32 };
+                    if !found {
+                        images.insert(key,source);
+                        ids.push(ImageUse { id,srgb });
+                    }
+                    let mode = modes.get(img.sampler);
+                    let sampler = if mode { mode } else { samplers.len as i32 };
+                    if !mode {
+                        modes.insert(img.sampler,sampler);
+                        samplers.push(img.sampler);
+                    }
+                    let mapped = textures.len as i32;
                     if srgb { indices[id].color = mapped; } else { indices[id].data = mapped; }
-                    ids.push(ImageUse { id, srgb });
+                    textures.push(TextureUse { source,sampler });
                 },
                 Procedural _ => {},
             }
@@ -99,10 +137,18 @@ fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
         if i != 0 { out.push(','); }
         format(out, "{\"bufferView\":", first_view + i, ",\"mimeType\":\"image/png\"}");
     }
-    out.append("],\"samplers\":[{\"magFilter\":9729,\"minFilter\":9729}],\"textures\":[");
-    for i in ids.len {
+    out.append("],\"samplers\":[");
+    for mode,i in samplers {
         if i != 0 { out.push(','); }
-        format(out, "{\"source\":", i, ",\"sampler\":0}");
+        format(out,"{\"magFilter\":",mode.mag,",\"minFilter\":",mode.minify);
+        if mode.wrap_s != 10497 { format(out,",\"wrapS\":",mode.wrap_s); }
+        if mode.wrap_t != 10497 { format(out,",\"wrapT\":",mode.wrap_t); }
+        out.push('}');
+    }
+    out.append("],\"textures\":[");
+    for tex,i in textures {
+        if i != 0 { out.push(','); }
+        format(out,"{\"source\":",tex.source,",\"sampler\":",tex.sampler,"}");
     }
     out.push(']');
     return "";

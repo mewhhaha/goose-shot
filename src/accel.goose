@@ -433,6 +433,7 @@ fn prepare_masks(tree: Tree&, w: const World&, s: const Scene&) {
                         face.first = offsets[m.texture];
                         face.width = img.width;
                         face.height = img.height;
+                        face.sampler = img.sampler;
                     }
                 },
                 Procedural _ => {},

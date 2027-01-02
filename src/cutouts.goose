@@ -9,6 +9,7 @@ struct MaskFace {
     origin: float3, u: float3, v: float3,
     uv: float2, du: float2, dv: float2,
     alpha: f32, cutoff: f32, first: i64 = -1, width: i64 = 0, height: i64 = 0, alpha_u: f32 = 0, alpha_v: f32 = 0,
+    sampler: TextureSampler = TextureSampler {},
     interior: u32 = 0, corners: u32[3] = [0;3],
     blend: bool = false, cull: bool = false, normal: float3 = float3_0,
 }
@@ -60,7 +61,7 @@ fn mask_visible(face: const MaskFace&, pixels: const float3[:], u: f32, v: f32, 
     if face.first < 0 { return alpha >= cutoff; }
     let uv = face.uv + face.du*u + face.dv*v;
     if !texture::finite2(uv) { return alpha >= cutoff; }
-    let opacity = texture::bilinear(pixels,face.first,face.width,face.height,uv,false).x;
+    let opacity = texture::filtered(pixels,face.first,face.width,face.height,uv,face.sampler).x;
     return alpha*opacity >= cutoff;
 }
 
