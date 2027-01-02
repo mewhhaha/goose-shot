@@ -35,6 +35,7 @@ if command -v node > /dev/null; then
     fi
     node tests/trace_track.mjs
     node tests/trace_quadruped.mjs
+    node tests/portable_bake.mjs
     node tests/trace_core.mjs
     node tests/trace_cli.mjs
 else
