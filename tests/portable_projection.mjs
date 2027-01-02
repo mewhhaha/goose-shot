@@ -57,6 +57,20 @@ for (const z of [-1,1]) for (const indices of [[0,1,2,0,2,3], [3,2,0,2,1,0]]) {
   assert.equal(visits,depth.length)
 }
 
+// Evaluate the actual perspective coefficients at both clip endpoints.
+// For example, .1 through 10 gives -1.0000000000000002 on the near plane.
+for (const near of [.001,.005,.01,.025,.1,.3,.45,1,2]) for (const far of [3,5,10,20,40,100,800,1024]) {
+  const depth = new Float64Array(1)
+  const draw = projectedRaster({width:1,height:1,depth},{perspective:clip(near,far)})
+  for (const [d,z] of [[near,-1],[far,1],[near*.9999,Infinity],[far*1.0001,Infinity]]) {
+    const q=1/d
+    depth.fill(Infinity)
+    draw({positions:[0,0,q, 2,0,q, 0,2,q]})
+    if (z === Infinity) assert.equal(depth[0],z)
+    else assert(depth[0] >= -1 && depth[0] <= 1 && Math.abs(depth[0]-z)<1e-14)
+  }
+}
+
 const depth = new Float32Array(16).fill(Infinity), target = {width:4,height:4,depth}
 const triangle = {positions:[0,0,0, 4,0,0, 0,4,0]}
 const draw = projectedRaster(target,{budget:48})

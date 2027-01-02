@@ -187,7 +187,9 @@ draw({positions:[0,0,1, 64,0,1/2, 0,48,1/3]})
 ```
 
 - Omit `perspective` for linear depth. Supply normalized z directly
-  for that case. Samples outside [-1, 1] are discarded. Clip triangles
+  for that case. Samples outside [-1, 1] are discarded. For perspective
+  a rounding allowance on the two projection terms keeps exact near and
+  far endpoints on the clip boundary. Clip triangles
   crossing the eye plane **before** projecting. A pinhole triangle with
   any nonpositive reciprocal distance is skipped.
 - Pixel centres start at (0.5, 0.5), increasing down the canvas.

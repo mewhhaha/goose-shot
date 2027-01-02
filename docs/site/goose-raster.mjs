@@ -208,10 +208,20 @@ export function projectedRaster({width, height, depth}, {
           // A constant plane at either clip limit must stay on the
           // plane even if the weights sum to one plus a rounding error.
           const q = qa === qb && qa === qc ? qa : u*qa + v*qb + w*qc
-          const z = perspective ? scale*q+bias : q
+          let z = perspective ? scale*q+bias : q
           const at = x + width*y
           if (!Number.isFinite(z) || (perspective && !(q > 0))) throw Error('Invalid projected depth')
-          if (z < -1 || z > 1 || z >= depth[at]) continue
+          if (z < -1 || z > 1) {
+            if (!perspective) continue
+            // A rounded projection matrix can put an exact clip plane
+            // just outside the gate. Bound cancellation by the magnitudes
+            // of both terms, including rounding of the reciprocal.
+            const e = 2*Number.EPSILON
+            const tolerance = e + e*Math.abs(scale*q) + e*Math.abs(bias)
+            if (Math.abs(z)-1 > tolerance) continue
+            z = Math.sign(z)
+          }
+          if (z >= depth[at]) continue
           depth[at] = z
           if (write) {
             if (perspective) write(at, k/3, u*qa/q, v*qb/q, w*qc/q)
