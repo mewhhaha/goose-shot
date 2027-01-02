@@ -12,6 +12,7 @@ import tempfile
 import threading
 
 from playwright.sync_api import sync_playwright
+from wgpu_texels import indexed
 
 ROOT = Path(__file__).resolve().parents[1]
 FLAGS = ["--size", "80x56", "--at", "f0", "--spp", "1", "--bounces", "1", "--exact"]
@@ -61,6 +62,7 @@ def generate_fixture(stage, env):
         gsp.write_bytes(proc.stdout.read(size))
         proc.communicate(b"\0", timeout=120)
         assert proc.returncode == 0 and pfm.is_file()
+    (stage / "indexed.gsp").write_bytes(indexed(gsp.read_bytes()))
     return gsp, pfm
 
 
@@ -181,6 +183,16 @@ if (pfm) {
     }
     sumRgb /= r0.width * r0.height * 3
     assert(maxRgb < 1e-3 && sumRgb < 1e-5, `CPU parity failed: maxRgb=${maxRgb} meanRgb=${sumRgb}`)
+
+    // The first indexed draw may compile a second pipeline. It must still
+    // take ownership of transient WASM bytes before yielding to the caller.
+    const encoded = new Uint8Array(await (await fetch(`/${gsp.replace('frame.gsp', 'indexed.gsp')}`)).arrayBuffer())
+    const pendingPalette = dev.draw(encoded)
+    encoded.fill(0)
+    const pendingRaw = dev.draw(raw)
+    for (const result of await Promise.all([pendingPalette, pendingRaw])) {
+        assert(result.pixels.every((v, i) => v === r0.pixels[i]), 'texture decoder changed pixels')
+    }
 }
 
 dev.close()

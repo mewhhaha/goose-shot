@@ -104,6 +104,7 @@ python3 tests/layers_export.py
 python3 tests/gpu_preview.py
 python3 tests/gpu_launch.py
 "${SHOT_GPU_PYTHON:-python3}" tests/wgpu_device.py
+"${SHOT_GPU_PYTHON:-python3}" tests/wgpu_texels.py
 "${SHOT_GPU_PYTHON:-python3}" tests/wgpu_parity.py
 "${SHOT_GPU_PYTHON:-python3}" tests/wgpu_fibers.py
 "${SHOT_GPU_PYTHON:-python3}" tests/wgpu_screen.py
