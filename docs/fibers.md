@@ -26,8 +26,10 @@ For a direction field use a linear `anisotropy_texture`. Decode RG from
 strength. A zero direction falls back to the tangent. The CPU renderer
 uses the imported scene’s authored tangent and bitangent sign when present.
 Otherwise it derives a frame from the normal map’s UV set, then the
-anisotropy map’s set, then UV0. A collapsed chart without an authored
-frame renders isotropically. Split mirrored seams into separate vertices.
+anisotropy map’s set, then UV0. The glTF importer shares the writer’s
+area-weighted fallback when one set is sufficient. A collapsed chart
+on a procedural mesh without a frame renders isotropically. Split
+mirrored seams into separate vertices.
 
 The two GGX widths are `r² + (1 - r²) * strength²` along the grain and
 `r²` across it. The renderer uses both widths for Smith masking, the

@@ -662,9 +662,12 @@ and the material transform. Authored scene tangents survive static export,
 even for a primitive without a normal map. The CPU renderer interpolates
 the authored frame for normal maps and directional materials. An instance
 transforms XYZ as a direction and reverses W on reflection. Without an
-authored frame the renderer uses triangle UV gradients. The writer generates
-object-space tangents for normal maps from the selected UV set and vertex
-normals before applying the material transform. Split hard edges and mirrored
+authored frame the glTF importer uses the same area-weighted per-vertex
+frame as the writer after posing. This works when a single UV set serves
+all normal maps or directional materials on the primitive. Conflicting
+variant UV sets and procedural surfaces without a stream use the active
+triangle’s UV gradients. The writer generates object-space tangents before
+applying the material transform. Split hard edges and mirrored
 UV seams into separate vertices. Collapsed UV charts receive a perpendicular
 fallback tangent in the exported file.
 

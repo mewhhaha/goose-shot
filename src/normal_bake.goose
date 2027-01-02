@@ -227,7 +227,7 @@ fn bake(s: Scene&, out: Result&, source_id: i64, target_id: i64,
         if binding.mesh != mesh || !asset::check_range(binding.first,count,s.tangents.len) {
             return -1,"invalid normal bake tangent stream";
         }
-        authored = s.tangents[binding.first..binding.first+count];
+        if binding.generated_uv < 0 { authored = s.tangents[binding.first..binding.first+count]; }
     }
     let err = project_chart(out,source,target,cfg,high.transform,low.transform,world,authored);
     if err != "" { return -1,err; }

@@ -76,6 +76,7 @@ fn export_instance(s: const Scene&, node: const SceneNode&) -> Instance {
     var item = s.instances[node.instance_id];
     item.material = looks::original(item);
     if node.source_mesh >= 0 { item.mesh = node.source_mesh; item.tangent = node.source_tangent; }
+    if item.tangent >= 0 && s.tangent_streams[item.tangent].generated_uv >= 0 { item.tangent = -1; }
     return item;
 }
 
@@ -122,6 +123,13 @@ fn normal_set(s: const Scene&, mat: i32) -> i32 {
     if needs_tangents(s,mat) { return if m.uv_sets.normal == 1 { 2 } else { 1 }; }
     if m.anisotropy <= 0.0 && m.anisotropy_texture < 0 { return 0; }
     if m.anisotropy_texture >= 0 && m.uv_sets.anisotropy == 1 { 2 } else { 1 }
+}
+
+fn tangent_sets(s: const Scene&, sets: i32[>..]&) {
+    for entry in s.variant_maps {
+        let mask = normal_set(s,entry.material);
+        sets.push(if entry.next >= 0 { mask | sets[entry.next] } else { mask });
+    }
 }
 
 fn tangent_key(s: const Scene&, item: Instance, sets: const i32[:]) -> i64 {

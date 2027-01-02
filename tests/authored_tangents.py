@@ -152,6 +152,43 @@ def verify():
     assert list(vectors(export)) == rows
     binary.write_bytes(original)
 
+    # No authored stream. Shared vertices on a skewed UV chart need the
+    # same area-weighted frame before and after the writer supplies one.
+    smooth = deepcopy(doc)
+    smooth["meshes"] = smooth["meshes"][:1]
+    primitive = smooth["meshes"][0]["primitives"][0]
+    del primitive["attributes"]["TANGENT"]
+    primitive["indices"] = len(smooth["accessors"])
+    smooth["accessors"].append({"bufferView":len(smooth["bufferViews"]), "componentType":5123,
+                                "count":6, "type":"SCALAR"})
+    smooth["bufferViews"].append({"buffer":0, "byteOffset":len(original), "byteLength":12})
+    values = bytearray(original)
+    struct.pack_into("<6f", values, smooth["bufferViews"][2]["byteOffset"], 0,0,1,.58,.25,1)
+    values.extend(struct.pack("<6H",0,1,2,0,2,5))
+    binary.write_bytes(values)
+    smooth["buffers"][0]["byteLength"] = len(values)
+    smooth["scenes"] = [{"nodes":[0]}]
+    smooth["nodes"] = [{"mesh":0}]
+    for mode in ["local", "shear", "flat"]:
+        if mode == "shear":
+            smooth["nodes"] = [{"scale":[1.25,1,1], "children":[1]},
+                               {"mesh":0, "rotation":[0,0,math.sin(.2),math.cos(.2)]}]
+        if mode == "flat":
+            # A planar pair may split differently after float32 placement.
+            # Split the local chart once before baking the composed shear.
+            del primitive["attributes"]["NORMAL"]
+            q = [.14,.11,.48,.77]
+            smooth["nodes"] = [{"scale":[2.4,.57,1.3], "translation":[1.35,-.3,1.71], "children":[1]},
+                               {"mesh":0, "rotation":[x/math.hypot(*q) for x in q]}]
+        source.write_text(json.dumps(smooth))
+        run("--export", export)
+        assert len(list(vectors(export))) == 1
+        for model in [source,export]:
+            run("--fit","--pass","normal","--still",root/("smooth-"+model.suffix[1:]+".png"),
+                "--size","200x200","--spp","1",model=model)
+        assert (root/"smooth-gltf.png").read_bytes() == (root/"smooth-glb.png").read_bytes()
+    binary.write_bytes(original)
+
     # A morph moves XYZ in the original frame without changing W.
     morph = deepcopy(doc)
     prim = morph["meshes"][0]["primitives"][0]

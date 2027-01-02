@@ -222,10 +222,9 @@ fn apply_skins(s: Scene&, plan: SkinPlan&, seen: const bool[:], parent: const i6
     if plan.jobs.len == 0 { return ""; }
     var taken: bool[>..] = [];
     taken.resize(s.meshes.len,false);
+    // Deferred shears still point at their original local mesh. Protect
+    // that mesh from in-place deformation along with ordinary placements.
     for instance in s.instances { if instance.mesh >= 0 { taken[instance.mesh] = true; } }
-    // A composed shear owns a flattened render mesh but still needs
-    // its original local vertices and tangent frame on export.
-    for node in s.nodes { if node.source_mesh >= 0 { taken[node.source_mesh] = true; } }
     var variants = dictionary<SkinKey,i64> {};
     var marks: i64[>..] = [];
     marks.resize(seen.len,0);

@@ -252,7 +252,9 @@ fn hash(k: MorphKey) -> u64 {
 
 // Only morphing primitives are deferred. Materialize one local mesh per
 // distinct weight vector, with no unused copy of the undeformed geometry.
+struct ShearedPlacement { instance: i64, world: float4x4 }
 root struct MeshPlan {
+    shears: ShearedPlacement[>..] = [],
     parts: Primitive[>..] = [],
     meshes: Span[>..] = [],
     sources: MorphSource[>..] = [],

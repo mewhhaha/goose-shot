@@ -140,7 +140,9 @@ struct LookName { offset: i64 = 0, size: i64 = 0 }
 struct VariantMap { variant: i32, material: i32, next: i32 = -1 }
 
 // One mesh can have different authored UV frames in different materials.
-struct TangentStream { mesh: i64, first: i64 }
+// Generated frames are render data for an imported pose. On save the
+// writer derives them again from the current material, geometry and UVs.
+struct TangentStream { mesh: i64, first: i64, generated_uv: i64 = -1 }
 
 struct Instance {
     mesh: i32,
