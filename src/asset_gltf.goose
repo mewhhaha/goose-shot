@@ -75,7 +75,7 @@ fn transform_frame(s: Scene&, source: i32, mesh: i32, world: float4x4) -> i32,co
     let original = s.tangent_streams[source];
     if s.meshes[original.mesh].vertex_count != r.vertex_count { return -1,"invalid baked tangent count"; }
     let frame = s.tangent_streams.len as i32;
-    s.tangent_streams.push(TangentStream { mesh,s.tangents.len,original.generated_uv });
+    s.tangent_streams.push(frame_binding(s,mesh,original.generated_uv));
     for i in r.vertex_count {
         let t = s.tangents[original.first+i];
         let d = mul(linear,xyz(t));
@@ -311,7 +311,7 @@ fn generated_frame(s: Scene&, key: i64, cache: i32[>..]&) -> i32,const u8[:] {
     let r = s.meshes[key/2];
     if r.vertex_count > 536870912/16-s.tangents.len { return -1,"glTF tangent storage exceeds 512 MiB"; }
     cache[key] = s.tangent_streams.len as i32;
-    s.tangent_streams.push(TangentStream { key/2,s.tangents.len,key%2 });
+    s.tangent_streams.push(frame_binding(s,key/2,key%2));
     var sums: TangentSum[>..] = [];
     tangent_sums(s,r,sums,key%2 == 1);
     for &sum,i in sums {
@@ -327,6 +327,8 @@ fn finish_frames(s: Scene&, shears: const ShearedPlacement[:]) -> const u8[:] {
     for i in s.instances.len {
         let item = s.instances[i];
         if item.tangent >= 0 { continue; }
+        // A subsequent map override may introduce the first normal map.
+        s.instances[i].frame_mesh = item.mesh;
         let key = tangent_key(s,item,sets);
         if key < 0 { continue; }
         let frame,err = generated_frame(s,key,cache);

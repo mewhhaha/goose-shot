@@ -47,6 +47,7 @@ fn pose(seed: u64, s: const Scene&) -> u64 {
     key = include(key,s.colors[..]);
     key = include(key,s.tangents[..]);
     key = include(key,s.tangent_streams[..]);
+    if s.variant_maps.len > 0 { key = include(key,s.variant_maps[..]); }
     key = include(key,s.faces[..]);
     key = include(key,s.meshes[..]);
     key = include(key,s.materials[..]);

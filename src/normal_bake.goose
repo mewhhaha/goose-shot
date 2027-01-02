@@ -75,14 +75,14 @@ fn corners(dst: Corner[>..]&, target: const Mesh&, cfg: Settings, xf: Transform,
 }
 
 fn sample(out: Result&, w: const World&, tree: const Tree&, i: i64,
-          a: const Corner&, b: const Corner&, c: const Corner&, u: f64, v0: f64) {
+          a: const Corner&, b: const Corner&, c: const Corner&, u: f64, v0: f64, face: float3) {
     let wa = (1-u-v0) as f32;
     let wb = u as f32;
     let wc = v0 as f32;
     let n = mesh_unit(a.normal*wa+b.normal*wb+c.normal*wc,float3_0);
     let raw = a.tangent*wa+b.tangent*wb+c.tangent*wc;
     let t = mesh_unit(raw-n*dot(n,raw),float3_0);
-    let bitangent = cross(n,t)*a.sign;
+    let bitangent = cross(n,t)*(if dot(n,face) < 0 { -a.sign } else { a.sign });
     out.stats.covered++;
     out.coverage[i] = 3;
     if n == float3_0 || t == float3_0 { out.stats.missed++; return; }
@@ -100,7 +100,19 @@ fn sample(out: Result&, w: const World&, tree: const Tree&, i: i64,
 // Use the same half-open scanlines as the color baker. A missed projection
 // still owns its texel, so a second island cannot hide an overlap.
 fn raster(out: Result&, w: const World&, tree: const Tree&,
-          var a: Corner, var b: Corner, var c: Corner) -> const u8[:] {
+          var a: Corner, var b: Corner, var c: Corner, mixed: bool) -> const u8[:] {
+    var face = float3_0;
+    if mixed {
+        // Different variant charts cannot share a generated TANGENT.
+        // Match surface_axes on the unsorted face, including reflections.
+        let ab = b.p-a.p;
+        let ac = c.p-a.p;
+        face = cross(ab,ac);
+        let side: f32 = if (b.x-a.x)*(c.y-a.y) < (b.y-a.y)*(c.x-a.x) { -1 } else { 1 };
+        let du = (ab*((c.y-a.y) as f32)-ac*((b.y-a.y) as f32))*side;
+        a.tangent = du; b.tangent = du; c.tangent = du;
+        a.sign = side; b.sign = side; c.sign = side;
+    }
     if a.y > b.y { swap(a,b); }
     if b.y > c.y { swap(b,c); }
     if a.y > b.y { swap(a,b); }
@@ -130,7 +142,7 @@ fn raster(out: Result&, w: const World&, tree: const Tree&,
             let i = y*cfg.width+x;
             if out.coverage[i] != 0 { return "normal bake needs disjoint target UVs"; }
             let dx = x-a.x;
-            sample(out,w,tree,i,a,b,c,(dx*cy-dy*cx)/area,(dy*bx-dx*by)/area);
+            sample(out,w,tree,i,a,b,c,(dx*cy-dy*cx)/area,(dy*bx-dx*by)/area,face);
         }
     }
     return "";
@@ -145,7 +157,7 @@ fn project(out: Result&, source: const Mesh&, target: const Mesh&, cfg: Settings
 
 fn project_chart(out: Result&, source: const Mesh&, target: const Mesh&, cfg: Settings,
                  source_transform: Transform, target_transform: Transform, world: float4x4,
-                 authored: const float4[:] = []) -> const u8[:] {
+                 authored: const float4[:] = [], mixed: bool = false) -> const u8[:] {
     out.settings = cfg;
     out.stats = Stats {};
     out.pixels.clear();
@@ -166,7 +178,7 @@ fn project_chart(out: Result&, source: const Mesh&, target: const Mesh&, cfg: Se
     out.pixels.resize(cfg.width*cfg.height,v(0.5,0.5,1));
     out.coverage.resize(cfg.width*cfg.height,0);
     for f,i in target.faces {
-        let problem = raster(out,w,tree,vertices[f.x],vertices[f.y],vertices[f.z]);
+        let problem = raster(out,w,tree,vertices[f.x],vertices[f.y],vertices[f.z],mixed);
         if problem != "" { out.stats.failed_face = i; return problem; }
     }
     if out.stats.covered == 0 { return "no texel centers covered by target UVs"; }
@@ -186,6 +198,9 @@ fn bake(s: Scene&, out: Result&, source_id: i64, target_id: i64,
     let high = s.instances[source_id];
     let low = s.instances[target_id];
     if low.original >= 0 { return -1,"restore the target default before normal baking"; }
+    let variants = looks::validate(s);
+    if variants != "" { return -1,variants; }
+    if low.tangent < -1 || low.tangent >= s.tangent_streams.len { return -1,"invalid normal bake tangent binding"; }
     if low.material < 0 || low.material >= s.materials.len { return -1,"invalid target material"; }
     var mat = s.materials[low.material];
     if mat.unlit_base { return -1,"normal baking needs a lit target material"; }
@@ -210,11 +225,14 @@ fn bake(s: Scene&, out: Result&, source_id: i64, target_id: i64,
         }
         if binding.generated_uv < 0 { authored = s.tangents[binding.first..binding.first+count]; }
     }
-    let err = project_chart(out,source,target,cfg,high.transform,low.transform,world,authored);
+    var sets: i32[>..] = [];
+    asset::tangent_sets(s,sets);
+    let mixed = asset::mixed_destination(s,low,sets,cfg.uv_set);
+    let err = project_chart(out,source,target,cfg,high.transform,low.transform,world,authored,mixed);
     if err != "" { return -1,err; }
     if out.stats.hits == 0 { return -1,"no source points within normal bake limits"; }
     var replacement: float4[>..] = [];
-    let problem = asset::bake_frame(s,target_id,cfg.uv_set,replacement);
+    let problem = asset::destination_frame(s,target_id,cfg.uv_set,mixed,replacement);
     if problem != "" { return -1,problem; }
     let id,issue = texture_linear(s,cfg.width,cfg.height,out.pixels);
     if issue != "" { return -1,issue; }

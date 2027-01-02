@@ -685,10 +685,13 @@ even for a primitive without a normal map. The CPU renderer interpolates
 the authored frame for normal maps and directional materials. An instance
 transforms XYZ as a direction and reverses W on reflection. Without an
 authored frame the glTF importer uses the same area-weighted per-vertex
-frame as the writer after posing. This works when a single UV set serves
-all normal maps or directional materials on the primitive. Conflicting
-variant UV sets and procedural surfaces without a stream use the active
-triangle’s UV gradients. The writer generates object-space tangents before
+frame as the writer after posing. It rechecks generated frames after map
+overrides, changes to the mesh and edits to material variants. This works
+when a single UV set serves all normal maps or directional materials on
+the primitive. Conflicting variant UV sets and procedural surfaces without
+a stream use the active triangle’s UV gradients. Both normal bakers encode
+in the destination frame, which can differ from the input frame.
+The writer generates object-space tangents before
 applying the material transform. Split hard edges and mirrored
 UV seams into separate vertices. Collapsed UV charts receive a perpendicular
 fallback tangent in the exported file.

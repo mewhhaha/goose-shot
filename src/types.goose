@@ -195,9 +195,8 @@ struct LookName { offset: i64 = 0, size: i64 = 0 }
 struct VariantMap { variant: i32, material: i32, next: i32 = -1 }
 
 // One mesh can have different authored UV frames in different materials.
-// Generated frames are render data for an imported pose. On save the
-// writer derives them again from the current material, geometry and UVs.
-struct TangentStream { mesh: i64, first: i64, generated_uv: i64 = -1 }
+// A generated stream may be reused only for the same chart and geometry.
+struct TangentStream { mesh: i64, first: i64, generated_uv: i64 = -1, geometry: u64 = 0 }
 
 struct Instance {
     mesh: i32,
@@ -206,6 +205,7 @@ struct Instance {
     mapping: i32 = -1,
     original: i32 = -1, // default material during a variant preview
     tangent: i32 = -1, // optional index into Scene.tangent_streams
+    frame_mesh: i32 = -1, // imported local mesh, including before a shear
 }
 
 struct Camera {

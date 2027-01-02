@@ -56,8 +56,90 @@ fn change_chart() {
     }
 }
 
+// A tilted upper corner makes averaged and triangle-local frames
+// different even on the first triangle. Both bakers must encode with
+// the same basis as the writer, including when a variant keeps UV0.
+fn mixed_charts() {
+    for authored in [false,true] {
+        for project in [false,true] {
+            for mirror in [false,true] {
+                var s = Scene {};
+                var mesh = Mesh {};
+                panel(mesh);
+                for uv in mesh.uvs { mesh.uvs1.push(float2 { uv.y,1-uv.x }); }
+                mesh.uvs1[3] = float2 { 0,0.4 };
+                let image,err = texture_linear(s,1,1,[v(0.8,0.5,0.9)]);
+                assert(err == "");
+                let model = add_mesh(s,mesh);
+                let xf = Transform { scale:v(if mirror { -1 } else { 1 },1,1) };
+                instance(s,model,xf,Material { normal_texture:image });
+                if authored {
+                    s.tangent_streams.push(TangentStream { model,0 });
+                    s.instances[0].tangent = 0;
+                    s.tangents.resize(mesh.positions.len,float4 { 0,1,0,-1 });
+                }
+                assert(asset::finish_frames(s,[]) == "");
+                let expected = direction(s);
+                assert(add_variant(s,"Change") == "");
+                assert(bind_variant(s,0,"Change",0) == "");
+                if project {
+                    for &n in mesh.normals { n = expected/xf.scale; }
+                    instance(s,add_mesh(s,mesh),xf,Material {});
+                    var out = normal_bake::Result {};
+                    let _,issue = normal_bake::bake(s,out,1,0,normal_bake::Settings { width:64,height:64,uv_set:1 });
+                    assert(issue == "");
+                } else {
+                    let cfg = baker::Settings { width:64,height:64,uv_set:1,channels:baker::Channels { normal:true } };
+                    assert(baker::bake(s,0,cfg) == "");
+                }
+                assert(distance(direction(s),expected) < 1e-6);
+                assert(select_variant(s,"Change") == "");
+                assert(distance(direction(s),expected) < 1e-6);
+                let path = "build/tests/mixed-charts.glb";
+                assert(save_scene(s,path) == "");
+                var loaded = Scene {};
+                assert(load_scene(loaded,path) == "");
+                assert((loaded.instances[0].tangent >= 0) == authored);
+                // 8-bit storage has a half-step error per component.
+                assert(distance(direction(loaded),expected) < 0.006);
+                assert(select_variant(loaded,"Change") == "");
+                assert(distance(direction(loaded),expected) < 0.006);
+            }
+        }
+    }
+}
+
+fn edit_chart() {
+    for edit_uv in [false,true] {
+        var s = Scene {};
+        var mesh = Mesh {};
+        panel(mesh);
+        for uv in mesh.uvs { mesh.uvs1.push(float2 { uv.y,1-uv.x }); }
+        let image,err = texture_linear(s,1,1,[v(0.8,0.5,0.9)]);
+        assert(err == "");
+        instance(s,add_mesh(s,mesh),Transform {},Material { normal_texture:image });
+        assert(asset::finish_frames(s,[]) == "");
+        assert(distance(direction(s),v(0.6,0,0.8)) < 1e-6);
+        if edit_uv { for &uv,i in s.uvs { uv = s.uvs1[i]; } }
+        else { s.materials[0].uv_sets.normal = 1; }
+        // The panel stores V downwards. Rotating U onto V selects -Y.
+        let expected = v(0,-0.6,0.8);
+        assert(distance(direction(s),expected) < 1e-6);
+        let cfg = baker::Settings { width:8,height:8,channels:baker::Channels { normal:true } };
+        assert(baker::bake(s,0,cfg) == "");
+        assert(distance(direction(s),expected) < 1e-6);
+        let path = "build/tests/edited-chart.glb";
+        assert(save_scene(s,path) == "");
+        var loaded = Scene {};
+        assert(load_scene(loaded,path) == "");
+        assert(distance(direction(loaded),expected) < 0.006);
+    }
+}
+
 fn main() {
     change_chart();
+    mixed_charts();
+    edit_chart();
     var high = Mesh {};
     panel(high);
     for &n in high.normals { n = v(0.6,0,0.8); }
