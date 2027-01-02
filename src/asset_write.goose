@@ -39,7 +39,7 @@ fn geometry(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&) -> b
             lo = v(min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z));
             hi = v(max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z));
             write3(bin, p);
-            write3(bin, unit_normal(s.normals[i]));
+            write3(bin, file_normal(s.normals[i]));
             binary::write_f32le(bin, s.uvs[i].x);
             binary::write_f32le(bin, s.uvs[i].y);
         }
@@ -309,7 +309,7 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
             format(out,"\"mesh\":",id,",");
         }
         let t = n.local.translation;
-        let q = normalize(n.local.rotation);
+        let q = file_rotation(n.local.rotation);
         let k = n.local.scale;
         format(out, "\"translation\":[", t.x, ",", t.y, ",", t.z, "],\"rotation\":[",
                q.x, ",", q.y, ",", q.z, ",", q.w, "],\"scale\":[", k.x, ",", k.y, ",", k.z, "]}");

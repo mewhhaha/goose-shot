@@ -165,7 +165,7 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
             return "non-finite glTF vertex attribute";
         }
         s.positions.push(point);
-        s.normals.push(if n.count == 0 || item { normal } else { unit_normal(normal) });
+        s.normals.push(if n.count == 0 || item { normal } else { file_normal(normal) });
         s.uvs.push(tex);
         if key.color >= 0 {
             let at = i*colors.stride;

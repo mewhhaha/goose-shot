@@ -91,6 +91,11 @@ are rejected.
 - Import indexed or non-indexed triangles, strips and fans. Accessors may be
   interleaved or sparse. Positions and normals use float32, UVs can also use
   normalized unsigned bytes or shorts. Index widths of 8, 16 and 32 bits work.
+- Static float32 normals and local rotation quaternions keep their components
+  on glTF import and export when their squared lengths differ from one by
+  less than a millionth. Repeated normalization can otherwise shift a
+  reflection by a pixel. Hierarchy composition uses unit rotations.
+  Morph normal deltas follow the same rescaling as their base normal.
 - For flat shading, the importer computes normals from the final triangles
   after morphing and skinning. Corners that need different normals get
   separate vertices with matching positions and UVs. These splits can

@@ -68,6 +68,26 @@ fn has_maps(m: const Material&) -> bool {
     has_finish_maps(m) || m.normal_texture >= 0 || m.emission_texture >= 0
 }
 
+// A second normalization of an already unit f32 vector can move a
+// component by one ulp. Keep the same bits at both file boundaries.
+// Morph deltas must use exactly the same divisor as their base normal.
+fn normal_divisor(n: float3) -> f32 {
+    let len2 = length_sq(n);
+    if abs(len2-1.0) < 1e-6 { return 1.0; }
+    sqrt(len2)
+}
+
+fn file_normal(n: float3) -> float3 {
+    let divisor = normal_divisor(n);
+    if divisor > 0.0 && finite(divisor) { return n / divisor; }
+    float3 { 0.0, 1.0, 0.0 }
+}
+
+fn file_rotation(q: floatq) -> floatq {
+    if abs(length_sq(q)-1.0) < 1e-6 { return q; }
+    normalize(q)
+}
+
 fn unit_normal(n: float3) -> float3 {
     let len2 = length_sq(n);
     if len2 > 0.0 && finite(len2) { return n / sqrt(len2); }
@@ -81,7 +101,9 @@ fn valid_transform(t: Transform) -> bool {
 }
 
 fn matrix(t: Transform) -> float4x4 {
-    compose(t.translation, t.rotation, t.scale)
+    // Compose with a unit rotation. Even a small residual length error
+    // in the stored local quaternion can accumulate scale down a chain.
+    compose(t.translation, normalize(t.rotation), t.scale)
 }
 
 // Fill singular skinned normals by area averaging.

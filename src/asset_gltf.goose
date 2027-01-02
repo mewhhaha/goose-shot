@@ -32,7 +32,7 @@ fn node_matrix(node: json::Node?, trs: Transform&, poses: const NodePose[:], id:
     let rotation = floatq { q[0], q[1], q[2], q[3] };
     let q2 = length_sq(rotation);
     if !finite(q2) || abs(q2 - 1.0) > 0.001 { return float4x4_identity, false; }
-    trs = Transform { v(t[0], t[1], t[2]), normalize(rotation), v(k[0], k[1], k[2]) };
+    trs = Transform { v(t[0], t[1], t[2]), file_rotation(rotation), v(k[0], k[1], k[2]) };
     // Animation replaces just the addressed local properties. Compose
     // with the parent after sampling so descendants follow animated nodes.
     if poses.len > 0 {

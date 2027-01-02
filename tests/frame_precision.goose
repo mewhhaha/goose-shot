@@ -1,0 +1,122 @@
+// Reapplying f32 normalization can change the last bit, enough to
+// redirect a later reflection. Check file values before rendering.
+import shot from "../src";
+
+fn poses() {
+    var s = Scene {};
+    var mesh = Mesh {};
+    sphere(mesh,0.5,4);
+    for &n in mesh.normals { n = normalize(n); }
+    let id = add_mesh(s,mesh);
+    let slot = add_material(s,Material {});
+    for i in 256 {
+        let axis = normalize(v(i+1,60-i,95));
+        let local = Transform { translation:v(i,0,0),rotation:spin(axis,0.024*i) };
+        instance(s,id,local,slot);
+        add_node(s,-1,local,str("pose ",i),i);
+    }
+    var copy = Scene {};
+    let path = "build/pose-precision.glb";
+    assert(save_scene(s,path) == "");
+    for format in ["build/pose-precision.gltf","build/pose-precision.glb","build/pose-precision.gltf"] {
+        let previous = if file_format::has_suffix(format,".glb") { "build/pose-precision.gltf" } else { path };
+        assert(load_scene(copy,previous) == "");
+        var rotations = 0;
+        var normals = 0;
+        assert(s.nodes.len == copy.nodes.len && s.normals.len == copy.normals.len);
+        for &node,i in s.nodes { if node.local != copy.nodes[i].local { rotations++; } }
+        for n,i in s.normals { if n != copy.normals[i] { normals++; } }
+        print("Changed ",normals," of ",s.normals.len," normals and ",rotations," of ",s.nodes.len," local poses");
+        assert(normals == 0 && rotations == 0);
+        assert(save_scene(copy,format) == "");
+    }
+}
+
+fn morph_scale() {
+    for scale in [0.25,1.0000002,2.0] {
+        var mesh = Mesh {};
+        rectangle(mesh,float3_0,v(1,0,0),v(0,1,0));
+        let n = v(0,0,scale as f32);
+        mesh.normals[0] = n;
+        var s = Scene {};
+        let id = add_mesh(s,mesh);
+        instance(s,id,Transform {},Material {});
+        let delta = v(0,0.25,-0.75);
+        let edit = [rig::Delta { 0,float3_0,delta }];
+        let path = "build/pose-morph.glb";
+        let err,_ = save_morphs(s,path,id,[MorphTarget { "Turn",edit[..],1.0 }]);
+        assert(err == "");
+        var copy = Scene {};
+        assert(load_scene(copy,path) == "");
+        let first = copy.meshes[copy.instances[0].mesh].first_vertex;
+        assert(copy.normals[first] == normalize(n+delta));
+    }
+}
+
+fn hierarchy() {
+    // The local quaternion can be left alone in a file, but composing
+    // this half-turn as-is 64 times would change the scale by 1.2e-4.
+    let q = floatq { 1.0000004,0,0,0 };
+    var s = Scene {};
+    var mesh = Mesh {};
+    rectangle(mesh,float3_0,v(1,0,0),v(0,1,0));
+    instance(s,add_mesh(s,mesh),Transform {},Material {});
+    for i in 64 {
+        add_node(s,i-1,Transform { rotation:q },"hinge",if i == 63 { 0 } else { -1 });
+    }
+    let path = "build/hinges.glb";
+    assert(save_scene(s,path) == "");
+    var copy = Scene {};
+    assert(load_scene(copy,path) == "");
+    assert(copy.nodes.len == 64 && copy.instances.len == 1);
+    for &node in copy.nodes { assert(node.local.rotation == q); }
+    assert(copy.instances[0].transform.scale == float3_1);
+    s.nodes[0].local.rotation = floatq { 1.00002,0,0,0 };
+    assert(save_scene(s,path) == "" && load_scene(copy,path) == "");
+    assert(copy.nodes[0].local.rotation == floatq { 1,0,0,0 });
+    s.nodes[0].local.rotation = floatq { 1.1,0,0,0 };
+    assert(save_scene(s,path) != "");
+}
+
+fn reflection(path: const u8[:], out: float3[>..]&) {
+    var s = Scene {};
+    assert(load_scene(s,path) == "");
+    s.camera = Camera { eye:v(0,0,6), aim:float3_0, fov:17 };
+    s.environment = v(0.06,0.08,0.10);
+    area_light(s,v(-2,3,2),float3_0,v(0,1,0),1.8,2.6,v(119,101,87));
+    area_light(s,v(2,3,-2),float3_0,v(0,1,0),0.9,2.4,v(107,128,157));
+    render(s,Render { width:160, height:64, spp:4, bounces:5 },out);
+}
+
+fn fixture() {
+    var s = Scene {};
+    var band = Mesh {};
+    torus(band,0.51,0.12,80,30);
+    let id = add_mesh(s,band);
+    for i in 5 {
+        let axis = normalize(v(0.8,i*0.19,0.25));
+        let local = Transform { translation:v((i-2)*0.86,0,0),rotation:spin(axis,0.7+i*0.33) };
+        let tint = if i%2 == 0 { v(0.8,0.45,0.15) } else { v(0.12,0.4,0.54) };
+        instance(s,id,local,Material { albedo:tint,roughness:0.14,metallic:0.88,clearcoat:0.25 });
+        add_node(s,-1,local,str("ring ",i),i);
+    }
+    assert(save_scene(s,"build/rings.glb") == "");
+    var imported = Scene {};
+    assert(load_scene(imported,"build/rings.glb") == "");
+    assert(save_scene(imported,"build/rings-copy.glb") == "");
+    var first: float3[>..] = [];
+    var second: float3[>..] = [];
+    reflection("build/rings.glb",first);
+    reflection("build/rings-copy.glb",second);
+    var changed = 0;
+    for pixel,i in first { if pixel != second[i] { changed++; } }
+    print("Changed ",changed," of ",first.len," scene-linear pixels");
+    assert(first.len == 160*64 && changed == 0);
+}
+
+fn main() {
+    poses();
+    fixture();
+    morph_scale();
+    hierarchy();
+}
