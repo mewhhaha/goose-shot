@@ -57,5 +57,12 @@ for bad in [
     source.write_text(json.dumps(invalid))
     run("--input", source, "--at", "f0", "--export", target, ok=False)
     assert target.read_bytes() == good
+for excluded in ["KHR_materials_unlit", "KHR_materials_pbrSpecularGlossiness"]:
+    invalid = deepcopy(original)
+    invalid["extensionsUsed"].append(excluded)
+    invalid["materials"][0]["extensions"][excluded] = {}
+    source.write_text(json.dumps(invalid))
+    run("--input", source, "--at", "f0", "--export", target, ok=False)
+    assert target.read_bytes() == good
 source.write_text(json.dumps(original))
 print("required dielectric specular maps, pick, export and rollback passed")

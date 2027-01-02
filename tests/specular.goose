@@ -75,6 +75,37 @@ fn check_maps(s: const Scene&) {
     assert(look == first);
 }
 
+fn grazing() {
+    var lut = Energy {};
+    prepare_energy(lut);
+    let nv: f32 = 0.1;
+    let wo = v(sqrt(1-nv*nv),0,nv);
+    for eta in [1.01 as f32,1.15,1.333,1.5] {
+        let m = Material { albedo:float3_1,roughness:0.5,ior:eta };
+        let original = finish(m);
+        let edge = fifth(1-nv);
+        let initial = sampled_lobes(original,nv,0,1).glass;
+        for weight in [1.0 as f32,0.999999,254.0/255.0] {
+            for tint in [1.0 as f32,0.999999] {
+                var test = m;
+                test.specular = weight;
+                test.specular_color = rgb(tint);
+                let f = finish(test);
+                let view = view_terms(f,lut,wo,nv);
+                let d = normal_f0(eta)*weight*tint;
+                let transmitted = sampled_lobes(f,nv,0,1).glass;
+                near(transmitted,1-d-(weight-d)*edge*min(1.0,normal_f0(eta)*25.0));
+                assert(transmitted >= initial-0.000002 && transmitted-initial < 0.004);
+                let diffuse = evaluate_view(f,view,nv,nv,1,float3_0,true);
+                near(diffuse.x/(nv*INV_PI),transmitted);
+                test.rough_transmission = true;
+                let rough = finish(test);
+                near(sampled_lobes(rough,nv,0,1).glass,1-d-(weight-d)*edge*0.5);
+            }
+        }
+    }
+}
+
 fn maps() {
     var s = Scene {};
     var wall = Mesh {};
@@ -110,6 +141,10 @@ fn maps() {
     s.materials[0] = mat;
     s.materials[0].specular_color_texture = 44;
     assert(validate(s) != "" && save_scene(s,"build/bad-specular.glb") != "");
+    let checker = pattern_texture(s,Pattern { kind:PatternKind.Checker,a:float3_0,b:float3_1 });
+    s.materials[0] = mat;
+    s.materials[0].specular_texture = checker;
+    assert(validate(s) != "" && save_scene(s,"build/bad-specular.glb") != "");
 }
 
 fn center(s: const Scene&, bounces: i64) -> float3 {
@@ -138,6 +173,18 @@ fn paths() {
     triplet(direct,center(s,2));
     s.materials[0].specular = 0;
     assert(center(s,1) == float3_0 && center(s,2) == float3_0);
+    // The perspective, untextured, one-bounce case takes the fast
+    // point-light path. An oblique half-angle exercises F90 in blue.
+    s.camera = Camera { eye:v(3,0,1),aim:float3_0 };
+    s.materials[0] = m;
+    s.lights[0].center = v(-3,0,1);
+    let glint = center(s,1);
+    assert(glint.x > glint.y && glint.y > glint.z && glint.z > 0.00001);
+    triplet(glint,center(s,2));
+    s.materials[0].specular = 1;
+    s.materials[0].specular_texture = data;
+    triplet(glint,center(s,1));
+    triplet(glint,center(s,2));
 }
 
 fn fixture() {
@@ -159,6 +206,7 @@ fn fixture() {
 
 fn main() {
     check_lobes();
+    grazing();
     maps();
     paths();
     fixture();

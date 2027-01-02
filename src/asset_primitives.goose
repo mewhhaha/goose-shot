@@ -34,7 +34,7 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
         let unlit = json::member(extensions, "KHR_materials_unlit");
         let reflection = json::member(extensions,"KHR_materials_specular");
         var tint: f32[3] = [1;3];
-        if reflection && (!object(reflection) || unlit ||
+        if reflection && (!object(reflection) || unlit || json::member(extensions,"KHR_materials_pbrSpecularGlossiness") ||
                           !numbers(json::member(reflection,"specularColorFactor"),tint)) {
             return "invalid glTF specular extension";
         }

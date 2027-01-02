@@ -61,10 +61,12 @@ inline fn reflectance(f: Finish&, base: float3, metal: f32, weight: f32, tint: f
     f.f0 = lerp(reflected,base,metal);
     f.f90 = weight+(1.0-weight)*metal;
     f.glossy = (d > 0 && weight > 0) || metal > 0;
-    // (1-D)*(1-tail*p) = 1 - (D + (weight-D)*p). Factor this
-    // once to reuse it in direct lighting and refraction sampling.
-    f.tail = if f.dielectric < 1 && d > 0 { (weight-f.dielectric)/(1.0-f.dielectric) } else { 0 };
-    f.rough_tail = f.tail;
+    // (1-D)*(1-T*p) = 1 - (D + (weight-D)*p). The rough
+    // interface needs the full complementary Schlick term. Apply
+    // the same low-IOR taper as at unit strength to diffuse and
+    // smooth transmission, including across 254/255 alpha edges.
+    f.rough_tail = if f.dielectric < 1 && d > 0 { (weight-f.dielectric)/(1.0-f.dielectric) } else { 0 };
+    f.tail = f.rough_tail*min(1.0,d*25.0);
 }
 
 fn finish(m: const Material&) -> Finish {
