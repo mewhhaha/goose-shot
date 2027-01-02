@@ -62,8 +62,6 @@ def generate_fixture(stage, env, name="gpu_preview", flags=FLAGS):
         gsp.write_bytes(proc.stdout.read(size))
         proc.communicate(b"\0", timeout=120)
         assert proc.returncode == 0 and pfm.is_file()
-    if name == "gpu_preview":
-        (stage / "indexed.gsp").write_bytes(indexed(gsp.read_bytes()))
     return gsp, pfm
 
 
@@ -118,6 +116,37 @@ try {
     fb.close()
 } finally {
     navigator.gpu.requestAdapter = origReq
+}
+
+// Simulate failure after upload, when a WASM heap can already be reused.
+if (arg.packed) {
+    const encoded = new Uint8Array(await (await fetch(`/${arg.packed}`)).arrayBuffer())
+    const saved = encoded.slice()
+    const noop = () => {}
+    const device = {
+        limits: { maxBufferSize: 1<<27, maxStorageBufferBindingSize: 1<<27, maxComputeWorkgroupsPerDimension: 65535 },
+        lost: new Promise(noop), addEventListener: noop, pushErrorScope: noop, popErrorScope: async () => null,
+        createShaderModule: () => ({}), createBindGroupLayout: noop, createPipelineLayout: noop,
+        createComputePipelineAsync: async ({ compute }) => {
+            if (compute.constants.paletteImages) throw Error('palette compile failed')
+        },
+        queue: { writeBuffer: noop }, createBuffer: ({ size }) => ({ size, destroy: noop }),
+        createBindGroup: noop, destroy: noop,
+    }
+    navigator.gpu.requestAdapter = async () => ({ info: { isFallbackAdapter: false }, requestDevice: async () => device })
+    try {
+        const fb = await openPreview({ fallback: (bytes, meta) => {
+            assert(meta.reason === 'palette compile failed', meta.reason)
+            assert(bytes.length === saved.length && bytes.every((v, i) => v === saved[i]), 'fallback packet changed')
+            return cpuFallback(bytes, meta)
+        } })
+        const pending = fb.draw(encoded)
+        encoded.fill(0)
+        assert((await pending).stats.backend === 'cpu', 'palette failure should reach fallback')
+        fb.close()
+    } finally {
+        navigator.gpu.requestAdapter = origReq
+    }
 }
 
 // Missing navigator.gpu: hardware rejects (never software), auto/cpu use fallback.
@@ -192,7 +221,7 @@ if (pfm) {
 
     // The first indexed draw may compile a second pipeline. It must still
     // take ownership of transient WASM bytes before yielding to the caller.
-    const encoded = new Uint8Array(await (await fetch(`/${gsp.replace('gpu_preview.gsp', 'indexed.gsp')}`)).arrayBuffer())
+    const encoded = new Uint8Array(await (await fetch(`/${arg.packed}`)).arrayBuffer())
     const pendingPalette = dev.draw(encoded)
     encoded.fill(0)
     const pendingRaw = dev.draw(raw)
@@ -205,7 +234,7 @@ if (arg.glass) {
     const [packet, reference] = arg.glass
     const bytes = new Uint8Array(await (await fetch(`/${packet}`)).arrayBuffer())
     const glass = dev.draw(bytes)
-    bytes.fill(0) // The second shader may still be compiling.
+    bytes.fill(0) // The glass shader may still be compiling.
     const queued = dev.draw(raw)
     const [, error] = await difference(await glass, reference)
     assert(error < 0.005, `glass CPU parity failed: meanRgb=${error}`)
@@ -273,27 +302,31 @@ def main():
     try:
         with tempfile.TemporaryDirectory(dir=ROOT / "build", prefix=f"{worker}-") as td:
             stage = Path(td)
-            glass = None
+            glass = packed = None
             if args.packet:
                 gsp, pfm = stage / "input.gsp", None
                 shutil.copy2(args.packet, gsp)
             else:
                 gsp, pfm = generate_fixture(stage, env)
+                packet = stage / "indexed.gsp"
+                packet.write_bytes(indexed(gsp.read_bytes()))
+                packed = packet.relative_to(ROOT).as_posix()
                 flags = ["--size", "80x56", "--at", "f0", "--spp", "4", "--bounces", "4"]
                 glass = [p.relative_to(ROOT).as_posix()
                          for p in generate_fixture(stage, env, "wgpu_optics", flags)]
             gsp_rel = gsp.relative_to(ROOT).as_posix()
             pfm_rel = pfm.relative_to(ROOT).as_posix() if pfm else ""
 
+            payload = {"gsp": gsp_rel, "pfm": pfm_rel, "glass": glass, "packed": packed}
             with sync_playwright() as pw:
-                print("no-gpu:", run_browser(pw, url, NO_GPU, NO_GPU_BODY, {"gsp": gsp_rel}), flush=True)
+                print("no-gpu:", run_browser(pw, url, NO_GPU, NO_GPU_BODY, payload), flush=True)
                 if args.mode in ("software", "all"):
                     print("software:", run_browser(pw, url, SW_ARGS, GPU_BODY,
-                                                   {"gsp": gsp_rel, "pfm": pfm_rel, "glass": glass, "mode": "software"}), flush=True)
+                                                   {**payload, "mode": "software"}), flush=True)
                 if args.mode in ("hardware", "all"):
                     try:
                         print("hardware:", run_browser(pw, url, HW_ARGS, GPU_BODY,
-                                                       {"gsp": gsp_rel, "pfm": pfm_rel, "glass": glass, "mode": "hardware"}), flush=True)
+                                                       {**payload, "mode": "hardware"}), flush=True)
                     except Exception as err:
                         if args.mode == "hardware" or args.require_hardware:
                             raise
