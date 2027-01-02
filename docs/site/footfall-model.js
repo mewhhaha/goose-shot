@@ -25,11 +25,8 @@ export async function loadRig() {
   const bitmap = (bytes, type) => createImageBitmap(new Blob([bytes], {type}), {colorSpaceConversion:"none"});
   rig.landscape = await bitmap(await modelFile(archive, "meadow.jpg"), "image/jpeg");
   await Promise.all(rig.models.map(async model => {
-    const {bytes, doc} = model;
-    model.images = await Promise.all(doc.images.map(image => {
-      const view = doc.bufferViews[image.bufferView], offset = view.byteOffset || 0;
-      return bitmap(bytes.subarray(offset, offset + view.byteLength), image.mimeType);
-    }));
+    model.images = await Promise.all(model.doc.images.map(image =>
+      bitmap(model.view(image.bufferView), image.mimeType)));
   }));
   return rig;
 }

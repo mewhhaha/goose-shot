@@ -3,26 +3,24 @@
 const paws = [12, 16, 20, 24];
 
 export function measure(model, field, leadLeft = false) {
-  const {doc, nodes, bones, palette, bytes} = model;
+  const {doc, nodes, bones, palette, accessor} = model;
   const mesh = nodes.find(n => n.name === "Coat").mesh;
   const {attributes} = doc.meshes[mesh].primitives[0];
-  const bind = model.attribute(doc.skins[0].inverseBindMatrices);
-  const inverse = new Float32Array(bytes.buffer, bytes.byteOffset + bind.offset);
+  const inverse = accessor(doc.skins[0].inverseBindMatrices);
   const h = -inverse[2*16+13];
   const zones = paws.map(() => []);
   const back = field === "arch" || field === "tail_drop" || field === "rump_rise";
   const lift = field === "tail_lift";
   const top = [-Infinity, -Infinity, -Infinity];
   const a = bones[5].world[14], b = bones[2].world[14];
-  function fieldData(name, Type) {
-    const {offset, stride, width} = model.attribute(attributes[name]);
-    const values = new Type(bytes.buffer, bytes.byteOffset + offset);
-    const step = stride ? stride / Type.BYTES_PER_ELEMENT : width;
-    return i => values.subarray(i*step, i*step+width);
+  function fieldData(name) {
+    const values = accessor(attributes[name]);
+    const {width} = model.attribute(attributes[name]);
+    return i => values.subarray(i*width, (i+1)*width);
   }
-  const pos = fieldData("POSITION", Float32Array);
-  const skin = fieldData("JOINTS_0", Uint16Array);
-  const weights = fieldData("WEIGHTS_0", Float32Array);
+  const pos = fieldData("POSITION");
+  const skin = fieldData("JOINTS_0");
+  const weights = fieldData("WEIGHTS_0");
   const n = model.attribute(attributes.POSITION).count;
   let end = Infinity, zSum = 0, ySum = 0, count = 0;
   if (lift) {

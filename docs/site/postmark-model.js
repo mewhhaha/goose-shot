@@ -67,7 +67,7 @@ const postmark = {
 
 export function character(buffer, format = postmark) {
   const {last} = format;
-  const {json: doc, bin: bytes, accessor} = openGLB(buffer);
+  const {json: doc, bin: bytes, accessor, view} = openGLB(buffer);
   const nodes = doc.nodes.map(node => ({
     ...node, translation: node.translation?.slice() || [0, 0, 0],
     rotation: node.rotation?.slice() || [0, 0, 0, 1], scale: node.scale?.slice() || [1, 1, 1],
@@ -215,7 +215,7 @@ export function character(buffer, format = postmark) {
     do { result = steps.next(); } while (!result.done);
     return result.value;
   }
-  return {bytes, doc, nodes, bones, sockets, palette, attribute, update, bake, baking};
+  return {bytes, doc, nodes, bones, sockets, palette, attribute, accessor, view, update, bake, baking};
 }
 
 // Goose Shot writes a single clock and one tightly packed view per

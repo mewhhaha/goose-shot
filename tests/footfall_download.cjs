@@ -122,6 +122,13 @@ async function main() {
   const {measure} = await import(pathToFileURL(file("footfall-marks.js")).href);
   const reports = JSON.parse(fs.readFileSync("docs/site/footfall-reference.json"));
   checkStrides(reports);
+  // A GLB can start or end inside a larger packet. The live overlay
+  // must use the accessor's own extent and the file's alignment.
+  const packets = originals.map((glb, i) => Buffer.concat([
+    Buffer.alloc(i, 73), glb, Buffer.alloc(i === 1 ? 0 : 1, 41)
+  ]));
+  const before = packets.map(p => Buffer.from(p));
+  const wrapped = await bindRig(packets.map((p,i) => p.subarray(i, i+originals[i].length)), binary);
   // Follow the skinned toe, including the mirrored reach.
   const h = reports[0].withers_m;
   for (const lead_left of [0, 1]) {
@@ -136,7 +143,10 @@ async function main() {
     const settings = {...defaults, animal, lead_left: +report.lead_left};
     for (const row of report.comparison) {
       const {model} = rig.seek(row.key/60, settings);
-      const {base, tip, horizontal, value} = measure(model, row.field, report.lead_left);
+      const actual = measure(model, row.field, report.lead_left);
+      const other = wrapped.seek(row.key/60, settings).model;
+      assert.deepEqual(measure(other, row.field, report.lead_left), actual);
+      const {base, tip, horizontal, value} = actual;
       const span = horizontal ? tip[0]-base[0] : Math.hypot(tip[0]-base[0], tip[1]-base[1]);
       assert(Math.abs(span - Math.abs(value)) < 1e-6);
       assert(Math.abs(value/report.withers_m - row.skin_h) < .00015,
@@ -180,11 +190,13 @@ async function main() {
       });
       const data = Buffer.from(bytes);
       check(data, model, params, step, frames);
+      if (i<3) assert(data.equals(Buffer.from(wrapped.bake(params,step))));
       if (i===0) assert(data.equals(Buffer.from(rig.bake(params,step))));
       if (i<3 && step===1) fs.writeFileSync(file(animals[i]+"-run.glb"),data);
     }
   }
   files.forEach((buffer,i) => assert(Buffer.from(buffer).equals(originals[i])));
+  packets.forEach((packet,i) => assert(packet.equals(before[i])));
   console.log("Footfall downloads passed for all three animals at 60 and 480 Hz, four gaits and both leads");
 }
 main().catch(error => {
