@@ -173,8 +173,11 @@ if (result.skipped || result.zero) throw Error('Check collapsed faces and vertex
   Repeated small contributions can disappear in float32 even when the
   exact sum would cancel. Use float64 for cancellation-sensitive meshes
   and check both counts before export.
-  Rescale extreme coordinates if the area or the running sum is outside
-  the numeric range. Discard output after a failed call.
+  At very small scales, the face direction and the rounded area sum
+  have different limits. A unit face can be precise while just a few
+  significant bits of its area components fit the output type.
+  Rescale before accumulation if the cross products or their sums
+  approach the limits of that type. Discard output after a failed call.
 - For a fixed topology with animated tangent frames use
   [the prepared surface](#rebuild-a-frame-as-the-surface-changes).
   That routine always accumulates in double precision and rejects
@@ -238,6 +241,11 @@ update(positions, surfaceNormals, surfaceTangents)
   A normal or projected tangent sum no longer than 2⁻²⁶ times its
   total incident angle is treated as undefined. This rejects almost
   exact cancellation while allowing a small angle on its own.
+  At extreme scales, the updater can form the unit direction before
+  weighting it. This keeps a representable direction even when a
+  reciprocal overflows or an angle divided by a length rounds to zero.
+  Rescale the inputs if a cross product, incident angle or UV
+  derivative falls outside the representable range.
   Collapsed faces, undefined directions and incompatible streams
   throw. Discard the outputs of a failed update and retry with a valid
   pose. The topology stays unchanged.
@@ -250,6 +258,24 @@ from normalized edges. The moving surface uses the fast path.
 | Geometric reference | Moving surface |
 | --- | --- |
 | ![Reference](gallery/shading-reference.png) | ![Moving](gallery/shading-moving.png) |
+
+To time a moving surface, use Node 24 or newer and FFmpeg. Either run
+`node bench/surface.mjs` alone or supply a second local implementation.
+For example, from a clean checkout after the change, compare with the
+previous implementation using the same tangent code.
+
+```sh
+mkdir -p build/compare-surface
+git show e9acd53:docs/site/goose-shading.mjs > build/compare-surface/previous.mjs
+cp docs/site/goose-tangent.mjs build/compare-surface/
+node bench/surface.mjs build/compare-surface/previous.mjs
+```
+
+The benchmark compares the complete normal and signed tangent streams
+on nine poses before timing. Each round visits those poses three times.
+After six warm-ups, it alternates execution order for 24 rounds and
+reports thread CPU and wall milliseconds per pose. The timings exclude
+posing, chart preparation, hashing and rendering.
 
 ## What gives the shape its depth
 
