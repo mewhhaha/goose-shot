@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "engine"))
 
 DIRECT = ["--size", "160x90", "--spp", "1", "--bounces", "1", "--seed", "191", "--exact"]
-MULTI = ["--size", "160x90", "--spp", "4", "--bounces", "2", "--seed", "191"]
+MULTI = "--spp 4 --bounces 2 --seed 191"
 SETTINGS_FIXED = 6368
 LENGTHS = struct.Struct("<7I")
 PARAMS = struct.Struct("<16I")
@@ -57,15 +57,6 @@ def run_shot(args, env, check=True):
 
 def parse_events(stdout):
     return [json.loads(line) for line in stdout.splitlines() if line.strip().startswith("{")]
-
-
-def check_pair(tmp, env, label, film, extra, flags=DIRECT, mae_limit=1e-4, outlier_limit=12):
-    cpu_p, gpu_p = tmp / f"{label}_cpu.pfm", tmp / f"{label}_gpu.pfm"
-    res = run_shot([film, "--gpu", "--preview-json", *flags, *extra, "--still", str(gpu_p)], env)
-    frames = [e for e in parse_events(res.stdout) if e.get("event") == "frame"]
-    assert len(frames) == 1 and frames[0]["backend"] == "wgpu-hardware" and frames[0]["gpu_draws"] >= 1, (label, frames)
-    run_shot([film, "--cpu", *flags, *extra, "--still", str(cpu_p)], env)
-    return compare_pfm(label, cpu_p, gpu_p, mae_limit=mae_limit, outlier_limit=outlier_limit)
 
 
 def check_sequence(tmp, env, label, film, frames_arg, frame_ids, expect_partial=False):
@@ -286,43 +277,41 @@ for (const item of cfg.bad) {
         print(f"preview.mjs parsePacket validation passed (3 valid + {len(bad_cases)} malformed rejected)", flush=True)
 
 
+def check_passes(tmp):
+    from wgpu_parity import render_pair
+    from webgpu.device import Device
+
+    with Device("auto") as device:
+        def check(film, frame, passes, extra="", flags=" ".join(DIRECT[2:]), limit=1e-4):
+            for name in passes.split():
+                label = f"{Path(film).name}-{frame}-{name}"
+                if flags == MULTI:
+                    label += "-multi"
+                opts = f"{flags} {extra}"
+                if name != "beauty":
+                    opts += f" --pass {name}"
+                paths, = render_pair(device, tmp, film, label, opts, frames=(frame,), size=DIRECT[1])
+                compare_pfm(label, *paths, mae_limit=limit)
+
+        check("examples/game/aegis", 12, "beauty albedo roughness metallic emission")
+        check("examples/game/enamel", 0, "beauty albedo roughness metallic")
+        check("examples/game/breeze", 12, "beauty albedo")
+        check("examples/game/breakwater", 24, "beauty albedo roughness metallic")
+        check("examples/game/splash", 12, "beauty albedo roughness metallic")
+        check("examples/game/wayfinder", 0, "beauty emission", "--set glow=1")
+        check("examples/game/aegis", 12, "beauty", flags=MULTI, limit=0.02)
+        check("examples/game/enamel", 0, "beauty", flags=MULTI, limit=0.02)
+        check("wgpu_graph", 0, "albedo roughness metallic emission normal")
+        # A single material uses the projection, graph, finish and optics tables together.
+        check("wgpu_graph", 0, "beauty", "--set mode=3", MULTI, 0.002)
+
+
 def run_all(tmp, env):
-    # Real example films (beauty + key material data passes).
-    check_pair(tmp, env, "aegis beauty", "game/aegis", ["--at", "f12"])
-    for p in ("albedo", "roughness", "metallic", "emission"):
-        check_pair(tmp, env, f"aegis {p}", "game/aegis", ["--at", "f12", "--pass", p])
+    check_passes(tmp)
+    # Exercise the actual launcher, including partial uploads and strict failures.
     check_sequence(tmp, env, "aegis seq", "game/aegis", "f0,f12", [0, 12], expect_partial=True)
-
-    check_pair(tmp, env, "enamel beauty", "game/enamel", ["--at", "f0"])
-    for p in ("albedo", "roughness", "metallic"):
-        check_pair(tmp, env, f"enamel {p}", "game/enamel", ["--at", "f0", "--pass", p])
-
-    check_pair(tmp, env, "breeze beauty", "game/breeze", ["--at", "f12"])
-    check_pair(tmp, env, "breeze albedo", "game/breeze", ["--at", "f12", "--pass", "albedo"])
     check_sequence(tmp, env, "breeze seq", "game/breeze", "f0,f12", [0, 12])
-
-    check_pair(tmp, env, "breakwater beauty", "game/breakwater", ["--at", "f24"])
-    for p in ("albedo", "roughness", "metallic"):
-        check_pair(tmp, env, f"breakwater {p}", "game/breakwater", ["--at", "f24", "--pass", p])
-
-    check_pair(tmp, env, "splash beauty", "game/splash", ["--at", "f12"])
-    for p in ("albedo", "roughness", "metallic"):
-        check_pair(tmp, env, f"splash {p}", "game/splash", ["--at", "f12", "--pass", p])
-
-    check_pair(tmp, env, "wayfinder glow beauty", "game/wayfinder", ["--at", "f0", "--set", "glow=1"])
-    check_pair(tmp, env, "wayfinder glow emission", "game/wayfinder", ["--at", "f0", "--set", "glow=1", "--pass", "emission"])
-
-    # Multi-bounce indirect lighting on both graph and wear films.
-    check_pair(tmp, env, "aegis multi-bounce", "game/aegis", ["--at", "f12"], flags=MULTI, mae_limit=0.02)
-    check_pair(tmp, env, "enamel multi-bounce", "game/enamel", ["--at", "f0"], flags=MULTI, mae_limit=0.02)
-
-    # All 21 shader ops + all wear mask modes + kind-7 partial updates across f0,f1.
     check_sequence(tmp, env, "wgpu_graph seq", "tests/wgpu_graph.goose", "f0,f1", [0, 1], expect_partial=True)
-    for p in ("albedo", "roughness", "metallic", "emission", "normal"):
-        check_pair(tmp, env, f"wgpu_graph {p}", "tests/wgpu_graph.goose", ["--at", "f0", "--pass", p])
-
-    check_pair(tmp, env, "all material sections", "tests/wgpu_graph.goose",
-               ["--at", "f0", "--set", "mode=3"], flags=MULTI, mae_limit=0.002)
     check_controls(tmp, env)
     check_protocol_and_validators(tmp, env)
 

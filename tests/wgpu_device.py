@@ -64,7 +64,7 @@ def expect(exc, fn, *args):
 def check_stats(st, up_b, rd_b):
     assert json.dumps(st) and st["upload_bytes"] == up_b and st["read_bytes"] == rd_b
     assert st["peak_device_bytes"] >= st["device_bytes"] >= rd_b
-    assert all(isinstance(st[k], (int, float)) and st[k] >= 0 for k in ("upload_ms", "draw_ms", "read_ms"))
+    assert all(isinstance(st[k], (int, float)) and st[k] >= 0 for k in ("pipeline_ms", "upload_ms", "draw_ms", "read_ms"))
 
 
 class _Stub:
@@ -199,6 +199,28 @@ def test_draw_update_and_validation(listed):
         ):
             expect(ValueError, dev.update, bad)
         assert dev.update(u0)[0] == raw0
+
+        # Change only the settings on a constant-size packet. The space for
+        # one unused texture record can also hold the glass table.
+        base, sections = make_scene(spp=2, bounces=3)
+        table = struct.pack("<4f", 0.9, 0, 1.5, 2) + bytes(48)
+        lengths = [len(section) for section in sections]
+        lengths[5] += len(table)
+        plain = struct.pack("<7I", *lengths) + base[28:] + table
+        before, _ = dev.draw(plain)
+        opaque = dev.pipeline
+        settings = bytearray(sections[0])
+        struct.pack_into("<f", settings, webgpu_device.SETTINGS_FIXED + 76, 9.0)
+        refraction = make_update([(0, settings)] + [(0, b"")] * 6)
+        refracted, _ = dev.update(refraction)
+        glass = dev.pipeline
+        assert glass is not opaque and refracted != before
+        full = bytearray(plain)
+        full[28:28 + lengths[0]] = settings
+        assert dev.draw(full)[0] == refracted and dev.pipeline is glass
+        reset = make_update([(0, sections[0])] + [(0, b"")] * 6)
+        assert dev.update(reset)[0] == before and dev.pipeline is opaque
+        assert len(dev._pipelines) == 2
 
         with Device(str(dev.info["index"])) as peer:
             assert peer.info == dev.info and peer.draw(pkt0)[0] == raw0

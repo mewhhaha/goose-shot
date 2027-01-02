@@ -1,5 +1,13 @@
 // One invocation owns one pixel. The film builds the same world and
 // depth-first triangle tree as the CPU. No backend-specific shader code.
+
+// Both hosts specialize the same shader from the optional material tables.
+// Keep the full renderer as the default for standalone shader users.
+override projections: bool = true;
+override graphs: bool = true;
+override optics: bool = true;
+override finishing: bool = true;
+
 struct Settings {
     size: vec2u, spp: u32, bounces: u32,
     crop: vec2u, width: u32, seed: u32,
@@ -418,7 +426,7 @@ struct ProjHeader {
     decalCount: u32, decalBase: u32,
 }
 fn projHeader() -> ProjHeader {
-    if cfg.panorama.w <= 0.0 { return ProjHeader(); }
+    if !projections || cfg.panorama.w <= 0.0 { return ProjHeader(); }
     let base = u32(cfg.panorama.w);
     let n = arrayLength(&maps);
     if base+2u > n { return ProjHeader(); }
@@ -651,7 +659,7 @@ fn triplanarIndex(ph: ProjHeader, material: u32) -> u32 {
 
 fn shadingNormal(hit: Hit, n: vec3f, wo: vec3f, tangent: vec4f, p: vec3f, uv: vec4f,
                  ph: ProjHeader, triIdx: u32) -> vec3f {
-    if triIdx==0u { return mappedNormal(hit,n,wo,tangent,p,uv); }
+    if !projections || triIdx==0u { return mappedNormal(hit,n,wo,tangent,p,uv); }
     let f = faces[hit.id];
     let m = f.material*9u;
     if maps[m+5u].w==0.0 || maps[m+7u].x==0.0 { return n; }
@@ -692,9 +700,9 @@ fn surface(hit: Hit, p: vec3f, wo: vec3f) -> Surface {
     var metal = emission.w;
     var occlusion = 1.0;
     var ph = ProjHeader();
-    if cfg.panorama.w > 0.0 { ph = projHeader(); }
+    if projections && cfg.panorama.w > 0.0 { ph = projHeader(); }
     let triIdx = triplanarIndex(ph,f.material);
-    if triIdx > 0u {
+    if projections && triIdx > 0u {
         let tp = triplanarPigment(ph,triIdx,m,f.object,p,authoredN);
         color = tp.color*tint.rgb;
         glow = tp.glow;
@@ -707,7 +715,7 @@ fn surface(hit: Hit, p: vec3f, wo: vec3f) -> Surface {
         let mr = saturate(sampleMap(ids.z,uv,p).gb);
         rough = base.w*mr.x;
         metal = emission.w*mr.y;
-        if cfg.panorama.z > 0.0 {
+        if graphs && cfg.panorama.z > 0.0 {
             let graphBase = u32(cfg.panorama.z);
             let entry = graphEntry(graphBase,f.material);
             if entry > 0 {
@@ -721,7 +729,7 @@ fn surface(hit: Hit, p: vec3f, wo: vec3f) -> Surface {
         occlusion = 1+factors.y*(saturate(sampleMap(extra.x,uv,p).r)-1);
     }
     n = shadingNormal(hit,n,wo,tangent,p,uv,ph,triIdx);
-    if ph.valid && ph.decalCount > 0u && front {
+    if projections && ph.valid && ph.decalCount > 0u && front {
         let ds = applyDecals(ph,f.object,p,g,wo,tint.rgb,DecalState(color,glow,rough,metal,n));
         color = ds.color;
         glow = ds.glow;
@@ -758,7 +766,7 @@ fn surface(hit: Hit, p: vec3f, wo: vec3f) -> Surface {
     var bt = vec3f(0);
     var sheen = vec3f(0);
     var sheenRough = 0.0;
-    if cfg.passId==0u && cfg.data[4].z > 0 {
+    if finishing && cfg.passId==0u && cfg.data[4].z > 0 {
         let fm = u32(cfg.data[4].z)+f.material*4u;
         let f0m = maps[fm];
         let f1m = maps[fm+1u];
@@ -1059,7 +1067,6 @@ fn visibleNormal(wo: vec3f, alpha: vec2f, p: vec2f) -> vec3f {
     let m = t*p.x+cross(eye,t)*y+eye*z;
     return unit(vec3f(m.xy*alpha,max(0.0,m.z)));
 }
-// begin optics
 struct Optics {
     front: bool,
     transmission: f32,
@@ -1176,7 +1183,6 @@ fn scatterGlass(s: Surface, o: Optics, v: View, state: ptr<function,u32>) -> Gla
     if !(peak(weight)>0.0 && peak(weight)<=3.4e38) { return GlassPath(vec3f(0),vec3f(0)); }
     return GlassPath(wi,weight);
 }
-// end optics
 fn scatter(s: Surface, v: View, choice: f32, glass: f32, state: ptr<function,u32>) -> vec3f {
     let b = basis(s.n);
     let p = unitDisk(state);
@@ -1230,7 +1236,7 @@ fn diffuseGather(s: Surface, v: View, id: u32, sample: u32, key: u32, paired: bo
             let uv = transformUV(f.material*9u,a.uv+(b.uv-a.uv)*h.u+(c.uv-a.uv)*h.v);
             let ph = projHeader();
             other.n = shadingNormal(h,n,v.wo,tangent,other.p,uv,ph,triplanarIndex(ph,f.material));
-            if ph.valid && ph.decalCount>0u && front {
+            if projections && ph.valid && ph.decalCount>0u && front {
                 let tint = a.tint+(b.tint-a.tint)*h.u+(c.tint-a.tint)*h.v;
                 let paint = DecalState(vec3f(0),vec3f(0),0,0,other.n);
                 other.n = applyDecals(ph,f.object,other.p,other.g,v.wo,tint.rgb,paint).n;
@@ -1254,18 +1260,16 @@ fn radiance(first: Hit, pos: vec3f, eye: vec3f, key: u32, sample: u32) -> vec3f 
         let last = bounce+1u==cfg.bounces;
         var v = viewTerms(s,wo,last);
         var glass = 0.0;
-// begin optics
         var opt = Optics(true,0.0,1.5,1.0,false,false);
-        if opticsActive() {
+        if optics && opticsActive() {
             opt = loadOptics(hit,s,wo);
             if opt.transmission>0.0 { glass = applyOptics(&v,s,opt,last); }
         }
-// end optics
         let lightKey = key+bounce*0x36ab29d7u;
         let paired = !last || v.sharp;
         let lights = direct(s,v,hit.id,sample,lightKey,paired,false);
         result += throughput*(s.glow+lights);
-        if cfg.data[4].z>0 && peak(v.kd)>0 && cfg.lights+cfg.suns>0u {
+        if finishing && cfg.data[4].z>0 && peak(v.kd)>0 && cfg.lights+cfg.suns>0u {
             let medium = maps[u32(cfg.data[4].z)+4u*faces[hit.id].material+3u];
             if medium.w>0 && peak(medium.xyz)>0 {
                 result = max(vec3f(0),result+throughput*diffuseGather(s,v,hit.id,sample,lightKey,paired,medium));
@@ -1277,14 +1281,12 @@ fn radiance(first: Hit, pos: vec3f, eye: vec3f, key: u32, sample: u32) -> vec3f 
         var weight = vec3f(0);
         var pdf = 0.0;
         var refracted = false;
-// begin optics
-        if choice<glass {
+        if optics && choice<glass {
             let path = scatterGlass(s,opt,v,&state);
             wi = path.wi;
             weight = path.weight;
             refracted = true;
         }
-// end optics
         if !refracted {
             wi = scatter(s,v,choice,glass,&state);
             let nl = dot(s.n,wi);

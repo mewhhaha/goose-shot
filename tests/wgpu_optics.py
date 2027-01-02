@@ -1,16 +1,14 @@
-"""Hardware WebGPU parity, layout, stripping and strict-fallback tests for physical transmission."""
+"""Hardware WebGPU parity, layout and strict-fallback tests for physical transmission."""
 
 import argparse
 from importlib.util import find_spec
 import json
 from pathlib import Path
-import re
 import shutil
 import struct
 import subprocess as sp
 import sys
 import tempfile
-from unittest.mock import patch
 
 from cli import run
 from wgpu_parity import compare_linear, compare_rgba, render_pair
@@ -68,21 +66,6 @@ def check_fallbacks(tmp, exe):
     print("strict fallbacks (alpha_blend, absorbing volume, clear volume) passed", flush=True)
 
 
-def check_stripped_shader(device):
-    from webgpu.device import Device
-    from wgpu_device import make_scene
-    wgsl = Path("engine/webgpu/preview.wgsl").read_text(encoding="utf-8")
-    stripped, count = re.subn(r"(?ms)^// begin optics\n.*?^// end optics\n", "", wgsl)
-    assert count >= 1 and "// begin optics" not in stripped and "// end optics" not in stripped
-    pkt, _ = make_scene(w=32, h=24, spp=2, bounces=3)
-    full_out, _ = device.draw(pkt)
-    with patch.object(Path, "read_text", return_value=stripped):
-        with Device("auto") as bare:
-            bare_out, _ = bare.draw(pkt)
-    assert full_out == bare_out, "stripped shader diverged from full shader on opaque scene"
-    print(f"stripped {count} optics shader regions cleanly with bit-exact opaque output", flush=True)
-
-
 def check_real_films(device, tmp):
     compare_linear(*render_pair(device, tmp, "examples/game/solstice", "solstice-rough", "--spp 16 --bounces 4", size="192x108")[0], 0.002)
     compare_linear(*render_pair(device, tmp, "examples/game/solstice", "solstice-ideal", "--set ideal=1 --spp 16 --bounces 4", size="192x108")[0], 0.001)
@@ -118,7 +101,6 @@ def main():
                     compare_linear(*paths, 0.005)
                 check_packet_layout(device, tmp)
                 check_fallbacks(tmp, exe)
-                check_stripped_shader(device)
                 check_real_films(device, tmp)
             print("WebGPU optics checks passed")
             return

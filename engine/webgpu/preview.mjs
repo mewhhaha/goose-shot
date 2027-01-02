@@ -202,6 +202,10 @@ export function parsePacket(data) {
 
   return {
     width, height, samples, bounces, sizes, offsets, bytes,
+    constants: {
+      projections: Number(projection > 0), graphs: Number(graphBase > 0),
+      optics: Number(opticsBase > 0), finishing: Number(finishBase > 0),
+    },
     uploadBytes: total - HEADER_BYTES,
     outputBytes: width * height * LIMITS.outputStride,
   }
@@ -319,15 +323,13 @@ async function initGpu(mode, powerPreference, signal) {
       binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: binding < 7 ? 'read-only-storage' : 'storage' },
     }))
     const bindGroupLayout = dev.createBindGroupLayout({ entries })
-    const pipeline = await dev.createComputePipelineAsync({
-      layout: dev.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
-      compute: { module, entryPoint: 'main' },
-    })
+    const layout = dev.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] })
+    const pipelines = new Map()
     const errs = await popScopes(dev)
     if (errs.length) fail(`pipeline setup failed: ${errs.map(e => e.message).join('; ')}`)
     if (lostError) throw lostError
     if (uncaptured) throw uncaptured
-    return { dev, lim, bindGroupLayout, pipeline, rawInfo, software, lostSignal, state }
+    return { dev, lim, bindGroupLayout, layout, module, pipelines, rawInfo, software, lostSignal, state }
   } catch (err) {
     state.closed = true
     try { dev.destroy() } catch {}
@@ -469,16 +471,33 @@ export async function openPreview(options) {
         })
       }
 
+      // Upload all caller-owned bytes before the first await. Reuse up to
+      // sixteen pipelines, keyed only by the presence of validated tables.
+      const key = Object.values(pkt.constants).join('')
+      let pipeline = g.pipelines.get(key)
+      let pipelineMs = 0
+      if (!pipeline) {
+        const t = performance.now()
+        pipeline = await Promise.race([
+          dev.createComputePipelineAsync({
+            layout: g.layout, compute: { module: g.module, entryPoint: 'main', constants: pkt.constants },
+          }),
+          g.lostSignal,
+        ])
+        checkAlive()
+        g.pipelines.set(key, pipeline)
+        pipelineMs = performance.now() - t
+      }
       const enc = dev.createCommandEncoder()
       enc.clearBuffer(outBuf, 0, pkt.outputBytes)
       const pass = enc.beginComputePass()
-      pass.setPipeline(g.pipeline)
+      pass.setPipeline(pipeline)
       pass.setBindGroup(0, bindGroup)
       pass.dispatchWorkgroups(Math.ceil(pkt.width / 8), Math.ceil(pkt.height / 8), 1)
       pass.end()
       enc.copyBufferToBuffer(outBuf, 0, readBuf, 0, pkt.outputBytes)
       dev.queue.submit([enc.finish()])
-      const uploadMs = performance.now() - startMs
+      const uploadMs = performance.now() - startMs - pipelineMs
 
       const gpuErrors = await finishScopes()
       checkAlive()
@@ -500,7 +519,7 @@ export async function openPreview(options) {
         width: pkt.width, height: pkt.height, samples: pkt.samples, bounces: pkt.bounces, pixels,
         stats: {
           backend: g.software ? 'wgpu-software' : 'wgpu-hardware',
-          uploadMs, readbackMs, totalMs: performance.now() - startMs,
+          pipelineMs, uploadMs, readbackMs, totalMs: performance.now() - startMs,
           uploadBytes: pkt.uploadBytes, readbackBytes: pkt.outputBytes,
           deviceBytes, peakDeviceBytes: peakBytes, reusedBuffers, reusedBindGroup,
         },

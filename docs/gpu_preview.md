@@ -51,8 +51,9 @@ explicit test option `--device software` and cannot satisfy `--gpu`.
 With `--preview-json`, read the **frame** record to learn which renderer
 drew the image. A hardware setup record alone tells you only that the
 driver opened. If a device fails during a multi-sample shutter, a
-`mixed` frame reports its `gpu_draws` and the fallback reason. Check `reason` on a CPU frame, `render_ms` and `save_ms`
-for film timings and `elapsed_ms` for the whole session so far. Pipe
+`mixed` frame reports its `gpu_draws` and the fallback reason. Check `reason`
+on a CPU frame, `render_ms` and `save_ms` for film timings and `elapsed_ms`
+for the whole session so far. Pipe
 mode writes diagnostics to standard error to leave the video stream
 intact. Emit custom film logs to standard error too.
 
@@ -65,6 +66,13 @@ triangles, combines shutter samples, runs screen effects and writes
 the final image. The GPU follows camera, shadow and reflected rays.
 The host stays open across all frames of a single invocation. Use a
 range instead of opening a new process for each frame.
+
+WebGPU compiles the shader on the first draw. Both hosts leave out
+unused paths for decals and triplanar textures, material graphs, glass
+and surface finishes. A new combination in a later frame can trigger
+another compile. The device keeps each version for reuse. Check
+`pipeline_ms` in the frame record or `stats.pipelineMs` in the browser
+to separate this cost from drawing the frame.
 
 On Linux with NVIDIA, the host gives the driver a local directory
 (`build/wgpu-cache`) to reuse compiled shaders across commands. It

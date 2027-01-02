@@ -236,7 +236,8 @@ def _validate_settings(view, offset, sizes, maps_offset=None):
         raise ValueError("WebGPU settings counts exceed buffer sizes")
     if graph_base > 0 and maps_offset is not None:
         _validate_graphs(view, maps_offset, maps, mat_count, (tex_end - textures) // 4, graph_base)
-    return w, h
+    features = (bool(projection), bool(graph_base), bool(optics_base), bool(finish_base))
+    return w, h, features
 
 
 def _parse_draw(data):
@@ -295,6 +296,7 @@ class Device:
         self.info = self.device = self.queue = self.bind_group_layout = self.pipeline = self.bind_group = None
         self.buffers, self.readback, self._bound_shape, self._frame_sizes, self._tap = [None] * 8, None, None, None, None
         self.peak_bytes = self.max_binding_size = self.max_buffer_size = self.max_workgroups = 0
+        self._pipelines = {}
         self._lost, self._closed = "", False
         candidates, explicit = _candidates(choice)
         code, reasons = SHADER.read_text(encoding="utf-8"), []
@@ -320,15 +322,25 @@ class Device:
         self.max_binding_size = _limit(dev.limits, "max-storage-buffer-binding-size", MAX_SECTION)
         self.max_buffer_size = _limit(dev.limits, "max-buffer-size", MAX_SECTION)
         self.max_workgroups = _limit(dev.limits, "max-compute-workgroups-per-dimension", 65535)
-        shader = dev.create_shader_module(code=code)
+        self._shader = dev.create_shader_module(code=code)
         entries = [{"binding": s, "visibility": wgpu.ShaderStage.COMPUTE,
                     "buffer": {"type": wgpu.BufferBindingType.read_only_storage if s < 7
                                else wgpu.BufferBindingType.storage}} for s in range(8)]
         self.bind_group_layout = dev.create_bind_group_layout(entries=entries)
-        layout = dev.create_pipeline_layout(bind_group_layouts=[self.bind_group_layout])
-        self.pipeline = dev.create_compute_pipeline(layout=layout, compute={"module": shader, "entry_point": "main"})
+        self._layout = dev.create_pipeline_layout(bind_group_layouts=[self.bind_group_layout])
         self._check_errors()
         self.info = dict(info)
+
+    def _pipeline(self, features):
+        # The four validated table offsets bound the cache to 16 variants.
+        if features not in self._pipelines:
+            names = ("projections", "graphs", "optics", "finishing")
+            compute = {"module": self._shader, "entry_point": "main",
+                       "constants": dict(zip(names, map(float, features)))}
+            pipeline = self.device.create_compute_pipeline(layout=self._layout, compute=compute)
+            self._check_errors()
+            self._pipelines[features] = pipeline
+        return self._pipelines[features]
 
     def _check_errors(self):
         if self._tap is not None and (err := self._tap.drain()):
@@ -350,6 +362,8 @@ class Device:
                     buf.destroy()
         self.buffers, self.readback = [None] * 8, None
         self.bind_group = self._bound_shape = self._frame_sizes = self.pipeline = self.bind_group_layout = None
+        self._pipelines.clear()
+        self._shader = self._layout = None
         dev, self.device, self.queue = self.device, None, None
         if dev is not None:
             with _DESTROY_LOCK:
@@ -395,12 +409,15 @@ class Device:
         self.peak_bytes = max(self.peak_bytes, capacity)
         return capacity
 
-    def _execute(self, orig, w, h, writes):
+    def _execute(self, orig, w, h, features, writes):
         out_bytes, gx, gy = w * h * 16, (w + 7) // 8, (h + 7) // 8
         shape = (*orig[:6], orig[6] or len(EMPTY_TEXEL), out_bytes)
         if max(shape) > min(self.max_binding_size, self.max_buffer_size) or max(gx, gy) > self.max_workgroups:
             raise ValueError("frame exceeds WebGPU device limits")
         self._frame_sizes = None  # Clear before mutating GPU buffers so failures cannot reuse partial state.
+        t0 = perf_counter_ns()
+        self.pipeline = self._pipeline(features)
+        pipeline_ms = (perf_counter_ns() - t0) / 1e6
         t0 = perf_counter_ns()
         capacity, upload_bytes = self._prepare(shape), 0
         for slot, dst_off, src, src_off, size in writes:
@@ -437,7 +454,7 @@ class Device:
         if len(result) != out_bytes:
             raise RuntimeError(f"incomplete WebGPU frame ({len(result)} != {out_bytes})")
         self._frame_sizes = orig
-        return result, {"upload_ms": upload_ms, "draw_ms": draw_ms, "read_ms": read_ms,
+        return result, {"pipeline_ms": pipeline_ms, "upload_ms": upload_ms, "draw_ms": draw_ms, "read_ms": read_ms,
                         "upload_bytes": upload_bytes, "read_bytes": len(result),
                         "device_bytes": capacity, "peak_device_bytes": self.peak_bytes}
 
@@ -445,12 +462,12 @@ class Device:
         if self._closed:
             raise RuntimeError("WebGPU device is closed")
         self._check_errors()
-        view, sizes, w, h = _parse_draw(data)
+        view, sizes, w, h, features = _parse_draw(data)
         writes, offset = [], LENGTHS.size
         for slot, size in enumerate(sizes):
             writes.append((slot, 0, view, offset, size) if size else (slot, 0, EMPTY_TEXEL, 0, len(EMPTY_TEXEL)))
             offset += size
-        return self._execute(sizes, w, h, writes)
+        return self._execute(sizes, w, h, features, writes)
 
     def update(self, data):
         if self._closed:
@@ -459,10 +476,10 @@ class Device:
         orig = self._frame_sizes
         if orig is None:
             raise RuntimeError("WebGPU update requires a prior completed draw")
-        view, ranges, w, h = _parse_update(data, orig)
+        view, ranges, w, h, features = _parse_update(data, orig)
         writes, src_off = [], UPDATES.size
         for slot, (dst_off, length) in enumerate(ranges):
             if length:
                 writes.append((slot, dst_off, view, src_off, length))
                 src_off += length
-        return self._execute(orig, w, h, writes)
+        return self._execute(orig, w, h, features, writes)
