@@ -1,7 +1,8 @@
 // Paint a carved solid from its drawings. Each patch of the surface is
 // laid out as the drawing that faces it sees it, so texels follow pixels.
 namespace carve;
-import .carve;
+import .carve_relief;
+import .normal_bake;
 import .lod;
 import .textures;
 import .bake_texture;
@@ -11,6 +12,7 @@ struct Paint {
     triangles: i64 = 16000,
     texture: i64 = 1024,
     detail: i64 = 160,
+    displace: bool = true,
 }
 
 struct Report {
@@ -19,6 +21,7 @@ struct Report {
     density: f32 = 0,          // texels per metre
     unseen: f32 = 0,           // share of painted texels no view can see
     disagreement: f32[16] = [0.0;16], // per view: outline mismatch / outline area
+    displaced: i64 = 0, // welded vertices, before UV seams
 }
 
 const SIDES: i64 = 10; // eight around, then up and down
@@ -136,9 +139,10 @@ fn grid(s: const Sight&, right: float3, p: float3) -> double2 {
     double2 { (dot(p,right)-s.lo.x)/s.step,(p.y-s.lo.y)/s.step }
 }
 
-struct Tint { color: float3, weight: f32 }
+struct Tint { color: float3, weight: f32, detail: Detail = Detail {} }
 
 fn tint(s: const Sight&, d: const Drawings&, f: const Form&, p: float3, n: float3) -> Tint {
+    var detail = Detail {};
     var sum = float3_0;
     var total: f32 = 0;
     var best: f32 = 0;
@@ -167,11 +171,14 @@ fn tint(s: const Sight&, d: const Drawings&, f: const Form&, p: float3, n: float
         let q4 = q*q*q*q;
         let weight = q4*q4*(if rim { 0.0001 } else { 1.0 });
         let at = pixel(d,f,k,p);
+        if d.relief.len > 0 && !rim && facing > 0.25 {
+            observe(detail,d,view,at,right,toward,n,facing);
+        }
         sum += weight*paint_at(d,view,at);
         total += weight;
         best = max(best,facing);
     }
-    if total > 0 { Tint { sum/total,best } } else { Tint { float3_0,0 } }
+    if total > 0 { Tint { sum/total,best,detail } } else { Tint { float3_0,0 } }
 }
 
 fn paint_at(d: const Drawings&, view: const View&, p: float2) -> float3 {
@@ -504,11 +511,14 @@ fn build(s: Scene&, d: Drawings&, r: Report&, cfg: Settings = Settings {}, paint
     var sight = Sight {};
     look(sight,d,m,cfg.height);
     widen(sight);
-    compare(r,sight,d,f);
     var colors: float3[>..] = [];
     var known: u8[>..] = [];
+    var observed: float3[>..] = [];
+    var normals: float3[>..] = [];
+    if d.relief.len > 0 { normals.resize(size*size,float3_0); }
     for p,i in m.positions {
         let q = tint(sight,d,f,p,m.normals[i]);
+        if d.relief.len > 0 { observed.push(agreed(q.detail)); }
         colors.push(q.color);
         known.push(if q.weight > 0.35 { 1 } else { 0 });
     }
@@ -524,6 +534,7 @@ fn build(s: Scene&, d: Drawings&, r: Report&, cfg: Settings = Settings {}, paint
     var total: i64 = 0;
     paint_patches(out,source,m,a,size,density) { at,t,p,n,o,u,w =>
         let q = tint(sight,d,f,p,n);
+        if d.relief.len > 0 { normals[at] = q.detail.normal; }
         let base = colors[t.x]*o+colors[t.y]*u+colors[t.z]*w;
         let trust = clamp((q.weight-0.15)/0.2,0.0,1.0);
         pixels[at] = base*(1-trust)+q.color*trust;
@@ -541,5 +552,51 @@ fn build(s: Scene&, d: Drawings&, r: Report&, cfg: Settings = Settings {}, paint
     r.patches = a.patches.len;
     r.density = density as f32;
     r.unseen = (hidden as f32)/max(1,total);
-    return add_mesh(s,out),Material { albedo: float3_1,roughness: 0.8,texture: texture },"";
+    var mat = Material { albedo: float3_1,roughness: 0.8,texture: texture };
+    r.displaced = 0;
+    if d.relief.len > 0 {
+        if paint.displace {
+            r.displaced = displace(m,observed[..],f);
+            for id,i in source {
+                out.positions[i] = m.positions[id];
+                out.normals[i] = m.normals[id];
+            }
+            look(sight,d,m,cfg.height);
+        }
+        let id,err = relief_texture(s,out,normals[..],pixels[..],mask[..],size);
+        if err != "" { return -1,Material {},err; }
+        mat.normal_texture = id;
+    }
+    compare(r,sight,d,f);
+    return add_mesh(s,out),mat,"";
+}
+
+// The atlas was sampled before displacement. Encode the residual against
+// the final mesh so the exported frame doesn't apply the relief twice.
+fn relief_texture(s: Scene&, mesh: const Mesh&, normals: const float3[:],
+                  pixels: float3[:], mask: u8[:], size: i64) -> i32,const u8[:] {
+    var corners: normal_bake::Corner[>..] = [];
+    let cfg = normal_bake::Settings { width: size,height: size };
+    let err = normal_bake::corners(corners,mesh,cfg,Transform {},float4x4_identity);
+    if err != "" { return -1,err; }
+    // The albedo was copied to the scene. Reuse its two atlas buffers.
+    for &pixel,i in pixels { pixel = v(0.5,0.5,1); mask[i] = 0; }
+    for f in mesh.faces {
+        let a = corners[f.x];
+        let b = corners[f.y];
+        let c = corners[f.z];
+        let p = double2 { a.x+0.5,a.y+0.5 };
+        let q = double2 { b.x+0.5,b.y+0.5 };
+        let r = double2 { c.x+0.5,c.y+0.5 };
+        fill(p,q,r,size,size) { x,y,u,w =>
+            let i = y*size+x;
+            let n,t = normal_bake::frame_at(a,b,c,1-u-w,u,w);
+            if dot(normals[i],n) > 0 && a.sign == b.sign && b.sign == c.sign && length_sq(t) > 0.9 {
+                pixels[i] = normal_bake::encode(normals[i],n,t,a.sign);
+            }
+            mask[i] = 1;
+        }
+    }
+    atlas::dilate(pixels[..],mask[..],size,GUTTER/2+1);
+    texture_linear(s,size,size,pixels)
 }

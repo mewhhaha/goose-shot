@@ -1,6 +1,6 @@
 // Judge a carved model against one whose true shape is known.
-//   build/carve_truth draw MODEL.glb SHEET.png [SHIFT] [SCALE]
-//   build/carve_truth score MODEL.glb CARVED.glb
+//   build/carve_truth draw MODEL.glb SHEET.png [SHIFT SCALE [NORMALS.png DEPTH.png]]
+//   build/carve_truth score MODEL.glb CARVED.glb [face [BASE.glb]]
 // `draw` renders eight flat views on one sheet, four per row. SHIFT and
 // SCALE move and resize each view by up to that fraction.
 import shot from "../src";
@@ -34,6 +34,12 @@ fn draw(a: u8[:][:]) {
     let span = max(hi-lo,2*wide)*1.16;
     var bytes: u8[>..] = [];
     bytes.resize(4*N*2*N*3,0);
+    var normals: u8[>..] = [];
+    var depths: u8[>..] = [];
+    if a.len == 8 {
+        normals.resize(4*N*2*N*4,0);
+        depths.resize(4*N*2*N*4,0);
+    }
     var rng: u32 = 7;
     for k in 8 {
         let right,toward = carve::axes(45*k);
@@ -53,6 +59,17 @@ fn draw(a: u8[:][:]) {
                     let q .= s.materials[face.material];
                     let uv = w.vertices[face.idx.x].uv*(1-hit.u-hit.v)+w.vertices[face.idx.y].uv*hit.u+w.vertices[face.idx.z].uv*hit.v;
                     let at = eye-toward*hit.t;
+                    // Same ray as the centre colour sample, no transfer curve.
+                    if a.len == 8 && i == AA*AA/2 {
+                        let j = 4*(((k/4)*N+y)*4*N+(k%4)*N+x);
+                        let n = unit(w.vertices[face.idx.x].n*(1-hit.u-hit.v)+w.vertices[face.idx.y].n*hit.u+w.vertices[face.idx.z].n*hit.v);
+                        for value,channel in [dot(n,right),n.y,dot(n,toward)] {
+                            normals[j+channel] = floor(128+127*value) as u8;
+                            depths[j+channel] = floor(clamp(128+255*dot(at,toward)*size/span,0.0,255.0)) as u8;
+                        }
+                        normals[j+3] = 255;
+                        depths[j+3] = 255;
+                    }
                     var c = q.albedo;
                     if q.texture >= 0 { c = c*texture::sample(s,q.texture,uv,at); }
                     if w.colors.len > 0 {
@@ -71,6 +88,10 @@ fn draw(a: u8[:][:]) {
     }
     let issue = save_rgb(a[3],4*N,2*N,bytes);
     if issue != "" { fail(issue); }
+    if a.len == 8 {
+        assert(save_rgba(a[6],4*N,2*N,normals,false) == "");
+        assert(save_rgba(a[7],4*N,2*N,depths,false) == "");
+    }
     print("height ",hi-lo);
 }
 
@@ -79,7 +100,7 @@ fn spot(x: i64, y: i64, z: i64) -> i64 { ((x+4096)<<26)|((y+4096)<<13)|(z+4096) 
 struct Gap { drift: float3 = float3_0, mean: f64 = 0, p95: f32 = 0, worst: f32 = 0 }
 
 // Distance from evenly spaced surface points to the closest triangle.
-fn gaps(from: const World&, to: const World&, cell: f32, points: i64 = 4000) -> Gap {
+fn gaps(from: const World&, to: const World&, cell: f32, points: i64 = 4000, face: bool = false) -> Gap {
     var bins = dictionary<i64,i32> {};
     var next: i32[>..] = [];
     var ids: i32[>..] = [];
@@ -120,6 +141,9 @@ fn gaps(from: const World&, to: const World&, cell: f32, points: i64 = 4000) -> 
             var r = next_random(rng);
             if s+r > 1 { s = 1-s; r = 1-r; }
             let p = a+u*s+w*r;
+            // Fixed on the standing Footfall cat in truth space, in heights.
+            // Include the muzzle, eyes and cheeks, exclude the neck and tail.
+            if face && (p.y < 0.50 || p.z < 0.48 || abs(p.x) > 0.16) { continue; }
             var best: f32 = 1e9;
             var hit = p;
             for ring in 40 {
@@ -149,6 +173,7 @@ fn gaps(from: const World&, to: const World&, cell: f32, points: i64 = 4000) -> 
             sum += best;
         }
     }
+    if all.len == 0 { fail("no samples in the selected region"); }
     stable_sort(all[..]) { x,y => x < y }
     Gap { drift/all.len,sum/all.len,all[all.len*95/100],all[all.len-1] }
 }
@@ -187,11 +212,21 @@ fn score(a: u8[:][:]) {
     var truth = World {};
     var made = World {};
     load(truth,a[2],1);
-    load(made,a[3],1);
+    load(made,if a.len == 6 { a[5] } else { a[3] },1);
+    var shift = float3_0;
     // Outlines leave the horizontal position free, so line the two up.
     for round in 24 {
         let d = gaps(made,truth,0.02,500).drift*1.9;
+        shift += v(d.x,0,d.z);
         for &q in made.vertices { q.p += v(d.x,0,d.z); }
+    }
+    if a.len >= 5 {
+        var candidate = World {};
+        load(candidate,a[3],1);
+        for &q in candidate.vertices { q.p += shift; }
+        let face = gaps(truth,candidate,0.02,40000,true);
+        print("{\"face_true_to_carved\":{\"mean\":",face.mean,",\"p95\":",face.p95,"}}");
+        return;
     }
     let out = gaps(made,truth,0.02);
     let back = gaps(truth,made,0.02);
@@ -201,7 +236,7 @@ fn score(a: u8[:][:]) {
 
 fn main() {
     let a = args();
-    if a.len >= 4 && a[1] == "draw" { draw(a[..]); }
-    else if a.len == 4 && a[1] == "score" { score(a[..]); }
+    if ((a.len >= 4 && a.len <= 6) || a.len == 8) && a[1] == "draw" { draw(a[..]); }
+    else if (a.len == 4 || ((a.len == 5 || a.len == 6) && a[4] == "face")) && a[1] == "score" { score(a[..]); }
     else { fail("expected draw MODEL.glb SHEET.png or score MODEL.glb CARVED.glb"); }
 }

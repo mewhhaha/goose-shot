@@ -342,6 +342,11 @@ class Project:
             cmd.extend(["--out", path_for(args["output"], [".glb"], new=True)])
             if "proof" in args:
                 cmd.extend(["--proof", path_for(args["proof"], [".png"], new=True)])
+            for kind in ("normals", "depth"):
+                if kind in args:
+                    cmd.extend(["--" + kind, path_for(args[kind], [".png"])])
+            if args.get("bake_only"):
+                cmd.append("--bake-only")
             cmd.extend(path_for(p, [".png", ".jpg", ".jpeg"]) for p in args["drawings"])
             return json.loads(self.run(*cmd, accept=(0, 3)))
         elif name == "bind":

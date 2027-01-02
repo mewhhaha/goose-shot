@@ -71,6 +71,12 @@ def sample(tmp):
     before = out.read_bytes()
     assert "already exists" in run(SHEET, "--out", out, expected=2)["message"]
     assert out.read_bytes() == before
+    # Missing, undecodable and dimension-mismatched supplements leave the GLB alone.
+    for path in (tmp / "missing.png", tmp / "text.png", proof):
+        fallback = run(SHEET, "--out", out, "--force", "--height", "0.38", "--triangles", "6000",
+                       "--detail", "112", "--normals", path)
+        assert fallback["relief"] == "ignored" and fallback["displaced"] == 0
+        assert fallback["views"] == report["views"] and out.read_bytes() == before
     # Two views read in the wrong order disagree with the rest.
     wrong = run(SHEET, "--out", out, "--force", "--triangles", "2000", "--detail", "64",
                 "--views", "0,315,90,135,180,225,270,45", expected=3)

@@ -199,7 +199,47 @@ fn cutout() {
     for c in keyed.color { assert(c.y < 0.2); }
 }
 
+fn relief() {
+    var pixels: u8[>..] = [];
+    let slips: Slip[2] = [Slip {};2];
+    let angles: f32[2] = [0,45];
+    sheet(pixels,slips[..],2);
+    var d = carve::Drawings {};
+    assert(carve::add(d,pixels[..],2*N,N,angles[..],2) == "");
+    // Both cameras see the same +Z normal in different local frames.
+    for i in 2*N*N {
+        let k = 4*i;
+        pixels[k+3] = if pixels[k+1] > 150 { 0 } else { 255 };
+        let front = i%(2*N) < N;
+        pixels[k] = if front { 128 } else { 37 };
+        pixels[k+1] = 128;
+        pixels[k+2] = if front { 255 } else { 218 };
+    }
+    assert(carve::supplement(d,pixels[..],2*N,N,2));
+    var q = carve::Detail {};
+    for view,k in d.views {
+        let right,toward = carve::axes(view.yaw);
+        for j in view.width*view.height {
+            if d.relief[view.first+j] == float3_0 { continue; }
+            carve::observe(q,d,view,float2 { j%view.width,j/view.width },right,toward,v(0,0,1),toward.z);
+            break;
+        }
+        if k == 0 { assert(carve::agreed(q) == float3_0); }
+    }
+    assert(distance(carve::agreed(q),v(0,0,1)) < 0.01);
+    q.second = v(1,0,0);
+    assert(carve::agreed(q) == float3_0);
+    // Same dimensions but one empty view must discard even the first view.
+    for i in 2*N*N { if i%(2*N) >= N { pixels[4*i+3] = 0; } }
+    assert(!carve::supplement(d,pixels[..],2*N,N,2) && d.relief.len == 0);
+    // Depth rises to the right and down. Camera Y points up.
+    var ramp: u8[100] = [255;100];
+    for i in 25 { ramp[4*i] = (i%5+i/5) as u8; }
+    assert(distance(carve::slope_normal(ramp[..],48,5,1),unit(v(-1,1,1))) < 1e-5);
+}
+
 fn main() {
+    relief();
     reject();
     cutout();
     var plain: Slip[8] = [Slip {};8];

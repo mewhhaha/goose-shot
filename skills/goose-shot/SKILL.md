@@ -19,6 +19,8 @@ For a model from a concept picture, run `./goose-shot carve --prompt "SUBJECT"`
 and give the text with the picture to an image maker. Carve its eight-view
 sheet with [`carve`](../../docs/carve.md) and compare both rows of the proof.
 Redraw any view with a mismatch above 0.2 instead of raising the limit.
+For aligned transparent normal or depth sheets, use `--normals` or `--depth`
+and check the `relief` report. Add `--bake-only` to preserve the outline mesh.
 
 To make a model without a skeleton move, run
 [`bind`](../../docs/bind.md) on a GLB that stands on its feet. It exports a

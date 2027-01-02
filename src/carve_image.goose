@@ -14,12 +14,15 @@ struct View {
     // Map metres to pixels. The ground line is Y = 0.
     scale: f32 = 1, center: f32 = 0, ground: f32 = 0,
     turned: f32 = 0, // degrees the carver moved yaw from the angle asked for
+    origin: int2 = int2_0, // crop corner in the source sheet
 }
 
 root struct Drawings {
     views: View[>..] = [],
     cover: f32[>..] = [],   // subject coverage in [0,1]
     color: float3[>..] = [], // linear RGB, extended past the outline
+    relief: float3[>..] = [], // optional view-space normals, zero where unavailable
+    sheet: int2 = int2_0, // dimensions when all views came from one image
 }
 
 struct Key {
@@ -298,8 +301,9 @@ fn add(d: Drawings&, rgba: const u8[:], w: i64, h: i64, yaws: const f32[:],
         let y0 = box.y0-3;
         let vw = box.x1-box.x0+7;
         let vh = box.y1-box.y0+7;
-        let view = View { yaw,vw,vh,d.cover.len,
+        var view = View { yaw,vw,vh,d.cover.len,
                           float2 { 3,3 },float2 { vw-3,vh-3 },box.area };
+        view.origin = int2 { x0 as i32,y0 as i32 };
         staged.clear();
         stains.clear();
         for y in y0..y0+vh {
@@ -326,5 +330,7 @@ fn add(d: Drawings&, rgba: const u8[:], w: i64, h: i64, yaws: const f32[:],
         d.views.push(view);
         clean(d,view,staged[..],stains[..]);
     }
+    d.sheet = if views == 0 { int2 { w as i32,h as i32 } } else { int2_0 };
+    d.relief.clear();
     ""
 }

@@ -54,6 +54,7 @@ MODULES = {
     "trace": ("trace", "inflate"),
     "carve_image": ("carve", "Drawings Key add"),
     "carve": ("carve", "Settings"),
+    "carve_relief": ("carve", "supplement"),
     "carve_paint": ("carve", "Paint Report build"),
     "stance": ("bind", "Kind Like Fit"),
     "stance_bind": ("bind", "Gait bind Act Moment perform plan quiet"),

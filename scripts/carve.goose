@@ -106,12 +106,22 @@ fn main() {
         if error != "" { fail(error); }
         slot++;
     }
+    let relief = option("relief");
+    if relief != "" {
+        var data: u8[>..] = [];
+        if read_file("relief.png",data) && data.len >= 24 &&
+           binary::u32be(data,16) == (d.sheet.x as u32) && binary::u32be(data,20) == (d.sheet.y as u32) {
+            pixels.clear();
+            let w,h,issue = png::decode(data,pixels,true);
+            if issue == "" { carve::supplement(d,pixels,w,h,columns,relief == "depth"); }
+        }
+    }
     var s = Scene {};
     var r = carve::Report {};
     let height = number("height");
     let mesh,material,error = carve::build(s,d,r,
         carve::Settings { height: height,detail: count("detail"),roundness: number("roundness"),align: count("align") == 1 },
-        carve::Paint { triangles: count("triangles"),texture: count("texture") });
+        carve::Paint { triangles: count("triangles"),texture: count("texture"),displace: option("bake_only") == "" });
     if error != "" { fail(error); }
     instance(s,mesh,Transform {},material);
     let saved = save_scene(s,option("out"));
@@ -126,5 +136,10 @@ fn main() {
         if k > 0 { print(","); }
         print("{\"yaw\":",view.yaw-view.turned,",\"drawn\":",view.yaw,",\"mismatch\":",r.disagreement[k],"}");
     }
-    print("]}");
+    print("]");
+    if relief != "" {
+        let used = if material.normal_texture >= 0 { relief } else { "ignored" };
+        print(",\"relief\":\"",used,"\",\"displaced\":",r.displaced);
+    }
+    print("}");
 }

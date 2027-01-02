@@ -150,7 +150,7 @@ RECIPES = [
            "Attach the original with --media to retrack a saved project.",
            ["docs/trace.md", "docs/trace.html", "docs/site/trace-cat.json", "docs/trace-tracking.md"], "checkout"),
     recipe("carve-drawings", "Carve a textured model from drawings of every side",
-           "image to model picture concept art turnaround sheet eight views silhouette hull character creature prop 3D", [
+           "image to model picture concept art turnaround sheet eight views silhouette hull character creature prop 3D normals depth relief", [
                'carve --prompt "a tabby cat with white legs"',
                "carve docs/gallery/carve-sheet.jpg --height 0.38 --out build/carved.glb --proof build/carved.png",
                "orbit --input build/carved.glb --fit --at f12 --size 480x320 --draft --still build/carved-turn.png",

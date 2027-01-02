@@ -60,6 +60,10 @@ def tool():
 def carve():
     p = Parser(prog="goose-shot carve", description=__doc__)
     p.add_argument("drawings", nargs="*", type=Path, help="one sheet, or one PNG or JPEG per view")
+    maps = p.add_mutually_exclusive_group()
+    maps.add_argument("--normals", type=Path, help="matching transparent PNG of linear view-space normals")
+    maps.add_argument("--depth", type=Path, help="matching transparent PNG of linear depth, nearer is brighter")
+    p.add_argument("--bake-only", action="store_true", help="keep the outline mesh when baking relief")
     p.add_argument("--out", type=Path, help="new .glb file")
     p.add_argument("--proof", type=Path, help="new PNG with the drawings above the model")
     p.add_argument("--views", default=VIEWS, help=f"camera angles in reading order (default {VIEWS})")
@@ -115,6 +119,14 @@ def carve():
                     f"columns={columns}", f"height={args.height:.9f}", f"triangles={args.triangles}",
                     f"texture={args.texture}", f"detail={args.detail}", f"roundness={args.roundness:.6f}",
                     f"tolerance={args.tolerance:.6f}", f"align={0 if args.no_align else 1}", "out=model.glb"]
+        sheet = args.normals or args.depth
+        if sheet:
+            kind = "normals" if args.normals else "depth"
+            options.append(f"relief={kind}")
+            if len(args.drawings) == 1 and sheet.is_file() and sheet.stat().st_size <= 256 << 20:
+                shutil.copyfile(sheet, folder / "relief.png")
+            if args.bake_only:
+                options.append("bake_only=1")
         if args.proof:
             options.append("proof=proof.png")
         done = subprocess.run([exe, "--allow-files", ".", "--", *options], cwd=folder, capture_output=True, text=True)

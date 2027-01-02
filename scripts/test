@@ -64,6 +64,7 @@ python3 tests/importers.py
 python3 tests/contacts.py
 python3 tests/motion.py
 python3 tests/carve_cli.py
+python3 tests/carve_relief.py
 python3 tests/bind_cli.py
 python3 tests/footage.py
 python3 tests/lifting.py

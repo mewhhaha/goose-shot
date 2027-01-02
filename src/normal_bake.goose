@@ -72,15 +72,25 @@ fn corners(dst: Corner[>..]&, target: const Mesh&, cfg: Settings, xf: Transform,
     return "";
 }
 
+fn frame_at(a: const Corner&, b: const Corner&, c: const Corner&, wa: f32, wb: f32, wc: f32) -> float3,float3 {
+    let n = mesh_unit(a.normal*wa+b.normal*wb+c.normal*wc,float3_0);
+    let raw = a.tangent*wa+b.tangent*wb+c.tangent*wc;
+    let t = mesh_unit(raw-n*dot(n,raw),float3_0);
+    return n,t;
+}
+
+// Encode against the interpolated glTF frame, including mirrored charts.
+fn encode(direction: float3, n: float3, t: float3, sign: f32) -> float3 {
+    let local = v(dot(direction,t),dot(direction,cross(n,t)*sign),dot(direction,n));
+    (normalize(local)+float3_1)*0.5
+}
+
 fn sample(out: Result&, w: const World&, tree: const Tree&, i: i64,
           a: const Corner&, b: const Corner&, c: const Corner&, u: f64, v0: f64) {
     let wa = (1-u-v0) as f32;
     let wb = u as f32;
     let wc = v0 as f32;
-    let n = mesh_unit(a.normal*wa+b.normal*wb+c.normal*wc,float3_0);
-    let raw = a.tangent*wa+b.tangent*wb+c.tangent*wc;
-    let t = mesh_unit(raw-n*dot(n,raw),float3_0);
-    let bitangent = cross(n,t)*a.sign;
+    let n,t = frame_at(a,b,c,wa,wb,wc);
     out.stats.covered++;
     out.coverage[i] = 3;
     if n == float3_0 || t == float3_0 { out.stats.missed++; return; }
@@ -88,8 +98,7 @@ fn sample(out: Result&, w: const World&, tree: const Tree&, i: i64,
     let cfg .= out.settings;
     let hit = projection::cast(w,tree,p,n,cfg.inward,cfg.outward,cfg.min_cos);
     if hit.face < 0 { out.stats.missed++; return; }
-    let local = v(dot(hit.normal,t),dot(hit.normal,bitangent),dot(hit.normal,n));
-    out.pixels[i] = (normalize(local)+float3_1)*0.5;
+    out.pixels[i] = encode(hit.normal,n,t,a.sign);
     out.coverage[i] = 1;
     out.stats.hits++;
     out.stats.peak_distance = max(out.stats.peak_distance,abs(hit.distance));
