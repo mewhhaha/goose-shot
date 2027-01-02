@@ -71,6 +71,7 @@ fn hierarchy() {
     assert(copy.nodes.len == 64 && copy.instances.len == 1);
     for &node in copy.nodes { assert(node.local.rotation == q); }
     assert(copy.instances[0].transform.scale == float3_1);
+    assert(evaluate_nodes(copy) == "" && copy.instances[0].transform.scale == float3_1);
     for value in [1.00002,1.0000004,-1.0000004] {
         let x = value as f32;
         s.nodes[0].local.rotation = floatq { x,0,0,0 };
@@ -81,6 +82,23 @@ fn hierarchy() {
     }
     s.nodes[0].local.rotation = floatq { 1.1,0,0,0 };
     assert(save_scene(s,path) != "");
+}
+
+fn inverse_binds() {
+    var actor = rig::Skeleton {};
+    var rest: rig::Pose[>..] = [];
+    var inverse: float4x4[>..] = [];
+    var exposed = 0;
+    for i in 64 {
+        let q = floatq { i+1,60-i,95,11 };
+        rig::joint(actor,-1,v(1,-2,3),q);
+        let joint .= actor.joints[i];
+        assert(rig::append_bind(joint,rest,inverse) == "");
+        let back = joint.inverse_bind;
+        assert(inverse[i] == compose(back.translation,back.rotation,float3_1));
+        if inverse[i] != compose(back.translation,normalize(back.rotation),float3_1) { exposed++; }
+    }
+    assert(exposed > 0);
 }
 
 fn reflection(path: const u8[:], out: float3[>..]&) {
@@ -124,4 +142,5 @@ fn main() {
     fixture();
     morph_scale();
     hierarchy();
+    inverse_binds();
 }
