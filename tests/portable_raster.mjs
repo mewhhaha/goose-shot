@@ -50,12 +50,54 @@ assert.deepEqual([...buffers.ids.keys()].filter(i=>buffers.ids[i]===7),[12,17])
 rasterOrtho(rect, buffers, {cull:'front',write:assert.fail})
 rasterOrtho(rect, buffers, {accept:()=>false,write:assert.fail})
 rasterOrtho({...rect,indices:[0,0,1]}, buffers, {write:assert.fail})
-for (const options of [{cull:'bad'},{epsilon:.5},{budget:15},{labels:[0,65536]},{clip:[0,0,6,5]}])
+for (const options of [{cull:'bad'},{epsilon:.5},{budget:15},{labels:[0,65536]},{clip:[0,0,6,5]},
+                       {depthWrite:0},{earlyDepth:1},{depthWrite:null},{earlyDepth:'false'}])
   assert.throws(()=>rasterOrtho(rect,buffers,options),/orthographic|budget/)
 assert.throws(()=>rasterOrtho({...rect,indices:[0,1,4]},buffers),/index/)
 assert.throws(()=>rasterOrtho({...rect,uv:[]},buffers),/streams/)
 assert.throws(()=>rasterOrtho({...rect,positions:[NaN,...rect.positions.slice(1)]},buffers),/projection/)
 assert.throws(()=>rasterOrtho(rect,{...buffers,depth:new Float64Array(26)}),/target/)
+
+// Each clipped quad covers four pixels away from the diagonal. The first
+// row is under an opaque surface, the second is open. The left column is
+// discarded by a texture mask. The remaining pixel sees two overlays.
+for (const Type of [Float32Array,Float64Array]) for (const inclusive of [false,true]) {
+  for (const earlyDepth of [false,true]) for (const depthWrite of [false,true]) {
+    const depth = new Type(25).fill(-Infinity)
+    depth[10] = 4
+    depth[11] = 2
+    const before = depth.slice()
+    const ids = new Uint16Array(25), coords = new Type(50)
+    const read = [], written = []
+    const layers = {...rect,positions:[...rect.positions.map((p,i)=>i%3===2 ? 2 : p),...rect.positions],
+      indices:[...rect.indices,...rect.indices.map(i=>i+4)], uv:[...rect.uv,...rect.uv.map(u=>u/2)]}
+    const cost = rasterOrtho(layers,{width:5,height:5,depth,ids,coords},{
+      labels:[1,2,3,4], inclusive, depthWrite, earlyDepth, clip:[0,2,2,4],
+      accept(x,y,z,at) { read.push(at); return x===1 },
+      write(at,face) { written.push([at,face,depth[at],ids[at],coords[at*2]]) }
+    })
+    assert.equal(cost,16)
+    assert.deepEqual(read,earlyDepth ? (depthWrite ? [15,16,15] : [15,16,15,16]) :
+      [10,11,15,16,10,11,15,16])
+    assert.deepEqual(written,depthWrite ? [[16,1,2,2,.25]] :
+      [[16,1,-Infinity,2,.25],[16,3,-Infinity,4,.125]])
+    if (depthWrite) before[16] = 2
+    assert.deepEqual(depth,before)
+    assert.equal(ids.reduce((a,b)=>a+b),depthWrite ? 2 : 4)
+  }
+  // This includes the closed, callback-free depth-map path.
+  const target = {width:5,height:5,depth:new Type(25)}
+  const cost = rasterOrtho(rect,target,{depthWrite:false,inclusive})
+  assert.deepEqual(target.depth,new Type(25))
+  assert.throws(()=>rasterOrtho(rect,target,{depthWrite:false,inclusive,budget:cost-1}),/budget/)
+  const above = {...rect,positions:rect.positions.map((p,i)=>i%3===2 ? 1+2**-26 : p)}
+  target.depth.fill(1)
+  let hits = 0
+  rasterOrtho(above,target,{depthWrite:false,earlyDepth:true,inclusive,clip:[0,2,1,3],
+    accept() { hits++; return true }})
+  assert.equal(hits,inclusive || Type===Float64Array ? 1 : 0)
+  assert.deepEqual(target.depth,new Type(25).fill(1))
+}
 
 // Neither copy of the hypotenuse may drop (2,9) when 1-u-v rounds down.
 for (const indices of [[0,1,3,2,3,1],[0,3,1,2,1,3]]) {
@@ -156,6 +198,8 @@ for (const sign of [-1,1]) {
   assert.equal(target.depth[0],sign*(2**128-2**104))
   target.depth.fill(Infinity)
   assert.throws(()=>draw(sign*cutoff),/orthographic depth/)
+  assert.throws(()=>rasterOrtho({positions:[0,0,sign*cutoff, 1,0,0, 0,1,0],indices:[0,1,2]},
+    target,{inclusive:true,depthWrite:false,earlyDepth:true,accept:assert.fail}),/orthographic depth/)
 }
 assert.throws(()=>rasterOrtho({positions:[0,0,0, 2,0,Number.MAX_VALUE, 0,2,Number.MAX_VALUE],
   indices:[0,1,2]},work,{inclusive:true,epsilon:1}),/orthographic depth/)

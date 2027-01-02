@@ -141,9 +141,12 @@ rasterOrtho(mesh, {width, height, depth, ids}, {id:7, budget:width*height})
   zero. Tangents are interpolated as supplied. Keep handedness and any
   re-orthogonalization in the shader. An unsigned integer `ids` plane
   records a constant `id` or the per-face values in `labels`.
-- `accept(x,y,z,pixel,face,a,b,c,cross)` runs before depth testing.
-  Return false to discard a sample. `write(pixel,face,a,b,c,cross)`
-  runs on each successful depth write. Face indices start at zero,
+- `accept(x,y,z,pixel,face,a,b,c,cross)` runs before depth testing by
+  default, so a section plane can observe hidden crossings. Set
+  `earlyDepth:true` to skip this callback on hidden samples. Return
+  false to discard a sample without updating any target.
+  `write(pixel,face,a,b,c,cross)` runs after an accepted sample passes
+  depth testing and updates the targets. Face indices start at zero,
   weights are in submitted vertex order and `cross` is signed. Both
   callbacks can observe several surfaces at the same pixel.
 - Use finite screen-space data and disjoint buffers. The optional
@@ -164,6 +167,26 @@ comparison also covers clay and textured wireframes at the same orbit.
 | Original Trace canvas | Shared rasterizer |
 | --- | --- |
 | ![Before](gallery/raster-trace-reference.png) | ![After](gallery/raster-trace.png) |
+
+### Read-only depth
+
+For translucent guides, hair or foliage, draw the opaque surfaces first.
+Reuse their depth plane and set `depthWrite:false` on each overlay. This
+keeps testing against the opaque depth without letting one overlay hide
+another. IDs and other requested target attributes still receive the last
+passing sample. Keep separate buffers if you need the original IDs.
+The caller chooses layer order and performs blending in `write`.
+Use half-open coverage to blend each shared edge just once.
+
+Run `node tests/portable_layers.mjs` to compare two masked motion guides
+against a direct composite. Each image uses the same Trace cat at
+0.65 seconds and the same two tinted poses at 0.3 and 1.1 seconds.
+With depth writes enabled the blue guide hides part of the amber guide
+between the legs and around the tail.
+
+| Direct composite | Read-only depth | Depth-writing control |
+| --- | --- | --- |
+| ![Reference](gallery/layers-reference.png) | ![Read-only](gallery/layers-readOnly.png) | ![Occlusion](gallery/layers-occluding.png) |
 
 ### Depth-only passes
 

@@ -168,7 +168,9 @@ stderr before assessing the image.
 For offline visibility and IDs, reuse the
 [orthographic canvas](../../docs/trace.md#reuse-the-canvas-rasterizer)
 or [projected triangles](../../docs/trace.md#projected-triangles)
-with perspective-correct interpolation.
+with perspective-correct interpolation. For translucent canvas layers,
+preserve the [opaque depth](../../docs/trace.md#read-only-depth) and
+blend passing samples in submission order.
 
 ## Hand off
 
