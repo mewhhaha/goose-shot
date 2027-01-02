@@ -14,6 +14,7 @@ or run `./goose-shot recipes trace-video --json` from the checkout.
 Read the [guide](../../docs/trace.md). Save an editable project alongside the GLB.
 Check visible paw contacts and occluded joints against the original before
 accepting the track. Only project source colours into a shared model when intended.
+For offline atlas tools, see [UV samples and masked gutters](../../docs/bake_texture.md#baking-into-an-offline-editors-atlas).
 
 For a model from a concept picture, run `./goose-shot carve --prompt "SUBJECT"`
 and give the text with the picture to an image maker. Carve its eight-view
