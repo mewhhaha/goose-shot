@@ -109,9 +109,64 @@ def check_frame(name, expected):
         assert max(abs((v*2-1)-a/n) for v,a in zip(actual,ref)) < 1e-5, (i,actual,ref)
 
 
+def map_override(base):
+    # A CLI override can add a normal map after the importer chose a
+    # frame. Share the diagonal vertices of a skewed UV chart so the
+    # smooth and triangle-gradient solutions are visibly different.
+    doc = deepcopy(base)
+    doc["nodes"] = [{"mesh": 0}, {"camera": 0, "translation": [0,0,2]}]
+    doc["scenes"][0]["nodes"] = [0,1]
+    doc["cameras"][0]["orthographic"].update(xmag=.75, ymag=.75)
+    doc["meshes"] = doc["meshes"][:1]
+    doc["materials"] = [{}]
+    primitive = doc["meshes"][0]["primitives"][0]
+    attributes = primitive["attributes"]
+    data = bytearray((root/"source.bin").read_bytes())
+    struct.pack_into("<f",data,doc["bufferViews"][2]["byteOffset"]+2*8+4,.4)
+    primitive["indices"] = len(doc["accessors"])
+    doc["accessors"].append(dict(bufferView=len(doc["bufferViews"]),count=6,componentType=5123,type="SCALAR"))
+    doc["bufferViews"].append(dict(buffer=0,byteOffset=len(data),byteLength=12))
+    data.extend(struct.pack("<6H",0,1,2,0,2,5))
+    attributes["TEXCOORD_1"] = len(doc["accessors"])
+    doc["accessors"].append(dict(bufferView=len(doc["bufferViews"]),count=6,componentType=5126,type="VEC2"))
+    doc["bufferViews"].append(dict(buffer=0,byteOffset=len(data),byteLength=48))
+    data.extend(struct.pack("<12f",0,1,0,0,1,0,0,1,1,0,1,1))
+    (root/"skew.bin").write_bytes(data)
+    doc["buffers"] = [dict(uri="skew.bin",byteLength=len(data))]
+    for mixed in [False, True]:
+        if mixed:
+            ext = "KHR_materials_variants"
+            doc["materials"].append({"normalTexture":{"index":0,"texCoord":1}})
+            doc["extensionsUsed"] = [ext]
+            doc["extensions"] = {ext:{"variants":[{"name":"Change"}]}}
+            primitive["extensions"] = {ext:{"mappings":[{"material":1,"variants":[0]}]}}
+        for authored in [False, True]:
+            if authored:
+                attributes["TANGENT"] = 4
+            else:
+                attributes.pop("TANGENT",None)
+            name = f"map-{mixed}-{authored}"
+            model, output = root/(name+".gltf"), root/(name+".glb")
+            model.write_text(json.dumps(doc))
+            flags = ["--map","0.normal=build/frames/ridges.png"]
+            run("--export",output,*flags,model=model)
+            result,_ = unpack(output)
+            bound = result["meshes"][0]["primitives"][0]["attributes"]
+            assert ("TANGENT" in bound) == (authored or not mixed)
+            pixels = []
+            for path, opts in [(model,flags),(output,[])]:
+                image = root/(path.name+".pfm")
+                run("--input-camera","0","--size","64x64","--pass","normal","--spp","1",
+                    "--still",image,*opts,model=path)
+                pixels.append(image.read_bytes())
+            assert pixels[0] == pixels[1], name
+    assert (root/"map-False-False.gltf.pfm").read_bytes() != (root/"map-True-False.gltf.pfm").read_bytes()
+
+
 def verify():
     normal_chart()
     doc = fixture()
+    map_override(doc)
     source.write_text(json.dumps(doc))
     if "--before" in sys.argv:
         frame("before.png",exe=sys.argv[sys.argv.index("--before")+1])

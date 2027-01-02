@@ -415,7 +415,8 @@ fn check_animation_pose(base: const Scene&, s: const Scene&, factors: const Mate
     }
     for &item,i in s.instances {
         if item.mesh != base.instances[i].mesh || looks::original(item) != looks::original(base.instances[i]) ||
-           item.mapping != base.instances[i].mapping || item.tangent != base.instances[i].tangent {
+           item.mapping != base.instances[i].mapping || item.tangent != base.instances[i].tangent ||
+           item.frame_mesh != base.instances[i].frame_mesh {
             return "animation changed an instance's mesh or material binding";
         }
     }

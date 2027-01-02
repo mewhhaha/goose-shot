@@ -117,5 +117,37 @@ fn main() {
     compare(cache,s,cfg,keep,Window {},true);
     compare(cache,s,cfg,rebuild,Window {},false,false);
     compare(cache,s,cfg,rebuild);
+    // The active material and mesh can stay unchanged while a variant
+    // starts requiring a different UV chart on the same primitive.
+    var maps = Scene {};
+    var panel_mesh = Mesh {};
+    panel(panel_mesh);
+    for uv in panel_mesh.uvs { panel_mesh.uvs1.push(float2 { uv.y,1-uv.x }); }
+    panel_mesh.uvs[3] = float2 { 1,0.4 };
+    let image,issue = texture_linear(maps,1,1,[v(0.8,0.5,0.9)]);
+    assert(issue == "");
+    instance(maps,add_mesh(maps,panel_mesh),Transform {},Material { normal_texture:image });
+    var other = Material { anisotropy:0.8,anisotropy_texture:image };
+    other.uv_sets.anisotropy = 1;
+    let brush = add_material(maps,other);
+    assert(asset::finish_frames(maps,[]) == "");
+    assert(add_variant(maps,"Grain") == "" && bind_variant(maps,0,"Grain",0) == "");
+    maps.camera = Camera { eye:v(0,0,2),aim:float3_0,ortho_height:0.9 };
+    cfg.pass = Pass.Normal;
+    compare(cache,maps,cfg,rebuild);
+    compare(cache,maps,cfg,rebuild);
+    compare(cache,maps,cfg,keep);
+    let first = resume::pose(17,maps);
+    assert(world.tangents.len == 4);
+    maps.variant_maps[0].material = brush;
+    assert(resume::pose(17,maps) != first);
+    compare(cache,maps,cfg,rebuild);
+    assert(world.tangents.len == 0);
+    compare(cache,maps,cfg,keep);
+    assert(select_variant(maps,"Grain") == "");
+    let pt = surface(world,0,float3_0,v(0,0,-1),0.25,0.25);
+    var finish_map = finish(other);
+    brush_frame(finish_map,other,world,0,pt.n,float2 { 1,0 },pt.tangent);
+    assert(distance(finish_map.tangent,v(0,-1,0)) < 1e-6);
     print("frame cache tests passed");
 }

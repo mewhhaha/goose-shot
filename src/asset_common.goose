@@ -215,6 +215,8 @@ fn check_scene(s: const Scene&) -> const u8[:] {
     }
     for binding in s.tangent_streams {
         if binding.mesh < 0 || binding.mesh >= s.meshes.len { return "invalid tangent mesh"; }
+        if binding.generated_uv < -1 || binding.generated_uv > 1 ||
+           (binding.generated_uv == 1 && !s.meshes[binding.mesh].has_uv1) { return "invalid tangent UV set"; }
         let count = s.meshes[binding.mesh].vertex_count;
         if !check_range(binding.first,count,s.tangents.len) { return "invalid tangent range"; }
         for t in s.tangents[binding.first..binding.first+count] {
@@ -224,6 +226,7 @@ fn check_scene(s: const Scene&) -> const u8[:] {
         }
     }
     for item,primitive in s.instances {
+        if item.frame_mesh < -1 || item.frame_mesh >= s.meshes.len { return "invalid frame source mesh"; }
         if item.tangent != -1 && (item.tangent < 0 || item.tangent >= s.tangent_streams.len ||
             s.tangent_streams[item.tangent].mesh != item.mesh) { return "invalid instance tangent binding"; }
         if item.mesh < 0 || item.mesh >= s.meshes.len ||
@@ -231,6 +234,9 @@ fn check_scene(s: const Scene&) -> const u8[:] {
             return "invalid mesh or material index";
         }
         if !valid_transform(item.transform) { return "invalid instance transform"; }
+        if item.frame_mesh >= 0 && s.meshes[item.mesh].vertex_count > 536870912/16 {
+            return "glTF tangent storage exceeds 512 MiB";
+        }
         let shader_id = s.materials[item.material].shader_id;
         if shader_id >= 0 && !s.meshes[item.mesh].has_uv1 &&
            (s.shader_programs[s.shader_bindings[shader_id].program].flags & shader::SECOND) != 0 {

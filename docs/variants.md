@@ -64,12 +64,16 @@ metadata. A reader that ignores that extension displays the defaults.
 Goose Shot also reads files that mark it required. Name tables, mappings
 and their materials must stay fixed throughout a transform animation.
 
-Placements with the same mesh, default material and ordered overrides
-share a glTF primitive. Different mappings can still share position,
-normal, UV and index buffers. If the alternatives'
-normal maps use different UV sets on the same primitive, the consumer
-must derive tangents for the chosen UV set. A single tangent stream
-cannot describe both.
+Placements with the same mesh, default material, authored tangent stream
+and ordered overrides share a glTF primitive. Different mappings can still
+share position, normal, UV and index buffers. An authored tangent applies
+to every look. Without one, the default and overrides must use the same
+normal or directional UV set to share a generated tangent. When they
+require different charts, Goose Shot uses the active triangle’s UV
+gradients and omits the generated stream. The glTF validator can report
+`MESH_PRIMITIVE_GENERATED_TANGENT_SPACE` because other readers may derive
+a different frame. Supply an explicit tangent or use a common chart when
+you need the same basis in those readers.
 
 Run the regular suite first. The additional glTF Transform check reads
 the test assets twice, enabling extension support on the second read.

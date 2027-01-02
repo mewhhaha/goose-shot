@@ -2,6 +2,7 @@
 // scene. Bake once per pose so every sample can reuse the same world data.
 import .types;
 import .trig;
+import .asset_tangents;
 import binary;
 
 // For integral f32 coordinates in [0, 2^23), adding 2^23 puts the
@@ -81,6 +82,9 @@ fn bake_faces<Visit>(w: World&, s: const Scene&) {
     w.colors.clear();
     w.tangents.clear();
     w.facets.clear();
+    var sets: i32[>..] = [];
+    asset::tangent_sets(s,sets);
+    var frames = asset::FrameCache {};
     for obj, id in s.instances {
         let mesh = s.meshes[obj.mesh];
         if s.uvs1.len > 0 { w.uvs1.append(s.uvs1[mesh.first_vertex..mesh.first_vertex+mesh.vertex_count]); }
@@ -114,11 +118,11 @@ fn bake_faces<Visit>(w: World&, s: const Scene&) {
                 w.vertices.push(Vertex { p, n, s.uvs[i] });
             }
         }
-        if obj.tangent >= 0 {
-            let start = s.tangent_streams[obj.tangent].first;
-            // Only allocate up to the last instance with authored frames.
+        let local,err = asset::current_frame(s,id,sets,frames);
+        if err == "" && local.len > 0 {
+            // Only allocate up to the last instance with a vertex frame.
             w.tangents.resize(w.vertices.len-mesh.vertex_count,float4_0);
-            for t in s.tangents[start..start+mesh.vertex_count] {
+            for t in local {
                 let d = unit(rotate(rot,xyz(t)*xf.scale));
                 w.tangents.push(float4 { d.x,d.y,d.z,if flipped { -t.w } else { t.w } });
             }

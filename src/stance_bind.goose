@@ -21,6 +21,11 @@ fn bind(s: Scene&, actor: rig::Skeleton&, fit: Fit&, like: Like = Like.Auto, tur
     var parts = Scene {};
     var text: u8[>..] = [];
     var names: int2[>..] = [];
+    var sets: i32[>..] = [];
+    let variants = looks::validate(s);
+    if variants != "" { return variants; }
+    asset::tangent_sets(s,sets);
+    var frames = asset::FrameCache {};
     for item,i in s.instances {
         var mesh = Mesh {};
         let issue = extract_mesh(mesh,s,item);
@@ -39,11 +44,15 @@ fn bind(s: Scene&, actor: rig::Skeleton&, fit: Fit&, like: Like = Like.Auto, tur
             if frame.mesh != item.mesh || !asset::check_range(frame.first,count,s.tangents.len) {
                 return "invalid bind tangent stream";
             }
-            if count > 536870912/16-parts.tangents.len { return "bind tangent storage exceeds 512 MiB"; }
+        }
+        let current,frame_error = asset::current_frame(s,i,sets,frames);
+        if frame_error != "" { return frame_error; }
+        if current.len > 0 {
+            if current.len > 536870912/16-parts.tangents.len { return "bind tangent storage exceeds 512 MiB"; }
             let linear = to3x3(asset::matrix(item.transform));
             let flip = determinant(linear) < 0;
             parts.tangent_streams.push(TangentStream { i,parts.tangents.len });
-            for t,j in s.tangents[frame.first..frame.first+count] {
+            for t,j in current {
                 let d = rotate(q,mul(linear,xyz(t)));
                 if !asset::finite(length_sq(d)) || abs(t.w) != 1 { return "invalid transformed bind tangent"; }
                 parts.tangents.push(asset::orthogonal_tangent(d,mesh.normals[j],if flip { -t.w } else { t.w }));

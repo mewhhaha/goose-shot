@@ -15,6 +15,8 @@ root struct State {
     colors: float4[>..] = [],
     tangents: float4[>..] = [],
     tangent_streams: TangentStream[>..] = [],
+    variants: VariantMap[>..] = [],
+    chart_masks: i32[>..] = [],
     faces: int3[>..] = [],
     meshes: MeshRange[>..] = [],
     instances: Instance[>..] = [],
@@ -72,6 +74,17 @@ fn matches(state: State&, s: const Scene&, var cfg: Render, fixed_input: bool) -
         if !retain(state.colors,s.colors) { same = false; }
         if !retain(state.tangents,s.tangents) { same = false; }
         if !retain(state.tangent_streams,s.tangent_streams) { same = false; }
+        if !retain(state.variants,s.variant_maps) { same = false; }
+        // Replacing an image by a procedural map in the same slot can
+        // remove the last consumer of a generated vertex frame.
+        if state.chart_masks.len != s.materials.len {
+            state.chart_masks.resize(s.materials.len,0);
+            same = false;
+        }
+        for &mask,i in state.chart_masks {
+            let current = asset::normal_set(s,i as i32);
+            if mask != current { mask = current; same = false; }
+        }
     }
     same
 }
@@ -85,6 +98,7 @@ fn fits(s: const Scene&, fixed_input: bool) -> bool {
     if !fixed_input {
         bytes += bytes_of(s.positions[..]).len + bytes_of(s.normals[..]).len + bytes_of(s.uvs[..]).len + bytes_of(s.uvs1[..]).len + bytes_of(s.colors[..]).len +
                  bytes_of(s.tangents[..]).len + bytes_of(s.tangent_streams[..]).len +
+                 bytes_of(s.variant_maps[..]).len + 4*s.materials.len +
                  bytes_of(s.faces[..]).len + bytes_of(s.meshes[..]).len + bytes_of(s.instances[..]).len;
     }
     bytes <= 32*1024*1024
