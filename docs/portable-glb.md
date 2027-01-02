@@ -1,4 +1,4 @@
-# Build an offline GLB in JavaScript
+# Read and build an offline GLB in JavaScript
 
 [Trace](trace.md) uses [one ES module](site/goose-glb.mjs) in its browser
 editor and Node CLI. The writer needs typed arrays and a `TextEncoder`.
@@ -74,6 +74,68 @@ weights, image encoding and extension validity. Discard a failed build.
 Run a glTF validator and import the result in its intended consumer.
 The [executable fixture](../tests/portable_glb.mjs) exercises two takes
 and checks both poses in the [native importer](interchange.md).
+
+## Read an embedded GLB
+
+[Postmark](postmark.html) and [Footfall](footfall.html) use the same
+module to inspect their illustrated rigs and save new animation takes.
+For the sail example above, try this in the same JavaScript module.
+
+```js
+import {openGLB} from './docs/site/goose-glb.mjs'
+
+const source = openGLB(bytes)
+const {json, bin, view, accessor} = source
+const face = json.meshes[0].primitives[0]
+const rest = accessor(face.attributes.POSITION)
+const displacements = accessor(face.targets[0].POSITION)
+const clock = accessor(json.animations[0].samplers[0].input)
+const firstView = view(0)
+const copy = createGLB(structuredClone(json), bin)
+const secondFile = copy.finish()
+```
+
+- Supply an `ArrayBuffer` or `Uint8Array`, including a slice of a larger
+  packet or Node buffer. This profile expects one JSON chunk followed
+  by one embedded BIN in a [glTF 2.0 container](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
+  There is no network or filesystem access. External buffers, image URIs
+  and required Draco or meshopt compression are unsupported.
+- `json` is the parsed graph. `bin` is the logical buffer, excluding up to
+  three bytes of container padding. `view(id)` returns a byte window, for
+  instance `view(json.images[i].bufferView)` for a compressed image.
+- `accessor(id)` returns a cached, tightly packed typed array. It reads
+  SCALAR, VEC2 through VEC4 and column-major MAT2 through MAT4. It
+  accounts for strides, matrix padding, implicit zeros and sparse changes.
+  The components keep their storage type. Read the accessor's `normalized`
+  flag when turning integer channels into floating-point values.
+- Treat the input, graph and returned arrays as read-only. Aligned dense
+  arrays can share storage with the original file. Make a separate copy
+  with `.slice()` before editing a stream.
+- `openGLB(bytes, {maxBytes, maxJSONBytes, maxDecodedBytes})` accepts
+  nonnegative integer limits. Defaults are 512 MiB for the file, 16 MiB
+  for the JSON chunk and 512 MiB total for requested accessor components.
+  Each accessor counts once, including borrowed arrays and implicit
+  zeros. Views and accessors are checked on demand. These limits do not
+  measure total process memory or check application semantics.
+
+Run `node tests/portable_reader.mjs` for the layout tests and
+`node tests/portable_glb.mjs` for the two-take fixture. Use a glTF
+validator for the full scene and test extensions in their consumer.
+
+### Studio replay
+
+The same local pages were captured in Chromium with WebGL software
+rendering at 1280 × 920 and unit device scale. The originals use
+`21cb9c9`. Click **Yield** for the compact courier at frame 86. For
+Footfall, pick **Cat**, set **Gallop** and keep the opening camera and
+left lead at frame 9. Select **480 Hz for slow motion** on Footfall.
+Save each GLB with the studio's own button.
+Both rows have identical canvas pixels and download bytes.
+
+| Pose | Original studio | Shared reader and writer |
+| --- | --- | --- |
+| Postmark | ![Original courier](gallery/glb-reader-main-compact-yield.png) | ![Replayed courier](gallery/glb-reader-new-compact-yield.png) |
+| Footfall | ![Original cat](gallery/glb-reader-main-cat.png) | ![Replayed cat](gallery/glb-reader-new-cat.png) |
 
 ## Trace comparison
 

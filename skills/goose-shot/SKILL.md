@@ -183,6 +183,8 @@ blend passing samples in submission order.
 
 For typed-array meshes in a browser editor or Node script, use the
 [portable GLB writer](../../docs/portable-glb.md) shared with Trace.
+Read embedded streams with [openGLB](../../docs/portable-glb.md#read-an-embedded-glb).
+It returns raw components. Apply normalization where the accessor requests it.
 Validate the file, then sample the skin and morph tracks in the intended
 consumer. Keep the editable project alongside the exported file.
 
