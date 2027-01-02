@@ -159,6 +159,9 @@ For changing vertices, choose the [rig, morph or
 VAT pipeline](../../docs/game_pipeline.md). Reimport the result, seek
 representative poses and check scale, materials and animation in the
 [target application](../../docs/engine_checks.md).
+Keep a [glTF scene](../../docs/interchange.md#gltf-20) intact to preserve
+authored tangent frames. Check `--pass normal` on mirrored seams and
+deformed poses before and after static export.
 
 For batches start with `recipes build-assets`. Declare runtime reads and
 dependencies in the [manifest](../../docs/assets.md). Check `failed` and

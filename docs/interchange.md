@@ -91,6 +91,13 @@ are rejected.
 - Import indexed or non-indexed triangles, strips and fans. Accessors may be
   interleaved or sparse. Positions and normals use float32, UVs can also use
   normalized unsigned bytes or shorts. Index widths of 8, 16 and 32 bits work.
+- Scene imports keep float32 `TANGENT` vectors and bitangent signs when
+  `NORMAL` is present. Different primitives may share geometry while using
+  separate tangent frames. A tangent without a normal is ignored as required
+  by [glTF](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#meshes).
+  Stored frames add 16 bytes per vertex per stream with a 512 MiB import limit.
+  Keep the `Scene` to retain these bindings. A plain `Mesh` carries only
+  geometry, colours and UVs.
 - For flat shading, the importer computes normals from the final triangles
   after morphing and skinning. Corners that need different normals get
   separate vertices with matching positions and UVs. These splits can
@@ -302,10 +309,12 @@ to the base geometry before applying node transforms. This lets two instances
 of one mesh take different shapes. Instances of the same primitive with equal
 weights share their local geometry.
 
-The importer supports position and normal deltas, and UV deltas on both
-texture coordinate sets. Supplied normals are normalized after
-blending. If the base mesh has no normals, they are generated from the
-deformed triangles. The renderer regenerates tangents from the posed surface.
+The importer supports position, normal and tangent XYZ deltas, and UV
+deltas on both texture coordinate sets. After blending, it normalizes
+the normal and projects the tangent onto its plane. Tangent W stays
+fixed through the morph. Skinning then transforms tangents by the blended
+linear matrix, with a sign flip on reflection. If the base mesh has no
+normals, they are generated from the deformed triangles.
 `save_scene` and `--export` bake the current shape into a static mesh.
 
 Primitives with targets in the same mesh need matching target counts.
@@ -330,7 +339,8 @@ For a normal-mapped surface, pass `true` after the clip name in
 `save_morphs` to export tangent deltas. The writer derives the tangent
 at full weight from each posed triangle and its UVs, including affected
 neighbors outside the sparse change list. All placements of the mesh
-must use a tangent stream on the same UV set. A changed handedness
+must use generated tangents on the same UV set. Automatic deltas cannot
+use an independently authored base frame. A changed handedness
 fails export because glTF morphs can change only XYZ. Each tangent
 target adds 12 bytes per vertex. Engines interpolate those deltas
 between poses, which approximates recomputing the frame at every weight.
@@ -648,12 +658,21 @@ same geometry with different UV orientations.
 `save_scene` embeds referenced images as 8-bit RGB or RGBA PNGs. This preserves the
 decoded samples from JPEG sources without another lossy compression step.
 Values above 1 clip per channel. The writer keeps both authored UV sets
-and the material transform. Meshes with normal maps get object-space tangents
-derived from the normal map’s selected UV set before the material transform
-and from vertex normals. Imported tangent
-streams are regenerated. Split hard edges and mirrored UV seams into
-separate vertices. Collapsed UV charts receive a perpendicular fallback
-tangent in the exported file.
+and the material transform. Authored scene tangents survive static export,
+even for a primitive without a normal map. The CPU renderer interpolates
+the authored frame for normal maps and directional materials. An instance
+transforms XYZ as a direction and reverses W on reflection. Without an
+authored frame the renderer uses triangle UV gradients. The writer generates
+object-space tangents for normal maps from the selected UV set and vertex
+normals before applying the material transform. Split hard edges and mirrored
+UV seams into separate vertices. Collapsed UV charts receive a perpendicular
+fallback tangent in the exported file.
+
+The [frame test](../tests/authored_tangents.py) uses the same normal map,
+UVs and camera for all three panels. From left to right the tangent points
+along X, along Y and along X with a reversed bitangent.
+
+![Normal pass with three authored frames](gallery/tangent-after.png)
 
 Unsupported image formats such as WebP on import and procedural textures
 on export leave the material's constant factors in place. An unreadable PNG

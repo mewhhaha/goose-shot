@@ -126,6 +126,32 @@ def verify():
             "--size","480x240","--spp","1",model=model)
     assert (root/"fit-gltf.png").read_bytes() == (root/"fit-glb.png").read_bytes()
 
+    # Interleaved XYZ/W with a nonzero offset and one sparse override.
+    # All three primitives still refer to the same position and UV ranges.
+    packed = deepcopy(doc)
+    binary = root / "source.bin"
+    original = binary.read_bytes()
+    extra = b"".join(struct.pack("<5f", 27, *directions[0]) for _ in range(6))
+    first = len(packed["bufferViews"])
+    packed["bufferViews"].extend([
+        {"buffer":0, "byteOffset":len(original), "byteStride":20, "byteLength":len(extra)},
+        {"buffer":0, "byteOffset":len(original)+len(extra), "byteLength":1},
+        {"buffer":0, "byteOffset":len(original)+len(extra)+4, "byteLength":16},
+    ])
+    packed["accessors"][3].update(bufferView=first, byteOffset=4, sparse={
+        "count":1, "indices":{"bufferView":first+1,"componentType":5121},
+        "values":{"bufferView":first+2},
+    })
+    data = original + extra + struct.pack("<B3x4f",2,*directions[1])
+    binary.write_bytes(data)
+    packed["buffers"][0]["byteLength"] = len(data)
+    source.write_text(json.dumps(packed))
+    run("--export",export)
+    rows = [[v]*6 for v in directions]
+    rows[0][2] = directions[1]
+    assert list(vectors(export)) == rows
+    binary.write_bytes(original)
+
     # A morph moves XYZ in the original frame without changing W.
     morph = deepcopy(doc)
     prim = morph["meshes"][0]["primitives"][0]
@@ -187,14 +213,13 @@ def verify():
         source.write_text(json.dumps(bad))
         assert "tangent" in run("--lint",invalid=True).lower()
     source.write_text(json.dumps(doc))
-    binary = root / "source.bin"
-    original = binary.read_bytes()
     for data in [(1,0,0,0),(0,0,0,1),(math.nan,0,0,1),(1,0,0,math.inf)]:
         altered = bytearray(original)
         struct.pack_into("<4f",altered,doc["bufferViews"][3]["byteOffset"],*data)
         binary.write_bytes(altered)
         assert "tangent" in run("--lint",invalid=True).lower()
     binary.write_bytes(original)
+    run("--export",export)
     print("Authored frames, normal passes, morphs, shared skins, reflections and shear passed")
 
 
