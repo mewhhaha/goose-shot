@@ -145,6 +145,21 @@ python3 tests/wgpu_browser.py --require-hardware
 python3 tests/asset_render.py --require-gpu
 ```
 
+To check the WebGPU shader with a software adapter such as llvmpipe,
+run `build/wgpu-env/bin/python tests/wgpu_device.py`. The shared-edge
+test draws two triangles spanning a 2 mm by 1.6 mm plate from 2 m away.
+The orthographic and perspective cameras each cover a 137 by 137 square
+inside a 161 by 161 frame. The test checks every sample with each of the
+three axes dominant. It reports separately when hardware is unavailable.
+
+| Earlier intersection test | Projecting edges along the camera ray |
+| --- | --- |
+| ![65 missing samples along the shared diagonal](gallery/primary-edges-before.png) | ![Solid plate with the same outline](gallery/primary-edges-after.png) |
+
+These are orthographic albedo draws on llvmpipe. Only the shader changed.
+The earlier perspective view missed 68 samples. All six views now cover
+the entire plate and leave every sample outside it clear.
+
 When comparing frames, check both linear colour and coverage at edges.
 The CPU rasterizer and GPU ray intersections can differ at shared
 triangle boundaries. Use a fixed `--cpu` run for byte-exact CPU fixtures.
