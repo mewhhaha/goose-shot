@@ -184,6 +184,9 @@ A mesh with scaled joints needs its own normal handling.
 Run `node tests/portable_skin.mjs` to check both palette forms. For the
 before/after comparison, build the Orbit example and point the optional
 check at a trusted checkout of the original editor. It needs FFmpeg.
+The check compares 121 poses and writes three pairs of snapshots with
+the current exporter for a byte comparison. It also renders each
+editor's own GLBs to catch changes across different file layouts.
 
 ```sh
 git worktree add --detach ../trace-reference 7f75bd4996fe797ee841cdec1d871fafedbf037d

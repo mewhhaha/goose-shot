@@ -108,8 +108,11 @@ if (process.argv.includes('--cat')) {
       digest.update(a)
     }
     if (![0,55,120].includes(i)) continue
-    const stills = sides.map((side,j) => Buffer.from(side.exportGLB(frames[j],{...cat,joints:[],poses:[]})))
-    assert(stills[0].equals(stills[1]))
+    const snapshot = {...cat,joints:[],poses:[]}
+    const stills = sides.map((side,j) => Buffer.from(side.exportGLB(frames[j], snapshot)))
+    // Compare the two poses with the same writer. Trace's portable GLB
+    // writer packs the image first. Render each editor's own file below.
+    assert(stills[1].equals(trace.exportGLB(frames[0], snapshot)))
     const images = stills.map((bytes,j) => {
       const path = 'build/skin-' + ['before','after'][j] + '-' + i
       writeFileSync(path+'.glb',bytes)
