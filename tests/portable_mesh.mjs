@@ -38,10 +38,10 @@ const dot = (a,b) => a.reduce((s,x,i) => s+x*b[i],0)
   const n = normalize([1,1,3]).map(Math.fround)
   const t = normalize([3,0,-1]).map(Math.fround)
   const normals = [...n,...n,...n], mx = [1,0,0,0, 0,1,0,0, 0,0,1,0]
-  const run = t => {
+  const run = (t, ns = normals) => {
     const dst = buffer(3)
     const tangents = [...t,1, ...t,1, ...t,1]
-    bakeMesh({...source,normals,tangents},mx,dst)
+    bakeMesh({...source,normals:ns,tangents},mx,dst)
     return dst
   }
   const dst = run(t)
@@ -53,6 +53,11 @@ const dot = (a,b) => a.reduce((s,x,i) => s+x*b[i],0)
     const v = run(t.map(x => x*scale)).tangents
     assert(Math.abs(dot(stored,v)) < 1e-6 && v[3] === 1)
   }
+  const x = [1,0,0, 1,0,0, 1,0,0]
+  assert.equal(run([1.6e-162,1.8e-174,0],x).tangents[1],1)
+  assert.throws(() => run([2.7e-162,2.5e-174,0],x), /tangent/)
+  const big = run([1.5e308,1.5e308,0],source.normals).tangents
+  assert.deepEqual([...big.slice(0,2)], [Math.fround(Math.SQRT1_2),Math.fround(Math.SQRT1_2)])
 }
 for (const sign of [-1,1]) {
   const mx = [2*sign,1,0,0, 0,1,-1,0, 1,.5,3,0]

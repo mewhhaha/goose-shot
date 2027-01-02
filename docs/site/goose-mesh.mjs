@@ -65,17 +65,21 @@ export function bakeMesh(source, m, destination, {
       let i = m[0]*tx + m[1]*ty + m[2]*tz
       let l = m[4]*tx + m[5]*ty + m[6]*tz
       let q = m[8]*tx + m[9]*ty + m[10]*tz
-      const inv = 1/Math.sqrt(i*i + l*l + q*q)
-      if (inv && Number.isFinite(inv)) {
-        i *= inv
-        l *= inv
-        q *= inv
-      } else {
-        const length = Math.hypot(i,l,q)
-        i /= length
-        l /= length
-        q /= length
+      let squared = i*i + l*l + q*q
+      // Subnormal sums lose precision before sqrt. Large finite
+      // components can also have a length outside the Number range.
+      if (squared < 2**-1022 || !Number.isFinite(squared)) {
+        const scale = Math.max(Math.abs(i),Math.abs(l),Math.abs(q))
+        if (!(scale > 0) || !Number.isFinite(scale)) throw Error('Invalid transformed tangent')
+        i /= scale
+        l /= scale
+        q /= scale
+        squared = i*i + l*l + q*q
       }
+      const inv = 1/Math.sqrt(squared)
+      i *= inv
+      l *= inv
+      q *= inv
       const dot = nx*i + ny*l + nz*q
       // A direction closer to the normal than to its tangent plane can
       // amplify a rounding residual. Use the unrounded axis to repair it
