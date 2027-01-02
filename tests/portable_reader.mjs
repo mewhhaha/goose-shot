@@ -74,6 +74,14 @@ function interleaved(change) {
 const mixed = packet(interleaved())
 const original = Buffer.from(mixed)
 const scene = openGLB(mixed)
+const metadata = openGLB(mixed, {maxDecodedBytes:0})
+assert.deepEqual(metadata.layout(0), {width:3, count:3, componentType:5122,
+  normalized:false, byteOffset:2, byteStride:8, columnStride:6})
+assert.throws(() => metadata.accessor(0), /decoded byte limit/)
+assert.throws(() => metadata.layout(1), /dense/)
+assert.throws(() => openGLB(file).layout(implicit), /dense/)
+assert.equal(openGLB(file).layout(raw).normalized, true)
+assert.throws(() => openGLB(interleaved(d => d.bufferViews[0].byteLength--)).layout(0), /outside/)
 assert.deepEqual(scene.accessor(1), Int16Array.of(-6,-5,-4, 85,-22,924, 0,1,2))
 assert.deepEqual(scene.accessor(0), Int16Array.of(-6,-5,-4, -3,-2,-1, 0,1,2))
 assert(mixed.equals(original))
@@ -110,7 +118,12 @@ for (const [n, step] of [[2,1],[3,1],[3,2]]) {
   }
   const doc = fixture(data, [{type:'MAT'+n, componentType:step === 1 ? 5121 : 5123,
     bufferView:0, count:2}], [{byteLength:data.length}])
-  for (const input of [doc,packet(doc)]) assert.deepEqual(openGLB(input).accessor(0),expected)
+  for (const input of [doc,packet(doc)]) {
+    const packed = openGLB(input)
+    assert.equal(packed.layout(0).columnStride,pitch)
+    assert.equal(packed.layout(0).byteStride,pitch*n)
+    assert.deepEqual(packed.accessor(0),expected)
+  }
 }
 
 const altered = (bytes, word, value) => {

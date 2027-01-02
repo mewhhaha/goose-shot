@@ -103,6 +103,11 @@ const secondFile = copy.finish()
 - `json` is the parsed graph. `bin` is the logical buffer, excluding up to
   three bytes of container padding. `view(id)` returns a byte window, for
   instance `view(json.images[i].bufferView)` for a compressed image.
+- For a dense stream, `layout(id)` checks the span without decoding it.
+  Use the returned `byteOffset` relative to `bin`, effective `byteStride`,
+  `columnStride` (in bytes), component `width`, `count`, `componentType`
+  and `normalized` to address the original data. Sparse or implicit
+  streams need `accessor` instead.
 - `accessor(id)` returns a cached, tightly packed typed array. It reads
   SCALAR, VEC2 through VEC4 and column-major MAT2 through MAT4. It
   accounts for strides, matrix padding, implicit zeros and sparse changes.

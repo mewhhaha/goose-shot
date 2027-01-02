@@ -305,7 +305,7 @@ export function openGLB(input, {maxBytes = 512 * 1024 ** 2, maxJSONBytes = 16 * 
 
   // Alignment is relative to the file, not its backing ArrayBuffer. A
   // valid file can start on any byte of an unrelated packet or Node slab.
-  function stream(source, ArrayType, count, rows, columns, sparse) {
+  function span(source, ArrayType, count, rows, columns, sparse) {
     const {bufferView, byteOffset = 0} = source
     const raw = view(bufferView), b = json.bufferViews[bufferView]
     const step = ArrayType.BYTES_PER_ELEMENT
@@ -320,6 +320,11 @@ export function openGLB(input, {maxBytes = 512 * 1024 ** 2, maxJSONBytes = 16 * 
     const last = (columns - 1) * column + rows * step
     check(stride >= columns * column && byteOffset + stride * (count - 1) + last <= raw.length,
           'accessor outside view')
+    return {raw, step, offset, byteOffset, stride, column}
+  }
+
+  function stream(source, ArrayType, count, rows, columns, sparse) {
+    const {raw, step, byteOffset, stride, column} = span(source, ArrayType, count, rows, columns, sparse)
     const start = raw.byteOffset + byteOffset
     const width = rows * columns
     if (little && start % step === 0 && stride === width * step) {
@@ -335,17 +340,33 @@ export function openGLB(input, {maxBytes = 512 * 1024 ** 2, maxJSONBytes = 16 * 
   const cache = new Map()
   const types = new Map([...formats].map(([Type, id]) => [id, Type]))
   let remaining = maxDecodedBytes
-  function accessor(id) {
-    if (cache.has(id)) return cache.get(id)
+  function shape(id) {
     const a = item(json.accessors, id)
-    const {type, count, componentType, normalized = false, sparse} = a
+    const {type, count, componentType, normalized = false} = a
     const Type = types.get(componentType)
     check(Type && typeof type === 'string' && natural(count) && count > 0, 'invalid accessor')
     const columns = type === 'MAT2' ? 2 : type === 'MAT3' ? 3 : type === 'MAT4' ? 4 : 1
     const rows = columns > 1 ? columns : Object.hasOwn(widths, type) && widths[type]
     check(rows, 'invalid accessor type')
     check(typeof normalized === 'boolean' && (!normalized || componentType < 5125), 'invalid normalization')
-    const width = rows * columns, size = count * width * Type.BYTES_PER_ELEMENT
+    return {a, Type, rows, columns, count, normalized, width:rows * columns}
+  }
+
+  // Direct GPU upload uses the original BIN. Inspect it without
+  // retaining a second deinterleaved copy of each vertex attribute.
+  function layout(id) {
+    const {a, Type, rows, columns, count, width, normalized} = shape(id)
+    check(a.bufferView !== undefined && a.sparse === undefined, 'expected a dense accessor')
+    const {offset, stride, column} = span(a, Type, count, rows, columns, false)
+    return {width, count, componentType:a.componentType, normalized,
+            byteOffset:offset, byteStride:stride, columnStride:column}
+  }
+
+  function accessor(id) {
+    if (cache.has(id)) return cache.get(id)
+    const {a, Type, rows, columns, count, width} = shape(id)
+    const {sparse} = a
+    const size = count * width * Type.BYTES_PER_ELEMENT
     check(Number.isSafeInteger(size) && size <= remaining, 'decoded byte limit')
     check(a.bufferView !== undefined || a.byteOffset === undefined, 'offset without view')
     const base = a.bufferView === undefined ? null : stream(a, Type, count, rows, columns, false)
@@ -380,5 +401,5 @@ export function openGLB(input, {maxBytes = 512 * 1024 ** 2, maxJSONBytes = 16 * 
     return out
   }
 
-  return {json, bin, view, accessor}
+  return {json, bin, view, layout, accessor}
 }

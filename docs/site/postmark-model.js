@@ -67,7 +67,7 @@ const postmark = {
 
 export function character(buffer, format = postmark) {
   const {last} = format;
-  const {json: doc, bin: bytes, accessor, view} = openGLB(buffer);
+  const {json: doc, bin: bytes, accessor, view, layout} = openGLB(buffer);
   const nodes = doc.nodes.map(node => ({
     ...node, translation: node.translation?.slice() || [0, 0, 0],
     rotation: node.rotation?.slice() || [0, 0, 0, 1], scale: node.scale?.slice() || [1, 1, 1],
@@ -86,14 +86,8 @@ export function character(buffer, format = postmark) {
     throw Error("The browser solver and model use different joints");
   }
   function attribute(index) {
-    const values = accessor(index);
-    const a = doc.accessors[index];
-    const view = doc.bufferViews[a.bufferView];
-    // The WebGL attributes and rewritten tracks address the original BIN.
-    if (!view || a.sparse) throw Error("Expected dense character streams");
-    const width = values.length / a.count;
-    return {width, count: a.count, type: a.componentType, stride: view.byteStride || 0,
-            offset: (view.byteOffset || 0) + (a.byteOffset || 0)};
+    const {width, count, componentType, byteStride, byteOffset} = layout(index);
+    return {width, count, type: componentType, stride: byteStride, offset: byteOffset};
   }
   function floats(index) {
     const a = attribute(index);
