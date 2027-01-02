@@ -23,7 +23,7 @@ struct Triangle { p: Triple, e1: Triple, e2: Triple, id: u32 }
 @group(0) @binding(3) var<storage,read> tree: array<Node>;
 @group(0) @binding(4) var<storage,read> triangles: array<Triangle>;
 @group(0) @binding(5) var<storage,read> maps: array<vec4f>;
-@group(0) @binding(6) var<storage,read> texels: array<Triple>;
+@group(0) @binding(6) var<storage,read> texels: array<f32>;
 @group(0) @binding(7) var<storage,read_write> pixels: array<vec4f>;
 
 const NONE = 0xffffffffu;
@@ -95,24 +95,37 @@ fn coordinate(t: f32, mode: f32) -> f32 {
     let p = abs(t)-2*floor(0.5*abs(t));
     return min(p,2-p);
 }
+override paletteImages: bool = false;
+// Image flags 0/1 are the original RGB/RGBA planes. In 2/3 each
+// plane starts with 256 exact scalar values. The remaining triples
+// hold three pixels apiece, one 24-bit RGB index per float.
+fn imagePixel(image: vec4f, pixel: u32) -> vec3f {
+    let start = 3u*u32(image.x);
+    var at = vec3u(3u*pixel)+vec3u(0,1,2);
+    if paletteImages && image.w >= 2 {
+        let id = u32(texels[start+768u+pixel]);
+        at = 3u*((vec3u(id)>>vec3u(0,8,16))&vec3u(255));
+    }
+    at += vec3u(start);
+    return vec3f(texels[at.x],texels[at.y],texels[at.z]);
+}
 fn filtered(image: vec4f, mode: vec3f, uv: vec2f) -> vec3f {
     let q = vec2f(coordinate(uv.x,mode.x),coordinate(uv.y,mode.y))*image.yz;
-    let offset = u32(image.x);
     let size = vec2u(image.yz);
     if mode.z == 9728 {
         let ij = min(vec2u(q),size-vec2u(1));
-        return xyz(texels[offset+ij.y*size.x+ij.x]);
+        return imagePixel(image,ij.y*size.x+ij.x);
     }
     let wrap = mode.xy == vec2f(10497);
     let p = select(clamp(q-0.5,vec2f(0),image.yz-1),q-0.5,wrap);
     let base = vec2i(floor(p));
     let lo = vec2u(base+vec2i(size))%size;
     let hi = select(min(lo+vec2u(1),size-vec2u(1)),(lo+vec2u(1))%size,wrap);
-    let a = offset+lo.y*size.x;
-    let b = offset+hi.y*size.x;
+    let a = lo.y*size.x;
+    let b = hi.y*size.x;
     let t = fract(p);
-    return mix(mix(xyz(texels[a+lo.x]),xyz(texels[a+hi.x]),t.x),
-               mix(xyz(texels[b+lo.x]),xyz(texels[b+hi.x]),t.x),t.y);
+    return mix(mix(imagePixel(image,a+lo.x),imagePixel(image,a+hi.x),t.x),
+               mix(imagePixel(image,b+lo.x),imagePixel(image,b+hi.x),t.x),t.y);
 }
 fn imageIndex(slot: f32) -> u32 { return cfg.textures+4u*(u32(abs(slot))-1u); }
 fn coords(slot: f32, uv: vec4f) -> vec2f { return select(uv.xy,uv.zw,slot<0); }
@@ -130,8 +143,9 @@ fn sampleAlpha(slot: f32, uv: vec4f) -> f32 {
     if slot == 0 { return 1; }
     let i = imageIndex(slot);
     var image = maps[i];
-    if image.w <= 0 { return 1; }
-    image.x += image.y*image.z;
+    if image.w <= 0 || (paletteImages && image.w == 2) { return 1; }
+    if paletteImages && image.w == 3 { image.x += f32(256u+(u32(image.y)*u32(image.z)+2u)/3u); }
+    else { image.x += image.y*image.z; }
     return saturate(filtered(image,maps[i+1u].xyz,coords(slot,uv)).x);
 }
 fn environment(dir: vec3f) -> vec3f {

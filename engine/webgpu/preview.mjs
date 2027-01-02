@@ -178,6 +178,7 @@ export function parsePacket(data) {
 
   return {
     width, height, samples, bounces, sizes, offsets, bytes,
+    paletteImages: (word(15) & 0x80000000) !== 0,
     uploadBytes: total - HEADER_BYTES,
     outputBytes: width * height * LIMITS.outputStride,
   }
@@ -295,15 +296,16 @@ async function initGpu(mode, powerPreference, signal) {
       binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: binding < 7 ? 'read-only-storage' : 'storage' },
     }))
     const bindGroupLayout = dev.createBindGroupLayout({ entries })
-    const pipeline = await dev.createComputePipelineAsync({
-      layout: dev.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
-      compute: { module, entryPoint: 'main' },
+    const layout = dev.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] })
+    const compile = (constants) => dev.createComputePipelineAsync({
+      layout, compute: { module, entryPoint: 'main', constants },
     })
+    const pipeline = await compile({})
     const errs = await popScopes(dev)
     if (errs.length) fail(`pipeline setup failed: ${errs.map(e => e.message).join('; ')}`)
     if (lostError) throw lostError
     if (uncaptured) throw uncaptured
-    return { dev, lim, bindGroupLayout, pipeline, rawInfo, software, lostSignal, state }
+    return { dev, lim, bindGroupLayout, pipeline, compile, rawInfo, software, lostSignal, state }
   } catch (err) {
     state.closed = true
     try { dev.destroy() } catch {}
@@ -445,10 +447,16 @@ export async function openPreview(options) {
         })
       }
 
+      // Upload the caller's possibly transient bytes before the first
+      // await, including the first draw that needs the extra decoder.
+      if (pkt.paletteImages && !g.palettePipeline) {
+        g.palettePipeline = await g.compile({ paletteImages: 1 })
+        checkAlive()
+      }
       const enc = dev.createCommandEncoder()
       enc.clearBuffer(outBuf, 0, pkt.outputBytes)
       const pass = enc.beginComputePass()
-      pass.setPipeline(g.pipeline)
+      pass.setPipeline(pkt.paletteImages ? g.palettePipeline : g.pipeline)
       pass.setBindGroup(0, bindGroup)
       pass.dispatchWorkgroups(Math.ceil(pkt.width / 8), Math.ceil(pkt.height / 8), 1)
       pass.end()

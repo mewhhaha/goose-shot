@@ -212,7 +212,7 @@ def _validate_settings(view, offset, sizes, maps_offset=None):
         raise ValueError("WebGPU settings counts exceed buffer sizes")
     if graph_base > 0 and maps_offset is not None:
         _validate_graphs(view, maps_offset, maps, mat_count, (tex_end - textures) // 4, graph_base)
-    return w, h
+    return w, h, bool(p[15] & 0x80000000)
 
 
 def _parse_draw(data):
@@ -303,6 +303,7 @@ class Device:
         self.bind_group_layout = dev.create_bind_group_layout(entries=entries)
         layout = dev.create_pipeline_layout(bind_group_layouts=[self.bind_group_layout])
         self.pipeline = dev.create_compute_pipeline(layout=layout, compute={"module": shader, "entry_point": "main"})
+        self._layout, self._shader, self._palette_pipeline = layout, shader, None
         self._check_errors()
         self.info = dict(info)
 
@@ -326,6 +327,7 @@ class Device:
                     buf.destroy()
         self.buffers, self.readback = [None] * 8, None
         self.bind_group = self._bound_shape = self._frame_sizes = self.pipeline = self.bind_group_layout = None
+        self._layout = self._shader = self._palette_pipeline = None
         dev, self.device, self.queue = self.device, None, None
         if dev is not None:
             with _DESTROY_LOCK:
@@ -371,13 +373,20 @@ class Device:
         self.peak_bytes = max(self.peak_bytes, capacity)
         return capacity
 
-    def _execute(self, orig, w, h, writes):
+    def _execute(self, orig, w, h, writes, palette):
         out_bytes, gx, gy = w * h * 16, (w + 7) // 8, (h + 7) // 8
         shape = (*orig[:6], orig[6] or len(EMPTY_TEXEL), out_bytes)
         if max(shape) > min(self.max_binding_size, self.max_buffer_size) or max(gx, gy) > self.max_workgroups:
             raise ValueError("frame exceeds WebGPU device limits")
         self._frame_sizes = None  # Clear before mutating GPU buffers so failures cannot reuse partial state.
         t0 = perf_counter_ns()
+        # Compiling the larger sampling loop on every ordinary scene
+        # is expensive on software adapters. Specialize only on demand.
+        if palette and self._palette_pipeline is None:
+            self._palette_pipeline = self.device.create_compute_pipeline(
+                layout=self._layout, compute={"module": self._shader, "entry_point": "main",
+                                              "constants": {"paletteImages": 1}})
+            self._check_errors()
         capacity, upload_bytes = self._prepare(shape), 0
         for slot, dst_off, src, src_off, size in writes:
             self.queue.write_buffer(self.buffers[slot], dst_off, src, data_offset=src_off, size=size)
@@ -387,7 +396,7 @@ class Device:
         t1 = perf_counter_ns()
         enc = self.device.create_command_encoder()
         cp = enc.begin_compute_pass()
-        cp.set_pipeline(self.pipeline)
+        cp.set_pipeline(self._palette_pipeline if palette else self.pipeline)
         cp.set_bind_group(0, self.bind_group)
         cp.dispatch_workgroups(gx, gy, 1)
         cp.end()
@@ -421,12 +430,12 @@ class Device:
         if self._closed:
             raise RuntimeError("WebGPU device is closed")
         self._check_errors()
-        view, sizes, w, h = _parse_draw(data)
+        view, sizes, w, h, palette = _parse_draw(data)
         writes, offset = [], LENGTHS.size
         for slot, size in enumerate(sizes):
             writes.append((slot, 0, view, offset, size) if size else (slot, 0, EMPTY_TEXEL, 0, len(EMPTY_TEXEL)))
             offset += size
-        return self._execute(sizes, w, h, writes)
+        return self._execute(sizes, w, h, writes, palette)
 
     def update(self, data):
         if self._closed:
@@ -435,10 +444,10 @@ class Device:
         orig = self._frame_sizes
         if orig is None:
             raise RuntimeError("WebGPU update requires a prior completed draw")
-        view, ranges, w, h = _parse_update(data, orig)
+        view, ranges, w, h, palette = _parse_update(data, orig)
         writes, src_off = [], UPDATES.size
         for slot, (dst_off, length) in enumerate(ranges):
             if length:
                 writes.append((slot, dst_off, view, src_off, length))
                 src_off += length
-        return self._execute(orig, w, h, writes)
+        return self._execute(orig, w, h, writes, palette)

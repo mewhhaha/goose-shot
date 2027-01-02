@@ -4,6 +4,7 @@
 namespace gpu_preview;
 import .gpu_refit;
 import .gpu_graph;
+import .gpu_texels;
 
 fn wgpu_limits(s: const Scene&, cfg: Render, area: Window) -> const u8[:] {
     if area.width > 8192 || area.height > 8192 || area.width*area.height > 8388608 {
@@ -23,14 +24,8 @@ fn wgpu_limits(s: const Scene&, cfg: Render, area: Window) -> const u8[:] {
     }
     let graph_issue = wgpu_graph_check(s);
     if graph_issue.len > 0 { return graph_issue; }
-    var texels = 0;
-    for texture in s.textures {
-        match texture {
-            Image img => { texels += img.width*img.height*(if img.alpha { 2 } else { 1 }); },
-            Procedural _ => {},
-        }
-        if texels > 11184810 { return "WebGPU texels exceed 128 MiB"; }
-    }
+    let _,smallest = texel_sizes(s);
+    if smallest > MAX_WEB_TEXELS { return "WebGPU texels exceed 128 MiB"; }
     var vertices = 0;
     var triangles = 0;
     for item in s.instances {
@@ -54,7 +49,7 @@ fn flag(value: bool) -> f32 { if value { 1 } else { 0 } }
 
 // Every material takes nine float4s, every texture four. Optional packed
 // shader graphs and wear layers follow textures starting at panorama.z.
-fn wgpu_maps(s: const Scene&, maps: float4[>..]&, texels: float3[>..]&) {
+fn wgpu_maps(s: const Scene&, maps: float4[>..]&, texels: float3[>..]&) -> bool {
     for &m in s.materials {
         let uv = m.uv_sets;
         maps.push(lane(m.albedo,m.roughness));
@@ -69,15 +64,28 @@ fn wgpu_maps(s: const Scene&, maps: float4[>..]&, texels: float3[>..]&) {
         maps.push(float4 { m.normal_scale,m.occlusion_strength,m.specular,map_slot(m.specular_texture,uv.specular) });
         maps.push(lane(m.specular_color,map_slot(m.specular_color_texture,uv.specular_color)));
     }
+    let raw,_ = texel_sizes(s);
+    var left = raw;
     for texture,i in s.textures {
         match texture {
             Image img => {
-                maps.push(float4 { texels.len,img.width,img.height,flag(img.alpha) });
+                let offset = texels.len;
+                let n = img.width*img.height;
+                let planes = if img.alpha { 2 } else { 1 };
+                let input = image_pixels(s,i)[img.first..img.first+n*planes];
+                // Stop packing as soon as the remaining raw planes fit.
+                let pack = offset+left > MAX_WEB_TEXELS && palette_size(n) < n;
+                if offset+min(palette_size(n),n)*planes > MAX_WEB_TEXELS { return false; }
+                let indexed = pack && palette_image(input,n,texels);
+                if !indexed {
+                    if offset+input.len > MAX_WEB_TEXELS { return false; }
+                    texels.append(input);
+                }
+                left -= input.len;
+                maps.push(float4 { offset,img.width,img.height,flag(img.alpha)+2*flag(indexed) });
                 maps.push(float4 { img.sampler.wrap_s,img.sampler.wrap_t,img.sampler.mag,0 });
                 maps.push(float4_0);
                 maps.push(float4_0);
-                let n = img.width*img.height*(if img.alpha { 2 } else { 1 });
-                texels.append(image_pixels(s,i)[img.first..img.first+n]);
             },
             Procedural proc => {
                 let t = proc.pattern;
@@ -89,6 +97,7 @@ fn wgpu_maps(s: const Scene&, maps: float4[>..]&, texels: float3[>..]&) {
             },
         }
     }
+    true
 }
 
 // Append four vectors per material only when needed. The first three
@@ -196,10 +205,13 @@ fn wgpu_draw(state: WebCache&, tree: Tree&, s: const Scene&, var cfg: Render, fr
     }
     var maps: float4[>..] = [];
     var texels: float3[>..] = [];
-    wgpu_maps(s,maps,texels);
+    if !wgpu_maps(s,maps,texels) { return fallback(frame,"WebGPU texels exceed 128 MiB"); }
     let finish_base = wgpu_finish(s,maps);
     let graph_base = wgpu_graph_pack(s,maps);
-    var lighting: u32 = 0;
+    // The high bit of the last settings word selects the texture
+    // decoder on both full draws and partial updates.
+    let raw,_ = texel_sizes(s);
+    var lighting: u32 = if raw > MAX_WEB_TEXELS { 0x80000000 } else { 0 };
     for &light in s.lights {
         if emitter(light).area > 0 {
             lighting |= 1;
