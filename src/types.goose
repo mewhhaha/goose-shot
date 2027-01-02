@@ -194,12 +194,18 @@ inline fn has_fixed_maps(m: const Material&) -> bool {
 struct LookName { offset: i64 = 0, size: i64 = 0 }
 struct VariantMap { variant: i32, material: i32, next: i32 = -1 }
 
+// One mesh can have different authored UV frames in different materials.
+// A generated stream may be reused only for the same chart and geometry.
+struct TangentStream { mesh: i64, first: i64, generated_uv: i64 = -1, geometry: u64 = 0 }
+
 struct Instance {
     mesh: i32,
     material: i32,
     transform: Transform = Transform {},
     mapping: i32 = -1,
     original: i32 = -1, // default material during a variant preview
+    tangent: i32 = -1, // optional index into Scene.tangent_streams
+    frame_mesh: i32 = -1, // imported local mesh, including before a shear
 }
 
 struct Camera {
@@ -266,6 +272,9 @@ struct SceneNode {
     physics_root: bool = false, // derived from extras when validating an export
     camera: i64 = -1,
     light: i64 = -1,
+    source_tangent: i32 = -1,
+    // Number of synthetic identity children for an imported glTF mesh.
+    primitive_count: i32 = 0,
 }
 
 root struct Scene {
@@ -280,6 +289,8 @@ root struct Scene {
     uvs: float2[>..] = [],
     uvs1: float2[>..] = [],
     colors: float4[>..] = [], // linear RGBA, absent means opaque white
+    tangent_streams: TangentStream[>..] = [],
+    tangents: float4[>..] = [],
     faces: int3[>..] = [], // global indices, even for the second mesh
     meshes: MeshRange[>..] = [],
     materials: Material[>..] = [],
@@ -436,6 +447,8 @@ fn clear_scene(s: Scene&) {
     s.uvs.clear();
     s.uvs1.clear();
     s.colors.clear();
+    s.tangents.clear();
+    s.tangent_streams.clear();
     s.faces.clear();
     s.meshes.clear();
     s.materials.clear();

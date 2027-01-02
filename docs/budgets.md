@@ -86,8 +86,8 @@ For each metric, compare the corresponding integer in `totals`.
 | --- | --- |
 | `unique_vertices`, `unique_triangles` | Each stored mesh once, including any unused geometry in the exported buffer. No welding across mesh IDs. |
 | `instance_vertices`, `instance_triangles` | Sum over placements using the mesh referenced by each exported node. |
-| `instances` | Mesh placements, excluding empty transform nodes. |
-| `primitives` | Distinct mesh and material pairs emitted by this writer. Actual draw calls depend on engine batching, culling and passes. |
+| `instances` | Source primitive placements. One exported node can carry several primitives. |
+| `primitives` | Primitive records across the emitted glTF meshes. Identical groups share a mesh. A shared primitive in two otherwise different groups counts twice. Actual draw calls depend on engine batching, culling and passes. |
 | `materials` | Material entries written to glTF. |
 | `geometry_bytes` | Raw position, normal, UV, vertex color, tangent and index streams before padding. |
 | `images` | Distinct exported image payloads. A source used for both sRGB and linear roles needs one PNG per transfer curve. Materials within a role share the payload. |

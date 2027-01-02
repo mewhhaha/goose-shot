@@ -108,7 +108,7 @@ fn unmarked(s: const Scene&, m: const Material&, w: const World&, store: const S
             id: i32, pt: const SamplePoint&, wo: float3, filter: bool) -> Surface {
     let uv = if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv };
     if !filter || !supported(m) || store.mip_levels.len == 0 {
-        return Surface { texture::unmarked(s,m,pt,wo),mapped_normal(s,m,w,id,uv,pt.p,pt.n,wo) };
+        return Surface { texture::unmarked(s,m,pt,wo),mapped_normal(s,m,w,id,uv,pt.p,pt.n,wo,pt.tangent) };
     }
     let fp = footprint(store,w,id,pt.p,wo);
     let base = sample(store,s,m,w,id,pt,fp,m.metallic_roughness_texture,m.uv_sets.metallic_roughness);
@@ -135,7 +135,7 @@ fn unmarked(s: const Scene&, m: const Material&, w: const World&, store: const S
     let normal = sample(store,s,m,w,id,pt,fp,m.normal_texture,m.uv_sets.normal,true);
     var n = pt.n;
     if normal.active && m.normal_scale != 0 {
-        let mapped,valid = texture::apply_normal(m,w,id,pt.n,wo,normal.mean);
+        let mapped,valid = texture::apply_normal(m,w,id,pt.n,wo,normal.mean,pt.tangent);
         n = mapped;
         let spread = max(0.0,1.0-length_sq(normal.mean)-0.000002);
         if valid && spread > 0 {
@@ -145,6 +145,6 @@ fn unmarked(s: const Scene&, m: const Material&, w: const World&, store: const S
             sample0.roughness = broaden(sample0.roughness,variance);
             if sample0.clearcoat > 0 { sample0.coat_roughness = broaden(sample0.coat_roughness,variance); }
         }
-    } else { n = mapped_normal(s,m,w,id,uv,pt.p,pt.n,wo); }
+    } else { n = mapped_normal(s,m,w,id,uv,pt.p,pt.n,wo,pt.tangent); }
     Surface { sample0,n,v(base.lod,coat.lod,normal.lod) }
 }

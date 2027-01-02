@@ -99,7 +99,9 @@ review. To see how close they come to a real animal, put them
 
 ## Use it from Goose
 
-`stance::bind` turns a loaded scene into a skinned one. `stance::plan`
+`stance::bind` turns a loaded scene into a skinned one. Each visible
+instance contributes its own rest mesh. Its authored tangents follow the
+placement and the optional turn, including mirrored placements. `stance::plan`
 picks steps the body can take, and you can change them before you pose
 it. This makes the tabby creep, with shorter and slower steps. For its
 full range of moves use [`feline`](feline.md) instead.

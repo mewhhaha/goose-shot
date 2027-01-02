@@ -246,7 +246,12 @@ fn surface(w: const World&, id: i32, p: float3, dir: float3, u: f32, t: f32) -> 
         let start = w.colors[f.idx.x];
         tint = start+(w.colors[f.idx.y]-start)*u+(w.colors[f.idx.z]-start)*t;
     }
-    SamplePoint { p, n, uv, g, front, uv1, tint, flipped, f.object }
+    var tangent = float4_0;
+    if f.idx.x < w.tangents.len {
+        let base = w.tangents[f.idx.x];
+        tangent = base + (w.tangents[f.idx.y]-base)*u + (w.tangents[f.idx.z]-base)*t;
+    }
+    SamplePoint { p, n, uv, g, front, uv1, tint, flipped, f.object, tangent }
 }
 
 struct Emitter {
@@ -454,7 +459,7 @@ fn mapped_point(s: const Scene&, w: const World&, grid: const ShadowGrid&, lut: 
         grain = data.pigment.direction;
         data.normal
     } else if m.normal_texture < 0 { pt.n }
-      else { mapped_normal(s,m,w,id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,wo) };
+      else { mapped_normal(s,m,w,id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,wo,pt.tangent) };
     let nl = dot(n,wi);
     if nl <= 0.0 || (!grid.unoccluded[id] && blocked(grid,pt.p,id)) {
         if filtered { return glow; }
@@ -470,7 +475,7 @@ fn mapped_point(s: const Scene&, w: const World&, grid: const ShadowGrid&, lut: 
         grain = swatch.direction;
     }
     if look.anisotropy > 0 {
-        brush_frame(look,m,w,id,n,grain);
+        brush_frame(look,m,w,id,n,grain,pt.tangent);
     }
     let view = view_terms(look,lut,wo,clamp(dot(n,wo),0.00001,1.0));
     let term = evaluate_view(look,view,nl,dot(wo,h),cosine(dot(n,h)),h);
@@ -528,7 +533,7 @@ fn diffusion::gather(s: const Scene&, w: const World&, tree: const Tree&, grid: 
                 donor.n = gloss::surface(s,m,w,shaders,hit.id,donor,view.wo,false).normal;
             } else if m.normal_texture >= 0 {
                 let uv = if m.uv_sets.normal == 1 { donor.uv1 } else { donor.uv };
-                donor.n = mapped_normal(s,m,w,hit.id,uv,p,donor.n,view.wo);
+                donor.n = mapped_normal(s,m,w,hit.id,uv,p,donor.n,view.wo,donor.tangent);
             }
             let light = incident(tree,grid,shaders,f,view,donor,hit.id,weights,paired,key,sample,spp);
             delta += (light-source)*axis;
@@ -588,7 +593,7 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
           else { texture::factors(m) };
         let color = swatch.albedo;
         if mapped || filtered { map_finish(look,swatch); }
-        if !filtered && m.normal_texture >= 0 { pt.n = mapped_normal(s,m,w,id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,wo); }
+        if !filtered && m.normal_texture >= 0 { pt.n = mapped_normal(s,m,w,id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },pt.p,pt.n,wo,pt.tangent); }
         // A smooth normal can lean away from the eye on a face that is in
         // view, at a coarse silhouette or where skin stretches. Lean it
         // back until it is just visible, or the face turns black.
@@ -597,7 +602,7 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
             let facing = dot(pt.g,wo);
             if facing > 0.0 { pt.n = unit(pt.n+pt.g*((0.01-away)/max(facing,0.01))); }
         }
-        if look.anisotropy > 0 { brush_frame(look,m,w,id,pt.n,swatch.direction); }
+        if look.anisotropy > 0 { brush_frame(look,m,w,id,pt.n,swatch.direction,pt.tangent); }
         let more = bounce+1 < cfg.bounces;
         let nv = dot(pt.n,wo);
         let view = view_terms(look,lut,wo,clamp(nv,0.00001,1.0));
@@ -865,7 +870,7 @@ fn shade_strip(s: const Scene&, w: const World&, tree: const Tree&, grid: const 
                 Normal => {
                     let uv = if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv };
                     let n = if cfg.filter_gloss || s.decals.len > 0 { gloss::surface(s,m,w,shaders,id,pt,unit(-dir),cfg.filter_gloss).normal }
-                            else { mapped_normal(s,m,w,id,uv,pt.p,pt.n,-dir) };
+                            else { mapped_normal(s,m,w,id,uv,pt.p,pt.n,-dir,pt.tangent) };
                     rgb_out = (n+float3_1)*0.5;
                 },
                 Geometric => { rgb_out = (pt.g + float3_1)*0.5; },

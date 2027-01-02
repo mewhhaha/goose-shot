@@ -29,10 +29,10 @@ fn attribute_count(accessors: json::Node?[:], id: i64) -> i64 {
     integer(json::member(accessors[id],"count"))
 }
 
-// The renderer reconstructs tangents from the posed surface. Validate any
-// supplied tangent deltas, but do not add them to that reconstructed basis.
+// Tangent targets displace XYZ only. Keep the base handedness and wait
+// until all deltas have contributed before projecting onto the normal plane.
 fn apply_target(s: Scene&, range: MeshRange, attrs: json::Node?, target: json::Node?,
-                coord: i64, weight: f32, views: const View[:], accessors: json::Node?[:]) -> const u8[:] {
+                coord: i64, weight: f32, views: const View[:], accessors: json::Node?[:], first_tangent: i64 = -1) -> const u8[:] {
     guard target else { return "missing glTF morph target"; }
     if !object(target) { return "invalid glTF morph target"; }
     // Reject mismatched counts before expanding even a sparse accessor.
@@ -59,6 +59,9 @@ fn apply_target(s: Scene&, range: MeshRange, attrs: json::Node?, target: json::N
             let j = range.first_vertex+i;
             if position { s.positions[j] += d*weight; }
             if normal { s.normals[j] += d*weight; }
+            if !position && !normal && first_tangent >= 0 {
+                s.tangents[first_tangent+i] += float4 { d.x,d.y,d.z,0 }*weight;
+            }
         }
     }
     if range.has_uv1 {
@@ -85,12 +88,12 @@ fn apply_target(s: Scene&, range: MeshRange, attrs: json::Node?, target: json::N
 }
 
 fn apply_targets(s: Scene&, range: MeshRange, item: json::Node&, coord: i64,
-                 weights: const f32[:], views: const View[:], accessors: json::Node?[:]) -> const u8[:] {
+                 weights: const f32[:], views: const View[:], accessors: json::Node?[:], first_tangent: i64 = -1) -> const u8[:] {
     let attrs = json::member(item,"attributes");
     var target = array_first(json::member(item,"targets"));
     for weight in weights {
         guard target else { return "missing glTF morph target"; }
-        let err = apply_target(s, range, attrs, target, coord, weight, views, accessors);
+        let err = apply_target(s, range, attrs, target, coord, weight, views, accessors,first_tangent);
         if err.len != 0 { return err; }
         target .= target.next;
     }
@@ -101,6 +104,12 @@ fn apply_targets(s: Scene&, range: MeshRange, item: json::Node&, coord: i64,
             return "non-finite glTF morphed vertex";
         }
         if supplied { s.normals[i] = unit_normal(s.normals[i]); }
+        if first_tangent >= 0 {
+            let k = first_tangent+i-range.first_vertex;
+            let t = s.tangents[k];
+            if !finite(length_sq(xyz(t))) { return "non-finite glTF morphed tangent"; }
+            s.tangents[k] = orthogonal_tangent(xyz(t),s.normals[i],t.w);
+        }
     }
     return "";
 }
