@@ -57,6 +57,58 @@ fn inspect(path: const u8[:], nodes: i64, meshes: i64) {
     }
 }
 
+fn element(array: json::Node?, index: i64) -> json::Node? {
+    var entry = asset::array_first(array);
+    for i in index { if entry { entry .= entry.next; } }
+    entry
+}
+
+fn wind_bindings() {
+    var s = Scene {};
+    assert(load_scene(s,"build/group.gltf") == "");
+    // Wind requires positive uniform scales. Keep the three groups,
+    // including the socket, and bind the single-mesh sibling too.
+    s.nodes[4].local.scale = float3_1;
+    assert(evaluate_nodes(s) == "");
+    var bundle = wind::Bundle {};
+    for mesh,i in s.meshes {
+        var binding = wind::Binding {};
+        for j in mesh.vertex_count {
+            wind::append_vertex(binding,s.positions[mesh.first_vertex+j],
+                                wind::Vertex { root: wind::weight(float3_0,0.5) });
+        }
+        assert(wind::register(bundle,s,i as i32,binding) == "");
+    }
+    assert(wind::save(bundle,s,wind::Field {},"build/group-wind") == "");
+    inspect("build/group-wind.glb",11,3);
+    var glb: u8[>..] = [];
+    var meta: u8[>..] = [];
+    assert(read_file("build/group-wind.glb",glb) && read_file("build/group-wind.wind.json",meta));
+    let text,_,ok = asset::glb_chunks(glb);
+    assert(ok);
+    var a: json::Node[>..] = [];
+    var b: json::Node[>..] = [];
+    var sa: u8[>..] = [];
+    var sb: u8[>..] = [];
+    let doc .= asset::gltf_json(text,a,sa);
+    let sidecar .= asset::gltf_json(meta,b,sb);
+    let rows = json::member(sidecar,"instances");
+    assert(asset::array_len(rows) == s.instances.len);
+    for item,i in s.instances {
+        let row = element(rows,i);
+        let index = asset::integer(json::member(row,"node"));
+        assert(index >= 0 && index < s.nodes.len && s.nodes[index].instance_id == i);
+        let node = element(json::member(doc,"nodes"),index);
+        let mesh_id = asset::integer(json::member(node,"mesh"));
+        assert(mesh_id >= 0);
+        let mesh = element(json::member(doc,"meshes"),mesh_id);
+        let parts = json::member(mesh,"primitives");
+        assert(asset::array_len(parts) == 1);
+        assert(asset::integer(json::member(element(parts,0),"material")) == item.material);
+        assert(asset::integer(json::member(row,"binding")) == item.mesh);
+    }
+}
+
 fn main() {
     for named in [false,true] {
         source(named);
@@ -105,5 +157,6 @@ fn main() {
         let tip = find_node(reload,"Tip");
         assert(tip >= 0 && reload.nodes[reload.nodes[tip].parent].instance_id >= 0);
     }
+    wind_bindings();
     print("glTF grouped primitive export and node binding tests passed");
 }
