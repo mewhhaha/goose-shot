@@ -8,6 +8,52 @@ function weightScale(weights) {
   throw Error('Expected floating or unsigned normalized weights')
 }
 
+// Combining weights on a clamped endpoint can leave two positive
+// entries for one joint. glTF forbids this, even though the two entries
+// apply the same matrix. Keep the first positive slot, retain the input
+// precision, and do not disturb other attributes sharing either buffer.
+export function combineInfluences({joints,weights}, jointCount) {
+  const scale=weightScale(weights)
+  if (!(joints instanceof Uint8Array || joints instanceof Uint16Array) ||
+      Array.isArray(weights) || !joints.length || joints.length%4 ||
+      weights.length!==joints.length || !Number.isInteger(jointCount) ||
+      jointCount<1 || jointCount>65536) throw Error('Invalid four-influence skin')
+  const Id=joints instanceof Uint8Array ? Uint8Array : Uint16Array
+  const Value=scale===255 ? Uint8Array : scale===65535 ? Uint16Array :
+    weights instanceof Float32Array ? Float32Array : Float64Array
+  const ids=new Id(joints), values=new Value(weights)
+  let merged=0, cleared=0
+  for (let first=0;first<ids.length;first+=4) {
+    let sum=0
+    for (let i=first;i<first+4;i++) {
+      const w=weights[i]
+      if (!(w>=0 && w<=scale) || (w && joints[i]>=jointCount)) throw Error('Invalid skin influence')
+      if (!w && ids[i]) {
+        ids[i]=0
+        cleared++
+      }
+      sum+=w
+    }
+    if (Math.abs(sum/scale-1)>1e-6) throw Error('Skin weights must sum to one')
+    let stored=0
+    for (let i=first;i<first+4;i++) {
+      if (!values[i]) continue
+      let total=values[i]
+      for (let j=i+1;j<first+4;j++) if (ids[j]===ids[i] && values[j]) {
+        total+=values[j]
+        values[j]=ids[j]=0
+        merged++
+      }
+      // Two rounded fractions can sum to just above one. Bound that
+      // roundoff only after checking the original total for this row.
+      values[i]=Math.min(total,scale)
+      stored+=values[i]
+    }
+    if (Math.abs(stored/scale-1)>1e-6) throw Error('Combined skin weights must sum to one')
+  }
+  return {joints:ids, weights:values, merged, cleared}
+}
+
 export function blendTransform(out, palette, joints, weights, vertex) {
   const first = vertex * 4
   if (out.length !== 12 || !(out instanceof Float64Array || out instanceof Float32Array || Array.isArray(out)) ||
