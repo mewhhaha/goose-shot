@@ -4,6 +4,7 @@ Choose a file format by its extension. Each function returns an empty byte
 slice on success or an error message on failure. Loads replace the destination
 only after successful parsing. Saves use atomic file replacement.
 
+For browser or Node tooling, see the [portable GLB writer](portable-glb.md).
 Use [material variants](variants.md) for named finishes on shared meshes.
 For project-specific formats, [register a Goose reader](readers.md).
 Use [asset budgets](budgets.md) to check geometry, materials and texture
@@ -89,7 +90,11 @@ inside the model directory. Absolute paths, parent traversal and network URLs
 are rejected.
 
 - Import indexed or non-indexed triangles, strips and fans. Accessors may be
-  interleaved or sparse. Positions and normals use float32, UVs can also use
+  interleaved or sparse. An accessor without a buffer view starts at zero.
+  With no sparse overrides it reuses a single zero row, subject to the same
+  512 MiB expanded size limit. Omit `byteOffset` as well. See the [paired
+  fixture](../tests/asset_zero.goose) and its [normal pass](implicit-zero.png).
+  Positions and normals use float32, UVs can also use
   normalized unsigned bytes or shorts. Index widths of 8, 16 and 32 bits work.
 - Scene imports keep float32 `TANGENT` vectors and bitangent signs when
   `NORMAL` is present. Different primitives may share geometry while using
