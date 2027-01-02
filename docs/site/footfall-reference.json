@@ -281,8 +281,8 @@
         "key": 0,
         "field": "span",
         "source_h": 0.2477,
-        "skin_h": 0.2824,
-        "delta_h": 0.0347
+        "skin_h": 0.278,
+        "delta_h": 0.0303
       },
       {
         "source_frame": 115,
@@ -313,8 +313,8 @@
         "key": 9,
         "field": "span",
         "source_h": 2.578,
-        "skin_h": 2.2749,
-        "delta_h": -0.3031
+        "skin_h": 2.2671,
+        "delta_h": -0.3109
       },
       {
         "source_frame": 148,

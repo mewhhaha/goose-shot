@@ -36,14 +36,14 @@ position error at one end of a short paw can turn it quite far.
 
 | Measure | Observations | Earlier cat | Milla fit |
 |---|---:|---:|---:|
-| Mean distance to a mark | 189 | 30.96 px | 7.84 px |
-| Left wrist to toe | 25 | 18.30° | 15.01° |
-| Right wrist to toe | 26 | 34.60° | 12.87° |
-| Left hock to toe | 18 | 20.42° | 4.89° |
-| Right hock to toe | 23 | 15.23° | 5.29° |
+| Mean distance to a mark | 189 | 30.96 px | 7.85 px |
+| Left wrist to toe | 25 | 18.30° | 16.18° |
+| Right wrist to toe | 26 | 34.60° | 13.81° |
+| Left hock to toe | 18 | 20.42° | 5.55° |
+| Right hock to toe | 23 | 15.23° | 4.90° |
 
 The earlier cat is the left-lead clip at `cdcf636`. Both clips use the
-same projection and clock. The largest remaining position error is 30.0 px
+same projection and clock. The largest remaining position error is 28.7 px
 at the right hind toe on image 103 as that paw comes forward. The directions
 are less certain at the wrists than at the hocks. See
 [the checks on the GLB](../tests/milla.py) for the per-limb breakdown.
@@ -135,19 +135,19 @@ differences for selected groups.
 
 | Group | What it compares | Picks | Mean | Largest |
 |---|---|---:|---:|---:|
-| `fore_fold_deg` | Wrist-to-toe direction as the paw folds back | 5 | 47.9° | 79.2° |
-| `fore_reach_deg` | Wrist-to-toe direction at reach | 10 | 13.3° | 18.9° |
+| `fore_fold_deg` | Wrist-to-toe direction as the paw folds back | 5 | 46.1° | 77.5° |
+| `fore_reach_deg` | Wrist-to-toe direction at reach | 10 | 14.7° | 20.3° |
 | `fore_shaft_deg` | Forearm pitch at landing and under load | 6 | 12.4° | 18.9° |
-| `fore_support_deg` | Wrist-to-toe direction under load | 6 | 3.6° | 9.0° |
+| `fore_support_deg` | Wrist-to-toe direction under load | 6 | 3.5° | 7.8° |
 | `hind_height_h` | Hock height at landing | 6 | 0.068 H | 0.094 H |
-| `hind_land_deg` | Hock-to-toe direction at landing | 6 | 16.1° | 19.3° |
+| `hind_land_deg` | Hock-to-toe direction at landing | 6 | 17.7° | 20.8° |
 | `hind_shaft_deg` | Shank pitch at landing | 6 | 27.7° | 30.4° |
-| `hind_swing_deg` | Hock-to-toe direction in the swing | 11 | 28.2° | 46.1° |
+| `hind_swing_deg` | Hock-to-toe direction in the swing | 11 | 29.0° | 47.2° |
 
 The front outline differs by 0.18 H under load, 0.24 H in the fold and
 0.42 H at reach. The largest differences in leg direction occur as the
 wrist folds and the hind paw swings. The forepaw under load is closer.
-Pad pitch differs by 16.5° over three fore picks and 12° over six hind
+Pad pitch differs by 14.6° over three fore picks and 8.7° over six hind
 picks. Grass and the near leg hide the far hind paw for much of the stride.
 
 ## Check the hind leg against another cat

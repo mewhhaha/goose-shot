@@ -15,7 +15,9 @@ const cat_face_scale: f32 = 1.182;
 
 // One soft, rounded paw. The creases and pad markings are in the coat.
 fn cat_paw(q: float3, fore: bool) -> f32 {
-    let p = if fore { q } else { q/v(0.93,1,1.05) };
+    var p = if fore { q } else { q/v(0.93,1,1.05) };
+    // Round the top over the toes without changing the base of support.
+    p.y /= 1+0.30*fade(p.z,-0.040,0.160);
     let heel = oval(p-v(0,0.055,0.006),v(0.062,0.052,0.057));
     let ball = oval(p-v(0,0.034,0.074),v(0.091,0.057,0.102));
     add(heel,ball,0.032)
