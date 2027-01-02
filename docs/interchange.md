@@ -376,6 +376,17 @@ keeps the previous deltas. Pass targets as the final argument to
 [combined test](../tests/morph_export.goose) for a moving joint and
 a shape with both position and normal deltas.
 
+![A corner moves at 0, 0.5 and 1 second beside a fixed second instance](morph-lanes.png)
+
+The [fixed camera](../bench/morph-lanes.goose) shows the last of 256
+weights moving the left corner. The second instance overrides weight
+129 and stays put. After `./goose-shot test`, reproduce the three frames with
+
+```sh
+./goose-shot bench/morph-lanes.goose --input build/long-morph.glb --clip 0 \
+  --at f0,f12,f24 --size 300x160 --columns 3 --atlas build/morph-lanes.png --spp 8
+```
+
 ### Independent keyframe tracks
 
 `save_tracks` writes exactly the keys and interpolation you supply. Each

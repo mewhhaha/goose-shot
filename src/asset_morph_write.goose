@@ -1,4 +1,5 @@
 import .asset_curves;
+import .asset_morph;
 import .mesh_parts;
 import .rig;
 

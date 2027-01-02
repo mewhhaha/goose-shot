@@ -3,6 +3,10 @@
 namespace asset;
 import .asset_buffers;
 
+// One target per sample for short baked surface animations. This bounds
+// the weight vector independently of the geometry and delta budgets.
+let MAX_MORPH_TARGETS: i64 = 256;
+
 type MorphWeights = f32[..MAX_MORPH_TARGETS];
 struct Span { start: i64, end: i64, targets: i64, defaults: i64 }
 
