@@ -409,7 +409,8 @@ fn prepare_masks(tree: Tree&, w: const World&, s: const Scene&) {
                               texture::transform_uv(m,ub-ua),texture::transform_uv(m,uc-ua),
                               m.alpha,m.alpha_cutoff };
         face.blend = m.alpha_blend;
-        face.cull = m.alpha_blend && !m.double_sided;
+        // Even a single-sided volume needs its exit boundary.
+        face.cull = m.alpha_blend && !m.double_sided && m.thickness <= 0;
         face.normal = f.normal;
         if m.alpha_blend {
             // The rasterizer assigns each edge to one face. Keep its sample
