@@ -215,13 +215,13 @@ values. The source measurements are approximate.
 
 | Actor | Measurement | Source image | Key | Observed | Exported | Difference |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Dog | Paw drop | 161 | 5 | 0.320 | 0.311 | −0.009 |
-| Dog | Paw drop | 168 | 7 | 0.209 | 0.201 | −0.009 |
-| Dog | Span | 168 | 7 | 2.960 | 2.925 | −0.035 |
+| Dog | Paw drop | 161 | 5 | 0.320 | 0.317 | −0.003 |
+| Dog | Paw drop | 168 | 7 | 0.209 | 0.203 | −0.006 |
+| Dog | Span | 168 | 7 | 2.960 | 2.923 | −0.037 |
 | Dog | Arch | 176 | 9 | −0.018 | 0.004 | +0.022 |
 | Dog | Arch | 209 | 16 | 0.080 | 0.111 | +0.031 |
-| Dog | Crossover | 209 | 16 | 1.120 | 1.166 | +0.046 |
-| Dog | Crossover | 214 | 17 | 0.820 | 0.891 | +0.071 |
+| Dog | Crossover | 209 | 16 | 1.120 | 1.173 | +0.053 |
+| Dog | Crossover | 214 | 17 | 0.820 | 0.900 | +0.080 |
 | Dog | Tail lift | 209 | 16 | 0.333 | 0.336 | +0.003 |
 | Dog | Tail lift | 245 | 6 | −0.552 | −0.439 | +0.114 |
 | Cat | Span | 115 | 0 | 0.248 | 0.282 | +0.035 |
@@ -244,13 +244,13 @@ On image 168 they are near (898, 1305) and (993, 1369).
 Divide the two drops of 98 and 64 pixels by the [306 pixel shoulder
 height](greyhound.md). Both landmarks are estimates through motion blur.
 
-At image 209 the exported dog crosses its hind toes 1.166 H
+At image 209 the exported dog crosses its hind toes 1.173 H
 past the front toes. Compare the turning greyhound's 1.12 H with
 roughly 0.78 H in the sixth side exposure of
 [Muybridge's Maggie](https://commons.wikimedia.org/wiki/File:Dog_Maggie_galloping_(rbm-QP301M8-1887-710).jpg).
 Allow roughly 10–15% variation in projected greyhound lengths from the
 turn, camera angle and changing shoulder height. The measured difference
-at image 209 is about 4%. The white tip rises above the tail root in
+at image 209 is about 5%. The white tip rises above the tail root in
 the gather and falls below it on the next push. The [16 tail readings](greyhound.md)
 give a mean absolute difference of 0.0582 H.
 

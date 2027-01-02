@@ -62,7 +62,8 @@ The diagnostic joint is a glTF node index.
 - `model.nodes` and `model.joints` are ordered parent first. The hierarchy
   includes intervening transforms and all ancestors, including helpers
   outside the skin palette. Each node records its source index, local rest
-  transform, cumulative scale and palette slot, or −1 for a helper.
+  transform, scale folded into the rigid skeleton and palette slot, or
+  −1 for a helper. The folded scale is always 1 in affine mode.
 - `character::names(model)` returns joint labels in this order. A missing
   name becomes `node_N` using the source node index. `character::find`
   accepts a unique leaf or [escaped absolute path](retarget.md). It returns
@@ -103,6 +104,62 @@ For [dialogue](dialogue.md), get the part's control names from
 weight slice starts at `model.parts[part].defaults` and contains
 `model.parts[part].shapes.count` elements.
 
+## Edit a rig with stretch
+
+When a sleeve stretches along the forearm, or a muzzle flash shrinks
+to zero, load the character with `character::load_affine`. It accepts
+the same skin and mesh node arguments as `load`. It keeps each joint's
+translation, rotation and scale separate. A turn under a stretched
+parent can skew the child's axes. Multiply the full joint matrices to
+keep that shape and the position of anything in the hand.
+
+Here a child joint stretches a panel sideways. With your own animated file,
+use its path and begin at the declaration of `live`.
+
+```goose
+import shot from "../src";
+
+fn main() {
+    var arm = rig::Skeleton {};
+    let shoulder = rig::joint(arm,-1,float3_0);
+    let joint = rig::joint(arm,shoulder,float3_0);
+    var plate = Mesh {};
+    panel(plate);
+    let binding = [rig::pair(shoulder,joint,1);4];
+    let path = "build/stretch.glb";
+    var keys = [rig::Pose {};4];
+    keys[3].translation = v(0,0.2,0);
+    let times: f32[2] = [0,1];
+    let saved = save_rig(path,plate,Material {},arm,binding,["Shoulder","Wrist"],times,keys);
+    assert(saved.len == 0);
+
+    var live = Mesh {};
+    var model = character::Model {};
+    assert(character::load_affine(model,path).message.len == 0);
+    var actor = rig::Skeleton {};
+    character::instantiate(actor,model);
+    var scales = character::rest_scales(model);
+    var weights: f32[>..] = [];
+    weights.append(model.defaults);
+    assert(character::sample(actor,model,0,0,weights[..],scales[..]).message.len == 0);
+    let wrist = character::find(model,"Wrist");
+    scales[wrist] = v(2,1,1);
+    assert(character::deform(live,model,actor,0,weights[..],scales[..]).message.len == 0);
+    assert(live.positions[0].x == plate.positions[0].x*2);
+}
+```
+
+Keep one scale vector per joint on each actor. A seek restores unkeyed
+scales from the model. After sampling, edit `scales[id]` or the joint's
+local `delta` in file units. The array is required even if every scale is
+currently 1. For a character without clips, use the rest scales directly.
+
+For scaled attachments, declare `var world: float4x4[>..] = [];` and call
+`character::world_matrices(world,model,actor,scales[..])`. Check the
+diagnostic before using `xyz(world[id][3])` as the joint position.
+This includes the scale of every parent. The skeleton's rigid `world`
+poses, `rig::place` and rigid IK omit that stretch.
+
 ## Skinning choices and limits
 
 `character::deform` applies position, normal and UV morph changes before
@@ -118,8 +175,10 @@ a diagnostic naming the incompatible source mesh, joint and vertex. The
 previous weights stay intact. Dual-quaternion and glTF matrix blends can
 give different results at a twisting joint.
 
-The editable hierarchy supports rigid joints and static positive uniform
-scale. Scales are folded into local distances for posing. Place props in
-the resulting scene units. Animated scale, nonuniform or negative scale
-and sheared joints return diagnostics. The single-pose importer remains
-available for more general affine skinning.
+The default `load` path supports rigid joints and static positive uniform
+scale. It folds scales into local distances for posing. Place props in
+the resulting scene units. The affine path supports signed, nonuniform,
+zero and animated scale with matrix skinning. It cannot convert to
+`character::native`. Both paths require each authored local matrix to
+decompose into translation, rotation and scale. A local matrix with shear
+or a singular matrix needs the [scene importer](interchange.md#skinned-meshes).

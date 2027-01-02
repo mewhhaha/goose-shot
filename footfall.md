@@ -251,6 +251,8 @@ head attachments.
   to move under the barrel. Its weight profile changes the width of
   that transition and keeps the hoof wall close to the foot joint.
 
+### Shape the paws
+
 Make each dog or cat paw one tapered shape. Keep the heel up behind
 a broad, flat sole. Paint the toe divisions, nails and underside pads
 in the coat texture. A groove in the mesh can open a gap in the sole
@@ -261,6 +263,22 @@ front foot joint about 4% of shoulder height above the ground.
 The shapes follow photographs of [a standing cat](https://www.flickr.com/photos/60858939@N00/540004427),
 [a cat's toes](https://www.flickr.com/photos/37581407@N05/5005538040) and
 [a dog's forefeet](https://www.flickr.com/photos/37601098@N03/14003430702).
+
+Look at each front leg from the inside. On a
+[dog](https://www.petmd.com/dog/care/5-things-you-need-know-about-dog-dewclaws)
+or a [cat](https://www.petmd.com/cat/general-health/fun-facts-about-cats)
+the dewclaw belongs to a small fifth digit partway up the leg. The
+[carpal pad](https://cat-world.com/what-is-the-carpal-pad/) sits higher
+on the back of the wrist. Give both a little volume on the same skin.
+Mirror the inner digit across the body so it faces the other leg.
+Keep the main pad in contact with the ground under load.
+
+![The inner digit, wrist pad, main pad and toes of both front paws](gallery/footfall-paws.png)
+
+For a [greyhound](https://www.greyhoundclubofamericainc.org/wp-content/uploads/The-Greyhound-Form-Follows-Function.pdf#page=16),
+arch the top of the paw and carry the two middle toes a little farther
+forward. Check the oval outline from above. In profile the arch should
+still be visible when the sole lies flat.
 
 The [greyhound](../studies/footfall_dog.goose) starts with its front
 paws lying flat. Shape and weight the paw in that pose so you can see

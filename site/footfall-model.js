@@ -1,4 +1,4 @@
-import {asset, character, modelFile, startSolver} from "./postmark-model.js?v=3";
+import {asset, character, modelFile, startSolver} from "./postmark-model.js?v=5";
 
 export const animals = ["dog", "cat", "horse"];
 export const feet = ["ForeL", "ForeR", "HindL", "HindR"];
@@ -16,7 +16,7 @@ const format = {
 
 export async function loadRig() {
   const [archive, wasm] = await Promise.all([
-    asset("../gallery/footfall-godot.zip?v=18"), asset("./footfall.wasm?v=18"),
+    asset("../gallery/footfall-godot.zip?v=20"), asset("./footfall.wasm?v=20"),
   ]);
   const files = await Promise.all(animals.map(name => modelFile(archive, name + ".glb")));
   const rig = await bindRig(files, wasm);
@@ -25,11 +25,8 @@ export async function loadRig() {
   const bitmap = (bytes, type) => createImageBitmap(new Blob([bytes], {type}), {colorSpaceConversion:"none"});
   rig.landscape = await bitmap(await modelFile(archive, "meadow.jpg"), "image/jpeg");
   await Promise.all(rig.models.map(async model => {
-    const {bytes, doc} = model;
-    model.images = await Promise.all(doc.images.map(image => {
-      const view = doc.bufferViews[image.bufferView], offset = view.byteOffset || 0;
-      return bitmap(bytes.subarray(offset, offset + view.byteLength), image.mimeType);
-    }));
+    model.images = await Promise.all(model.doc.images.map(image =>
+      bitmap(model.view(image.bufferView), image.mimeType)));
   }));
   return rig;
 }
