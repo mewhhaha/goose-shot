@@ -1,3 +1,4 @@
+import {poseRigid} from './goose-skin.mjs'
 import {projectColors} from './trace-colors.mjs'
 import {initMesh, buildMesh} from './trace-mesh.mjs'
 import {check, checkRig, rotations, samplePose} from './trace-motion.mjs'
@@ -128,23 +129,7 @@ export function poseModel(model, p, time) {
     return [c, s, ((points[base][0] - .5) * aspect - c * x + s * y) * p.heightM,
             (.5 - points[base][1] - s * x - c * y) * p.heightM]
   })
-  const {positions: src, normals: norm, indices, colors, jointIds, weights} = model
-  const positions = new Float32Array(src.length), normals = new Float32Array(norm.length)
-  for (let i = 0, j = 0; i < src.length; i += 3, j += 4) {
-    let a = 0, b = 0, u = 0, v = 0
-    for (let k = j; k < j + 4; k++) {
-      const w = weights[k]
-      if (!w) break
-      const m = transforms[jointIds[k]]
-      a += w * m[0]; b += w * m[1]
-      u += w * m[2]; v += w * m[3]
-    }
-    positions[i] = a * src[i] - b * src[i + 1] + u
-    positions[i + 1] = b * src[i] + a * src[i + 1] + v
-    positions[i + 2] = src[i + 2]
-    const nx = a * norm[i] - b * norm[i + 1], ny = b * norm[i] + a * norm[i + 1], nz = norm[i + 2]
-    const scale = 1 / (Math.hypot(nx, ny, nz) || 1)
-    normals[i] = nx * scale; normals[i + 1] = ny * scale; normals[i + 2] = nz * scale
-  }
+  const {indices, colors, jointIds, weights} = model
+  const {positions, normals} = poseRigid(model, transforms, {joints:jointIds, weights})
   return {positions, normals, indices, colors, uvs: model.uvs, texture: model.texture}
 }
