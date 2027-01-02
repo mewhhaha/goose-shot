@@ -53,6 +53,58 @@ def make_update(patches):
     return struct.pack("<14I", *(x for off, b in patches for x in (off, len(b)))) + b"".join(b for _, b in patches)
 
 
+def small_plate(ortho, axis):
+    # Two triangles share the diagonal of a 2 mm by 1.6 mm rectangle.
+    # Seen obliquely from 2 m, its edges lie 68.4 pixels from the
+    # centre (within 0.03 pixels in perspective). No sample is marginal.
+    def rotate(x, y, z):
+        v = (x, y, z)
+        return v[axis:] + v[:axis]
+
+    w = 161
+    settings = bytearray(make_settings(w, w, lights=0, triangles=2))
+    struct.pack_into("<II", settings, 32, 1, 1)  # transparent albedo pass
+    focal = 85500 if ortho else 171000
+    struct.pack_into("<20f", settings, webgpu_device.SETTINGS_FIXED,
+                     *rotate(-1.2, 0, 1.6), focal, *rotate(0.6, 0, -0.8), ortho,
+                     *rotate(0.8, 0, 0.6), 80, *rotate(0, 1, 0), 80, 0.01, 100, 0, 0)
+    _, blocks = make_scene(extra_verts=1)
+    x, y = 0.001, 0.0008
+    faces = b"".join(struct.pack("<5I3f", *indices, 0, 1, *rotate(0, 0, 1))
+                     for indices in [(1, 2, 0), (3, 0, 2)])
+    bounds = struct.pack("<6f2I", *rotate(-2*x, -2*x, -0.01*x), *rotate(2*x, 2*x, 0.01*x), 1, 2)
+    triangles = b"".join(struct.pack("<9fI", *rotate(d*x, -d*y, 0), *rotate(0, 2*d*y, 0),
+                                     *rotate(-2*d*x, 0, 0), i) for i, d in enumerate((1, -1)))
+    sections = (settings, blocks[1], faces, bounds, triangles, blocks[5], blocks[6])
+    return struct.pack("<7I", *map(len, sections)) + b"".join(sections)
+
+
+def check_shared_edges(dev):
+    for ortho in (True, False):
+        for axis in range(3):
+            image, _ = dev.draw(small_plate(ortho, axis))
+            samples = memoryview(image).cast("f")[3::4]
+            # Check every pixel, including both sides of the silhouette.
+            holes = spill = 0
+            for i, value in enumerate(samples):
+                distance = max(abs(i % 161 - 80), abs(i // 161 - 80))
+                holes += distance <= 68 and value != 1
+                spill += distance > 68 and value != 0
+            assert holes == spill == 0, (ortho, axis, holes, spill)
+
+        # A front-facing triangle at depth 3 fills this smaller view.
+        # Clip just one float32 step on either side. Rounding the depth
+        # independently per pixel can reveal geometry behind the plate.
+        packet = bytearray(make_scene(w=17, h=17, tri_x=-0.75)[0])
+        header = webgpu_device.LENGTHS.size
+        struct.pack_into("<II", packet, header + 32, 3, 1)  # transparent depth pass
+        struct.pack_into("<20f", packet, header + webgpu_device.SETTINGS_FIXED,
+                         0, 0, 3, 48 if ortho else 144, 0, 0, -1, ortho,
+                         1, 0, 0, 8, 0, 1, 0, 8, 3 - 2**-22, 3 + 2**-22, 0, 0)
+        depth, _ = dev.draw(packet)
+        assert all(z == 3 and hits == 1 for z, _, _, hits in struct.iter_unpack("<4f", depth))
+
+
 def expect(exc, fn, *args):
     try:
         fn(*args)
@@ -101,8 +153,15 @@ def test_selection():
 
     real_hw = next((a for i, a in enumerate(wgpu.gpu.enumerate_adapters_sync())
                     if not listed[i]["software"] and listed[i]["api"] not in webgpu_device.BAD_APIS), None)
+    if any(d["software"] for d in listed):
+        with Device("software") as dev:
+            assert dev.info["software"] and len(dev.draw(make_scene(w=8, h=8)[0])[0]) == 1024
+            check_shared_edges(dev)
+            print("WebGPU software shared-edge draws passed")
+    else:
+        expect(RuntimeError, Device, "software")
     if real_hw is None:
-        print("Skipping WebGPU device draws, no hardware adapter available")
+        print("Skipping WebGPU hardware draws, no hardware adapter available")
         return None
     with patch.object(webgpu_device, "SHADER", ROOT / "engine/webgpu/_missing.wgsl"):
         expect(FileNotFoundError, Device, "auto")
@@ -112,11 +171,6 @@ def test_selection():
         with Device("auto") as dev:
             assert dev.info["index"] == 2 and not dev.info["software"]
 
-    if any(d["software"] for d in listed):
-        with Device("software") as dev:
-            assert dev.info["software"] and len(dev.draw(make_scene(w=8, h=8)[0])[0]) == 1024
-    else:
-        expect(RuntimeError, Device, "software")
     return listed
 
 
@@ -203,6 +257,7 @@ def test_draw_update_and_validation(listed):
         with Device(str(dev.info["index"])) as peer:
             assert peer.info == dev.info and peer.draw(pkt0)[0] == raw0
         assert dev.draw(pkt0)[0] == raw0
+        check_shared_edges(dev)
 
     dev.close()
     expect(RuntimeError, dev.draw, pkt0)

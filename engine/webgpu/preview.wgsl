@@ -166,8 +166,19 @@ fn visible(f: Face, u: f32, v: f32, primary: bool) -> bool {
 }
 
 struct Hit { id: u32, tri: u32, t: f32, u: f32, v: f32 }
+fn majorLast(v: vec3f, axis: u32) -> vec3f {
+    if axis == 0u { return v.yzx; }
+    if axis == 1u { return v.zxy; }
+    return v;
+}
+fn edge(a: vec2f, b: vec2f) -> f32 { return a.x*b.y-a.y*b.x; }
+
 fn trace(origin: vec3f, dir: vec3f, after: f32, limit: f32, ignore: u32, shadow: bool) -> Hit {
     var hit = Hit(NONE,0u,limit,0,0);
+    let d = abs(dir);
+    let axis = select(select(2u,1u,d.y>d.z),0u,d.x>max(d.y,d.z));
+    let ray = majorLast(dir,axis);
+    let shear = ray.xy/ray.z;
     // Axis-aligned orthographic rays are common. Keep 0*infinity out
     // of the box test when a ray starts exactly on a slab.
     let inv = select(vec3f(1),vec3f(-1),dir<vec3f(0))/max(abs(dir),vec3f(1e-30));
@@ -197,18 +208,43 @@ fn trace(origin: vec3f, dir: vec3f, after: f32, limit: f32, ignore: u32, shadow:
             if tri.id == ignore { continue; }
             let e1 = xyz(tri.e1);
             let e2 = xyz(tri.e2);
-            let p = cross(dir,e2);
-            let det = dot(p,e1);
-            if abs(det) < 1e-20 { continue; }
-            let da = origin-xyz(tri.p);
-            let q = cross(da,e1);
-            let u = dot(da,p)/det;
-            let v = dot(dir,q)/det;
-            // Adjacent triangles can round a shared edge outward on both
-            // sides. Allow a few ulps for primary rays only. Shadow rays
-            // must still clear their emitting face.
-            if max(-u,max(-v,u+v-1))>select(0.0,2e-6,ignore==NONE) { continue; }
-            let t = dot(e2,q)/det;
+            var u: f32;
+            var v: f32;
+            var t: f32;
+            if ignore == NONE {
+                // Project the vertices along the camera ray. An edge test now
+                // depends only on the two endpoints, even when the camera is
+                // thousands of edge lengths away from the triangle.
+                let p = xyz(tri.p);
+                let a = majorLast(p-origin,axis);
+                let b = majorLast((p+e1)-origin,axis);
+                let c = majorLast((p+e2)-origin,axis);
+                let A = a.xy-shear*a.z;
+                let B = b.xy-shear*b.z;
+                let C = c.xy-shear*c.z;
+                let w = vec3f(edge(B,C),edge(C,A),edge(A,B));
+                let det = w.x+w.y+w.z;
+                // Endpoints reconstructed from p + edge can still differ by
+                // an ulp. Keep the existing primary-ray tolerance in area units.
+                let slack = 2e-6*abs(det);
+                if peak(w)>slack && peak(-w)>slack { continue; }
+                if abs(det*ray.z)<1e-20 { continue; }
+                u = w.y/det;
+                v = w.z/det;
+                // Interpolate depth relative to the first vertex. A flat
+                // surface then stays flat even one ulp from a clip plane.
+                t = (a.z+majorLast(u*e1+v*e2,axis).z)/ray.z;
+            } else {
+                let p = cross(dir,e2);
+                let det = dot(p,e1);
+                if abs(det) < 1e-20 { continue; }
+                let da = origin-xyz(tri.p);
+                let q = cross(da,e1);
+                u = dot(da,p)/det;
+                v = dot(dir,q)/det;
+                if max(-u,max(-v,u+v-1))>0 { continue; }
+                t = dot(e2,q)/det;
+            }
             if t>after && t<hit.t && visible(faces[tri.id],u,v,ignore==NONE) {
                 hit = Hit(tri.id,j,t,u,v);
                 if shadow { return hit; }
