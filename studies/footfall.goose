@@ -216,7 +216,13 @@ fn paw_relief(m: Mesh&, actor: const rig::Skeleton&, shape: quad::Shape, ids: qu
     let back = unit(v(0,-direction.z,direction.y));
     for &pos in m.positions {
         let p = (pos-shape.origin)/h;
-        if p.y > 0.31 || p.y < 0.012 { continue; }
+        if p.y > 0.31 { continue; }
+        // The narrow hind pastern runs straight into the pad. A bulge
+        // behind the pivot would fold when the toes trail the hock.
+        if !cat && p.z < 0 {
+            pos.z += h*0.017*fade(p.y,0.198,0.012)*fade(p.z-hind.z,0.039,-0.057);
+        }
+        if p.y < 0.012 { continue; }
         if p.z > 0 {
             let mark = wrist_marks(p,wrist,foot,cat);
             pos += back*(sq(max(0,1-mark.carpal*0.46))*h*0.016);
@@ -231,10 +237,8 @@ fn paw_relief(m: Mesh&, actor: const rig::Skeleton&, shape: quad::Shape, ids: qu
         if cat { continue; }
         let front = p.z > 0;
         let f = if front { foot } else { hind };
-        let width = if front { 0.060 } else { 0.064 };
-        let x = abs(abs(p.x)-f.x)/width;
-        let reach = if front { 0.152 } else { 0.195 };
-        let z = (p.z-f.z)/reach;
+        let x = abs(abs(p.x)-f.x)/0.060;
+        let z = (p.z-f.z)/0.152;
         let rise = sq(max(0,1-sq((z-0.554)/0.511)-sq(x/1.72)));
         pos.y += h*0.021*rise*fade(p.y,0.019,0.050);
         pos.z += h*0.009*fade(z,0.64,0.959)*fade(x,0.576,0.257)*fade(p.y,0.012,0.024);

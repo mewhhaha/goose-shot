@@ -79,7 +79,7 @@ fn stroke(fore: bool, hoof: bool, u: f32, half: f32, speed: f32, cat: bool = fal
     } else if fore && leading {
         // The second paw comes through low, toes down, under the first.
         [start,v(0.95,0.32,-0.992),v(1.65,0.29,-0.94),v(1.28,0.27,0.12),
-         v(1.11,0.245,0.45),v(0.91,0.215,0.59),v(0.33,0.15,0.785),v(0.03,0.10,0.78),end]
+         v(1.11,0.192,0.45),v(0.91,0.17,0.59),v(0.33,0.15,0.785),v(0.03,0.10,0.78),end]
     } else if fore {
         [start,v(0.95,0.32,-0.992),v(1.75,0.406,-1.12),v(1.81,0.345,-0.683),
          v(1.22,0.26,0.10),v(1.13,0.262,0.56),v(0.23,0.35,0.88),v(0.12,0.26,0.91),end]
@@ -262,18 +262,26 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
                      else if fore { -0.065 } else { 0.15 };
     let spread = min(1 as f32,12*min(u,1-u));
     var out = if shape.hoof { 0.0 } else { side*width*clear*spread*spread*(3-2*spread) };
-    // Draw the last recovering paw in under the sternum as the hock
-    // sweeps past it. The opposite paw has already swung forwards.
-    if dog && fore && leading {
-        let tuck = clamp(min((u-0.115)/0.086,(0.356-u)/0.093),0,1);
-        out -= side*0.064*tuck*tuck*(3-2*tuck);
+    // Each recovering forearm passes inside the hind thigh. Draw the
+    // first paw in sooner so the shaft clears the stifle in the gather.
+    if dog && fore {
+        let tuck = if leading { min((u-0.115)/0.086,(0.356-u)/0.093) }
+                   else { min((u-0.036)/0.11,(0.329-u)/0.11) };
+        let distance = if leading { 0.064 } else { 0.055 };
+        out -= side*distance*hoof_ease(tuck);
     }
-    let turn = quad::pitch(stroke.x);
+    var turn = quad::pitch(stroke.x);
     var ground = base+v(h*out,0,(cycle*r.stride) as f32+h*stroke.z);
     // Shift the centre of rotation off the toe as the foot rises. The
     // blend starts flat so the departing toe has zero world velocity.
     let pivot = toe*hoof_ease((0.16-u)/0.16);
     let target = ground+v(0,h*stroke.y,pivot)+rotate(turn,v(0,leg.sole,-pivot));
+    if dog && !fore {
+        // Once the sole clears the trail, point the toes back along the
+        // hock. Rotate about the foot joint so its path stays unchanged.
+        let trail = hoof_ease(u/0.213)*hoof_ease((0.736-u)/0.28);
+        turn = quad::pitch(stroke.x+1.16*trail);
+    }
     var fold = if fore { angle*angle*open*open*(3-2*open) } else { 0.0 };
     if shape.hoof && fore {
         // Fold the carpus early after breakover, then return to the
@@ -288,7 +296,7 @@ fn step_run(shape: quad::Shape, r: Run, cycle: f64, i: i64) -> Foot {
         fold = 0.85*w*w*(3-2*w);
     }
     // Report the same landmark throughout the cycle, including swing.
-    if toe > 0 { ground.z = target.z+rotate(turn,v(0,-leg.sole,toe)).z; }
+    if toe > 0 || (dog && !fore) { ground.z = target.z+rotate(turn,v(0,-leg.sole,toe)).z; }
     Foot { phase as f32,false,0,ground,target,turn,0,false,fold,cushion,toe,coupling }
 }
 fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, report: Report) {

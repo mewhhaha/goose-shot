@@ -53,7 +53,7 @@ fn stride(shape: quad::Shape, kind: i64, left: bool, roll: bool = false) {
             let edge = if i < 2 { r.toe.x } else { r.toe.y };
             assert(f.toe == edge);
             let toe = sole(actor,ids,shape,i,edge);
-            if roll { assert(distance(v(toe.x,shape.origin.y,toe.z),f.ground) < 1e-5*h); }
+            assert(distance(v(toe.x,shape.origin.y,toe.z),f.ground) < 1e-5*h);
             let leg = ids.legs[i];
             assert(abs(dot(actor.joints[leg.foot].world.rotation,f.rotation)) > 0.99999);
             assert(distance(actor.joints[leg.foot].world.translation,f.target) < 1e-5*h);

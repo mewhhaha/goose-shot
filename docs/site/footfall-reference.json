@@ -100,16 +100,16 @@
         "key": 7,
         "field": "paw_drop",
         "source_h": 0.2092,
-        "skin_h": 0.2034,
-        "delta_h": -0.0058
+        "skin_h": 0.2033,
+        "delta_h": -0.0059
       },
       {
         "source_frame": 168,
         "key": 7,
         "field": "span",
         "source_h": 2.96,
-        "skin_h": 2.9231,
-        "delta_h": -0.0369
+        "skin_h": 3.0961,
+        "delta_h": 0.1361
       },
       {
         "source_frame": 176,
@@ -132,16 +132,16 @@
         "key": 16,
         "field": "crossover",
         "source_h": 1.12,
-        "skin_h": 1.1728,
-        "delta_h": 0.0528
+        "skin_h": 1.128,
+        "delta_h": 0.008
       },
       {
         "source_frame": 214,
         "key": 17,
         "field": "crossover",
         "source_h": 0.82,
-        "skin_h": 0.8997,
-        "delta_h": 0.0797
+        "skin_h": 0.8539,
+        "delta_h": 0.0339
       },
       {
         "source_frame": 209,

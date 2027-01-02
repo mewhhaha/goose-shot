@@ -52,8 +52,8 @@ fn paw_paint(fur: float3, p: float3, n: float3, a: const Anatomy&, cat: bool, fl
         }
         if p.y > 0.14 { return fur; }
     }
-    let width: f32 = if cat { if front { 0.091 } else { 0.085 } } else if front { 0.060 } else { 0.064 };
-    let reach: f32 = if cat { if front { 0.176 } else { 0.185 } } else if front { 0.152 } else { 0.195 };
+    let width: f32 = if cat { if front { 0.091 } else { 0.085 } } else { 0.060 };
+    let reach: f32 = if cat { if front { 0.176 } else { 0.185 } } else { 0.152 };
     let across = (abs(p.x)-foot.x)/width;
     let x = abs(across);
     let z = (p.z-foot.z)/reach;

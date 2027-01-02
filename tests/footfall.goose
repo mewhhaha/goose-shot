@@ -84,12 +84,74 @@ fn loaded_paw(points: const float3[:], faces: const int3[:], ground: float3, h: 
     if !cat && fore { assert(wrist < 0.005); }
     for hit in supported { assert(hit); }
     assert(palm > 0.003);
-    for area in zones { assert(area > 0.0003); }
+    var toes: f32 = 0;
+    for area in zones {
+        assert(area > 0.0003);
+        toes += area;
+    }
+    // The greyhound rests at least 40% of its print behind the toes.
+    if !cat { assert(1.5*palm > toes); }
+}
+
+// All four socks end in the same short, low arch. A longer rear
+// pastern changes the angle up to the hock, not the size of the paw.
+fn greyhound_paws(m: const Mesh&, shape: quad::Shape) {
+    let h = shape.fore.height;
+    for k in 4 {
+        let ball = quad::neutral(shape,k);
+        var length: f32 = 0;
+        var rise: f32 = 0;
+        for pos,i in m.positions {
+            let p = (pos-ball)/h;
+            let y = (pos.y-shape.origin.y)/h;
+            if abs(p.x) > 0.09 || y > 0.165 || abs(p.z) > 0.215 { continue; }
+            length = max(length,p.z);
+            if p.z > 0.062 {
+                rise = max(rise,y);
+                assert(m.colors[i].z > 0.45);
+            }
+        }
+        assert(length > 0.15 && length < 0.162);
+        assert(rise > 0.074 && rise < 0.083);
+    }
+}
+
+// A straight pair of joints can wear a bowed sleeve. Take ten cross
+// sections in side view between the elbow and carpus during reach.
+fn forearm_line(points: const float3[:], w: const weights::Binding&, actor: const rig::Skeleton&,
+                ids: quad::Ids, h: f32) {
+    for k in 2 {
+        let leg = ids.legs[k];
+        let elbow = actor.joints[leg.bend].world.translation;
+        let axis = actor.joints[leg.ankle].world.translation-elbow;
+        let normal = unit(v(0,axis.z,-axis.y));
+        var low: f32[10] = [1;10];
+        var high: f32[10] = [-1;10];
+        for p,i in points {
+            for link in w.weights[i].links {
+                if link.joint != leg.bend || link.weight < 0.32 { continue; }
+                let t = dot(p-elbow,axis)/length_sq(axis);
+                if t < 0.19 || t >= 0.79 { continue; }
+                let bin = min(9,floor((t-0.19)/0.06) as i64);
+                let d = dot(p-elbow,normal)/h;
+                low[bin] = min(low[bin],d);
+                high[bin] = max(high[bin],d);
+            }
+        }
+        let start = 0.5*(low[0]+high[0]);
+        let end = 0.5*(low[9]+high[9]);
+        for i in 10 {
+            let centre = 0.5*(low[i]+high[i]);
+            assert(high[i]-low[i] > 0.050);
+            assert(abs(centre) < 0.028);
+            assert(abs(centre-lerp(start,end,(i as f32)/9)) < 0.014);
+        }
+    }
 }
 
 fn check_pose(limits: Limits&, m: const Mesh&, w: const weights::Binding&,
               actor: const rig::Skeleton&, shape: quad::Shape, ids: quad::Ids,
-              take: const footfall::Take&, gathering: bool = false, loaded: i64 = -1) {
+              take: const footfall::Take&, gathering: bool = false, loaded: i64 = -1, reach: bool = false) {
     if take.hit.message != "" { abort(take.hit.message); }
     let h = shape.fore.height;
     var palette: float4x4[25] = default<float4x4[25]>();
@@ -142,6 +204,7 @@ fn check_pose(limits: Limits&, m: const Mesh&, w: const weights::Binding&,
         assert(foot.planted);
         loaded_paw(points,m.faces,foot.ground,h,quad::feline(shape),loaded < 2);
     }
+    if reach { forearm_line(points,w,actor,ids,h); }
     if gathering {
         // A side profile hides a toe passing through the other paw or
         // the hock. Sample distances between the actual skinned vertices
@@ -187,6 +250,7 @@ fn animal(kind: i64) {
     var w = weights::Binding {};
     footfall::sculpt(mesh,w,actor,shape,ids,kind);
     if !shape.hoof { wrist_profile(mesh,actor,ids,shape.fore.height); }
+    if kind == footfall::DOG { greyhound_paws(mesh,shape); }
     var hull = soft::State {};
     // Exactly one connected, consistently wound surface with no handles.
     assert(soft::topology(hull,mesh) && hull.particles.len == mesh.positions.len);
@@ -223,6 +287,22 @@ fn animal(kind: i64) {
             let t = run.period*(run.phases[i]+0.34*run.duty[i]);
             let take = footfall::perform(actor,ids,shape,kind,3,t,gait::Effort {});
             check_pose(fast,mesh,w,actor,shape,ids,take,false,i);
+        }
+    }
+    if kind == footfall::DOG {
+        // Compare both forearms throughout the reach in the 79-image stride.
+        let run = gait::gallop(shape);
+        for frame in 15..28 {
+            let t: f32 = run.period*(1+(frame as f32)/79);
+            let take = footfall::perform(actor,ids,shape,kind,3,t,gait::Effort {});
+            check_pose(fast,mesh,w,actor,shape,ids,take,false,-1,true);
+        }
+        // Each hind paw trails behind the ball after push-off.
+        for frame,i in [50,40] {
+            let t: f32 = run.period*(1+(frame as f32)/79);
+            let take = footfall::perform(actor,ids,shape,kind,3,t,gait::Effort {});
+            let paw = take.hit.feet[2+i];
+            assert(!paw.planted && rotate(paw.rotation,v(0,0,1)).z < -0.3);
         }
     }
     for frame in footfall::LAST+1 {

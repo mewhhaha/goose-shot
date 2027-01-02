@@ -26,18 +26,13 @@ fn dog_muscle(p: float3, a: float3, b: float3, width: f32, depth: f32) -> f32 {
     oval(q,v(width,length(b-a)*0.5,depth))
 }
 
-// A low cushion under the wrist, fuller at the front. The hind paw
-// is longer and starts higher on the pastern.
-fn dog_paw(p: float3, front: bool) -> f32 {
-    if front {
-        let heel = link(p,v(0,0.002,-0.024),v(0,-0.005,0.048),0.034,0.030);
-        let ball = oval(p-v(0,-0.017,0.055),v(0.060,0.039,0.097));
-        return add(heel,ball,0.017);
-    }
-    let heel = link(p,v(0,0.021,-0.004),v(0,-0.026,0.066),0.039,0.035);
-    let palm = oval(p-v(0,-0.049,0.028),v(0.047,0.035,0.054));
-    let ball = oval(p-v(0,-0.042,0.083),v(0.064,0.045,0.112));
-    add(heel,add(palm,ball,0.011),0.021)
+// All four paws share a low oval sole and a rounded arch. The hock
+// joins the heel higher up than the wrist, but the pad sits at the
+// same height under both joints.
+fn dog_paw(p: float3) -> f32 {
+    let heel = link(p,v(0,0.038,-0.024),v(0,0.031,0.048),0.034,0.030);
+    let ball = oval(p-v(0,0.019,0.055),v(0.060,0.039,0.097));
+    add(heel,ball,0.017)
 }
 
 // Join two muscles with a shallow groove between them.
@@ -101,13 +96,13 @@ fn dog_leg(p: float3, a: const Anatomy&, front: bool) -> f32 {
     }
     let spur = if front { 0.012 } else { 0.040 };
     let heel = oval(p-ankle+v(0,-0.006,spur*0.5),if front { v(0.044,0.050,0.046) } else { v(0.047,0.058,0.066) });
-    let joint = add(heel,link(p,ankle,foot,if front { 0.043 } else { 0.041 },0.040),0.030);
+    let joint = add(heel,link(p,ankle,foot,if front { 0.043 } else { 0.040 },0.040),0.030);
     if front {
         let palm = link(p,ankle+v(0,-0.004,-0.006),foot+v(0,0.005,-0.060),0.031,0.035);
         d = add(d,palm,0.010);
     }
     d = add(d,joint,0.034);
-    if p.y < 0.26 { d = add(d,dog_paw(p-foot,front),0.020); }
+    if p.y < 0.26 { d = add(d,dog_paw(p-v(foot.x,0,foot.z)),0.020); }
     d
 }
 
@@ -139,53 +134,46 @@ fn dog_shape(pos: float3, a: const Anatomy&) -> f32 {
     sdf::smooth_intersect(d,-p.y,0.008)
 }
 
-const dog_fawn = float3 { 0.472,0.239,0.102 };
-const dog_pale = float3 { 0.852,0.769,0.666 };
-const dog_seal = float3 { 0.04,0.022,0.017 };
+const dog_black = float3 { 0.008,0.008,0.012 };
+const dog_pale = float3 { 0.840,0.822,0.785 };
 
+// The white socks on the filmed dog start just below the wrist and
+// hock. Paint them in bind space so the edge follows the swinging paw.
 fn dog_coat(pos: float3, a: const Anatomy&) -> float3 {
     let p = v(abs(pos.x),pos.y,pos.z);
-    let q = p-a.point[a.ids.head];
-    let grain = 0.013*trig::sin(35*p.z+19*pos.x)+0.01*trig::sin(47*pos.x-22*p.y);
-    let ridge = fade(p.y+grain-0.078*trig::cos(5*p.z),0.859,1.244);
-    var c = lerp(dog_fawn,v(0.248,0.112,0.052),ridge);
-    let saddle = fade(p.y-0.091*p.x+grain,0.955,1.128);
-    let fleck = (texture::cloud(pos*v(13,17,26),657)-0.5)*0.423;
-    c *= 1+fleck*saddle;
-    let blade = 1-fade(abs(p.z-0.665*p.y+0.086+grain*0.33),0.033,0.092);
-    c = lerp(c,dog_seal,0.236*blade*fade(p.x,0.114,0.223)*fade(p.y,0.53,0.912));
-    let rump = 1-fade(abs(p.z-0.467+1.105*p.y+grain*0.43),0.029,0.119);
-    let flank = fade(p.x,0.15,0.233)*fade(-p.z,0.285,0.386);
-    c *= 1+flank*(0.262*rump-0.225);
-    let ankle = 1-fade(abs(p.y-0.31+grain),0.04,0.098);
-    c = lerp(c,dog_seal,0.194*ankle);
-    let belly = fade(0.865-p.y-0.103*trig::sin(p.z*4)-p.x*0.82,0.002,0.077);
-    c = lerp(c,v(0.68,0.414,0.216),belly*fade(p.z,-0.55,-0.33)*fade(p.y,0.23,0.48));
-    // Short hair shows the seams between the muscles.
+    let hair = 0.008*trig::sin(35*p.z+19*pos.x)+0.006*trig::sin(47*pos.x-22*p.y);
+    let fleck = texture::cloud(pos*v(13,17,26),657)-0.5;
+    let ridge = fade(p.y+hair-0.078*trig::cos(5*p.z),0.735,1.235);
+    var c = lerp(v(0.022,0.015,0.013),dog_black,ridge)*(1+0.38*fleck);
+    // Warm highlights show the muscles under the short, black hair.
     if p.y > 0.5 && p.x > 0.12 {
         let limb = a.ids.legs[if p.z > 0 { 0 } else { 2 }];
         let top = a.point[limb.root]-v(0.023,0,0);
         let m = if p.z > 0 { dog_arm(p,top,a.point[limb.bend]) } else { dog_thigh(p,top,a.point[limb.bend]) };
-        c *= 1-0.251*dog_groove(m);
+        c *= 1-0.367*dog_groove(m);
     }
-    let bib = fade(p.z-1.16*(p.y-0.84)+grain,0.467,0.508)*(1-fade(p.x,0.061,0.124));
-    c = lerp(c,dog_pale,bib*fade(p.y,0.59,0.73));
-    // Paler towards the toes, without a hard edge.
-    c = lerp(c,v(0.62,0.40,0.235),0.75*(1-fade(p.y+grain,0.05,0.30)));
-    if p.z < -0.72 {
-        let tail = lerp(v(0.245,0.098,0.052),dog_seal,fade(p.y-p.z*0.66,1.419,1.52));
-        c = lerp(c,lerp(tail,dog_pale,fade(-p.z+grain,1.313,1.341)),fade(-p.z,0.723,0.865));
+    let bib = fade(p.z-1.11*(p.y-0.84)+hair,0.381,0.426)*(1-fade(p.x,0.066,0.111));
+    let belly = fade(0.768-p.y-0.12*trig::sin(p.z*4)-p.x*1.1+hair,0.014,0.049);
+    let white = max(bib,belly*fade(p.z,-0.23,-0.08))*fade(p.y,0.56,0.69);
+    c = lerp(c,dog_pale*(0.93+0.1*fleck),white);
+    if p.y < 0.39 {
+        let front = p.z > 0;
+        let h = a.point[a.ids.legs[if front { 0 } else { 2 }].ankle];
+        let edge = if front { h.y-0.046+0.30*(p.z-h.z) } else { h.y-0.061-0.43*(p.z-h.z) };
+        let sock = fade(edge-p.y+hair+0.074*pos.x+0.025*fleck,-0.009,0.009);
+        c = lerp(c,dog_pale*(0.952+0.11*fleck),sock);
     }
+    if p.z < -0.85 {
+        c = lerp(c,dog_black,fade(-p.z,0.85,0.95));
+        c = lerp(c,dog_pale,fade(-p.z+hair,1.31,1.34));
+    }
+    let q = p-a.point[a.ids.head];
     if q.z > -0.071 {
-        let mask = fade(q.z+0.032*trig::sin(q.y*13)+grain,0.104,0.301);
-        let blaze = (1-fade(abs(pos.x+grain*0.28),0.007,0.023))*fade(q.y+0.45*q.z,0.084,0.121);
-        let brow = 1-fade(length((q-v(0.078,0.002,0.241))/v(0.046,0.049,0.069)),0.47,1.45);
-        let soot = 0.145*(texture::noise(pos*v(77,102,65),47)-0.5);
-        let shade = lerp(dog_fawn,dog_seal,clamp(max(mask,brow)+soot,0,1));
-        let white = max(blaze,1-fade(q.y+0.161*q.z,-0.102,-0.081));
-        c = lerp(c,lerp(shade,dog_pale,white),fade(q.z,-0.061,0.155));
-        let jowl = fade(q.z,0.302,0.369)*fade(q.z,0.451,0.402)*fade(q.y,-0.061,-0.102);
-        c *= 1-0.617*jowl*fade(soot,0.019,0.054);
+        let grey = fade(q.z+hair+0.06*fleck-0.3*q.y,0.19,0.385);
+        let blaze = fade(abs(pos.x+hair*0.49),0.022,0.006)*fade(q.z,0.136,0.354);
+        let muzzle = max(blaze,fade(q.y+0.161*q.z+hair,-0.093,-0.131));
+        let nose = lerp(dog_black,v(0.226,0.229,0.244),grey*(0.67+0.58*fleck));
+        c = lerp(c,lerp(nose,dog_pale,muzzle),fade(q.z,-0.052,0.103));
     }
     c
 }
@@ -223,6 +211,74 @@ fn dog_stand(m: Mesh&, binding: const weights::Binding&, model: const rig::Skele
     }
 }
 
+// The elbow moves away from the keel on the forward swing. Its outside
+// carries muscle with it. Leave the inside crease free to fold against
+// the ribs, and keep the narrow shaft centred between elbow and carpus.
+fn dog_forearm(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
+                shape: quad::Shape, ids: quad::Ids) {
+    let h = shape.fore.height;
+    let elbow = (actor.joints[ids.legs[0].bend].world.translation-shape.origin)/h;
+    let wrist = (actor.joints[ids.legs[0].ankle].world.translation-shape.origin)/h;
+    let shoulder = (actor.joints[ids.legs[0].root].world.translation-shape.origin)/h;
+    let upper = unit(shoulder-elbow);
+    let rear = v(0,upper.z,-upper.y);
+    let bone = wrist-elbow;
+    let along = unit(bone);
+    let forward = v(0,along.z,-along.y);
+    for &pos,i in m.positions {
+        var p = (pos-shape.origin)/h;
+        if p.z <= 0.14 || p.y <= 0.13 || p.y >= 0.88 { continue; }
+        let leg = ids.legs[if p.x >= 0 { 0 } else { 1 }];
+        p.x = abs(p.x);
+        let t = dot(p-elbow,bone)/length_sq(bone);
+        let radial = p-elbow-bone*t;
+        let outside = (p.x-0.155)/0.075;
+        let front = (dot(radial,forward)-0.005)/0.075;
+
+        // Pairwise transfers preserve the sum and the four bind slots.
+        // Taper from the triceps into the radius. At the wrist the
+        // existing paw and digit weights take over unchanged.
+        let w .= binding.weights[i];
+        var arm: f32 = 0;
+        var shaft: f32 = 0;
+        var chest: f32 = 0;
+        for l in w.links {
+            if l.joint < ids.legs[0].root { chest += l.weight; }
+            if l.joint == leg.root { arm += l.weight; }
+            if l.joint == leg.bend { shaft += l.weight; }
+        }
+        let base = fade(p.z,0.14,0.212);
+        let gate = fade(p.x,0.018,0.095)*base*fade(p.y,0.13,0.245)*(1-fade(p.y,0.71,0.88));
+        let low = fade(p.y,0.23,0.49);
+        let mid = fade(p.y,0.34,0.61);
+        let high = fade(p.y,0.49,0.79);
+        let reach = gate*(0.695+0.394*low-1.012*mid-0.468*high-0.151*(1-mid)*front);
+        let extend = gate*(0.435+0.70*low+0.34*mid-0.694*high+0.886*outside);
+        let carry = gate*(0.608+0.683*low+0.996*mid-1.229*high+0.536*outside);
+        for &l in w.links {
+            if l.joint < ids.legs[0].root { l.weight *= 1-reach*shaft-carry*arm; }
+            if l.joint == leg.root { l.weight *= 1+carry*chest-extend*shaft; }
+            if l.joint == leg.bend { l.weight *= 1+reach*chest+extend*arm; }
+        }
+        // Slender tendons run down from the elbow. Ease the belly into
+        // them above the wrist and keep the point of the elbow distinct.
+        let width = fade(p.x,0.059,0.139);
+        let muscle = width*fade(t,-0.16,0.41)*(1-fade(t,0.689,0.99));
+        let tendons = width*fade(t,0.20,0.625)*(1-fade(t,0.75,1.08));
+        let point = fade(p.x,0.075,0.142)*fade(t,-0.33,0.16)*(1-fade(t,0.10,0.635));
+        var shift = forward*(0.0159*muscle+0.02*point)+along*(0.01535*point)-radial*(0.156*muscle+0.017*tendons);
+        // The bony point projects behind the triceps, above the shaft.
+        let back = dot(p-elbow,rear);
+        let rise = dot(p-elbow,upper)/length(shoulder-elbow);
+        let prominence = fade(p.x,0.11,0.149)*(1-fade(p.x,0.185,0.233))
+            *fade(back,0.001,0.053)*(1-fade(back,0.075,0.184));
+        shift += (rear*0.030-upper*0.007)*(prominence*sq(max(0,1-sq((rise-0.01)/0.36))));
+        if pos.x < shape.origin.x { shift.x = -shift.x; }
+        pos += shift*(h*base);
+    }
+    recompute_normals(m);
+}
+
 fn dog_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&, shape: quad::Shape,
               ids: quad::Ids) {
     // Model the front feet lying flat, as they do under load, and bind that
@@ -256,7 +312,10 @@ fn dog_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
         let breast = (1-fade(abs(q.x),0.0,0.125))*fade(q.z,0.03,0.18)*fade(q.y,0.3,0.62);
         fit.positions.push(pos+v(0,max(0.0,0.868-q.y)*shape.fore.height*breast,0));
     }
-    let skin = weights::StrideFit { bend_width:0.38,fore_ankle:0.18,fore_ball:0.088,taper_offset:-0.07,taper_scale:1.04 };
+    let skin = weights::StrideFit {
+        bend_width:0.38,ankle_width:0.164,foot_band:double2 { 0.006,0.154 },
+        fore_ankle:0.18,fore_ball:0.088,taper_offset:-0.07,taper_scale:1.04,
+    };
     let problem = weights::quadruped(binding,model,ids,flat,fit,weights::Settings {},[],[],0.36,45,true,skin);
     if problem != "" { fail(problem); }
     assert(binding.unmapped == 0);
@@ -272,6 +331,7 @@ fn dog_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
     }
     dog_stand(m,binding,model,actor,shape.origin.y,shape.fore.height);
     paw_relief(m,actor,shape,ids);
+    dog_forearm(m,binding,actor,shape,ids);
 }
 
 // Follow the cheek behind the orbital ridge and around the tapering jaw.
@@ -332,10 +392,10 @@ fn dog_ears(s: Scene&, head: i64, take: const Take&) {
             let z = 0.022-0.152*t+0.017*u*crest;
             let inside = fade(-p.y,-0.11,0.54);
             let root = fade(t+0.107*texture::noise(p*17,63),0.103,0.615);
-            let skin = lerp(v(0.272,0.109,0.038),dog_seal,root);
+            let skin = lerp(dog_black,v(0.021,0.014,0.014),root);
             let rim = fade(abs(u),0.59,0.93);
-            let warm = lerp(skin,v(0.143,0.035,0.018),inside);
-            let tone = lerp(warm,v(0.348,0.209,0.134),0.47*rim)*(1-0.684*crease);
+            let warm = lerp(skin,v(0.072,0.024,0.017),inside);
+            let tone = lerp(warm,v(0.076,0.057,0.049),0.31*rim)*(1-0.684*crease);
             ear.colors.push(float4 { tone.x,tone.y,tone.z,1 });
             p = v(x,y,z);
         }
