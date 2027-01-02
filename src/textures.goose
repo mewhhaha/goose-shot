@@ -53,12 +53,20 @@ fn validate_pose_textures(s: const Scene&) -> const u8[:] {
     for &m in s.materials {
         for id in [m.texture, m.normal_texture, m.metallic_roughness_texture, m.emission_texture,
                    m.clearcoat_texture, m.coat_roughness_texture, m.transmission_texture, m.occlusion_texture,
-                   m.anisotropy_texture, m.sheen_color_texture, m.sheen_roughness_texture] {
+                   m.anisotropy_texture, m.sheen_color_texture, m.sheen_roughness_texture,
+                   m.specular_texture, m.specular_color_texture] {
             if id < -1 || id >= s.textures.len { return "invalid material texture index"; }
         }
         let projection = triplanar::check(m,s.textures.len);
         if projection.len > 0 { return projection; }
         if !valid_fibers(m) { return "invalid material anisotropy or sheen"; }
+        if !valid_specular(m) { return "invalid dielectric reflection factors"; }
+        if m.specular_texture >= 0 {
+            match s.textures[m.specular_texture] {
+                Image _ => {},
+                Procedural _ => { return "specular strength requires an image alpha channel"; },
+            }
+        }
         if !is_finite(m.occlusion_strength) || m.occlusion_strength < 0 || m.occlusion_strength > 1 { return "invalid occlusion strength"; }
         if m.alpha_mask && m.alpha_blend { return "choose either alpha mask or blend"; }
         if !is_finite(m.alpha) || m.alpha < 0 || m.alpha > 1 || !is_finite(m.alpha_cutoff) ||
@@ -350,11 +358,12 @@ struct Pigment {
     clearcoat: f32, coat_roughness: f32, transmission: f32, alpha: f32 = 1.0, occlusion: f32 = 1.0,
     anisotropy: f32 = 0, direction: float2 = float2 { 1,0 },
     sheen_color: float3 = float3_0, sheen_roughness: f32 = 0,
+    specular: f32 = 1, specular_color: float3 = float3_1,
 }
 
 inline fn texture::factors(m: const Material&) -> Pigment {
     Pigment { m.albedo, m.emission, m.roughness, m.metallic, m.clearcoat, m.coat_roughness, m.transmission, m.alpha,
-              1.0,m.anisotropy,float2 { 1,0 },m.sheen_color,m.sheen_roughness }
+              1.0,m.anisotropy,float2 { 1,0 },m.sheen_color,m.sheen_roughness,m.specular,m.specular_color }
 }
 
 fn sample_material(s: const Scene&, m: const Material&, pt: const SamplePoint&,
@@ -387,6 +396,20 @@ fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3, u
         return sample_material(s,m,pt);
     }
     return texture::from_maps(s,m,uv,p,uv1);
+}
+
+fn texture::alpha_factor(s: const Scene&, id: i32, uv: float2) -> f32 {
+    match s.textures[id] {
+        Image img => {
+            if img.alpha {
+                let start = img.first+img.width*img.height;
+                let a = texture::filtered(image_pixels(s,id),start,img.width,img.height,uv,img.sampler).x;
+                return clamp(a,0.0,1.0);
+            }
+        },
+        Procedural _ => {},
+    }
+    return 1;
 }
 
 fn texture::from_maps(s: const Scene&, m: const Material&, uv: float2, p: float3, uv1: float2) -> Pigment {
@@ -448,18 +471,16 @@ fn texture::from_maps(s: const Scene&, m: const Material&, uv: float2, p: float3
         sample.sheen_color *= shader::limit(texture::sample(s,m.sheen_color_texture,coords,p));
     }
     if m.sheen_roughness_texture >= 0 {
-        let id = m.sheen_roughness_texture;
         let coords = if m.uv_sets.sheen_roughness == 0 { first } else { second };
-        match s.textures[id] {
-            Image img => {
-                if img.alpha {
-                    let start = img.first+img.width*img.height;
-                    let alpha = texture::filtered(image_pixels(s,id),start,img.width,img.height,coords,img.sampler).x;
-                    sample.sheen_roughness *= clamp(alpha,0.0,1.0);
-                }
-            },
-            Procedural _ => {},
-        }
+        sample.sheen_roughness *= texture::alpha_factor(s,m.sheen_roughness_texture,coords);
+    }
+    if m.specular_texture >= 0 {
+        let coords = if m.uv_sets.specular == 0 { first } else { second };
+        sample.specular *= texture::alpha_factor(s,m.specular_texture,coords);
+    }
+    if m.specular_color_texture >= 0 {
+        let coords = if m.uv_sets.specular_color == 0 { first } else { second };
+        sample.specular_color *= shader::limit(texture::sample(s,m.specular_color_texture,coords,p));
     }
     sample
 }

@@ -42,7 +42,7 @@ fn limit(s: const Scene&, item: Instance, m: const Material&) -> const u8[:] {
     if m.normal_texture >= 0 { return "base normal maps"; }
     if m.alpha_mask || m.alpha_blend || m.alpha != 1 { return "alpha"; }
     if m.occlusion_texture >= 0 { return "ambient occlusion"; }
-    if m.clearcoat > 0 || m.transmission > 0 || has_layer_maps(m) { return "material layers"; }
+    if m.clearcoat > 0 || m.transmission > 0 || has_layer_maps(m) || custom_specular(m) { return "material layers"; }
     if m.sheen_color != float3_0 || m.anisotropy > 0 || m.subsurface > 0 { return "fiber or subsurface response"; }
     if m.ior != 1.5 { return "custom IOR"; }
     ""

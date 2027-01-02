@@ -65,6 +65,9 @@ and read the closest working example.
   editing. Use `main` for controls and `draw` for frame-dependent poses,
   lighting and camera. Name tracked nodes with `add_node` and materials
   with `name_material`. Check direct seeks for stateful simulations.
+- For a softer [dielectric highlight](../../docs/textures.md#dielectric-reflection),
+  lower `Material.specular`. Check `specular` and `specular_color` with
+  `--pick X,Y --json` on a mapped surface and again after GLB export.
 - Search the [prop library](../../docs/library.md) with `recipes make-prop`
   for a seeded GLB workflow. For an [MCP client](../../docs/mcp.md), run
   `./goose-shot mcp --project DIR` on a trusted local project. Add

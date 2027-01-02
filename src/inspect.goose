@@ -259,6 +259,10 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
             vector(line,"triplanar_position",frame.p);
         }
         if m.rough_transmission { line.append(",\"rough_transmission\":true"); }
+        if custom_specular(m) {
+            format(line,",\"specular\":",color.specular);
+            vector(line,"specular_color",color.specular_color);
+        }
         if diffusion_enabled(m) {
             format(line,",\"subsurface\":",m.subsurface);
             vector(line,"subsurface_radius",m.subsurface_radius);

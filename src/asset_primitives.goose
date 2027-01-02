@@ -32,6 +32,12 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
         let ior = json::member(extensions, "KHR_materials_ior");
         let emission = json::member(extensions, "KHR_materials_emissive_strength");
         let unlit = json::member(extensions, "KHR_materials_unlit");
+        let reflection = json::member(extensions,"KHR_materials_specular");
+        var tint: f32[3] = [1;3];
+        if reflection && (!object(reflection) || unlit ||
+                          !numbers(json::member(reflection,"specularColorFactor"),tint)) {
+            return "invalid glTF specular extension";
+        }
         if (coat && !object(coat)) || (transmission && !object(transmission)) ||
            (ior && !object(ior)) || (emission && !object(emission)) || (unlit && !object(unlit)) {
             return "invalid glTF material extension";
@@ -70,6 +76,8 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             sheen_color:v(fuzz[0],fuzz[1],fuzz[2]),
             sheen_roughness:scalar(json::member(sheen,"sheenRoughnessFactor"),0.0),
             alpha_blend: alpha == "BLEND", double_sided: both,
+            specular: scalar(json::member(reflection,"specularFactor"),1),
+            specular_color: v(tint[0],tint[1],tint[2]),
         };
         let extras,_ = json::as_string(json::member(item,"extras"));
         var tree: json::Node[>..] = [];

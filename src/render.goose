@@ -410,8 +410,7 @@ fn terminal_light(tree: const Tree&, shaders: const Shading&, pt: const SamplePo
 }
 
 inline fn map_finish(look: Finish&, swatch: const Pigment&) {
-    look.f0 = lerp(rgb(look.dielectric),swatch.albedo,swatch.metallic);
-    look.glossy = look.dielectric > 0.0 || swatch.metallic > 0.0;
+    reflectance(look,swatch.albedo,swatch.metallic,swatch.specular,swatch.specular_color);
     look.kd = swatch.albedo * ((1.0-swatch.metallic)*(1.0-swatch.transmission));
     look.rough = clamp(swatch.roughness,0.02,1.0);
     look.a2 = sq(sq(look.rough));

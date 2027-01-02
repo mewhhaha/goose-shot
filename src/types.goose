@@ -78,6 +78,7 @@ struct UVSets {
     base_color: u8 = 0, normal: u8 = 0, metallic_roughness: u8 = 0, emission: u8 = 0,
     clearcoat: u8 = 0, coat_roughness: u8 = 0, transmission: u8 = 0, occlusion: u8 = 0,
     anisotropy: u8 = 0, sheen_color: u8 = 0, sheen_roughness: u8 = 0,
+    specular: u8 = 0, specular_color: u8 = 0,
 }
 
 enum ScalarChannel { Red, Green, Blue, Alpha }
@@ -102,8 +103,8 @@ struct Material {
     uv_scale: float2 = float2_1,
     uv_offset: float2 = float2_0,
     uv_rotation: f32 = 0.0, // radians around the UV origin
-    // All slots share a UV transform. Only color, sheen color and emission
-    // use an sRGB transfer curve. Scalar factors multiply linear channels.
+    // All slots share a UV transform. Base color, sheen color, specular
+    // color and emission use sRGB. Scalar factors multiply linear channels.
     normal_texture: i32 = -1,
     normal_scale: f32 = 1.0,
     metallic_roughness_texture: i32 = -1,
@@ -131,6 +132,18 @@ struct Material {
     rough_transmission: bool = false, // use visible GGX microfacets for refraction
     alpha_blend: bool = false, // sample linear opacity for glTF BLEND
     double_sided: bool = false, // glTF flag, also controls back faces on blended layers
+    specular: f32 = 1, specular_color: float3 = float3_1, // dielectric weight and linear F0 tint
+    specular_texture: i32 = -1, specular_color_texture: i32 = -1, // linear alpha, sRGB
+}
+
+inline fn custom_specular(m: const Material&) -> bool {
+    m.specular != 1 || m.specular_color != float3_1 || m.specular_texture >= 0 || m.specular_color_texture >= 0
+}
+
+fn valid_specular(m: const Material&) -> bool {
+    let c = m.specular_color;
+    m.specular >= 0 && m.specular <= 1 && c.x >= 0 && c.y >= 0 && c.z >= 0 &&
+    is_finite(c.x) && is_finite(c.y) && is_finite(c.z) && (!m.unlit_base || !custom_specular(m))
 }
 
 inline fn diffusion_enabled(m: const Material&) -> bool {
@@ -146,7 +159,8 @@ fn valid_fibers(m: const Material&) -> bool {
 
 inline fn has_layer_maps(m: const Material&) -> bool {
     m.clearcoat_texture >= 0 || m.coat_roughness_texture >= 0 || m.transmission_texture >= 0 ||
-    m.anisotropy_texture >= 0 || m.sheen_color_texture >= 0 || m.sheen_roughness_texture >= 0
+    m.anisotropy_texture >= 0 || m.sheen_color_texture >= 0 || m.sheen_roughness_texture >= 0 ||
+    m.specular_texture >= 0 || m.specular_color_texture >= 0
 }
 
 inline fn has_finish_maps(m: const Material&) -> bool {

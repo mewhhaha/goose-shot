@@ -70,14 +70,14 @@ fn sampled_lobes(f: const Finish&, nv: f32, metal: f32, transmission: f32) -> Lo
     // grazing incidence. Correct this sampling probability at the hit.
     // Match the full Schlick term in evaluate_view even for IOR < 1.5.
     // Keep the legacy grazing response only for the ideal interface.
-    let transmission_edge = if f.glass_roughness > 0 { edge*(1.0-f.rough) } else { f.tail*edge };
+    let transmission_edge = if f.glass_roughness > 0 { f.rough_tail*edge*(1.0-f.rough) } else { f.tail*edge };
     let g = (1.0 - metal)*transmission*(1.0 - f.dielectric)*(1.0-transmission_edge)*(1.0-reflection);
     let d = peak(f.kd)+peak(f.sheen);
     let r = peak(f.f0);
     // Give each active glossy lobe a nonzero sampling weight. A floor
     // only on the sum would leave an unreported diffuse probability on
     // a black conductor viewed along the normal.
-    let b = if f.glossy { max(0.0000001,r + (1.0-r)*edge) } else { 0.0 };
+    let b = if f.glossy { max(0.0000001,r + (f.f90-r)*edge) } else { 0.0 };
     let c = if f.coat > 0.0 { max(0.0000001,reflection) } else { 0.0 };
     if b+c == 0.0 { return Lobes { g,0,0,1.0-g }; }
     let k = (1.0-g) / (b+c+d);
@@ -145,8 +145,8 @@ fn rough_interface(m: const Material&, f: const Finish&, view: const ViewTerms&,
     let gl = if f.anisotropy > 0 && f.tangent != float3_0 { brushed_mask(f,wi,nl) }
              else { smith_denominator(nl,f.a2) };
     let g1 = 2.0*nl/gl;
-    let macro = 1.0-fifth(1.0-view.nv)*(1.0-f.rough);
-    let travel = (1.0-fifth(1.0-vh))/macro;
+    let macro = 1.0-f.rough_tail*fifth(1.0-view.nv)*(1.0-f.rough);
+    let travel = (1.0-f.rough_tail*fifth(1.0-vh))/macro;
     // At total internal reflection redirect the would-be transmitted
     // share, leaving the ordinary reflected component undisturbed.
     let tint = if front && !tir { color } else { float3_1 };

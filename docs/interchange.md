@@ -101,10 +101,11 @@ are rejected.
   Composed transforms with shear are baked. Instances need invertible transforms.
 - Export writes interleaved attributes and chooses 16- or 32-bit indices.
   Base color, metallic, roughness, emission, IOR, transmission and clearcoat
-  factors round-trip. Keep all color and unit factors in the range [0, 1],
-  emission nonnegative and IOR at least 1.
+  factors round-trip. Keep base colors and unit factors in the range [0, 1],
+  emission and specular tint nonnegative and IOR at least 1.
 - The importer supports `KHR_materials_ior`, `KHR_materials_emissive_strength`,
   [`KHR_materials_anisotropy` and `KHR_materials_sheen`](fibers.md),
+  [`KHR_materials_specular`](textures.md#dielectric-reflection),
   `KHR_materials_unlit`, `KHR_materials_variants`, `KHR_texture_transform` and the factors and [scalar maps](#material-textures) of
   `KHR_materials_transmission` and `KHR_materials_clearcoat`. Other required
   extensions produce an error.
@@ -591,6 +592,8 @@ from buffer views, local files or base64 data URIs. Use `image/png` or
 | `anisotropy_texture` | `anisotropyTexture` | Linear RG direction and B strength |
 | `sheen_color_texture` | `sheenColorTexture` | sRGB fabric tint |
 | `sheen_roughness_texture` | `sheenRoughnessTexture` | Linear alpha scales sheen roughness |
+| `specular_texture` | `specularTexture` | Linear alpha multiplied by `specular` |
+| `specular_color_texture` | `specularColorTexture` | sRGB multiplied by the linear `specular_color` |
 | `transmission_texture` | `transmissionTexture` | Linear red multiplied by `transmission` |
 
 Color maps are decoded to linear light before filtering. Data maps retain

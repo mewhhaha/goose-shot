@@ -32,6 +32,7 @@ fn compatible(s: const Scene&, cfg: Render) -> const u8[:] {
         if m.normal_texture >= 0 || m.occlusion_texture >= 0 || has_layer_maps(m) {
             return "normal, occlusion and layer maps use CPU";
         }
+        if custom_specular(m) { return "dielectric reflection controls use CPU"; }
         if diffusion_enabled(m) || m.anisotropy > 0 || m.sheen_color != float3_0 {
             return "subsurface, anisotropy and sheen use CPU";
         }
