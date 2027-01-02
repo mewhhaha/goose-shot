@@ -186,24 +186,12 @@ fn evaluate_view(f: const Finish&, view: const ViewTerms&, nl: f32, vh: f32, nh:
     v(red*k + highlight, green*k + highlight, blue*k + highlight)
 }
 
-// Material direction is defined in the same tangent frame as a normal
-// map. The sign of UV area reverses the second axis on mirrored islands.
-fn brush_frame(f: Finish&, m: const Material&, w: const World&, id: i32, n: float3, grain: float2) {
-    let face = w.facets[id];
-    let a .= w.vertices[face.idx.x];
-    let b .= w.vertices[face.idx.y];
-    let c .= w.vertices[face.idx.z];
+fn brush_frame(f: Finish&, m: const Material&, w: const World&, id: i32, n: float3, grain: float2,
+               authored: float4 = float4_0) {
     let second = if m.normal_texture >= 0 { m.uv_sets.normal == 1 }
                  else { m.anisotropy_texture >= 0 && m.uv_sets.anisotropy == 1 };
-    let u = if second { w.uvs1[face.idx.y]-w.uvs1[face.idx.x] } else { b.uv-a.uv };
-    let v0 = if second { w.uvs1[face.idx.z]-w.uvs1[face.idx.x] } else { c.uv-a.uv };
-    let det = u.x*v0.y-u.y*v0.x;
-    if abs(det) < 1e-20 || !is_finite(det) { return; }
-    let t = (b.p-a.p)*v0.y-(c.p-a.p)*u.y;
-    let side: f32 = if det < 0 { -1 } else { 1 };
-    let tangent = unit(t-n*dot(t,n))*side;
-    if !finite3(tangent) || length_sq(tangent) < 0.5 { return; }
-    let bitangent = cross(n,tangent)*(if dot(n,face.normal) < 0 { -side } else { side });
+    let tangent,bitangent,ok = surface_axes(w,id,n,second,authored);
+    if !ok { return; }
     let x = trig::cos(m.anisotropy_rotation);
     let y = trig::sin(m.anisotropy_rotation);
     f.tangent = tangent*(x*grain.x-y*grain.y)+bitangent*(y*grain.x+x*grain.y);

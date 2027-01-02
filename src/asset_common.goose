@@ -74,6 +74,21 @@ fn unit_normal(n: float3) -> float3 {
     return float3 { 0.0, 1.0, 0.0 };
 }
 
+// Morph deltas and joint transforms can move T out of the normal plane.
+// Retain the supplied sign. Only a collapsed direction needs a fallback.
+fn orthogonal_tangent(t: float3, n: float3, hand: f32) -> float4 {
+    // Two crosses avoid subtracting nearly equal vectors when a
+    // collapsing transform sends a tangent almost along its normal.
+    var d = cross(cross(n,t),n);
+    let len2 = length_sq(d);
+    if !finite(len2) || len2 <= 1e-30 {
+        let axis = if abs(n.x) < 0.9 { v(1,0,0) } else { v(0,1,0) };
+        d = axis-n*dot(axis,n);
+    }
+    let dir = unit_normal(d);
+    float4 { dir.x,dir.y,dir.z,hand }
+}
+
 fn valid_transform(t: Transform) -> bool {
     let q2 = length_sq(t.rotation);
     finite(t.translation) && finite(t.scale) && t.scale.x != 0.0 && t.scale.y != 0.0 &&
@@ -186,7 +201,19 @@ fn check_scene(s: const Scene&) -> const u8[:] {
         }
         uv1.push(need);
     }
+    for binding in s.tangent_streams {
+        if binding.mesh < 0 || binding.mesh >= s.meshes.len { return "invalid tangent mesh"; }
+        let count = s.meshes[binding.mesh].vertex_count;
+        if !check_range(binding.first,count,s.tangents.len) { return "invalid tangent range"; }
+        for t in s.tangents[binding.first..binding.first+count] {
+            if !finite(xyz(t)) || abs(length_sq(xyz(t))-1) > 0.0001 || abs(t.w) != 1.0 {
+                return "invalid tangent frame";
+            }
+        }
+    }
     for item,primitive in s.instances {
+        if item.tangent != -1 && (item.tangent < 0 || item.tangent >= s.tangent_streams.len ||
+            s.tangent_streams[item.tangent].mesh != item.mesh) { return "invalid instance tangent binding"; }
         if item.mesh < 0 || item.mesh >= s.meshes.len ||
            item.material < 0 || item.material >= s.materials.len {
             return "invalid mesh or material index";

@@ -79,7 +79,7 @@ fn capture(s: const Scene&, w: const World&, shaders: const Shading&, cam: const
             if l.normal != 0 {
                 let uv = if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv };
                 let n = if shaders.mip_active || s.decals.len > 0 { gloss::surface(s,m,w,shaders,hit.id,pt,unit(-dir),shaders.mip_active).normal }
-                        else { mapped_normal(s,m,w,hit.id,uv,pt.p,pt.n,-dir) };
+                        else { mapped_normal(s,m,w,hit.id,uv,pt.p,pt.n,-dir,pt.tangent) };
                 add(pixel,l.normal,n*l.weight);
             }
             if l.emission != 0 {

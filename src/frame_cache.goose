@@ -13,6 +13,8 @@ root struct State {
     uvs: float2[>..] = [],
     uvs1: float2[>..] = [],
     colors: float4[>..] = [],
+    tangents: float4[>..] = [],
+    tangent_streams: TangentStream[>..] = [],
     faces: int3[>..] = [],
     meshes: MeshRange[>..] = [],
     instances: Instance[>..] = [],
@@ -68,6 +70,8 @@ fn matches(state: State&, s: const Scene&, var cfg: Render, fixed_input: bool) -
         if !retain(state.uvs,s.uvs) { same = false; }
         if !retain(state.uvs1,s.uvs1) { same = false; }
         if !retain(state.colors,s.colors) { same = false; }
+        if !retain(state.tangents,s.tangents) { same = false; }
+        if !retain(state.tangent_streams,s.tangent_streams) { same = false; }
     }
     same
 }
@@ -80,6 +84,7 @@ fn fits(s: const Scene&, fixed_input: bool) -> bool {
     var bytes = bytes_of(s.lights[..]).len + bytes_of(s.suns[..]).len + bytes_of(s.materials[..]).len;
     if !fixed_input {
         bytes += bytes_of(s.positions[..]).len + bytes_of(s.normals[..]).len + bytes_of(s.uvs[..]).len + bytes_of(s.uvs1[..]).len + bytes_of(s.colors[..]).len +
+                 bytes_of(s.tangents[..]).len + bytes_of(s.tangent_streams[..]).len +
                  bytes_of(s.faces[..]).len + bytes_of(s.meshes[..]).len + bytes_of(s.instances[..]).len;
     }
     bytes <= 32*1024*1024

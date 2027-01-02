@@ -162,7 +162,7 @@ fn oct_tile(tile: Tile&, s: const Scene&, cfg: Render, world: const World&, shad
                 } else {
                     p.color += surface_albedo(s,m,pt,-cam.forward);
                     p.normal += mapped_normal(s,m,world,hit.id,if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv },
-                                              pt.p,pt.n,-cam.forward);
+                                              pt.p,pt.n,-cam.forward,pt.tangent);
                 }
                 p.depth += 1.0/hit.q;
                 p.count += 1;

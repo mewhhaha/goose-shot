@@ -273,7 +273,7 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
                 out.append("],");
             }
             let mapping = if item.mapping < 0 { -1 } else { heads[item.mapping] };
-            let key = LookKey { item.mesh,item.material,mapping };
+            let key = LookKey { item.mesh,item.material,mapping,item.tangent };
             let next = variants.count;
             let id = variants.get_or_insert(key, next);
             if i < costs.node_meshes.len { costs.node_meshes[i] = id; }
@@ -378,7 +378,7 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
     var text: u8[>..] = [];
     text.append("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Goose Shot\"}");
     var tangents: i64[>..] = [];
-    tangents.resize(s.meshes.len*2, -1);
+    tangents.resize(s.meshes.len*2+s.tangent_streams.len, -1);
     var sets: i32[>..] = [];
     for entry in s.variant_maps {
         let mask = normal_set(s,entry.material);
@@ -416,6 +416,9 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
                 let item = export_instance(s,node);
                 if item.mesh != shapes.mesh { continue; }
                 let key = tangent_key(s,item,sets);
+                if key >= 2*s.meshes.len {
+                    return "automatic morph tangent deltas require generated base tangents";
+                }
                 if key < 0 || (tangent >= 0 && key != tangent) {
                     return "morph tangents need one shared tangent UV set on all mesh placements";
                 }
@@ -433,6 +436,11 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
             for role in 2 { if tangents[2*i+role] >= 0 { stride += 16; } }
             let bytes = stride*r.vertex_count + r.face_count*(if r.vertex_count <= 65535 { 6 } else { 12 });
             costs.meshes.push(MeshCost { bytes: bytes });
+        }
+        for stream,i in s.tangent_streams {
+            if tangents[2*s.meshes.len+i] >= 0 {
+                costs.meshes[stream.mesh].bytes += 16*s.meshes[stream.mesh].vertex_count;
+            }
         }
     }
     write_cameras(text,s);

@@ -118,11 +118,37 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
     return "";
 }
 
-struct PrimitiveKey { p: i64, n: i64, uv: i64, uv1: i64, indices: i64, mode: i64, color: i64 = -1 }
+struct PrimitiveKey { p: i64, n: i64, uv: i64, uv1: i64, indices: i64, mode: i64, color: i64 = -1, tangent: i64 = -1 }
 fn hash(k: PrimitiveKey) -> u64 {
     let a = hash_combine(::hash(k.p), ::hash(k.n));
     let b = hash_combine(hash_combine(::hash(k.uv),::hash(k.uv1)), ::hash(k.indices));
-    hash_combine(hash_combine(a, b), hash_combine(::hash(k.mode),::hash(k.color)))
+    let c = hash_combine(::hash(k.mode),::hash(k.color));
+    hash_combine(hash_combine(a,b),hash_combine(c,::hash(k.tangent)))
+}
+
+fn read_tangents(s: Scene&, range: MeshRange, mesh: i32, id: i64, views: const View[:],
+                 accessors: json::Node?[:], morph: bool) -> const u8[:] {
+    if attribute_count(accessors,id) != range.vertex_count { return "invalid glTF TANGENT count"; }
+    if range.vertex_count > 536870912/16-s.tangents.len { return "glTF tangent storage exceeds 512 MiB"; }
+    var scratch: u8[>..] = [];
+    let tangent = stream(views,accessors,id,4,scratch);
+    if tangent.count == 0 || tangent.count != range.vertex_count { return "invalid glTF TANGENT accessor"; }
+    s.tangent_streams.push(TangentStream { mesh,s.tangents.len });
+    for i in tangent.count {
+        let t = read3(tangent,i);
+        let hand = component_float(tangent,i*tangent.stride+12);
+        let len = length_sq(t);
+        if !finite(len) || len <= 0.0 || abs(hand) != 1.0 {
+            return "invalid glTF tangent direction or handedness";
+        }
+        // Keep valid authored float bits. Normalize only after applying
+        // all deltas when evaluating a morphing primitive.
+        let current = s.normals[range.first_vertex+i];
+        if morph || (abs(len-1.0) < 1e-6 && abs(dot(t,current)) < 1e-6) {
+            s.tangents.push(float4 { t.x,t.y,t.z,hand });
+        } else { s.tangents.push(orthogonal_tangent(t,current,hand)); }
+    }
+    return "";
 }
 
 fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
@@ -199,7 +225,12 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
     }
     let range = MeshRange { v0, p.count, f0, s.faces.len - f0, key.uv1 >= 0, key.color >= 0 };
     if item {
-        let err = apply_targets(s, range, item, coord, weights, views, accessors);
+        let start = if key.tangent == -1 { -1 } else { s.tangents.len };
+        if start >= 0 {
+            let failed = read_tangents(s,range,s.meshes.len as i32,key.tangent,views,accessors,true);
+            if failed.len > 0 { return failed; }
+        }
+        let err = apply_targets(s,range,item,coord,weights,views,accessors,start);
         if err.len != 0 { return err; }
     }
     // Keep an absent NORMAL stream zero until all vertex-indexed
@@ -208,8 +239,9 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
     return "";
 }
 
-struct Primitive { mesh: i32, material: i32, morph: i64 = -1, attributes: json::Node? = null, mapping: i32 = -1 }
+struct Primitive { mesh: i32, material: i32, morph: i64 = -1, attributes: json::Node? = null, mapping: i32 = -1, tangent: i32 = -1 }
 struct MorphSource { item: json::Node?, key: PrimitiveKey, coord: i64 }
+struct Variant { mesh: i32, tangent: i32 }
 struct MorphKey { source: i64, weights: MorphWeights }
 
 fn hash(k: MorphKey) -> u64 {
@@ -225,7 +257,7 @@ root struct MeshPlan {
     meshes: Span[>..] = [],
     sources: MorphSource[>..] = [],
     weights: MorphWeights[>..] = [],
-    variants: dictionary<MorphKey, i32> = dictionary<MorphKey, i32> {},
+    variants: dictionary<MorphKey, Variant> = dictionary<MorphKey, Variant> {},
     remaining_bytes: i64 = 536870912,
     remaining_deltas: i64 = 134217728,
 }
@@ -233,6 +265,7 @@ root struct MeshPlan {
 fn read_primitives(s: Scene&, root: json::Node&, views: const View[:],
                    accessors: json::Node?[:], plan: MeshPlan&) -> const u8[:] {
     var seen = dictionary<PrimitiveKey, i32> {};
+    var frames = dictionary<PrimitiveKey, i32> {};
     let default_id = s.materials.len;
     var mesh = array_first(json::member(root, "meshes"));
     while mesh {
@@ -271,6 +304,8 @@ fn read_primitives(s: Scene&, root: json::Node&, views: const View[:],
                 uv,uv1,
                 integer(json::member(item, "indices")),
                 mode,integer(json::member(attrs,"COLOR_0")),
+                // glTF specifies flat normals and no authored tangent if NORMAL is missing.
+                if json::member(attrs,"NORMAL") { integer(json::member(attrs,"TANGENT")) } else { -1 },
             };
             let targets = json::member(item, "targets");
             if targets {
@@ -281,12 +316,25 @@ fn read_primitives(s: Scene&, root: json::Node&, views: const View[:],
                 plan.parts.push(Primitive { -1, material as i32, plan.sources.len, attrs,head });
                 plan.sources.push(MorphSource { item, key, coord });
             } else {
-                let mesh_id = seen.get_or_insert(key, s.meshes.len as i32);
+                // Accessors may share the same positions and UVs while
+                // providing different tangent frames per primitive.
+                var base = key;
+                base.tangent = -1;
+                let mesh_id = seen.get_or_insert(base,s.meshes.len as i32);
                 if mesh_id == s.meshes.len {
-                    let err = read_geometry(s, key, views, accessors);
+                    let err = read_geometry(s,base,views,accessors);
                     if err.len != 0 { return err; }
                 }
-                plan.parts.push(Primitive { mesh: mesh_id, material: material as i32, attributes: attrs,mapping:head });
+                var frame: i32 = -1;
+                if key.tangent != -1 {
+                    frame = frames.get_or_insert(key,s.tangent_streams.len as i32);
+                    if frame == s.tangent_streams.len {
+                        let range = s.meshes[mesh_id];
+                        let err = read_tangents(s,range,mesh_id,key.tangent,views,accessors,false);
+                        if err.len > 0 { return err; }
+                    }
+                }
+                plan.parts.push(Primitive { mesh_id,material as i32,-1,attrs,head,frame });
             }
             item .= item.next;
         }
@@ -314,11 +362,13 @@ fn reserve_morph(plan: MeshPlan&, key: PrimitiveKey, count: i64, accessors: json
     let indices = if key.indices == -1 { vertices } else { attribute_count(accessors,key.indices) };
     if vertices < 1 || indices < 3 || plan.variants.count > 65536 ||
        (key.color != -1 && attribute_count(accessors,key.color) != vertices) ||
+       (key.tangent != -1 && attribute_count(accessors,key.tangent) != vertices) ||
        (key.n != -1 && attribute_count(accessors,key.n) != vertices) ||
        (key.uv1 != -1 && attribute_count(accessors,key.uv1) != vertices) ||
        (key.uv != -1 && attribute_count(accessors,key.uv) != vertices) { return false; }
     let faces = if key.mode == 4 { indices/3 } else { indices-2 };
-    plan.remaining_bytes -= ((if key.uv1 >= 0 { 40 } else { 32 })+(if key.color >= 0 { 16 } else { 0 }))*vertices + 12*faces;
+    let aux = (if key.color >= 0 { 16 } else { 0 })+(if key.tangent >= 0 { 16 } else { 0 });
+    plan.remaining_bytes -= ((if key.uv1 >= 0 { 40 } else { 32 })+aux)*vertices + 12*faces;
     plan.remaining_deltas -= vertices*count;
     return plan.remaining_bytes >= 0 && plan.remaining_deltas >= 0;
 }
@@ -339,16 +389,17 @@ fn mesh_parts(s: Scene&, plan: MeshPlan&, current: Primitive[>..]&,
     for part in parts {
         if part.morph < 0 { current.push(part); continue; }
         let variant = MorphKey { part.morph, weights };
-        let mesh_id = plan.variants.get_or_insert(variant, s.meshes.len as i32);
-        if mesh_id == s.meshes.len {
-            let source = plan.sources[part.morph];
+        let source = plan.sources[part.morph];
+        let frame: i32 = if source.key.tangent >= 0 { s.tangent_streams.len as i32 } else { -1 };
+        let resource = plan.variants.get_or_insert(variant,Variant { s.meshes.len as i32,frame });
+        if resource.mesh == s.meshes.len {
             if !reserve_morph(plan, source.key, weights.len, accessors) {
                 return parts[..0], "invalid or oversized glTF morph geometry";
             }
             let err = read_geometry(s, source.key, views, accessors, source.item, source.coord, weights);
             if err.len != 0 { return parts[..0], err; }
         }
-        current.push(Primitive { mesh: mesh_id, material: part.material, attributes: part.attributes,mapping:part.mapping });
+        current.push(Primitive { resource.mesh,part.material,-1,part.attributes,part.mapping,resource.tangent });
     }
     return current[..], "";
 }

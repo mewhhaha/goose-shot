@@ -75,7 +75,7 @@ fn needs_tangents(s: const Scene&, material: i32) -> bool {
 fn export_instance(s: const Scene&, node: const SceneNode&) -> Instance {
     var item = s.instances[node.instance_id];
     item.material = looks::original(item);
-    if node.source_mesh >= 0 { item.mesh = node.source_mesh; }
+    if node.source_mesh >= 0 { item.mesh = node.source_mesh; item.tangent = node.source_tangent; }
     return item;
 }
 
@@ -92,12 +92,16 @@ fn write_tangents(s: const Scene&, bind: const Scene&, bin: u8[>..]&, views: u8[
     var view = s.meshes.len * 2;
     var accessor = s.meshes.len * 4;
     for k in indices.len {
-        let r = s.meshes[k/2];
         if indices[k] < 0 { continue; }
+        let stream = k-2*s.meshes.len;
+        let r = s.meshes[if stream >= 0 { s.tangent_streams[stream].mesh } else { k/2 }];
         let start = bin.len;
         let size = r.vertex_count * 16;
         if start + size > 1500000000 { return -1; }
-        if bind.meshes.len > 0 { tangent_stream(bind,r,bin,k%2 == 1); }
+        if stream >= 0 {
+            let at = s.tangent_streams[stream].first;
+            bin.append(bytes_of(s.tangents[at..at+r.vertex_count]));
+        } else if bind.meshes.len > 0 { tangent_stream(bind,r,bin,k%2 == 1); }
         else { tangent_stream(s,r,bin,k%2 == 1); }
         format(views, ",{\"buffer\":0,\"byteOffset\":", start, ",\"byteLength\":", size,
                ",\"target\":34962}");
@@ -121,6 +125,7 @@ fn normal_set(s: const Scene&, mat: i32) -> i32 {
 }
 
 fn tangent_key(s: const Scene&, item: Instance, sets: const i32[:]) -> i64 {
+    if item.tangent >= 0 { return 2*s.meshes.len+item.tangent; }
     var mask = normal_set(s,item.material);
     if item.mapping >= 0 { mask = mask | sets[item.mapping]; }
     if mask == 0 || mask == 3 { return -1; }

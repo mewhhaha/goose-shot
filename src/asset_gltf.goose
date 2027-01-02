@@ -67,14 +67,30 @@ fn place_parts(s: Scene&, world: float4x4, parts: const Primitive[:]) -> const u
     let transform, simple = decompose(world);
     for part in parts {
         if simple {
-            s.instances.push(Instance { part.mesh, part.material, transform,part.mapping });
+            s.instances.push(Instance { part.mesh, part.material, transform,part.mapping,-1,part.tangent });
         } else {
             var baked = Mesh {};
             let r = s.meshes[part.mesh];
             let err = bake(baked, s, r, world, s.normals[r.first_vertex] == float3_0);
             if err.len != 0 { return err; }
             let id = add_mesh(s, baked);
-            s.instances.push(Instance { id, part.material, Transform {},part.mapping });
+            // Preserve a frame on the private copy made for composed shear.
+            var frame: i32 = -1;
+            if part.tangent >= 0 {
+                if r.vertex_count > 536870912/16-s.tangents.len { return "glTF tangent storage exceeds 512 MiB"; }
+                let linear = to3x3(world);
+                let flip = determinant(linear) < 0;
+                let start = s.tangent_streams[part.tangent].first;
+                frame = s.tangent_streams.len as i32;
+                s.tangent_streams.push(TangentStream { id,s.tangents.len });
+                for i in r.vertex_count {
+                    let t = s.tangents[start+i];
+                    let d = mul(linear,xyz(t));
+                    if !finite(length_sq(d)) { return "non-finite transformed tangent"; }
+                    s.tangents.push(orthogonal_tangent(d,baked.normals[i],if flip { -t.w } else { t.w }));
+                }
+            }
+            s.instances.push(Instance { id, part.material, Transform {},part.mapping,-1,frame });
         }
     }
     return "";
@@ -215,12 +231,12 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
                 for part, i in primitives {
                     let key = SkinKey { skin_id, plan.meshes[id].start+i, part.mesh };
                     skins.jobs.push(SkinJob { key, part.attributes, s.instances.len });
-                    s.instances.push(Instance { -1, part.material, Transform {},part.mapping });
+                    s.instances.push(Instance { -1, part.material, Transform {},part.mapping,-1,part.tangent });
                 }
             } else if entry.parent == float4x4_identity && !json::member(n, "matrix") {
                 // Preserve signed scales and avoid roundoff from composing
                 // and decomposing the same local TRS on every round trip.
-                for part in primitives { s.instances.push(Instance { part.mesh, part.material, trs,part.mapping }); }
+                for part in primitives { s.instances.push(Instance { part.mesh, part.material, trs,part.mapping,-1,part.tangent }); }
             } else {
                 let err = place_parts(s, world, primitives);
                 if err.len != 0 { return err; }
@@ -235,6 +251,7 @@ fn read_nodes(s: Scene&, root: json::Node&, plan: MeshPlan&,
                     s.nodes[child].instance_id = first+j;
                     if skin_id < 0 && part.mesh != s.instances[first+j].mesh {
                         s.nodes[child].source_mesh = part.mesh;
+                        s.nodes[child].source_tangent = part.tangent;
                     }
                 }
             }

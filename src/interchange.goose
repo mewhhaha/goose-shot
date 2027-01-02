@@ -97,6 +97,8 @@ fn asset::stage_model(scene: Scene&, s: const Scene&, shared: bool) -> const u8[
     scene.uvs.clear();
     scene.uvs1.clear();
     scene.colors.clear();
+    scene.tangents.clear();
+    scene.tangent_streams.clear();
     scene.faces.clear();
     scene.meshes.clear();
     scene.instances.clear();
@@ -126,6 +128,8 @@ fn asset::stage_model(scene: Scene&, s: const Scene&, shared: bool) -> const u8[
     scene.uvs.append(s.uvs);
     scene.uvs1.append(s.uvs1);
     scene.colors.append(s.colors);
+    scene.tangents.append(s.tangents);
+    scene.tangent_streams.append(s.tangent_streams);
     scene.faces.append(s.faces);
     scene.meshes.append(s.meshes);
     scene.instances.append(s.instances);

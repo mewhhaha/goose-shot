@@ -188,8 +188,8 @@ fn blend_skin(sets: const SkinSet[:], matrices: const float4x4[:], i: i64) -> fl
 }
 
 fn pose_skin(s: Scene&, range: MeshRange, supplied: bool, sets: const SkinSet[:],
-             matrices: const float4x4[:]) -> const u8[:] {
-    pose_geometry(s,range,supplied) { vertex => blend_skin(sets,matrices,vertex) }
+             matrices: const float4x4[:], first_tangent: i64) -> const u8[:] {
+    pose_geometry(s,range,supplied,first_tangent) { vertex => blend_skin(sets,matrices,vertex) }
 }
 
 // Clone only when two distinct poses share a source or a plain instance
@@ -231,18 +231,28 @@ fn apply_skins(s: Scene&, plan: SkinPlan&, seen: const bool[:], parent: const i6
         let first = variants.get_or_insert(job.key,i);
         if first != i {
             s.instances[job.instance].mesh = s.instances[plan.jobs[first].instance].mesh;
+            s.instances[job.instance].tangent = s.instances[plan.jobs[first].instance].tangent;
             plan.jobs[i].instance = -1;
             continue;
         }
         let source = job.key.mesh;
         let r = s.meshes[source];
-        plan.remaining_bytes -= ((if s.uvs1.len > 0 { 40 } else { 32 }) + (if s.colors.len > 0 { 16 } else { 0 }))*r.vertex_count + 12*r.face_count;
+        let frame = s.instances[job.instance].tangent;
+        let aux = (if s.colors.len > 0 { 16 } else { 0 })+(if frame >= 0 { 16 } else { 0 });
+        plan.remaining_bytes -= ((if s.uvs1.len > 0 { 40 } else { 32 })+aux)*r.vertex_count+12*r.face_count;
         if plan.remaining_bytes < 0 || s.positions.len + r.vertex_count > 2147483647 {
             return "glTF skinned geometry exceeds the import limit";
         }
         let dst = if taken[source] { copy_skin_mesh(s,r) } else { source };
         taken[source] = true;
         s.instances[job.instance].mesh = dst;
+        if frame >= 0 {
+            if r.vertex_count > 536870912/16-s.tangents.len { return "glTF tangent storage exceeds 512 MiB"; }
+            let old = s.tangent_streams[frame].first;
+            s.instances[job.instance].tangent = s.tangent_streams.len as i32;
+            s.tangent_streams.push(TangentStream { dst,s.tangents.len });
+            for j in r.vertex_count { let t = s.tangents[old+j]; s.tangents.push(t); }
+        }
     }
     for job in plan.jobs {
         if job.instance < 0 { continue; }
@@ -258,7 +268,9 @@ fn apply_skins(s: Scene&, plan: SkinPlan&, seen: const bool[:], parent: const i6
         if err.len != 0 { return err; }
         let palette = plan.palettes[id];
         let supplied = integer(json::member(job.attrs,"NORMAL")) >= 0;
-        let problem = pose_skin(s,range,supplied,sets,plan.matrices[palette.start..palette.end]);
+        let frame = s.instances[job.instance].tangent;
+        let start = if frame < 0 { -1 } else { s.tangent_streams[frame].first };
+        let problem = pose_skin(s,range,supplied,sets,plan.matrices[palette.start..palette.end],start);
         if problem.len != 0 { return problem; }
     }
     return "";

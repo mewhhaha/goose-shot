@@ -37,7 +37,7 @@ struct Corner {
 }
 
 fn corners(dst: Corner[>..]&, target: const Mesh&, cfg: Settings, xf: Transform,
-           world: float4x4) -> const u8[:] {
+           world: float4x4, authored: const float4[:] = []) -> const u8[:] {
     let range = asset::whole_mesh(target);
     let issue = asset::check_mesh(target,range);
     if issue != "" { return issue; }
@@ -45,7 +45,8 @@ fn corners(dst: Corner[>..]&, target: const Mesh&, cfg: Settings, xf: Transform,
     let second = cfg.uv_set == 1;
     if second && !range.has_uv1 { return "normal bake needs TEXCOORD_1"; }
     var sums: asset::TangentSum[>..] = [];
-    asset::tangent_sums(target,range,sums,second);
+    if authored.len == 0 { asset::tangent_sums(target,range,sums,second); }
+    else if authored.len != range.vertex_count { return "invalid normal bake tangent count"; }
     let shear = world != float4x4_identity;
     let linear = to3x3(world);
     let det = determinant(linear);
@@ -53,9 +54,10 @@ fn corners(dst: Corner[>..]&, target: const Mesh&, cfg: Settings, xf: Transform,
     let inverse_t = transpose(inverse(linear));
     let flip = if shear { det < 0 } else { ((xf.scale.x < 0) != (xf.scale.y < 0)) != (xf.scale.z < 0) };
     let rotation = normalize(xf.rotation);
-    for &sum,i in sums {
+    for i in range.vertex_count {
         let local = asset::unit_normal(target.normals[i]);
-        let frame = asset::tangent_frame(local,sum);
+        let frame = if authored.len > 0 { authored[i] } else { asset::tangent_frame(local,sums[i]) };
+        if abs(frame.w) != 1 { return "invalid normal bake tangent sign"; }
         let axis = v(frame.x,frame.y,frame.z);
         let t = if shear { mul(linear,axis) } else { rotate(rotation,axis*xf.scale) };
         let n = if shear { mul(inverse_t,local) } else { rotate(rotation,local/xf.scale) };
@@ -142,7 +144,8 @@ fn project(out: Result&, source: const Mesh&, target: const Mesh&, cfg: Settings
 }
 
 fn project_chart(out: Result&, source: const Mesh&, target: const Mesh&, cfg: Settings,
-                 source_transform: Transform, target_transform: Transform, world: float4x4) -> const u8[:] {
+                 source_transform: Transform, target_transform: Transform, world: float4x4,
+                 authored: const float4[:] = []) -> const u8[:] {
     out.settings = cfg;
     out.stats = Stats {};
     out.pixels.clear();
@@ -153,7 +156,7 @@ fn project_chart(out: Result&, source: const Mesh&, target: const Mesh&, cfg: Se
         return "invalid normal bake dimensions or limits";
     }
     var vertices: Corner[>..] = [];
-    let err = corners(vertices,target,cfg,target_transform,world);
+    let err = corners(vertices,target,cfg,target_transform,world,authored);
     if err != "" { return err; }
     var w = World {};
     var tree = Tree {};
@@ -197,6 +200,7 @@ fn bake(s: Scene&, out: Result&, source_id: i64, target_id: i64,
     // glTF writes the original local tangents under the full node matrix.
     // Averaging tangent directions after a shear gives a different frame.
     var mesh = low.mesh;
+    var tangent = low.tangent;
     var world = float4x4_identity;
     for &node,i in s.nodes {
         if node.instance_id != target_id || node.source_mesh < 0 { continue; }
@@ -209,12 +213,23 @@ fn bake(s: Scene&, out: Result&, source_id: i64, target_id: i64,
             chain.push(if entry.parent < 0 { local } else { mul(chain[entry.parent],local) });
         }
         mesh = node.source_mesh;
+        tangent = node.source_tangent;
         world = chain[i];
         break;
     }
     let dst = extract_mesh(target,s,mesh);
     if dst != "" { return -1,dst; }
-    let err = project_chart(out,source,target,cfg,high.transform,low.transform,world);
+    var authored = s.tangents[..0];
+    if tangent != -1 {
+        if tangent < 0 || tangent >= s.tangent_streams.len { return -1,"invalid normal bake tangent binding"; }
+        let binding = s.tangent_streams[tangent];
+        let count = target.positions.len;
+        if binding.mesh != mesh || !asset::check_range(binding.first,count,s.tangents.len) {
+            return -1,"invalid normal bake tangent stream";
+        }
+        authored = s.tangents[binding.first..binding.first+count];
+    }
+    let err = project_chart(out,source,target,cfg,high.transform,low.transform,world,authored);
     if err != "" { return -1,err; }
     if out.stats.hits == 0 { return -1,"no source points within normal bake limits"; }
     let id,issue = texture_linear(s,cfg.width,cfg.height,out.pixels);

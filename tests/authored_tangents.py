@@ -1,0 +1,202 @@
+"""An authored tangent and its sign are independent of triangle UV derivatives."""
+from copy import deepcopy
+import json
+import math
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import zlib
+
+from export_animation import unpack
+
+root = Path("build/frames")
+root.mkdir(parents=True, exist_ok=True)
+source = root / "input.gltf"
+export = root / "pose.glb"
+directions = [(1, 0, 0, 1), (0, 1, 0, 1), (1, 0, 0, -1)]
+
+
+def normal_chart():
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag+data))
+    # A common tilted centre with a ridged rim, in linear tangent space.
+    pixels = bytearray()
+    for y in range(64):
+        pixels.append(0)
+        for x in range(64):
+            u, v = (x-31.5)/32, (y-31.5)/32
+            r = math.hypot(u, v)
+            if r < .44:
+                pixels.extend([213, 184, 211])
+            else:
+                h = .83*math.sin(26*(r-.44)) if r < .92 else 0
+                pixels.extend(round(127.5*(1+n)) for n in (u*h/r, v*h/r, math.sqrt(1-h*h)))
+    (root / "ridges.png").write_bytes(b"\x89PNG\r\n\x1a\n" +
+        chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0)) +
+        chunk(b"IDAT", zlib.compress(bytes(pixels))) + chunk(b"IEND", b""))
+
+
+def fixture():
+    doc = {
+        "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0, 1, 2, 3]}],
+        "nodes": [{"mesh": i, "translation": [2*i-2, 0, 0]} for i in range(3)] +
+                 [{"camera": 0, "translation": [0, 0, 2]}],
+        "cameras": [{"type":"orthographic", "orthographic":dict(xmag=3,ymag=1,znear=.1,zfar=5)}],
+        "images": [{"uri":"ridges.png"}], "textures":[{"source":0}],
+        "materials": [{"normalTexture":{"index":0}}],
+        "meshes": [], "bufferViews": [], "accessors": [], "buffers": [{"uri":"source.bin"}],
+    }
+    data = bytearray()
+
+    def add(rows, fmt="f", **extra):
+        length = len(data)
+        for row in rows:
+            data.extend(struct.pack("<" + fmt*len(row), *row))
+        view = len(doc["bufferViews"])
+        doc["bufferViews"].append({"buffer":0, "byteOffset":length, "byteLength":len(data)-length})
+        doc["accessors"].append({"bufferView":view, "count":len(rows), "componentType":5126 if fmt=="f" else 5121,
+                                 "type":"VEC"+str(len(rows[0])), **extra})
+        return view
+    corners = [(0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)]
+    add([(.95*(2*x-1), .95*(2*y-1), 0) for x,y in corners], min=[-.95,-.95,0], max=[.95,.95,0])
+    add([(0,0,1)]*6)
+    add(corners)
+    for tangent in directions:
+        attrs = {"POSITION":0, "NORMAL":1, "TEXCOORD_0":2, "TANGENT":add([tangent]*6)}
+        doc["meshes"].append({"primitives":[{"attributes":attrs, "material":0}]})
+    add([(-1,1,0)]*6)
+    add([(0,0,0,0)]*6, "B")
+    add([(1,0,0,0)]*6)
+    doc["buffers"][0]["byteLength"] = len(data)
+    (root / "source.bin").write_bytes(data)
+    return doc
+
+
+def run(*flags, model=source, invalid=False, exe="build/tests/orbit"):
+    task = subprocess.run([exe,"--allow-files",".","--allow-fork","--","--at","f0","--input",model,*flags],
+                          capture_output=True, text=True)
+    assert task.returncode == (2 if invalid else 0), task.stderr+task.stdout
+    return task.stderr+task.stdout
+
+
+def frame(path, *flags, **options):
+    run("--input-camera","0","--size","600x200","--pass","normal","--spp","1",
+        "--still",root/path,*flags,**options)
+
+
+def vectors(path, key="TANGENT"):
+    doc, data = unpack(path)
+    for mesh in doc["meshes"]:
+        p = mesh["primitives"][0]
+        acc = doc["accessors"][p["attributes"][key]]
+        view = doc["bufferViews"][acc["bufferView"]]
+        start = view.get("byteOffset",0)+acc.get("byteOffset",0)
+        width = int(acc["type"][-1])
+        yield [struct.unpack_from("<"+"f"*width,data,start+i*view.get("byteStride",4*width))
+               for i in range(acc["count"])]
+
+
+def check_frame(name, expected):
+    data = (root/name).read_bytes()
+    header = b"PF\n600 200\n-1.0\n"
+    assert data.startswith(header)
+    for i, t in enumerate(expected):
+        x,y,_,sign = t
+        ref = (171*x-113*y*sign,171*y+113*x*sign,167)
+        n = math.hypot(*ref)
+        actual = struct.unpack_from("<fff",data,len(header)+12*(100*600+200*i+(300 if len(expected)==1 else 100)))
+        assert max(abs((v*2-1)-a/n) for v,a in zip(actual,ref)) < 1e-5, (i,actual,ref)
+
+
+def verify():
+    normal_chart()
+    doc = fixture()
+    source.write_text(json.dumps(doc))
+    if "--before" in sys.argv:
+        frame("before.png",exe=sys.argv[sys.argv.index("--before")+1])
+    frame("after.png")
+    for mode, flags in [("native",[]), ("filtered",["--filter-gloss"])]:
+        frame(mode+".pfm",*flags)
+        check_frame(mode+".pfm",directions)
+    run("--export",export)
+    assert list(vectors(export)) == [[v]*6 for v in directions]
+    for model in [source,export]:
+        run("--fit","--pass","normal","--still",root/("fit-"+model.suffix[1:]+".png"),
+            "--size","480x240","--spp","1",model=model)
+    assert (root/"fit-gltf.png").read_bytes() == (root/"fit-glb.png").read_bytes()
+
+    # A morph moves XYZ in the original frame without changing W.
+    morph = deepcopy(doc)
+    prim = morph["meshes"][0]["primitives"][0]
+    prim["targets"] = [{"TANGENT":6}]
+    morph["meshes"][0]["weights"] = [.5]
+    source.write_text(json.dumps(morph))
+    run("--export", export)
+    q = math.sqrt(.5)
+    diagonal = (q,q,0,1)
+    assert any(all(math.dist(t,diagonal) < 1e-6 for t in values) for values in vectors(export))
+    frame("morph.pfm")
+    check_frame("morph.pfm", [diagonal,*directions[1:]])
+
+    # Two distinct skins share a morphed mesh with an unskinned instance.
+    # Joint A reflects and stretches, then rotates. Joint B is a half turn.
+    skin = deepcopy(morph)
+    skin["nodes"][1]["mesh"] = skin["nodes"][2]["mesh"] = 0
+    skin["nodes"][1]["skin"] = 0
+    skin["nodes"][2]["skin"] = 1
+    skin["nodes"].extend([{"scale":[-1,2,1], "rotation":[0,0,q,q]}, {"rotation":[0,0,1,0]}])
+    skin["skins"] = [{"joints":[4]}, {"joints":[5]}]
+    skin["scenes"][0]["nodes"].extend([4,5])
+    skin["meshes"][0]["primitives"][0]["attributes"].update(JOINTS_0=7, WEIGHTS_0=8)
+    source.write_text(json.dumps(skin))
+    run("--export",export)
+    saved = list(vectors(export))
+    expected = [diagonal,(-2/math.sqrt(5),-1/math.sqrt(5),0,-1),(-q,-q,0,1)]
+    for direction in expected:
+        assert any(all(math.dist(t,direction) < 1e-6 for t in values) for values in saved), (direction,saved)
+
+    # In a reflected instance keep mesh-local tangents unchanged on disk.
+    # A nonuniform parent times a rotated child also exercises baked shear.
+    for scale, angle in [([-1,1,1],0), ([2,1,1],math.pi/4), ([-2,1,1],math.pi/4)]:
+        moved = deepcopy(doc)
+        moved["nodes"][0] = {"mesh":0, "rotation":[0,0,math.sin(angle/2),math.cos(angle/2)]}
+        moved["nodes"].append({"children":[0],"scale":scale})
+        moved["scenes"][0]["nodes"] = [4,3]
+        source.write_text(json.dumps(moved))
+        frame("placement.pfm")
+        x, y = scale[0]*math.cos(angle), math.sin(angle)
+        d = math.hypot(x,y)
+        check_frame("placement.pfm", [(x/d,y/d,0,-1 if scale[0]<0 else 1)])
+        run("--export",export)
+        assert any(row == [directions[0]]*6 for row in vectors(export))
+
+    # Missing NORMAL means flat normals and no supplied tangent. A valid
+    # tangent still round-trips if the user later removes the normal map.
+    simple = deepcopy(doc)
+    simple["materials"] = [{}]
+    del simple["meshes"][1]["primitives"][0]["attributes"]["NORMAL"]
+    source.write_text(json.dumps(simple))
+    run("--export",export)
+    result, _ = unpack(export)
+    assert ["TANGENT" in m["primitives"][0]["attributes"] for m in result["meshes"]] == [True,False,True]
+
+    for key, value in [("count",5),("type","VEC3"),("componentType",5123),("normalized",True)]:
+        bad = deepcopy(doc)
+        bad["accessors"][3][key] = value
+        source.write_text(json.dumps(bad))
+        assert "tangent" in run("--lint",invalid=True).lower()
+    source.write_text(json.dumps(doc))
+    binary = root / "source.bin"
+    original = binary.read_bytes()
+    for data in [(1,0,0,0),(0,0,0,1),(math.nan,0,0,1),(1,0,0,math.inf)]:
+        altered = bytearray(original)
+        struct.pack_into("<4f",altered,doc["bufferViews"][3]["byteOffset"],*data)
+        binary.write_bytes(altered)
+        assert "tangent" in run("--lint",invalid=True).lower()
+    binary.write_bytes(original)
+    print("Authored frames, normal passes, morphs, shared skins, reflections and shear passed")
+
+
+if __name__ == "__main__":
+    verify()

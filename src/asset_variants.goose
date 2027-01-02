@@ -62,9 +62,9 @@ fn read_mappings(s: Scene&, item: json::Node&, materials: i64, primitive: i64,
     return head,"";
 }
 
-struct LookKey { mesh: i32, material: i32, mapping: i32 }
+struct LookKey { mesh: i32, material: i32, mapping: i32, tangent: i32 }
 fn hash(k: LookKey) -> u64 {
-    hash_combine(hash_combine(::hash(k.mesh),::hash(k.material)),::hash(k.mapping))
+    hash_combine(hash_combine(::hash(k.mesh),::hash(k.material)),hash_combine(::hash(k.mapping),::hash(k.tangent)))
 }
 
 fn write_mappings(out: u8[>..]&, s: const Scene&, head: i32) {
