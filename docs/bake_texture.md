@@ -125,3 +125,53 @@ padTexels({width, height, queue, count, mask,
 - Optional `x, y, w, h` restrict the flood to a rectangle. `allow(i)` can
   restrict it further to a chart's reserved region. Include all seeds
   there. Unreachable pixels, holes and other islands stay untouched.
+
+## Signed crossings through a grid
+
+Use `rasterCrossings` in an offline volume bake to visit every layer in a
+column, including the back of a closed mesh. Supply packed XYZ positions
+and triangle indices. X and Y are grid coordinates with rows increasing
+downward. Keep Z in the desired depth unit. Rays run parallel to +Z.
+
+```js
+import {rasterCrossings} from './docs/site/goose-bake.mjs'
+
+const width = 64, height = 32
+const winding = new Int32Array(width * height)
+const length = new Float64Array(width * height)
+const cost = rasterCrossings(mesh, width, height, (x, y, z, sign, face) => {
+  const i = y * width + x
+  winding[i] += sign
+  length[i] -= sign * z
+}, {budget: 1_000_000})
+```
+
+- `sign` is the XY determinant sign, +1 for clockwise triangles in these
+  image coordinates. `face` starts at zero. Callbacks arrive in triangle
+  order, then row order. Collect and sort the depths for explicit spans.
+- The example assumes entry faces have positive sign. Reverse the sign
+  of the length for opposite winding. On an oriented, watertight mesh a
+  complete ray finishes at zero winding. A signed sum counts overlapping
+  solids with multiplicity. For a union, integrate the spans with nonzero
+  winding. Check open borders and inconsistent face orientations separately.
+- A shared edge between adjacent triangles with matching projected winding
+  belongs to one face. An axis-aligned rectangle includes its high X and Y
+  edges. Coincident surfaces each contribute. Constant Z planes return that
+  exact Z, including ties on a slice boundary. The sampler rechecks
+  uncertain edges, nearly singular projections and half-depth ties with
+  integer arithmetic so switching corner order preserves the occupied slice.
+- The default `sampleOffset` of 0.5 selects cell centres. Values from 0 to 1
+  shift both axes together. Zero-area projections are skipped. To skip very
+  thin faces, set `minArea` in absolute twice-area units. The default is 0.
+  Use finite values and project into grid space before sampling.
+- The return value counts the clipped bounding rectangles, including both
+  ends. The optional integer `budget` is checked before each face. On a
+  budget error, earlier callbacks have already run. Discard partial results.
+
+Run `node tests/portable_crossings.mjs` to reproduce this thickness map of
+the Trace cat. Measuring only the outer span fills the air between the legs
+and body. The signed sum agrees with an independent sorted-ray measurement.
+
+| Outer span | Sorted rays | Signed crossings |
+| --- | --- | --- |
+| ![Outer span](gallery/crossings-envelope.png) | ![Sorted rays](gallery/crossings-reference.png) | ![Signed crossings](gallery/crossings-signed.png) |
