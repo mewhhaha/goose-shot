@@ -58,7 +58,8 @@ const bytes = glb.finish()
   store incoming tangent, value and outgoing tangent in that order.
 - `accessor(data, type, {bounds, normalized, target, sparse, key})`
   supports SCALAR, VEC2 through VEC4 and MAT4. Keys allow identical dense
-  arrays with the same target to share a view after a byte comparison.
+  arrays without a target to share a view after a byte comparison.
+  Vertex streams and indices keep separate, tightly packed views.
   `view(data, target, metadata)` appends raw bytes. Targets are 34962 for
   vertex attributes and 34963 for indices. Omit the target for other data.
 - `binary()` snapshots the aligned BIN payload. Start each take with

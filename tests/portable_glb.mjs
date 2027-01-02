@@ -28,7 +28,12 @@ const delta = new Float32Array(12)
 delta[8] = .5
 writer.morph(face, {POSITION: delta, NORMAL: new Float32Array(12), TANGENT: new Float32Array(12)}, true)
 doc.meshes.push({primitives: [face], weights: [0]})
-doc.nodes[mesh].skin = writer.skin([joint], f32(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1), {skeleton: joint})
+doc.nodes[mesh].skin = writer.skin(Uint16Array.of(joint), f32(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1), {skeleton: joint})
+assert.deepEqual(doc.skins[0].joints, [joint])
+for (const name of ['TEXCOORD_1', 'TEXCOORD_2'])
+  face.attributes[name] = writer.accessor(streams.TEXCOORD_0, 'VEC2', {target: 34962, key: 'uv'})
+assert.notEqual(doc.accessors[face.attributes.TEXCOORD_1].bufferView,
+                doc.accessors[face.attributes.TEXCOORD_2].bufferView)
 const prefix = writer.binary()
 const take = createGLB(doc, prefix)
 doc.animations = []
@@ -89,6 +94,12 @@ assert.equal(bin.readFloatLE(at(b[0].output) + 4), .25)
 assert.deepEqual(take.finish(), output)
 
 const bad = createGLB(graph())
+const partial = {...streams}
+delete partial.JOINTS_0
+assert.throws(() => bad.primitive(partial, indices), /JOINTS_0/)
+assert.throws(() => bad.accessor(indices, 'SCALAR', {target: 34963, normalized: true}), /index/)
+const unbounded = take.accessor(f32(0, .5, 1), 'SCALAR')
+assert.throws(() => take.channel({channels: []}, mesh, 'weights', unbounded, a[0].output), /sampler/)
 assert.throws(() => bad.times(f32(-1, 1)), /nonnegative/)
 assert.throws(() => bad.times(f32(1, 1 + 1e-10)), /increase/)
 assert.throws(() => bad.accessor(f32(NaN), 'SCALAR'), /nonfinite/)

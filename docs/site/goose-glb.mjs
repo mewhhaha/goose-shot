@@ -80,7 +80,9 @@ export function createGLB(doc, prefix = new Uint8Array()) {
   }
 
   function dense(data, target, key) {
-    if (key === undefined) return view(data, target)
+    // Distinct vertex accessors sharing a view must be interleaved with
+    // a byteStride. This writer keeps mesh streams tightly packed.
+    if (key === undefined || target !== undefined) return view(data, target)
     const old = shared.get(key)
     const bytes = bytesOf(data)
     if (old && old.target === target && old.bytes.length === bytes.length &&
@@ -95,7 +97,7 @@ export function createGLB(doc, prefix = new Uint8Array()) {
     check(Number.isSafeInteger(count) && count > 0, 'invalid accessor size or type')
     check(!normalized || componentType < 5125, 'cannot normalize this component type')
     check(target !== 34962 || (data.BYTES_PER_ELEMENT * width) % 4 === 0, 'vertex stride must align to four bytes')
-    check(target !== 34963 || (type === 'SCALAR' && [5121, 5123, 5125].includes(componentType)), 'invalid index type')
+    check(target !== 34963 || (!normalized && type === 'SCALAR' && [5121, 5123, 5125].includes(componentType)), 'invalid index type')
     const a = {bufferView: undefined, componentType, count, type}
     if (normalized) a.normalized = true
     if (bounds) {
@@ -126,6 +128,10 @@ export function createGLB(doc, prefix = new Uint8Array()) {
     for (const [name, data] of Object.entries(streams)) {
       const width = data.length / vertices
       const float = data instanceof Float32Array, joint = /^JOINTS_\d+$/.test(name)
+      if (joint || /^WEIGHTS_\d+$/.test(name)) {
+        const companion = (joint ? 'WEIGHTS_' : 'JOINTS_') + name.split('_')[1]
+        check(Object.hasOwn(streams, companion), 'missing ' + companion)
+      }
       const integer = data instanceof Uint16Array || data instanceof Uint8Array
       const valid = name === 'NORMAL' || name === 'POSITION' ? float && width === 3
         : name === 'TANGENT' ? float && width === 4
@@ -167,7 +173,8 @@ export function createGLB(doc, prefix = new Uint8Array()) {
     return id
   }
 
-  function skin(joints, matrices, {name, skeleton} = {}) {
+  function skin(ids, matrices, {name, skeleton} = {}) {
+    const joints = Array.from(ids)
     check(matrices instanceof Float32Array && matrices.length === joints.length * 16 &&
           joints.every(j => Number.isInteger(j) && doc.nodes[j]) &&
           new Set(joints).size === joints.length && (skeleton === undefined || (Number.isInteger(skeleton) && doc.nodes[skeleton])),
@@ -186,7 +193,9 @@ export function createGLB(doc, prefix = new Uint8Array()) {
   function channel(clip, nodes, path, input, output, interpolation = 'LINEAR') {
     const t = doc.accessors[input], v = doc.accessors[output]
     const type = {rotation: 'VEC4', translation: 'VEC3', scale: 'VEC3', weights: 'SCALAR'}[path]
-    check(type && t?.type === 'SCALAR' && t.componentType === 5126 && v?.type === type &&
+    check(type && t?.type === 'SCALAR' && t.componentType === 5126 &&
+          t.min?.[0] >= 0 && (t.count === 1 ? t.max?.[0] === t.min[0] : t.max?.[0] > t.min[0]) &&
+          v?.type === type &&
           v.componentType === 5126 && ['STEP', 'LINEAR', 'CUBICSPLINE'].includes(interpolation) &&
           (interpolation !== 'CUBICSPLINE' || t.count > 1),
           'invalid animation sampler')
