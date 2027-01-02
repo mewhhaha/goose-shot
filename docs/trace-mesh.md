@@ -128,6 +128,66 @@ camera and lighting show a single tilted normal sample in both frames.
 | --- | --- |
 | ![Native](gallery/tangents-native.png) | ![Portable](gallery/tangents-portable.png) |
 
+## Rebuild a frame as the surface changes
+
+When a deformation changes the shape between vertices, the old normals
+may no longer match the triangles. [Prepare a surface](site/goose-shading.mjs)
+once for a fixed topology. Give copies on either side of a UV seam the
+same weld ID. Normals are shared at those IDs and tangents stay separate.
+
+```js
+import {prepareSurface} from './docs/site/goose-shading.mjs'
+
+// Continue from the projected mesh and chart split above.
+const ids = Uint32Array.from({length:positions.length/3}, (_,i)=>i)
+const topology = {weld:frame.copy(ids,1), indices:split.indices, uv:split.uv}
+const update = prepareSurface(topology, {positions:'controls'})
+const surfaceNormals = new Float32Array(split.positions.length)
+const surfaceTangents = new Float32Array(4*topology.weld.length)
+update(positions, surfaceNormals, surfaceTangents)
+```
+
+- Supply one nonnegative integer weld ID per chart vertex, smaller
+  than the chart vertex count. Give hard edges distinct IDs. Use
+  ordinary integer arrays or Uint8, Uint16, Uint32 or Int32 arrays for
+  IDs and triangle indices. Preparation snapshots the topology.
+- By default pass one XYZ position per chart vertex. With
+  `positions:'controls'`, use one per control through the largest
+  weld ID. Both return the result through the caller's packed arrays,
+  one normal and one tangent per chart vertex. Use disjoint float32
+  or float64 streams. Callers using shared memory must also keep
+  disjoint regions across separately cloned wrappers. The update
+  reuses its internal scratch.
+- Omit both UV pairs and tangent output to generate normals alone.
+  Otherwise provide packed UV pairs, split mirrored charts first,
+  and use four tangent lanes for glTF base geometry. The sign follows
+  UV orientation with the generated winding. Use `invertV:true` to
+  reverse it. Three lanes produce the unit XYZ direction for computing
+  a morph delta. Keep the base sign and subtract its XYZ before export.
+- Both face normals and unit U derivatives are weighted by the
+  corner angle. U is projected against the final welded normal.
+  `fast:true` uses two angles per triangle and recovers the third
+  by subtraction except near a vanishing angle. The order of floating
+  point operations can change the last bits.
+- `minDoubleArea` bounds the length of the edge cross product.
+  `minUVDet` bounds the absolute UV determinant. Both quantities
+  must exceed the specified thresholds, which default to zero.
+  A normal or projected tangent sum no longer than 2⁻²⁶ times its
+  total incident angle is treated as undefined. This rejects almost
+  exact cancellation while allowing a small angle on its own.
+  Collapsed faces, undefined directions and incompatible streams
+  throw. Discard the outputs of a failed update and retry with a valid
+  pose. The topology stays unchanged.
+
+Run `node tests/portable_shading.mjs --trace` to check the animated
+cat. Both views use the same pose at 0.725 seconds, tilted normal sample,
+camera and lighting. The reference measures all three corner angles
+from normalized edges. The moving surface uses the fast path.
+
+| Geometric reference | Moving surface |
+| --- | --- |
+| ![Reference](gallery/shading-reference.png) | ![Moving](gallery/shading-moving.png) |
+
 ## What gives the shape its depth
 
 The mesher bins the pixels into a grid and trims weakly covered cells only when their removal keeps local connections intact. Diagonally touching foreground samples are connected. An empty margin closes the surface at the frame edges. Separate components and interior openings can survive, though features that fall into the same coarse cell can merge. Changing the grid can change the topology. Bind a skeleton to the finished mesh once and animate the joints to keep vertex indices stable across frames.
