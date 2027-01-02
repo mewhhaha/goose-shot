@@ -4,6 +4,7 @@ Choose a file format by its extension. Each function returns an empty byte
 slice on success or an error message on failure. Loads replace the destination
 only after successful parsing. Saves use atomic file replacement.
 
+For browser or Node tooling, see the [portable GLB writer](portable-glb.md).
 Use [material variants](variants.md) for named finishes on shared meshes.
 For project-specific formats, [register a Goose reader](readers.md).
 Use [asset budgets](budgets.md) to check geometry, materials and texture
