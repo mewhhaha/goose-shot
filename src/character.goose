@@ -55,6 +55,8 @@ fn load_file(model: Model&, path: const u8[:], skin: i64, node: i64, affine: boo
     model.positions.append(next.positions);
     model.normals.clear();
     model.normals.append(next.normals);
+    model.tangents.clear();
+    model.tangents.append(next.tangents);
     model.uvs.clear();
     model.uvs.append(next.uvs);
     model.uvs1.clear();
@@ -75,6 +77,10 @@ fn load_file(model: Model&, path: const u8[:], skin: i64, node: i64, affine: boo
     model.shapes.append(next.shapes);
     model.changes.clear();
     model.changes.append(next.changes);
+    model.tangent_shapes.clear();
+    model.tangent_shapes.append(next.tangent_shapes);
+    model.tangent_changes.clear();
+    model.tangent_changes.append(next.tangent_changes);
     model.clips.clear();
     model.clips.append(next.clips);
     model.tracks.clear();

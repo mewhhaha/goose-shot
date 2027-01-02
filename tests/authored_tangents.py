@@ -163,6 +163,48 @@ def map_override(base):
     assert (root/"map-False-False.gltf.pfm").read_bytes() != (root/"map-True-False.gltf.pfm").read_bytes()
 
 
+def editable_frames(doc):
+    # The second and third meshes share the same position, normal, UV
+    # and binding accessors. Only their authored frames differ.
+    edit = deepcopy(doc)
+    q = math.sqrt(.5)
+    edit["nodes"][0:3] = [{"mesh":i, "skin":i} for i in range(3)]
+    edit["nodes"].extend([
+        {"translation":[-2,0,0], "scale":[-.5,1,1], "rotation":[0,0,q,q]},
+        {}, {"translation":[2,0,0]},
+    ])
+    edit["skins"] = [{"joints":[i]} for i in [4,5,6]]
+    edit["scenes"][0]["nodes"].extend([4,5,6])
+    for mesh in edit["meshes"]:
+        mesh["primitives"][0]["attributes"].update(JOINTS_0=7, WEIGHTS_0=8)
+    data = (root/"source.bin").read_bytes()
+    view = len(edit["bufferViews"])
+    edit["bufferViews"].append(dict(buffer=0,byteOffset=len(data),byteLength=5))
+    data += bytes(range(5))
+    (root/"edit.bin").write_bytes(data)
+    edit["buffers"] = [dict(uri="edit.bin",byteLength=len(data))]
+    edit["accessors"][6].pop("bufferView")
+    edit["accessors"][6]["sparse"] = dict(count=5,indices=dict(bufferView=view,componentType=5121),
+                                          values=dict(bufferView=6))
+    # A separate expression changes only normals at the same five corners.
+    edit["meshes"][0]["primitives"][0]["targets"].append({"NORMAL":6})
+    edit["meshes"][0]["weights"].append(0)
+    original = root/"edit.gltf"
+    original.write_text(json.dumps(edit))
+    del edit["meshes"][2]["primitives"][0]["attributes"]["TANGENT"]
+    del edit["meshes"][2]["primitives"][0]["material"]
+    (root/"unframed.gltf").write_text(json.dumps(edit))
+    exe = root/"editable"
+    subprocess.run(["scripts/build","tests/fixtures/editable_frames.goose",exe],check=True)
+    subprocess.run([exe,"--allow-files",".","--allow-fork","--"],check=True)
+    for model in [original,root/"derived.glb",root/"edited.glb"]:
+        run("--fit","--pass","normal","--size","600x200","--spp","1",
+            "--still",model.with_suffix(".png"),model=model)
+    expected = original.with_suffix(".png").read_bytes()
+    assert (root/"edited.png").read_bytes() == expected
+    assert (root/"derived.png").read_bytes() != expected
+
+
 def verify():
     normal_chart()
     doc = fixture()
@@ -256,6 +298,8 @@ def verify():
     assert any(all(math.dist(t,diagonal) < 1e-6 for t in values) for values in vectors(export))
     frame("morph.pfm")
     check_frame("morph.pfm", [diagonal,*directions[1:]])
+
+    editable_frames(morph)
 
     # Two distinct skins share a morphed mesh with an unskinned instance.
     # Joint A reflects and stretches, then rotates. Joint B is a half turn.

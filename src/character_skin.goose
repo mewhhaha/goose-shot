@@ -8,6 +8,15 @@ fn bind_mesh(out: Mesh&, model: const Model&, part: i64 = 0) -> Diagnostic {
     Diagnostic {}
 }
 
+// Borrowed until the next successful load. An empty slice means that
+// the part is absent or has no authored tangent stream.
+fn bind_tangents(model: const Model&, part: i64 = 0) -> const float4[:] {
+    if part < 0 || part >= model.parts.len { return model.tangents[..0]; }
+    let item .= model.parts[part];
+    if item.tangent < 0 { return model.tangents[..0]; }
+    model.tangents[item.tangent..item.tangent+item.range.vertex_count]
+}
+
 fn skin_matrix(joint: const rig::Joint&, scale: f32, inverse_bind: float4x4) -> float4x4 {
     let pose = Transform { joint.world.translation,joint.world.rotation,v(scale,scale,scale) };
     mul(asset::matrix(pose),inverse_bind)
@@ -100,9 +109,10 @@ fn world_matrices(out: float4x4[>..]&, model: const Model&, actor: const rig::Sk
 }
 
 // Exact glTF linear blend with up to 16 influences per vertex. Apply
-// authored or sampled morph weights before joint matrices.
+// authored or sampled morph weights before joint matrices. A nonempty
+// tangent destination requests the corresponding signed, posed frames.
 fn deform(out: Mesh&, model: const Model&, actor: const rig::Skeleton&, part: i64 = 0,
-          weights: const f32[:] = [], scales: const float3[:] = []) -> Diagnostic {
+          weights: const f32[:] = [], scales: const float3[:] = [], tangents: float4[:] = []) -> Diagnostic {
     if !valid_scales(model,scales) { return Diagnostic { "invalid actor scale count" }; }
     if part < 0 || part >= model.parts.len || actor.joints.len != model.joints.len ||
        (weights.len != 0 && weights.len != model.defaults.len) {
@@ -112,6 +122,12 @@ fn deform(out: Mesh&, model: const Model&, actor: const rig::Skeleton&, part: i6
     var geometry = Scene {};
     let range = item.range;
     let end = range.first_vertex+range.vertex_count;
+    let framed = tangents.len > 0;
+    if framed {
+        let source = bind_tangents(model,part);
+        if tangents.len != source.len { return Diagnostic { "expected one output per authored tangent",item.mesh }; }
+        geometry.tangents.append(source);
+    }
     geometry.positions.append(model.positions[range.first_vertex..end]);
     geometry.normals.append(model.normals[range.first_vertex..end]);
     geometry.uvs.append(model.uvs[range.first_vertex..end]);
@@ -136,6 +152,13 @@ fn deform(out: Mesh&, model: const Model&, actor: const rig::Skeleton&, part: i6
             geometry.uvs[j] += change.uv*w;
             if range.has_uv1 { geometry.uvs1[j] += change.uv1*w; }
         }
+        if framed {
+            let frame = model.tangent_shapes[item.shapes.first+i];
+            for change in model.tangent_changes[frame.first..frame.first+frame.count] {
+                let d = change.delta*w;
+                geometry.tangents[change.vertex] += float4 { d.x,d.y,d.z,0 };
+            }
+        }
     }
     if item.shapes.count > 0 {
         for &normal,i in geometry.normals {
@@ -145,6 +168,9 @@ fn deform(out: Mesh&, model: const Model&, actor: const rig::Skeleton&, part: i6
                 return Diagnostic { "invalid expression result",item.mesh,-1,i };
             }
             if item.normals { normal = asset::unit_normal(normal); }
+            if framed && !asset::finish_morph_tangent(geometry.tangents[i],normal) {
+                return Diagnostic { "invalid expression tangent",item.mesh,-1,i };
+            }
         }
     }
     var palette: float4x4[>..] = [];
@@ -158,12 +184,13 @@ fn deform(out: Mesh&, model: const Model&, actor: const rig::Skeleton&, part: i6
             palette.push(skin_matrix(actor.joints[id],model.nodes[id].world_scale,model.inverse_binds[i]));
         }
     }
-    let err = asset::pose_geometry(geometry,local,item.normals) { i =>
+    let err = asset::pose_geometry(geometry,local,item.normals,if framed { 0 } else { -1 }) { i =>
         matrix_blend(model,palette[..],range.first_vertex+i)
     };
     if err.len > 0 { return Diagnostic { err,item.mesh }; }
     let flat = asset::finish_flat_normals(geometry);
     if flat.len > 0 { return Diagnostic { flat,item.mesh }; }
     asset::copy_part(out,geometry,geometry.meshes[0]);
+    for &t,i in tangents { t = geometry.tangents[i]; }
     Diagnostic {}
 }

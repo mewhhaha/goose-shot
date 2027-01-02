@@ -29,8 +29,10 @@ struct Part {
     normals: bool,
     shapes: Span,
     defaults: i64,
+    tangent: i64 = -1, // first authored tangent, independent of the mesh's vertex range
 }
 struct Change { vertex: i64, position: float3, normal: float3, uv: float2, uv1: float2 = float2_0 }
+struct TangentChange { vertex: i64, delta: float3 }
 enum Property { Translation, Rotation, Weights, Scale }
 struct Track {
     node: i64,
@@ -60,6 +62,7 @@ root struct Model {
     parts: Part[>..] = [],
     positions: float3[>..] = [],
     normals: float3[>..] = [],
+    tangents: float4[>..] = [],
     uvs: float2[>..] = [],
     uvs1: float2[>..] = [],
     colors: float4[>..] = [],
@@ -70,6 +73,8 @@ root struct Model {
     targets: Text[>..] = [],
     shapes: Span[>..] = [],
     changes: Change[>..] = [],
+    tangent_shapes: Span[>..] = [], // one span per shape, including empty targets
+    tangent_changes: TangentChange[>..] = [],
     clips: Clip[>..] = [],
     tracks: Track[>..] = [],
     samples: Sample[>..] = [],

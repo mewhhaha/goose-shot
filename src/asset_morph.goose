@@ -87,6 +87,12 @@ fn apply_target(s: Scene&, range: MeshRange, attrs: json::Node?, target: json::N
     return "";
 }
 
+fn finish_morph_tangent(t: float4&, normal: float3) -> bool {
+    if !finite(length_sq(xyz(t))) { return false; }
+    t = orthogonal_tangent(xyz(t),normal,t.w);
+    true
+}
+
 fn apply_targets(s: Scene&, range: MeshRange, item: json::Node&, coord: i64,
                  weights: const f32[:], views: const View[:], accessors: json::Node?[:], first_tangent: i64 = -1) -> const u8[:] {
     let attrs = json::member(item,"attributes");
@@ -106,9 +112,7 @@ fn apply_targets(s: Scene&, range: MeshRange, item: json::Node&, coord: i64,
         if supplied { s.normals[i] = unit_normal(s.normals[i]); }
         if first_tangent >= 0 {
             let k = first_tangent+i-range.first_vertex;
-            let t = s.tangents[k];
-            if !finite(length_sq(xyz(t))) { return "non-finite glTF morphed tangent"; }
-            s.tangents[k] = orthogonal_tangent(xyz(t),s.normals[i],t.w);
+            if !finish_morph_tangent(s.tangents[k],s.normals[i]) { return "non-finite glTF morphed tangent"; }
         }
     }
     return "";

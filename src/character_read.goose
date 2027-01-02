@@ -16,10 +16,20 @@ fn read_shapes(model: Model&, doc: const asset::Document&, source: asset::MorphS
     let range = MeshRange { 0,vertices,0,0,source.key.uv1 >= 0 };
     for i in count {
         guard target else { return "missing morph target"; }
-        let err = asset::apply_target(scratch,range,attrs,target,source.coord,1,doc.views,doc.accessors);
+        let frame = if source.key.tangent >= 0 && json::member(target,"TANGENT") { 0 } else { -1 };
+        if frame >= 0 && scratch.tangents.len == 0 { scratch.tangents.resize(vertices,float4_0); }
+        let err = asset::apply_target(scratch,range,attrs,target,source.coord,1,doc.views,doc.accessors,frame);
         if err.len > 0 { return err; }
         let start = model.changes.len;
+        // Tangent-only deltas need not coincide with any position, normal
+        // or UV change. Keep them sparse without widening every Change.
+        let first = model.tangent_changes.len;
         for j in vertices {
+            if frame >= 0 && scratch.tangents[j] != float4_0 {
+                if model.tangent_changes.len >= 4194304 { return "too many editable tangent deltas"; }
+                model.tangent_changes.push(TangentChange { j,xyz(scratch.tangents[j]) });
+                scratch.tangents[j] = float4_0;
+            }
             let dp = scratch.positions[j];
             let dn = scratch.normals[j];
             let uv = scratch.uvs[j];
@@ -33,6 +43,7 @@ fn read_shapes(model: Model&, doc: const asset::Document&, source: asset::MorphS
             if range.has_uv1 { scratch.uvs1[j] = float2_0; }
         }
         model.shapes.push(Span { start,model.changes.len-start });
+        model.tangent_shapes.push(Span { first,model.tangent_changes.len-first });
         target .= target.next;
     }
     ""
@@ -79,13 +90,15 @@ fn read_part(model: Model&, scene: Scene&, doc: const asset::Document&, plan: as
     let span = doc.meshes[mesh];
     let primitive = doc.parts[index];
     var source_id = primitive.mesh;
+    var frame = primitive.tangent;
     var shapes = Span { model.shapes.len,0 };
     if primitive.morph >= 0 {
         let source = doc.sources[primitive.morph];
         if !asset::reserve_morph(budget,source.key,span.targets,doc.accessors) {
             return Diagnostic { "invalid or oversized editable morph mesh",mesh };
         }
-        let err = asset::read_geometry(scene,source.key,doc.views,doc.accessors);
+        if source.key.tangent >= 0 { frame = scene.tangent_streams.len as i32; }
+        let err = asset::read_geometry(scene,source.key,doc.views,doc.accessors,source.item);
         if err.len > 0 { return Diagnostic { err,mesh }; }
         source_id = (scene.meshes.len-1) as i32;
         let problem = read_shapes(model,doc,source,scene.meshes[source_id].vertex_count,span.targets);
@@ -104,6 +117,11 @@ fn read_part(model: Model&, scene: Scene&, doc: const asset::Document&, plan: as
     let range = MeshRange { v0,count,model.faces.len,input.face_count,input.has_uv1,input.has_color };
     model.positions.append(scene.positions[start..start+count]);
     model.normals.append(scene.normals[start..start+count]);
+    let tangent = if frame < 0 { -1 } else { model.tangents.len };
+    if frame >= 0 {
+        let first = scene.tangent_streams[frame].first;
+        model.tangents.append(scene.tangents[first..first+count]);
+    }
     model.uvs.append(scene.uvs[start..start+count]);
     if input.has_color {
         if model.colors.len == 0 { model.colors.resize(v0,float4_1); }
@@ -117,9 +135,9 @@ fn read_part(model: Model&, scene: Scene&, doc: const asset::Document&, plan: as
     for f in scene.faces[input.first_face..input.first_face+input.face_count] {
         model.faces.push(int3 { f.x+change,f.y+change,f.z+change });
     }
-    let supplied = scene.normals[start] != float3_0;
+    let supplied = asset::integer(json::member(primitive.attributes,"NORMAL")) >= 0;
     model.parts.push(Part { node,mesh,index-span.start,scene.materials[primitive.material],
-                            range,supplied,shapes,defaults });
+                            range,supplied,shapes,defaults,tangent });
     Diagnostic {}
 }
 
