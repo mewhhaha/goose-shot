@@ -18,6 +18,8 @@ For offline atlas tools, see [UV samples and masked gutters](../../docs/bake_tex
 
 For offline JS importers, [place a mesh or split chart seams](../../docs/mesh_convert.md#portable-mesh-operations)
 and keep the same vertex map for skin weights and shape deltas.
+Use [portable skinning](../../docs/trace.md#portable-skinning) to check
+the whole pose or prepare a set of contact points for repeated samples.
 
 For a model from a concept picture, run `./goose-shot carve --prompt "SUBJECT"`
 and give the text with the picture to an image maker. Carve its eight-view
