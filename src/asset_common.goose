@@ -73,7 +73,7 @@ fn has_maps(m: const Material&) -> bool {
 // Morph deltas must use exactly the same divisor as their base normal.
 fn normal_divisor(n: float3) -> f32 {
     let len2 = length_sq(n);
-    if abs(len2-1.0) < 1e-6 { return 1.0; }
+    if abs(len2-1.0) < 1e-6 && max(abs(n.x),max(abs(n.y),abs(n.z))) <= 1.0 { return 1.0; }
     sqrt(len2)
 }
 
@@ -84,7 +84,10 @@ fn file_normal(n: float3) -> float3 {
 }
 
 fn file_rotation(q: floatq) -> floatq {
-    if abs(length_sq(q)-1.0) < 1e-6 { return q; }
+    // glTF also requires each component in [-1,1], even when a value
+    // just outside that interval passes a unit-length check.
+    let peak = max(max(abs(q.x),abs(q.y)),max(abs(q.z),abs(q.w)));
+    if abs(length_sq(q)-1.0) < 1e-6 && peak <= 1.0 { return q; }
     normalize(q)
 }
 

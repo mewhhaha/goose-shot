@@ -33,7 +33,7 @@ fn poses() {
 }
 
 fn morph_scale() {
-    for scale in [0.25,1.0000002,2.0] {
+    for scale in [0.25,0.9999998,2.0] {
         var mesh = Mesh {};
         rectangle(mesh,float3_0,v(1,0,0),v(0,1,0));
         let n = v(0,0,scale as f32);
@@ -56,7 +56,7 @@ fn morph_scale() {
 fn hierarchy() {
     // The local quaternion can be left alone in a file, but composing
     // this half-turn as-is 64 times would change the scale by 1.2e-4.
-    let q = floatq { 1.0000004,0,0,0 };
+    let q = floatq { 0.9999996,0,0,0 };
     var s = Scene {};
     var mesh = Mesh {};
     rectangle(mesh,float3_0,v(1,0,0),v(0,1,0));
@@ -71,9 +71,14 @@ fn hierarchy() {
     assert(copy.nodes.len == 64 && copy.instances.len == 1);
     for &node in copy.nodes { assert(node.local.rotation == q); }
     assert(copy.instances[0].transform.scale == float3_1);
-    s.nodes[0].local.rotation = floatq { 1.00002,0,0,0 };
-    assert(save_scene(s,path) == "" && load_scene(copy,path) == "");
-    assert(copy.nodes[0].local.rotation == floatq { 1,0,0,0 });
+    for value in [1.00002,1.0000004,-1.0000004] {
+        let x = value as f32;
+        s.nodes[0].local.rotation = floatq { x,0,0,0 };
+        s.normals[0] = v(x,0,0);
+        assert(save_scene(s,path) == "" && load_scene(copy,path) == "");
+        assert(copy.nodes[0].local.rotation == floatq { sign(x),0,0,0 });
+        assert(copy.normals[0] == v(sign(x),0,0));
+    }
     s.nodes[0].local.rotation = floatq { 1.1,0,0,0 };
     assert(save_scene(s,path) != "");
 }
