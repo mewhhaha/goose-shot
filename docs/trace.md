@@ -165,6 +165,25 @@ comparison also covers clay and textured wireframes at the same orbit.
 | --- | --- |
 | ![Before](gallery/raster-trace-reference.png) | ![After](gallery/raster-trace.png) |
 
+### Depth-only passes
+
+For closed shadow maps, pass just `{width, height, depth}` and
+`{inclusive:true}`. Leave out `write` and `accept` to skip attribute
+handling. The box budget, clipping, tolerance and tie rule are unchanged.
+
+Run `node bench/ortho_depth.mjs` for 16 orthographic views of the
+unrigged cat at 1024 × 1024. Pass the path to another local copy of
+`goose-raster.mjs` to compare builds. The benchmark checks the total
+budget and a hash of every float in the depth maps, then alternates
+the builds for eight measured pairs after two warm-ups. It reports
+wall and process CPU times in milliseconds per set of views. Both
+include clearing the depth buffer. Projection, hashing and PNG encoding
+run outside the measurements.
+
+| Reference depth | Depth-only pass |
+| --- | --- |
+| ![Reference](gallery/shadow-reference.png) | ![Depth only](gallery/shadow-current.png) |
+
 ### Projected triangles
 
 For a pinhole camera, project to screen coordinates and supply the
