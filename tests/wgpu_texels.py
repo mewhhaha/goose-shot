@@ -3,17 +3,20 @@ from importlib.util import find_spec
 import struct
 
 
-def indexed(data):
+def indexed(data, texture_end=None):
     """Independent byte-level encoding of tiny test images for both WebGPU readers."""
     sizes = list(struct.unpack_from("<7I", data))
     prefix = bytearray(data[:len(data)-sizes[6]])
     flags = 28+15*4
     struct.pack_into("<I", prefix, flags, struct.unpack_from("<I", data, flags)[0] | 0x80000000)
     first = struct.unpack_from("<I", data, 28+12*4)[0]
-    table = 28+sum(sizes[:5])+first*16
+    maps = 28+sum(sizes[:5])
+    end = maps+texture_end*16 if texture_end is not None else len(prefix)
     out = bytearray()
-    for entry in range(table, len(prefix), 64):
+    for entry in range(maps+first*16, end, 64):
         start, w, h, alpha = map(int, struct.unpack_from("<4f", data, entry))
+        if alpha < 0:  # procedural
+            continue
         assert alpha in (0, 1)
         struct.pack_into("<4f", prefix, entry, len(out)//12, w, h, alpha+2)
         for plane in range(alpha+1):
@@ -59,6 +62,7 @@ def test_device(choice):
                 packed = indexed(raw)
                 assert len(raw) == len(packed)
                 expected = dev.draw(raw)[0]
+                ordinary = dev.pipeline
                 coverage = struct.unpack(f"<{len(expected)//4}f", expected)[3::4]
                 assert 0 < sum(coverage) < len(coverage)
                 if alpha:
@@ -71,7 +75,9 @@ def test_device(choice):
                         patches.append((0, packet[pos:pos+size] if i in (0, 5, 6) else b""))
                         pos += size
                     assert dev.update(make_update(patches))[0] == expected
+                    assert (dev.pipeline is ordinary) == (packet is raw)
                 assert dev.draw(packed)[0] == dev.draw(raw)[0] == expected
+                assert len(dev._pipelines) == 2 and dev.pipeline is ordinary
         print("WebGPU indexed RGB, mask, filters and pipeline changes passed on", dev.info["renderer"])
 
 
