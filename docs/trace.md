@@ -168,9 +168,10 @@ comparison also covers clay and textured wireframes at the same orbit.
 ### Projected triangles
 
 For a pinhole camera, project to screen coordinates and supply the
-reciprocal of positive camera distance as the third component. As in
+reciprocal of positive axial depth as the third component. This is
+`-1 / view.z` in Three.js, where the camera looks down negative z. As in
 the native renderer, the rasterizer interpolates this reciprocal in
-screen space. It computes normalized depth as `scale / distance + bias`
+screen space. It computes normalized depth as `scale / axialDepth + bias`
 and corrects the attribute weights before calling the shader.
 
 ```js
@@ -189,7 +190,8 @@ draw({positions:[0,0,1, 64,0,1/2, 0,48,1/3]})
 - Omit `perspective` for linear depth. Supply normalized z directly
   for that case. Samples outside [-1, 1] are discarded. For perspective
   a rounding allowance on the two projection terms keeps exact near and
-  far endpoints on the clip boundary. Clip triangles
+  far endpoints on the clip boundary. It includes reciprocal rounding
+  for a Float32Array. Clip triangles
   crossing the eye plane **before** projecting. A pinhole triangle with
   any nonpositive reciprocal distance is skipped.
 - Pixel centres start at (0.5, 0.5), increasing down the canvas.

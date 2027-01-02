@@ -163,6 +163,7 @@ export function projectedRaster({width, height, depth}, {
   // extra attributes. Keep a single budget across all submissions.
   let cost = 0
   return function draw({positions: p, indices, stride = 3}) {
+    const rounding = p instanceof Float32Array ? 2**-24 : 0
     const count = p.length / stride, size = indices == null ? count : indices.length
     if (!Number.isSafeInteger(p.length) || !Number.isSafeInteger(stride) || stride < 3 ||
         !Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(size) || size%3 || size < 0)
@@ -217,7 +218,7 @@ export function projectedRaster({width, height, depth}, {
             // just outside the gate. Bound cancellation by the magnitudes
             // of both terms, including rounding of the reciprocal.
             const e = 2*Number.EPSILON
-            const tolerance = e + e*Math.abs(scale*q) + e*Math.abs(bias)
+            const tolerance = e + (e+rounding)*Math.abs(scale*q) + e*Math.abs(bias)
             if (Math.abs(z)-1 > tolerance) continue
             z = Math.sign(z)
           }
