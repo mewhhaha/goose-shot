@@ -4,6 +4,11 @@ fn check_edges() {
     // The pair of texel centres is at .25 and .75. A repeating edge
     // averages both texels. Mirrored and clamped edges extend just one.
     let pixels = [v(1,0,0),v(0,0,1)];
+    let automatic = TextureSampler { mag:-1,minify:-1 };
+    assert(automatic != (TextureSampler {}));
+    for minifying in [false,true] {
+        assert(texture::filtered(pixels,0,2,1,float2_0,automatic,minifying) == v(0.5,0,0.5));
+    }
     let mirror = TextureSampler { wrap_s:33648,mag:9728 };
     let near: f32[4] = [0.49999997,-0.49999997,0.5,-0.50000006];
     for u,i in near {

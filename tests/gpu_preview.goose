@@ -52,6 +52,12 @@ fn check() {
     let cfg = Render { width: 128,height: 96,spp: 1,bounces: 1 };
     assert(validate(s) == "");
     assert(gpu_preview::compatible(s,cfg) == "");
+    let paint = s.textures[0];
+    s.textures[0] = Texture.Image { 0,16,16,false,TextureSampler { mag:-1,minify:-1 } };
+    assert(gpu_preview::compatible(s,cfg) == "");
+    s.textures[0] = Texture.Image { 0,16,16,false,TextureSampler { mag:9728,minify:-1 } };
+    assert(gpu_preview::compatible(s,cfg) == "custom texture samplers use CPU");
+    s.textures[0] = paint;
     assert(decal::place(s,decal::Projector { receiver:0 }) == "");
     assert(gpu_preview::compatible(s,cfg) == "projected decals use CPU");
     assert(decal::remove(s,0,0));

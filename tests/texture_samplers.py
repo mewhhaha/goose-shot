@@ -67,6 +67,47 @@ def render(name, **kwargs):
     return path
 
 
+def optional_filters(doc):
+    # Omitted fields leave the filtering decision to the consumer. Keep
+    # the explicit choices separate even if CPU magnification looks alike.
+    cases = [
+        [None, None, None],
+        [None, {}, dict(magFilter=9729, minFilter=9729)],
+        [dict(magFilter=9729), dict(minFilter=9729), dict(minFilter=9987)],
+        [dict(name="fabric", extras={"weave": 2}), dict(wrapT=33648), dict(wrapS=33071, magFilter=9728)],
+        [dict(extras=False), dict(name=""), dict(minFilter=9984, wrapS=33648, wrapT=33071)],
+    ]
+    for i, modes in enumerate(cases):
+        model = deepcopy(doc)
+        del model["samplers"]
+        for texture, mode in zip(model["textures"], modes):
+            del texture["sampler"]
+            if mode is not None:
+                options = model.setdefault("samplers", [])
+                texture["sampler"] = len(options)
+                options.append(mode)
+        source.write_text(json.dumps(model))
+        run("--lint")
+        previous = source
+        for ext in ("glb", "gltf"):
+            output = root / f"optional-{i}.{ext}"
+            run("--export", output, model=previous)
+            saved, _ = unpack(output)
+            assert len(saved["images"]) == 1
+            assert len(saved["materials"]) == len(modes)
+            if i == 0:
+                assert "samplers" not in saved
+            for material, expected in zip(saved["materials"], modes):
+                slot = material["pbrMetallicRoughness"]["baseColorTexture"]
+                tex = saved["textures"][slot["index"]]
+                if expected is None:
+                    assert "sampler" not in tex, tex
+                got = saved["samplers"][tex["sampler"]] if "sampler" in tex else {}
+                wrap = dict(wrapS=10497, wrapT=10497)
+                assert {**wrap, **got} == {**wrap, **(expected or {})}, got
+            previous = output
+
+
 def verify():
     doc = fixture()
     source.write_text(json.dumps(doc))
@@ -124,6 +165,7 @@ def verify():
     assert repacked["samplers"][repacked["textures"][index]["sampler"]] == samplers[1]
 
     for field, value in [("wrapS", -1), ("wrapT", 10496), ("magFilter", 9984),
+                         ("magFilter", 4294967295), ("minFilter", -1), ("minFilter", 4294967295),
                          ("minFilter", 9988), ("magFilter", 9728.25), ("wrapS", "33071")]:
         bad = deepcopy(doc)
         bad["samplers"][1][field] = value
@@ -139,12 +181,7 @@ def verify():
         bad["samplers"] = value
         source.write_text(json.dumps(bad))
         run("--lint", invalid=True)
-    defaults = deepcopy(doc)
-    del defaults["samplers"]
-    for tex in defaults["textures"]:
-        del tex["sampler"]
-    source.write_text(json.dumps(defaults))
-    run("--lint")
+    optional_filters(doc)
     source.write_text(json.dumps(doc))
     print("Three texture samplers, one image, edge rendering, GLB state and invalid inputs passed")
 

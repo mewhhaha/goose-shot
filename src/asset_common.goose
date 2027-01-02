@@ -12,6 +12,8 @@ fn fits_float(x: f64) -> bool {
     (binary::bits_of_f64(x) & 0x7fffffffffffffff) <= 0x47efffffe0000000
 }
 
+fn implicit_sampler() -> TextureSampler { TextureSampler { mag:-1,minify:-1 } }
+
 // Labels participate in file identity without changing sampler state,
 // texture filtering or the shared pixel span.
 struct FileSampler { mode: TextureSampler, label: i32 = -1 }
