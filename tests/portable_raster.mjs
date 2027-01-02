@@ -95,6 +95,24 @@ for (let run=0;run<1024;run++) {
   }
 }
 
+// A near-horizontal edge rounds by more than one pixel after dilation.
+// On the last row the first weight is exactly 1/2, the second is
+// -x/30000 and the last is 1/2+x/30000. Thus x=3 is inside.
+for (const width of [4,9,16]) {
+  const y = 2049, d = 4000*2**-41, height = y+1
+  const mesh = {positions:[-60000,y-d,1, 30000,y+d,2, 60000,y+d,3],indices:[0,1,2]}
+  for (const write of [undefined,()=>{}]) {
+    const depth = new Float64Array(width*height).fill(-Infinity)
+    const options = {inclusive:true,epsilon:1.05e-4,write}
+    assert.equal(rasterOrtho(mesh,{width,height,depth},options),width)
+    for (let x=0;x<width;x++) {
+      const z = depth[y*width+x]
+      if (x<=3) assert(Math.abs(z-(2+x/30000)) < 1e-14)
+      else assert.equal(z,-Infinity)
+    }
+  }
+}
+
 // The closed depth-only path must match the general path bit for bit.
 // A write observer forces the latter without changing any depth tests.
 for (const ArrayType of [Float32Array,Float64Array]) {

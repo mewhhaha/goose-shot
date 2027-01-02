@@ -73,12 +73,11 @@ export function rasterOrtho(mesh, target, {
     // Inclusive surfaces may touch both sides of an edge. Dilate the
     // span triangle about its centroid, then test the original barycentrics.
     // Small faces cost less to test directly. Keep the original bounds.
-    // Tighten only well-conditioned, screen-sized depth spans. Leave
-    // nearly collinear edges and far off-screen endpoints on the wider
-    // path, where cancellation can otherwise drop a boundary sample.
-    const narrow = shadow && Math.max(Math.abs(ax), Math.abs(bx), Math.abs(cx), Math.abs(ay), Math.abs(cy)) < 65536 &&
-      Math.abs(cross) > 1e-4 * (1 + Math.max(Math.abs(uX), Math.abs(vX)) * (cy - ay))
-    const spans = !inclusive || hi - lo > (narrow ? 3 : 8)
+    // Narrow only well-conditioned spans. Near-collinear edges and
+    // far off-screen endpoints can lose boundary samples to cancellation.
+    let spans = !inclusive || (hi - lo > 3 &&
+      Math.max(Math.abs(ax), Math.abs(bx), Math.abs(cx), Math.abs(ay), Math.abs(cy)) < 65536 &&
+      Math.abs(cross) > 1e-4 * (1 + Math.max(Math.abs(uX), Math.abs(vX)) * (cy - ay)))
     if (inclusive && spans) {
       const e = Math.max(2 * epsilon, 1e-10)
       const sx = ax + bx + cx, sy = ay + by + cy
@@ -92,20 +91,18 @@ export function rasterOrtho(mesh, target, {
     // of determinant terms to area by 10^4. A 1e-5 pixel pad on both
     // axes leaves >30 times their product in double precision ulps.
     // Convert the vertical pad to x with the steepest edge.
-    const pad = narrow ? Math.min(1, 1e-5 * (1 + Math.max(Math.abs(ac), Math.abs(ab), Math.abs(bc)))) : 1
+    const pad = inclusive && spans ? 1e-5 * (1 + Math.max(Math.abs(ac), Math.abs(ab), Math.abs(bc))) : 0
+    // For a nearly horizontal edge the uncertainty may span many
+    // pixels. Use the clipped box in that case, even if it is wide.
+    if (!(pad < 1)) spans = false
     for (let y = first; y < end; y++) {
       let start = lo, stop = hi
       if (spans && (!inclusive || (y > ay && y < cy))) {
         const across = ax + (y - ay) * ac
         const short = y < by ? ax + (y - ay) * ab : bx + (y - by) * bc
         const low = Math.min(across, short), high = Math.max(across, short)
-        if (pad < 1) {
-          start = Math.max(lo, Math.ceil(low - pad))
-          stop = Math.min(hi, Math.floor(high + pad) + 1)
-        } else {
-          start = Math.max(lo, inclusive ? Math.floor(low) : Math.ceil(low))
-          stop = Math.min(hi, inclusive ? Math.ceil(high) + 1 : Math.ceil(high))
-        }
+        start = Math.max(lo, Math.ceil(low - pad))
+        stop = Math.min(hi, inclusive ? Math.floor(high + pad) + 1 : Math.ceil(high))
       }
       const s = (y - py) * vX, r = (y - py) * uX
       if (shadow) {
