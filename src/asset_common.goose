@@ -12,7 +12,7 @@ fn fits_float(x: f64) -> bool {
     (binary::bits_of_f64(x) & 0x7fffffffffffffff) <= 0x47efffffe0000000
 }
 
-let IMPLICIT_SAMPLER = TextureSampler { mag:AUTO_FILTER,minify:AUTO_FILTER };
+fn implicit_sampler() -> TextureSampler { TextureSampler { mag:-1,minify:-1 } }
 
 // Labels participate in file identity without changing sampler state,
 // texture filtering or the shared pixel span.

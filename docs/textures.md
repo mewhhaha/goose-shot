@@ -286,7 +286,7 @@ alone cannot detect a missing label.
 
 An absent sampler or filter leaves the filter choice to the consumer.
 The file reader represents an omitted `magFilter` or `minFilter` as
-`AUTO_FILTER` in the corresponding `TextureSampler` field. CPU sampling
+`-1` in the corresponding `TextureSampler` field. CPU sampling
 still uses linear filtering for that choice. Export omits each automatic
 field independently. Anonymous samplers with automatic filters and
 repeat wrapping need no sampler index. Named samplers and extras survive.

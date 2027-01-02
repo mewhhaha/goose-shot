@@ -43,7 +43,7 @@ fn compatible(s: const Scene&, cfg: Render) -> const u8[:] {
         match texture {
             Image img => {
                 if img.sampler.wrap_s != 10497 || img.sampler.wrap_t != 10497 ||
-                   (img.sampler.mag != 9729 && img.sampler.mag != AUTO_FILTER) {
+                   (img.sampler.mag != 9729 && img.sampler.mag != -1) {
                     return "custom texture samplers use CPU";
                 }
                 texels += img.width*img.height;

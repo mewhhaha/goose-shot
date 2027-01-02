@@ -54,8 +54,8 @@ fn read_sources(refs: MapSources&, root: json::Node&, s: Scene&) -> const u8[:] 
     var item = array_first(list);
     var samplers: FileSampler[>..] = [];
     while item {
-        let mag = integer(json::member(item,"magFilter"),AUTO_FILTER);
-        let minify = integer(json::member(item,"minFilter"),AUTO_FILTER);
+        let mag = integer(json::member(item,"magFilter"));
+        let minify = integer(json::member(item,"minFilter"));
         // Check before narrowing. UINT32_MAX must not alias an absent field.
         if mag > 9729 || minify > 9987 { return "invalid glTF sampler"; }
         let sampler = TextureSampler {
@@ -74,7 +74,7 @@ fn read_sources(refs: MapSources&, root: json::Node&, s: Scene&) -> const u8[:] 
         let fallback = if object(json::member(texture,"extensions")) { -1 } else { -2 };
         let index = integer(json::member(texture,"sampler"));
         if index < -1 || index >= samplers.len { return "invalid glTF texture sampler index"; }
-        let sampler = if index == -1 { FileSampler { IMPLICIT_SAMPLER } } else { samplers[index] };
+        let sampler = if index == -1 { FileSampler { implicit_sampler() } } else { samplers[index] };
         let label = read_map_label(s,texture);
         if label < -1 { return "invalid glTF map metadata"; }
         refs.textures.push(TextureSource { integer(json::member(texture,"source"),fallback),sampler,label });

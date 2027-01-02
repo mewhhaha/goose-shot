@@ -133,7 +133,7 @@ fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
                     }
                     let state = FileSampler { img.sampler,labels.sampler };
                     var sampler: i32 = -1;
-                    if state.label != -1 || state.mode != IMPLICIT_SAMPLER {
+                    if state.label != -1 || state.mode != implicit_sampler() {
                         let mode = modes.get(state);
                         sampler = if mode { mode } else { samplers.len as i32 };
                         if !mode {
@@ -183,8 +183,8 @@ fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
         let mode = state.mode;
         if i != 0 { out.push(','); }
         out.push('{');
-        if mode.mag != AUTO_FILTER { map_member(out,"magFilter"); format(out,mode.mag); }
-        if mode.minify != AUTO_FILTER { map_member(out,"minFilter"); format(out,mode.minify); }
+        if mode.mag != -1 { map_member(out,"magFilter"); format(out,mode.mag); }
+        if mode.minify != -1 { map_member(out,"minFilter"); format(out,mode.minify); }
         if mode.wrap_s != 10497 { map_member(out,"wrapS"); format(out,mode.wrap_s); }
         if mode.wrap_t != 10497 { map_member(out,"wrapT"); format(out,mode.wrap_t); }
         if !write_map_label(out,s,state.label) { return "invalid glTF sampler metadata"; }
