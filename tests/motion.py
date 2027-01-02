@@ -18,7 +18,7 @@ def turn(degrees):
     return math.sin(half), 0, 0, math.cos(half)
 
 
-def write(path, knee, *, root=None, foot=None, names=("Hip", "Knee", "Foot")):
+def write(path, knee, *, root=None, foot=None, names=("Hip", "Knee", "Foot"), extra=()):
     """Hip, knee and foot in a chain at 30 keys per second. knee gives degrees at each key."""
     data, views, accessors, samplers, channels = bytearray(), [], [], [], []
 
@@ -36,6 +36,14 @@ def write(path, knee, *, root=None, foot=None, names=("Hip", "Knee", "Foot")):
         if rows:
             samplers.append({"input": clock, "output": add(rows, kind)})
             channels.append({"sampler": len(samplers)-1, "target": {"node": node, "path": name}})
+    for node, name, mode, times, rows in extra:
+        timeline = add([(t,) for t in times], "SCALAR")
+        accessors[timeline].update(min=[min(times)], max=[max(times)])
+        kind = "VEC3"
+        if name == "rotation":
+            kind = "VEC4"
+        samplers.append({"input": timeline, "output": add(rows, kind), "interpolation": mode})
+        channels.append({"sampler": len(samplers)-1, "target": {"node": node, "path": name}})
     doc = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
            "nodes": [{"name": names[0], "translation": [0, 1, 0], "children": [1]},
                      {"name": names[1], "translation": [0, -.5, 0], "children": [2]},
@@ -123,6 +131,56 @@ def synthetic(tmp):
     motion(tmp / "broken.glb", status=2)
 
 
+def mixed_tracks(tmp):
+    path = tmp / "mixed.glb"
+    # The hip scale must act *after* the knee rotation. Its vertical
+    # position follows a cubic arch over 0.8 seconds and then holds.
+    z, p = (0, 0, 0), (0, 1, 0)
+    stretch = (0, "scale", "STEP", [0], [(1, 3, 2)])
+    curve = (0, "translation", "CUBICSPLINE", [0, .8], [z, p, (0, 5, 0), (0, -5, 0), p, z])
+    write(path, [90]*KEYS, extra=[stretch, curve])
+    hip, _, foot = motion(path)["joints"]
+    assert (hip["low"], hip["high"]) == (1, 2)
+    assert foot["start"] == [0, -.5, -1] and foot["high"] == .5
+
+    # Quaternion tangents are derivatives, not unit quaternions.
+    # At t=.4 the unnormalized quaternion is (1,0,0,1).
+    zero = (0, 0, 0, 0)
+    values = [zero, turn(0), (5, 0, 0, 0), (-5, 0, 0, 0), turn(0), zero]
+    write(path, [], root=[p]*KEYS, extra=[(1, "rotation", "CUBICSPLINE", [0, .8], values)])
+    assert motion(path)["joints"][1]["turn_deg"] == 90
+
+    # Linear rotation moves through 40 degrees at a quarter of the arc,
+    # even with the far endpoint written using the opposite sign.
+    end = tuple(-n for n in turn(160))
+    write(path, [], root=[p]*KEYS, extra=[(1, "rotation", "LINEAR", [0, .8], [turn(0), end])])
+    slide, = motion(path, "--planted", "Foot:0-6", status=3)["findings"]
+    assert slide["kind"] == "slide" and abs(slide["metres"] - math.sin(math.radians(20))) < .00001
+
+    # Four tenths of a second between two keys is not one short frame.
+    # The long step at constant speed passes, a real snap stays visible.
+    clock = [0, .1, .2, .6, .7, .8]
+    write(path, [], extra=[(1, "rotation", "LINEAR", clock, [turn(120*t) for t in clock])])
+    assert motion(path)["joints"][1]["peak_deg_per_s"] == 120
+    write(path, [], extra=[(1, "rotation", "LINEAR", clock, [turn(a) for a in (0, 0, 60, 60, 60, 60)])])
+    report = motion(path, status=3)
+    assert kinds(report) == [("jump", "Knee", 2)] and report["joints"][1]["peak_deg_per_s"] == 600
+
+    # A millimetre-scale helper should not report metre-scale jumps.
+    small = (1, "scale", "STEP", [0], [(.001,)*3])
+    foot = [(0, -.5, 4*(i == 14)) for i in range(KEYS)]
+    write(path, [0]*KEYS, foot=foot, extra=[small])
+    assert not motion(path)["findings"]
+    large = (1, "scale", "STEP", [0], [(10,)*3])
+    foot = [(0, -.5, .2*(i == 14)) for i in range(KEYS)]
+    write(path, [0]*KEYS, foot=foot, extra=[large])
+    assert any(f["metres"] == 2 for f in motion(path, status=3)["findings"])
+
+    for clock, rows in (([0, .8], values[:-1]), ([0], values[:3]), ([0, 0], values)):
+        write(path, [], root=[p]*KEYS, extra=[(1, "rotation", "CUBICSPLINE", clock, rows)])
+        motion(path, status=2)
+
+
 def film(tmp):
     """The mannequin keeps its feet down until it jumps."""
     sheet = tmp.relative_to(ROOT) / "poses.png"
@@ -140,5 +198,6 @@ if __name__ == "__main__":
     (ROOT / "build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / "build", prefix="motion-test-") as directory:
         synthetic(Path(directory))
+        mixed_tracks(Path(directory))
         film(Path(directory))
     print("Jumps, flashes, slides, loops, holds and key poses passed")

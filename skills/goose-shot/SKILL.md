@@ -98,7 +98,9 @@ and read the closest working example.
 - After every change run [`motion`](../../docs/motion.md) on the film or
   GLB. It lists frames that snap, feet that slide, animal legs that fold shut
   or lock straight and seams in a loop.
-  Stills cannot show these. Render its key poses with `--atlas`.
+  On a GLB, choose the zero-based animation with `--clip`. It samples
+  the combined key times, including cubic tracks. Watch the motion between
+  keys too. For a film, render its key poses with `--atlas`.
 - [Build a biped](../../docs/body.md) from `body::adult(height)` or an
   editable `body::Shape`. Use the IDs returned by `body::build`. Apply
   root motion before `body::reach` and check its residual in metres.

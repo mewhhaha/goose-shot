@@ -9,6 +9,15 @@ it after every change to a performance.
 ./goose-shot motion build/clip.glb --loop
 ```
 
+Use `--clip 6` to review the seventh animation of a GLB. The reviewer
+samples all joint tracks at the union of their stored key times. It
+supports STEP, LINEAR and CUBICSPLINE translation, rotation and scale
+on nodes with explicit transforms. It composes the axes of each parent
+before measuring a planted foot or a local step in metres. It compares
+the speeds between neighbours using their actual timestamps, so dropping
+redundant keys on a smooth path does not create a jump. A movement
+entirely between consecutive key times needs a rendered check.
+
 The report is one JSON object. `status` is `pass` or `fail`. The command
 exits 0 on a pass, 3 on findings and 2 when it cannot read the motion.
 

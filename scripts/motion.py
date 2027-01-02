@@ -62,7 +62,7 @@ def rotate(q, p):
 
 def unit(q):
     size = math.sqrt(sum(x*x for x in q))
-    require(size > 1e-6, "zero rotation in the clip")
+    require(math.isfinite(size) and size > 1e-6, "invalid or zero rotation in the clip")
     return tuple(x/size for x in q)
 
 
@@ -73,8 +73,28 @@ def angle(a, b):
     return math.degrees(2*math.atan2(s, c))
 
 
+def transform(axes, v):
+    """Apply the three columns of a joint's linear transform to an offset."""
+    x, y, z = v
+    return tuple(x*a + y*b + z*c for a, b, c in zip(*axes))
+
+
+def interpolate(a, b, u, rotation):
+    if rotation:
+        a, b = unit(a), unit(b)
+        dot = sum(x*y for x, y in zip(a, b))
+        if dot < 0:
+            b = tuple(-x for x in b)
+        # glTF LINEAR rotations follow the shorter great-circle arc.
+        if abs(dot) < .99999:
+            theta = math.acos(abs(dot))
+            left, right = math.sin((1-u)*theta), math.sin(u*theta)
+            return tuple((left*x + right*y)/math.sin(theta) for x, y in zip(a, b))
+    return tuple(x + u*(y-x) for x, y in zip(a, b))
+
+
 class Clip:
-    """Local and world joint poses at each stored key."""
+    """Local TRS and world (origin, axes) at each stored key."""
 
     def __init__(self, path, index=0):
         doc, data = read_glb(path)
@@ -93,16 +113,25 @@ class Clip:
                 continue  # morph weights
             sampler = clip["samplers"][channel["sampler"]]
             mode = sampler.get("interpolation", "LINEAR")
-            require(mode in ("LINEAR", "STEP"), "expected linear or stepped animation tracks")
+            require(mode in ("LINEAR", "STEP", "CUBICSPLINE"), f"unknown interpolation {mode}")
             clock = floats(doc, data, sampler["input"])
             values = floats(doc, data, sampler["output"])
-            require(len(clock) == len(values), "animation track lengths differ")
+            require(isinstance(clock[0], float) and clock[0] >= 0 and
+                    all(math.isfinite(t) for t in clock) and all(a < b for a, b in zip(clock, clock[1:])),
+                    "expected increasing animation times")
+            require(isinstance(values[0], tuple) and len(values[0]) == len(IDENTITY[target["path"]]),
+                    "animation values do not match the target")
+            count = len(clock)
+            if mode == "CUBICSPLINE":
+                require(count >= 2, "cubic animation needs at least two keys")
+                count *= 3
+            require(count == len(values), "animation track lengths differ")
             tracks[target["node"], target["path"]] = clock, values, mode
             times.update(clock)
         self.times = sorted(times)
         require(2 <= len(self.times) <= 20000, "expected 2 to 20000 animation keys")
 
-        order, depth = [], {-1: 0}
+        order = []
         def visit(i):
             order.append(i)
             for child in nodes[i].get("children", []):
@@ -120,7 +149,8 @@ class Clip:
         used |= {i for i in order if parent[i] in used and nodes[i].get("name")
                  and not nodes[i].keys() & {"mesh", "camera", "extensions", "matrix"}}
         skins = {j for skin in doc.get("skins", []) for j in skin["joints"]}
-        self.joints = [i for i in order if i in used and i not in self.duplicates(doc, skins, used)]
+        duplicates = self.duplicates(doc, skins, used)
+        self.joints = [i for i in order if i in used and i not in duplicates]
         self.parent = parent
         self.animated = {i for i, _ in tracks}
         self.name = {i: nodes[i].get("name") or f"node_{i}" for i in order}
@@ -134,14 +164,15 @@ class Clip:
                 pose = [self.sample(tracks.get((i, key)), t, key, node.get(key, rest))
                         for key, rest in IDENTITY.items()]
                 self.local[i].append(pose)
-                p, q, s = pose
+                # A rotated child of a stretched parent can have skew axes.
+                # Multiplying scales separately would move feet and sockets.
+                p, q, (x, y, z) = pose
+                axes = (rotate(q, (x, 0, 0)), rotate(q, (0, y, 0)), rotate(q, (0, 0, z)))
                 if parent[i] >= 0:
-                    P, Q, S = self.world[parent[i]][-1]
-                    moved = rotate(Q, tuple(a*b for a, b in zip(p, S)))
-                    p = tuple(a+b for a, b in zip(P, moved))
-                    q = multiply(Q, q)
-                    s = tuple(a*b for a, b in zip(S, s))
-                self.world[i].append((p, q, s))
+                    origin, basis = self.world[parent[i]][-1]
+                    p = tuple(a+b for a, b in zip(origin, transform(basis, p)))
+                    axes = tuple(transform(basis, axis) for axis in axes)
+                self.world[i].append((p, axes))
 
     @staticmethod
     def duplicates(doc, skins, used):
@@ -156,14 +187,35 @@ class Clip:
         clock, values, mode = track
         i = bisect_right(clock, t) - 1
         if i < 0 or i == len(clock) - 1 or mode == "STEP" or clock[i] == t:
-            value = values[max(i, 0)]
+            j = max(i, 0)
+            if mode == "CUBICSPLINE":
+                j = 3*j+1
+            value = values[j]
         else:
-            u = (t - clock[i]) / (clock[i+1] - clock[i])
-            a, b = values[i], values[i+1]
-            if key == "rotation" and sum(x*y for x, y in zip(a, b)) < 0:
-                b = tuple(-x for x in b)
-            value = tuple(x + u*(y-x) for x, y in zip(a, b))
+            dt = clock[i+1] - clock[i]
+            u = (t - clock[i]) / dt
+            if mode == "CUBICSPLINE":
+                # Tangents are derivatives per second. Cubic rotations use
+                # their authored signs and are normalized only at the end.
+                a, outgoing, incoming, b = values[3*i+1:3*i+5]
+                v = 1-u
+                value = tuple((1+2*u)*v*v*x + (1+2*v)*u*u*y + dt*u*v*(v*m-u*n)
+                              for x, y, m, n in zip(a, b, outgoing, incoming))
+            else:
+                value = interpolate(values[i], values[i+1], u, key == "rotation")
         return unit(value) if key == "rotation" else value
+
+    def shift(self, joint, a, b):
+        """Size of a local translation in metres, without the parent's own motion."""
+        start, end = self.local[joint][a][0], self.local[joint][b][0]
+        if start == end:
+            return 0.0
+        parent = self.parent[joint]
+        if parent < 0:
+            return math.dist(start, end)
+        step = tuple(y-x for x, y in zip(start, end))
+        # Measure in both poses in case the parent changed scale.
+        return max(math.hypot(*transform(self.world[parent][k][1], step)) for k in (a, b))
 
     def find(self, name):
         found = [i for i in self.joints if self.name[i] == name]
@@ -172,29 +224,31 @@ class Clip:
         return found[0]
 
 
-def spikes(steps, floor, ratio):
-    """Steps far larger than both neighbours and larger than the joint's usual fast steps.
+def spikes(steps, floor, ratio, speeds=None):
+    """Steps faster than both neighbours and the joint's usual fast steps.
 
     A smooth swing has none. Neither has the small twitch between two fast swings.
     An end step has one neighbour to judge it by, so it must stand out further.
     """
+    if speeds is None:
+        speeds = steps
     found = []
-    usual = sorted(steps)[int(.9*(len(steps) - 1))] if steps else 0
-    for i, step in enumerate(steps):
-        near = [steps[j] for j in (i-1, i+1) if 0 <= j < len(steps)]
+    usual = sorted(speeds)[int(.9*(len(speeds) - 1))] if speeds else 0
+    for i, speed in enumerate(speeds):
+        near = [speeds[j] for j in (i-1, i+1) if 0 <= j < len(speeds)]
         limit = ratio if len(near) == 2 else 3*ratio
-        if step > floor and step > limit*max(near, default=0) and step >= usual:
+        if steps[i] > floor and speed > limit*max(near, default=0) and speed >= usual:
             found.append(i)
     return found
 
 
-def flashes(steps, back, floor, ratio):
+def flashes(steps, back, floor, ratio, speeds):
     """Single wrong keys: the joint leaves and returns to where it was. back[i] spans steps i and i+1."""
     found = []
     for i, span in enumerate(back):
-        near = max(steps[i-1] if i else 0, steps[i+2] if i + 2 < len(steps) else 0)
+        near = max(speeds[i-1] if i else 0, speeds[i+2] if i + 2 < len(speeds) else 0)
         there = min(steps[i], steps[i+1])
-        if there > floor and there > ratio*near and there > ratio*span:
+        if there > floor and min(speeds[i], speeds[i+1]) > ratio*near and there > ratio*span:
             found.append(i)
     return found
 
@@ -241,6 +295,9 @@ def review(clip, args):
     times, joints = clip.times, clip.joints
     last = len(times) - 1
     rate = last / (times[-1] - times[0])
+    # Key reduction removes redundant samples along a steady movement.
+    # Check jump sizes in degrees or metres, compare speed per second.
+    intervals = [b-a for a, b in zip(times, times[1:])]
     frame = lambda i: round(times[i]*args.fps) if args.fps else i
     points = [clip.world[i][0][0] for i in joints]
     size = max(max(p[a] for p in points) - min(p[a] for p in points) for a in range(3))
@@ -250,22 +307,26 @@ def review(clip, args):
     for i in joints:
         local, world = clip.local[i], clip.world[i]
         turns = [angle(a[1], b[1]) for a, b in zip(local, local[1:])]
-        shifts = [math.dist(a[0], b[0]) / size for a, b in zip(local, local[1:])]
-        for k in range(last):
-            energy[k] += math.dist(world[k][0], world[k+1][0]) / size
+        shifts = [clip.shift(i, k, k+1) / size for k in range(last)]
+        turn_speed = [v/dt for v, dt in zip(turns, intervals)]
+        shift_speed = [v/dt for v, dt in zip(shifts, intervals)]
+        for k, dt in enumerate(intervals):
+            energy[k] += math.dist(world[k][0], world[k+1][0]) / (size*dt)
         if i in clip.animated:
             backs = ([angle(a[1], b[1]) for a, b in zip(local, local[2:])],
-                     [math.dist(a[0], b[0]) / size for a, b in zip(local, local[2:])])
-            for unit_name, scale, digits, steps, back, floor in (
-                    ("degrees", 1, 2, turns, backs[0], args.max_jump), ("metres", size, 4, shifts, backs[1], args.max_jump/180)):
-                for kind, found in (("jump", spikes(steps, floor, 3)), ("flash", flashes(steps, back, floor, 3))):
+                     [clip.shift(i, k, k+2) / size for k in range(last-1)])
+            for unit_name, scale, digits, steps, speeds, back, floor in (
+                    ("degrees", 1, 2, turns, turn_speed, backs[0], args.max_jump),
+                    ("metres", size, 4, shifts, shift_speed, backs[1], args.max_jump/180)):
+                for kind, found in (("jump", spikes(steps, floor, 3, speeds)),
+                                    ("flash", flashes(steps, back, floor, 3, speeds))):
                     findings += [{"kind": kind, "joint": clip.name[i], "frame": frame(k+1),
                                   unit_name: round(steps[k]*scale, digits)} for k in found]
-        quickest = max(range(last), key=turns.__getitem__)
+        quickest = max(range(last), key=turn_speed.__getitem__)
         rows.append({"joint": clip.name[i], "start": [round(x, 4) for x in world[0][0]],
                      "low": round(min(w[0][1] for w in world), 4), "high": round(max(w[0][1] for w in world), 4),
                      "turn_deg": round(max(angle(local[0][1], p[1]) for p in local), 1),
-                     "peak_deg_per_s": round(turns[quickest]*rate, 1), "peak_frame": frame(quickest+1)})
+                     "peak_deg_per_s": round(turn_speed[quickest], 1), "peak_frame": frame(quickest+1)})
 
     least, most = args.bend
     for i, angles in bends(clip):
@@ -292,12 +353,12 @@ def review(clip, args):
             local = clip.local[i]
             a, b = local[0], local[-1]
             gap = angle(a[1], b[1])
-            shift = [y-x for x, y in zip(a[0], b[0])]
+            shift = clip.shift(i, 0, last)
             if clip.parent[i] < 0:
-                shift[0] = shift[2] = 0  # a travelling root may cover ground
-            if gap > 1 or math.hypot(*shift) > .005*size:
+                shift = abs(b[0][1] - a[0][1])  # a travelling root may cover ground
+            if gap > 1 or shift > .005*size:
                 findings.append({"kind": "loop", "joint": clip.name[i], "frame": frame(last),
-                                 "degrees": round(gap, 2), "metres": round(math.hypot(*shift), 4)})
+                                 "degrees": round(gap, 2), "metres": round(shift, 4)})
                 continue
             # Matching poses can still change speed or direction at the seam.
             before, after = angle(local[-2][1], b[1]), angle(a[1], local[1][1])
