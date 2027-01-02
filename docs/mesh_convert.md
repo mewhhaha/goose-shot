@@ -97,3 +97,74 @@ The [tests](../tests/mesh_convert.goose) compare the complete textured
 64×64 triangle against a native mesh, check transformed normals under
 two scales and a reflection, and exercise a pair of quads with a seam
 on only one shared corner.
+
+## Portable mesh operations
+
+Browser and Node clients can use [mesh placement](site/goose-mesh.mjs)
+and [UV indexing](site/goose-uv.mjs) without a native worker. The caller
+owns the typed arrays. Keep the source and destination storage disjoint
+and treat destination data as scratch until a call succeeds.
+
+```js
+import {bakeMesh} from './docs/site/goose-mesh.mjs'
+import {uvCharts} from './docs/site/goose-uv.mjs'
+
+const source = {positions:[0,0,0, 1,0,0, 0,1,0],
+                normals:[0,0,1, 0,0,1, 0,0,1], indices:[0,1,2]}
+const dest = {positions:new Float32Array(9), normals:new Float32Array(9),
+              indices:new Uint16Array(3)}
+const bounds = bakeMesh(source, [-2,0,0,3, 0,3,0,2, 0,0,1,2], dest)
+const split = uvCharts(dest.indices, 3, 256, 128)
+const face = split.chart()
+face(0, [8,8, 8,120, 248,8])
+const {indices, uv, copy} = split.finish()
+const positions = copy(dest.positions, 3)
+```
+
+- Supply three affine rows, each with translation last. Options
+  `vertex` and `index` set write offsets in vertices and index elements.
+  `origin` is subtracted from the translation before applying the
+  positive `unit` factor. Bounds cover the stored positions.
+- Supply normals for inverse-transpose shading and optional four-lane
+  tangents to project onto the transformed surface. The projection uses
+  the stored Float32 normal so separate downstream passes reproduce
+  the same frame. For directions closer to the normal than the tangent
+  plane it uses the unrounded normal to limit cancellation. A reflection
+  reverses winding and tangent handedness. Set `back: true` to turn a
+  back face into a front face. Singular transforms, invalid normals and
+  collapsed tangent frames fail explicitly.
+- Start a fresh `chart()` for each UV island. Call its returned function
+  with the original triangle number, three UV pairs in pixels and an
+  optional three-bit wrap mask. Set bit `j` to use the opposite side of
+  a wrap for corner `j`. A chart can take a callback `(oldVertex, newVertex)`
+  for extra attributes that depend on the projection. Every triangle
+  must appear exactly once. Within a chart and wrap side, copies of one
+  vertex must agree on their Float32 UVs.
+- `finish()` preserves triangle order. Call `copy(data, components)` on
+  each original per-vertex stream. It keeps the input element type or
+  accepts a typed-array constructor as a third argument. Expand sparse
+  deltas to the base vertex order before copying them.
+
+### Reproduce the comparison
+
+The test uses the mirrored child from `tests/mesh_parts.goose`. For
+the optional rendered comparison, install FFmpeg and run the same
+static Trace cat with its projected colours. One file carries a glTF
+node scale of (−1, 1, 1.25). The other bakes that scale into positions,
+normals and winding before writing the GLB. Both use the same frame,
+fit, exposure, environment, material and 64 samples per pixel.
+
+| Native placement | Portable bake |
+| --- | --- |
+| ![Native](gallery/mesh-native.png) | ![Portable](gallery/mesh-portable.png) |
+
+```sh
+scripts/build tests/mesh_parts.goose build/tests/mesh_parts
+build/tests/mesh_parts --allow-files . --allow-fork --
+scripts/build examples/orbit.goose build/tests/orbit
+node tests/portable_mesh.mjs --native --cat
+```
+
+The two frames match byte for byte with the pinned compiler. Native
+mesh operations use Float32 arithmetic. JS uses higher precision until
+writing the streams. General transforms can differ by rounding.
