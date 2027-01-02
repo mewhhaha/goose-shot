@@ -148,10 +148,14 @@ for (const fast of [true,false]) {
   // determinant does not. Retain the direction in the divided form.
   const narrow=D.of(0,0,0, 2**-1023,0,0, 0,1,0), tangent=new D(9)
   const tinyUV=D.of(0,0, 1,0, 0,2**-200)
-  prepareSurface({indices:[0,1,2],weld:[0,1,2],uv:tinyUV},{fast})(narrow,out.subarray(0,9),tangent)
-  for (const i of [0,1,2]) {
-    xyz(out,i,0,0,1)
-    xyz(tangent,i,1,0,0)
+  const tall=D.of(0,0,0, 1,0,0, 0,2**900,0)
+  const wideUV=D.of(0,0, 2**1023,0, 0,1)
+  for (const [points,uv] of [[narrow,tinyUV],[tall,wideUV]]) {
+    prepareSurface({indices:[0,1,2],weld:[0,1,2],uv},{fast})(points,out.subarray(0,9),tangent)
+    for (const i of [0,1,2]) {
+      xyz(out,i,0,0,1)
+      xyz(tangent,i,1,0,0)
+    }
   }
 }
 // A constant component may be too large to lift. A subnormal angle

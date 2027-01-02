@@ -97,7 +97,14 @@ function tinyFace(p,i,j,k,angles) {
 
 function uvMinor(p,i,j,k,a,b,c,m) {
   if (p[i]===p[j] && p[i]===p[k]) return 0
+  if (Math.max(Math.abs(p[i]),Math.abs(p[j]),Math.abs(p[k]))>=2**896)
+    return signedArea2(p[i],a,p[j],b,p[k],c)*m
   return signedArea2(p[i]*m,a,p[j]*m,b,p[k]*m,c)
+}
+
+function liftedProduct(coeff,edge) {
+  // A zero coefficient can suppress an edge too long to scale.
+  return Math.abs(edge)<2**896 ? coeff*(edge*lift) : (coeff*edge)*lift
 }
 
 export function prepareSurface({indices, weld, uv}, {
@@ -231,9 +238,9 @@ export function prepareSurface({indices, weld, uv}, {
           // Keep the UV determinant in the calculation. An unscaled
           // minor can underflow when both length and determinant are tiny.
           m=lift
-          tx=l*(x*m)+r*(u*m)
-          ty=l*(y*m)+r*(v*m)
-          tz=l*(z*m)+r*(w*m)
+          tx=liftedProduct(l,x)+liftedProduct(r,u)
+          ty=liftedProduct(l,y)+liftedProduct(r,v)
+          tz=liftedProduct(l,z)+liftedProduct(r,w)
           size=length(tx,ty,tz,fast)
         }
         if (size<2**-1022 || size<1e-8*(Math.abs(l*x)+Math.abs(l*y)+Math.abs(l*z))*m || !Number.isFinite(size)) {
