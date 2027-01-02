@@ -23,19 +23,19 @@ function preciseArea(...values) {
     return [value<0 ? -whole : whole,power]
   })
   const [a,b,c,d,e,f]=parts.map(([n,power])=>n ? n<<BigInt(power-unit) : 0n)
-  let result=(c-a)*(f-b)-(e-a)*(d-b)
+  const result=(c-a)*(f-b)-(e-a)*(d-b)
   if (!result) return 0
-  // Scale in stages so a wide grid doesn't overflow the conversion
-  // or underflow to zero before multiplying by the integer.
-  let power=2*unit
-  const limit=1n<<900n
-  while (result>limit || result < -limit) {
-    result >>= 512n
-    power += 512
+  // Round once, including when a subnormal has fewer than 53
+  // significant bits. Converting to Number first can round twice.
+  let magnitude=result<0n ? -result : result
+  const shift=Math.max(0,magnitude.toString(2).length-53,-1074-2*unit)
+  if (shift) {
+    const bits=BigInt(shift), whole=magnitude>>bits
+    const rest=magnitude-(whole<<bits), half=1n<<(bits-1n)
+    const up=rest>half || (rest===half && (whole&1n)===1n)
+    magnitude=whole+(up ? 1n : 0n)
   }
-  let out=Number(result)
-  while (power < -1022) { out *= 2**-1022; power+=1022 }
-  return out*2**power
+  return (result<0n ? -1 : 1)*Number(magnitude)*2**(2*unit+shift)
 }
 
 // Re-evaluate the whole direction only if the two scaled edges
@@ -148,6 +148,13 @@ function finish(out,n,sums,threshold,orientation,duplicates,angles) {
     const a=3*id, k=width*i
     const nx=n[a], ny=n[a+1], nz=n[a+2]
     let u=sums[k], v=sums[k+1], w=sums[k+2]
+    // The corner angle at a very distant vertex can be much smaller
+    // than its two edges. Divide before squaring into subnormal range.
+    let relative=angles ? Math.min(1,angles[i]) : 1
+    if (relative && relative<1e-140) {
+      u/=relative; v/=relative; w/=relative
+      relative=1
+    }
     // Both positions and UVs can be finite float32 values while the
     // square of a UV derivative exceeds the double precision range.
     const largest = Math.max(Math.abs(u),Math.abs(v),Math.abs(w))
@@ -164,7 +171,7 @@ function finish(out,n,sums,threshold,orientation,duplicates,angles) {
       x = u-scale*nx; y = v-scale*ny; z = w-scale*nz
       size = x*x+y*y+z*z
     }
-    const floor = angles ? threshold*Math.min(1,angles[i])**2 : threshold
+    const floor = threshold*relative*relative
     if (size <= Math.max(floor,1e-24*d*d) || Math.abs(nx*x+ny*y+nz*z)>1e-5*Math.sqrt(size)) {
       const first = Math.abs(nx) < (orientation ? .8 : .9)
       const scale = (first ? nx : ny)/(nx*nx+ny*ny+nz*nz)

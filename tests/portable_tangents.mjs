@@ -45,7 +45,26 @@ for (const s of [1,4096]) for (const indices of [[0,1,2],[1,2,0],[2,0,1]]) {
   }
 }
 const small=1.25*2**-538
+for (const s of [2**-141,2**-142,2**-149]) {
+  const h=2**127
+  const positions=F.of(h,h,0,s,0,0,2*s,s,0)
+  const uv=F.of(0,0,1,0,0,1)
+  const frame=tangentCharts({positions,normals:normalStream(3),uv,indices:[0,1,2]})
+  assert.equal(frame.fallback,0)
+  check(frame.tangents,normalStream(3))
+  assert(Math.abs(frame.tangents[0]+Math.SQRT1_2)<1e-6)
+  assert(Math.abs(frame.tangents[1]+Math.SQRT1_2)<1e-6)
+}
 assert.equal(signedArea2(0,0,small,small,-small,small),Number.MIN_VALUE)
+// At half a subnormal step, a low bit in a second product breaks the tie.
+for (const sign of [-1,1]) {
+  const x=sign*2**-536, y=2**-539, tiny=2**-600
+  assert(signedArea2(0,0,x,0,0,y)===0)
+  assert.equal(signedArea2(0,0,x,tiny,-sign*tiny,y),sign*Number.MIN_VALUE)
+  assert.equal(signedArea2(x,tiny,-sign*tiny,y,0,0),sign*Number.MIN_VALUE)
+  assert.equal(signedArea2(-sign*tiny,y,0,0,x,tiny),sign*Number.MIN_VALUE)
+  assert.equal(signedArea2(0,0,3*x,0,0,y),sign*2*Number.MIN_VALUE)
+}
 assert.equal(signedArea2(1e300,1e300,1,1,1,2),-1e300)
 assert.equal(signedArea2(1e300,1e300,1,1,2,2),0)
 
