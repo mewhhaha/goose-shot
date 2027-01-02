@@ -73,9 +73,13 @@ driver cache. A read-only installation can still render.
 
 - All 12 image passes, orthographic and perspective cameras, crop
   windows, aperture, transparent backgrounds and masked cutouts.
+- For [screen effects](screen.md) the GPU renders colour, depth and normals
+  with the required margins. Goose runs the custom effect on those images.
 - Direct and indirect lighting, point, spot and area lights, suns,
   panoramas, shadows, GGX reflection, normal and material maps, vertex
   colours, UV sets, patterns, clearcoat and specular strength and colour maps.
+- Material graphs of up to 96 operations with at most 16 simultaneously
+  live values. Wear layers can use constant, vertex, image or procedural masks.
 - Up to 64 samples per pixel and 12 bounces. The [lighting preview](films.md#preview-indirect-lighting)
   shades each hit on the GPU. Use `--cpu` for shared shading.
 - At most 8,192 pixels on either axis and 8,388,608 pixels per draw,
@@ -85,10 +89,10 @@ driver cache. A read-only installation can still render.
 
 [Check a validated pose](../src/gpu_wgpu.goose) with
 `gpu_preview::wgpu_limits(scene, settings, window)`. An empty result
-allows the upload checks to proceed. The CPU handles custom
-screen passes, scenes with no visible geometry, transmission,
-alpha blending, projected decals, triplanar textures, shader graphs,
-wear, subsurface scattering, anisotropy, sheen, filtered
+allows the upload checks to proceed. The CPU handles scenes with no
+visible geometry, transmission, alpha blending, projected decals, triplanar
+textures, graphs that exceed the limits, combined graph and wear materials,
+subsurface scattering, anisotropy, sheen, filtered
 gloss and explicit shared shading. Multilayer EXR, inspection, lint and
 model export run directly in the film. The separate OpenGL renderer
 supports a smaller set, mainly one point light, one sample and beauty
@@ -141,6 +145,8 @@ hardware. The browser check also needs Playwright and Chromium.
 
 ```sh
 build/wgpu-env/bin/python tests/wgpu_parity.py --require-gpu
+build/wgpu-env/bin/python tests/wgpu_screen.py --require-gpu
+build/wgpu-env/bin/python tests/wgpu_graph.py --require-gpu
 python3 tests/wgpu_browser.py --require-hardware
 python3 tests/asset_render.py --require-gpu
 ```
