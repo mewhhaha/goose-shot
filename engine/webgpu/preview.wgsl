@@ -229,7 +229,9 @@ fn trace(origin: vec3f, dir: vec3f, after: f32, limit: f32, ignore: u32, shadow:
                 if abs(det*ray.z)<1e-20 { continue; }
                 u = w.y/det;
                 v = w.z/det;
-                t = dot(w,vec3f(a.z,b.z,c.z))/(det*ray.z);
+                // Interpolate depth relative to the first vertex. A flat
+                // surface then stays flat even one ulp from a clip plane.
+                t = (a.z+majorLast(u*e1+v*e2,axis).z)/ray.z;
             } else {
                 let p = cross(dir,e2);
                 let det = dot(p,e1);

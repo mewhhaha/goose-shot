@@ -92,6 +92,18 @@ def check_shared_edges(dev):
                 spill += distance > 68 and value != 0
             assert holes == spill == 0, (ortho, axis, holes, spill)
 
+        # A front-facing triangle at depth 3 fills this smaller view.
+        # Clip just one float32 step on either side. Rounding the depth
+        # independently per pixel can reveal geometry behind the plate.
+        packet = bytearray(make_scene(w=17, h=17, tri_x=-0.75)[0])
+        header = webgpu_device.LENGTHS.size
+        struct.pack_into("<II", packet, header + 32, 3, 1)  # transparent depth pass
+        struct.pack_into("<20f", packet, header + webgpu_device.SETTINGS_FIXED,
+                         0, 0, 3, 48 if ortho else 144, 0, 0, -1, ortho,
+                         1, 0, 0, 8, 0, 1, 0, 8, 3 - 2**-22, 3 + 2**-22, 0, 0)
+        depth, _ = dev.draw(packet)
+        assert all(z == 3 and hits == 1 for z, _, _, hits in struct.iter_unpack("<4f", depth))
+
 
 def expect(exc, fn, *args):
     try:
