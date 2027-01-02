@@ -64,8 +64,9 @@ metadata. A reader that ignores that extension displays the defaults.
 Goose Shot also reads files that mark it required. Name tables, mappings
 and their materials must stay fixed throughout a transform animation.
 
-Placements with the same mesh, default material and ordered overrides
-share a glTF primitive. Different mappings can still share position,
+Placements with identical ordered primitives share a glTF mesh. Each
+primitive must match in geometry, default material, tangent stream
+and ordered overrides. Different mappings can still share position,
 normal, UV and index buffers. If the alternatives'
 normal maps use different UV sets on the same primitive, the consumer
 must derive tangents for the chosen UV set. A single tangent stream
