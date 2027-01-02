@@ -283,3 +283,31 @@ the [image, texture and sampler labels](interchange.md) at every binding.
 It renders the three panels again before and after the GLB round trip.
 The images should match even when the labels differ. An image comparison
 alone cannot detect a missing label.
+
+An absent sampler or filter leaves the filter choice to the consumer.
+The file reader represents an omitted `magFilter` or `minFilter` as
+`-1` in the corresponding `TextureSampler` field. CPU sampling
+still uses linear filtering for that choice. Export omits each automatic
+field independently. Anonymous samplers with automatic filters and
+repeat wrapping need no sampler index. Named samplers and extras survive.
+Scene-created `TextureSampler {}` continues to write explicit linear
+filters. Assigning a specific code to either field overrides that choice.
+
+The left panel has no sampler. The centre explicitly requests trilinear
+minification. The right explicitly requests linear minification without
+mips. In Three.js r187, the left panel should match the centre. Setting
+an absent `minFilter` to 9729 turns off mip generation there. This can
+be invisible in the CPU albedo pass.
+
+| Source in Three.js | Previous export | Export with automatic filters |
+| --- | --- | --- |
+| ![Two filtered panels and a sharp one](gallery/filters-source.png) | ![Only the centre is filtered](gallery/filters-before.png) | ![Two filtered panels and a sharp one](gallery/filters-after.png) |
+
+For this optional check, run `python3 tests/texture_samplers.py` first
+to write the panel inputs. With locally installed `three@0.187.0`,
+`playwright@1.63.0` and `esbuild@0.28.2`, run
+`node bench/check_filters.mjs [OLD_ORBIT]`. Set `CHROMIUM` to a local
+Chromium executable if Playwright's browser is unavailable. The page
+runs offline in SwiftShader, with the same orthographic camera, unlit
+colour map and UVs for all three frames. The script checks mip generation
+and exact PNG equality and writes `build/samplers/filters-*.png`.

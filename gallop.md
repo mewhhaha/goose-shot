@@ -182,12 +182,16 @@ wrist. The second then swings forward and flattens before it lands.
 To check the same poses on either lead, use
 `run.period * (image - 138) / 79` seconds. Measure from the wrist to
 the toe tip in side view. Check this angle separately from the forearm
-and the planted paw.
+and the planted paw. Watch the hind paws after push-off. They trail
+behind the foot joints while the hocks extend, then swing under the
+belly before the next plant.
 
 For the landing, [follow the right forepaw](footfall.md#render-and-export)
 at frames 11–14. The main pad lands with the four toe pads. The wrist sinks
 toward the trail and rises as the chest passes over the paw. At frame 13
-on the 0.55 m dog, about 27.4 cm² of skin lies flat. At frame 11 on
+on the 0.55 m dog, about 27.4 cm² of skin lies flat. The hind paw
+covers 28.3 cm² in full contact. The main pad accounts for about 48%
+of the front print and 49% of the hind print. At frame 11 on
 the 0.25 m left-lead cat, about 9.5 cm² lies flat. The toe lines and
 pads are painted on [one continuous paw](footfall.md#shape-the-paws).
 The [surface test](../tests/footfall.goose)

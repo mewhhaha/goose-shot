@@ -10,7 +10,7 @@ nearest skeleton and changing its measurements.
 
 | Dog | Cat | Horse |
 | --- | --- | --- |
-| [![A fawn greyhound with strong thighs and a narrow blaze](gallery/footfall-dog.png)](gallery/footfall-dog.png) | [![A brown and white tabby walking with its striped tail raised](gallery/footfall-cat.png)](gallery/footfall-cat.png) | [![A bay horse with a white blaze and black mane](gallery/footfall-horse.png)](gallery/footfall-horse.png) |
+| [![A black greyhound with white socks and a white chest](gallery/footfall-dog.png)](gallery/footfall-dog.png) | [![A brown and white tabby walking with its striped tail raised](gallery/footfall-cat.png)](gallery/footfall-cat.png) | [![A bay horse with a white blaze and black mane](gallery/footfall-horse.png)](gallery/footfall-horse.png) |
 | 0.55 m at the shoulder pivot | 0.25 m at the shoulder pivot | 1.40 m at the shoulder pivot |
 | `--set animal=0` | `--set animal=1` | `--set animal=2` |
 
@@ -240,8 +240,9 @@ head attachments.
 
 - The [greyhound](../studies/footfall_dog.goose) has a deep rib cage,
   tucked flank, rose ears and separate muscles over the shoulder and
-  thigh, with darker hair in the grooves between them. Its hind paws pass outside
-  the front paws during the gather.
+  thigh. Match the white socks, chest, muzzle and tail tip to the
+  [filmed dog](greyhound.md) to compare the same landmarks in motion.
+  The hind paws pass outside the front ones during the gather.
 - The [tabby](../studies/footfall_cat.goose) has a shorter muzzle, whisker
   pads, a rounded thigh and a raised tail. The hock is the backward bend
   above the hind paw. Keep the leg slender below it. On the tail,
@@ -259,7 +260,10 @@ in the coat texture. A groove in the mesh can open a gap in the sole
 as the wrist bends. Check the [loaded surface](../tests/footfall.goose)
 under the main pad, under each toe and across the width of the paw.
 [Slope the foot forward](gait.md#check-the-contacts) and put the dog’s
-front foot joint about 4% of shoulder height above the ground.
+four foot joints 3.6% of shoulder height above the ground.
+The greyhound uses the same low arch on all four paws. The longer
+segment between the hock and the hind paw takes up the difference in
+leg length. The wrist pad and inner digit belong to the front legs.
 The shapes follow photographs of [a standing cat](https://www.flickr.com/photos/60858939@N00/540004427),
 [a cat's toes](https://www.flickr.com/photos/37581407@N05/5005538040) and
 [a dog's forefeet](https://www.flickr.com/photos/37601098@N03/14003430702).
@@ -288,6 +292,12 @@ the wrist and toe bends separate. `dog_stand` reverses the skinning
 transform at each vertex to recover the standing mesh. Check the
 [triangles touching the ground](../tests/footfall.goose) on both sides.
 A correctly placed joint can still leave part of the paw floating.
+
+In side view, follow the midpoint between the top and bottom of the
+forearm as it reaches forward. If it bows away from the straight line
+from elbow to wrist, inspect the weights on the skin. In this example,
+`dog_forearm` moves the influence of the chest off the lower arm while
+keeping the elbow free to bend.
 
 When changing proportions, adjust the sampling box to surround the
 entire shape, including the tail. Check the [coat in Blender](engine_checks.md)
