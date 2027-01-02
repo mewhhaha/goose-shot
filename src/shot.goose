@@ -86,6 +86,7 @@ import .foliage;
 import .grass;
 import .wind;
 import .options;
+import .gpu_wgpu;
 import .inspect;
 import .fit;
 import .qa;

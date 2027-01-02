@@ -1,0 +1,787 @@
+{
+  "settings": {
+    "film": "orbit",
+    "size": "960x540",
+    "jobs": 4,
+    "spp": 8,
+    "bounces": 3,
+    "frames": 4,
+    "first": 10,
+    "rounds": 4,
+    "set": []
+  },
+  "runs": {
+    "gpu": [
+      {
+        "setup": {
+          "event": "setup",
+          "backend": "wgpu-hardware",
+          "setup_ms": 1637.292242,
+          "index": 0,
+          "vendor": "NVIDIA",
+          "renderer": "NVIDIA GeForce RTX 2070 SUPER",
+          "driver": "620.85.02",
+          "software": false,
+          "api": "Vulkan",
+          "adapter_type": "DiscreteGPU",
+          "features": "all image passes, point/spot/area lights, suns, shadows, GGX, maps, patterns and multiple bounces"
+        },
+        "wall_ms": 2626.0793109977385,
+        "frames": [
+          {
+            "event": "frame",
+            "frame": 10,
+            "backend": "wgpu-hardware",
+            "render_ms": 493.816408,
+            "save_ms": 22.800114,
+            "total_ms": 516.616522,
+            "elapsed_ms": 2158.891792,
+            "host_peak_rss_bytes": 330575872,
+            "gpu_draws": 1,
+            "upload_ms": 219.465772,
+            "draw_ms": 189.769334,
+            "read_ms": 31.560301,
+            "upload_bytes": 2611260,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 2611276,
+            "packet_ms": 3.043103,
+            "reply_ms": 7.456589
+          },
+          {
+            "event": "frame",
+            "frame": 11,
+            "backend": "wgpu-hardware",
+            "render_ms": 56.733122,
+            "save_ms": 20.96078,
+            "total_ms": 77.693902,
+            "elapsed_ms": 2235.673631,
+            "host_peak_rss_bytes": 330637312,
+            "gpu_draws": 1,
+            "upload_ms": 0.466106,
+            "draw_ms": 18.730752,
+            "read_ms": 2.807093,
+            "upload_bytes": 1557560,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 1557616,
+            "packet_ms": 1.022904,
+            "reply_ms": 6.361138
+          },
+          {
+            "event": "frame",
+            "frame": 12,
+            "backend": "wgpu-hardware",
+            "render_ms": 55.461857,
+            "save_ms": 19.356701,
+            "total_ms": 74.818558,
+            "elapsed_ms": 2310.503931,
+            "host_peak_rss_bytes": 330637312,
+            "gpu_draws": 1,
+            "upload_ms": 0.362158,
+            "draw_ms": 19.167171,
+            "read_ms": 1.116802,
+            "upload_bytes": 1557532,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 1557588,
+            "packet_ms": 1.080333,
+            "reply_ms": 6.65658
+          },
+          {
+            "event": "frame",
+            "frame": 13,
+            "backend": "wgpu-hardware",
+            "render_ms": 54.386575,
+            "save_ms": 20.551431,
+            "total_ms": 74.938006,
+            "elapsed_ms": 2384.05936,
+            "host_peak_rss_bytes": 330637312,
+            "gpu_draws": 1,
+            "upload_ms": 0.307895,
+            "draw_ms": 18.174955,
+            "read_ms": 1.106282,
+            "upload_bytes": 1557532,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 1557588,
+            "packet_ms": 1.088428,
+            "reply_ms": 6.905983
+          }
+        ]
+      },
+      {
+        "setup": {
+          "event": "setup",
+          "backend": "wgpu-hardware",
+          "setup_ms": 1524.971117,
+          "index": 0,
+          "vendor": "NVIDIA",
+          "renderer": "NVIDIA GeForce RTX 2070 SUPER",
+          "driver": "620.85.02",
+          "software": false,
+          "api": "Vulkan",
+          "adapter_type": "DiscreteGPU",
+          "features": "all image passes, point/spot/area lights, suns, shadows, GGX, maps, patterns and multiple bounces"
+        },
+        "wall_ms": 2555.0388709998515,
+        "frames": [
+          {
+            "event": "frame",
+            "frame": 10,
+            "backend": "wgpu-hardware",
+            "render_ms": 501.786691,
+            "save_ms": 21.714271,
+            "total_ms": 523.500962,
+            "elapsed_ms": 2052.615882,
+            "host_peak_rss_bytes": 329703424,
+            "gpu_draws": 1,
+            "upload_ms": 230.355134,
+            "draw_ms": 188.450448,
+            "read_ms": 30.692942,
+            "upload_bytes": 2611260,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 2611276,
+            "packet_ms": 2.795181,
+            "reply_ms": 6.276025
+          },
+          {
+            "event": "frame",
+            "frame": 11,
+            "backend": "wgpu-hardware",
+            "render_ms": 76.718789,
+            "save_ms": 20.239919,
+            "total_ms": 96.958708,
+            "elapsed_ms": 2149.565182,
+            "host_peak_rss_bytes": 329703424,
+            "gpu_draws": 1,
+            "upload_ms": 0.458461,
+            "draw_ms": 38.33354,
+            "read_ms": 2.60504,
+            "upload_bytes": 1557560,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 1557616,
+            "packet_ms": 1.529817,
+            "reply_ms": 5.693138
+          },
+          {
+            "event": "frame",
+            "frame": 12,
+            "backend": "wgpu-hardware",
+            "render_ms": 50.946978,
+            "save_ms": 18.47764,
+            "total_ms": 69.424618,
+            "elapsed_ms": 2218.997696,
+            "host_peak_rss_bytes": 329703424,
+            "gpu_draws": 1,
+            "upload_ms": 0.574211,
+            "draw_ms": 15.605914,
+            "read_ms": 1.540507,
+            "upload_bytes": 1557532,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 1557588,
+            "packet_ms": 1.939976,
+            "reply_ms": 4.828225
+          },
+          {
+            "event": "frame",
+            "frame": 13,
+            "backend": "wgpu-hardware",
+            "render_ms": 49.943511,
+            "save_ms": 18.653546,
+            "total_ms": 68.597057,
+            "elapsed_ms": 2287.607065,
+            "host_peak_rss_bytes": 329703424,
+            "gpu_draws": 1,
+            "upload_ms": 1.053642,
+            "draw_ms": 15.167821,
+            "read_ms": 1.961968,
+            "upload_bytes": 1557532,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 1557588,
+            "packet_ms": 1.524156,
+            "reply_ms": 5.346289
+          }
+        ]
+      },
+      {
+        "setup": {
+          "event": "setup",
+          "backend": "wgpu-hardware",
+          "setup_ms": 1305.049106,
+          "index": 0,
+          "vendor": "NVIDIA",
+          "renderer": "NVIDIA GeForce RTX 2070 SUPER",
+          "driver": "620.85.02",
+          "software": false,
+          "api": "Vulkan",
+          "adapter_type": "DiscreteGPU",
+          "features": "all image passes, point/spot/area lights, suns, shadows, GGX, maps, patterns and multiple bounces"
+        },
+        "wall_ms": 2264.9514339973393,
+        "frames": [
+          {
+            "event": "frame",
+            "frame": 10,
+            "backend": "wgpu-hardware",
+            "render_ms": 408.609578,
+            "save_ms": 19.867982,
+            "total_ms": 428.47756,
+            "elapsed_ms": 1737.404204,
+            "host_peak_rss_bytes": 330911744,
+            "gpu_draws": 1,
+            "upload_ms": 192.002948,
+            "draw_ms": 141.062453,
+            "read_ms": 22.01883,
+            "upload_bytes": 2611260,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 2611276,
+            "packet_ms": 4.217104,
+            "reply_ms": 9.485284
+          },
+          {
+            "event": "frame",
+            "frame": 11,
+            "backend": "wgpu-hardware",
+            "render_ms": 63.034787,
+            "save_ms": 29.264027,
+            "total_ms": 92.298814,
+            "elapsed_ms": 1829.712436,
+            "host_peak_rss_bytes": 330911744,
+            "gpu_draws": 1,
+            "upload_ms": 0.490452,
+            "draw_ms": 23.77152,
+            "read_ms": 2.94141,
+            "upload_bytes": 1557560,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 1557616,
+            "packet_ms": 2.991514,
+            "reply_ms": 7.55708
+          },
+          {
+            "event": "frame",
+            "frame": 12,
+            "backend": "wgpu-hardware",
+            "render_ms": 64.514389,
+            "save_ms": 21.540099,
+            "total_ms": 86.054488,
+            "elapsed_ms": 1917.967085,
+            "host_peak_rss_bytes": 330911744,
+            "gpu_draws": 1,
+            "upload_ms": 0.539025,
+            "draw_ms": 23.571881,
+            "read_ms": 2.742492,
+            "upload_bytes": 1557532,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 1557588,
+            "packet_ms": 1.114828,
+            "reply_ms": 9.473942
+          },
+          {
+            "event": "frame",
+            "frame": 13,
+            "backend": "wgpu-hardware",
+            "render_ms": 56.550256,
+            "save_ms": 23.970388,
+            "total_ms": 80.520644,
+            "elapsed_ms": 1996.29947,
+            "host_peak_rss_bytes": 330911744,
+            "gpu_draws": 1,
+            "upload_ms": 0.392015,
+            "draw_ms": 18.183111,
+            "read_ms": 1.649164,
+            "upload_bytes": 1557532,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 1557588,
+            "packet_ms": 1.198747,
+            "reply_ms": 5.401764
+          }
+        ]
+      },
+      {
+        "setup": {
+          "event": "setup",
+          "backend": "wgpu-hardware",
+          "setup_ms": 1589.562945,
+          "index": 0,
+          "vendor": "NVIDIA",
+          "renderer": "NVIDIA GeForce RTX 2070 SUPER",
+          "driver": "620.85.02",
+          "software": false,
+          "api": "Vulkan",
+          "adapter_type": "DiscreteGPU",
+          "features": "all image passes, point/spot/area lights, suns, shadows, GGX, maps, patterns and multiple bounces"
+        },
+        "wall_ms": 2642.66172799762,
+        "frames": [
+          {
+            "event": "frame",
+            "frame": 10,
+            "backend": "wgpu-hardware",
+            "render_ms": 496.169344,
+            "save_ms": 21.910003,
+            "total_ms": 518.079347,
+            "elapsed_ms": 2111.381407,
+            "host_peak_rss_bytes": 330379264,
+            "gpu_draws": 1,
+            "upload_ms": 231.10107,
+            "draw_ms": 182.333083,
+            "read_ms": 28.088483,
+            "upload_bytes": 2611260,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 2611276,
+            "packet_ms": 5.028434,
+            "reply_ms": 7.044626
+          },
+          {
+            "event": "frame",
+            "frame": 11,
+            "backend": "wgpu-hardware",
+            "render_ms": 64.341029,
+            "save_ms": 18.662061,
+            "total_ms": 83.00309,
+            "elapsed_ms": 2194.072054,
+            "host_peak_rss_bytes": 330379264,
+            "gpu_draws": 1,
+            "upload_ms": 0.450476,
+            "draw_ms": 30.238529,
+            "read_ms": 2.482547,
+            "upload_bytes": 1557560,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 1557616,
+            "packet_ms": 1.403868,
+            "reply_ms": 6.200322
+          },
+          {
+            "event": "frame",
+            "frame": 12,
+            "backend": "wgpu-hardware",
+            "render_ms": 63.025609,
+            "save_ms": 18.910483,
+            "total_ms": 81.936092,
+            "elapsed_ms": 2276.012093,
+            "host_peak_rss_bytes": 330379264,
+            "gpu_draws": 1,
+            "upload_ms": 0.433253,
+            "draw_ms": 27.581018,
+            "read_ms": 1.348563,
+            "upload_bytes": 1557532,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 1557588,
+            "packet_ms": 0.967779,
+            "reply_ms": 6.343274
+          },
+          {
+            "event": "frame",
+            "frame": 13,
+            "backend": "wgpu-hardware",
+            "render_ms": 92.236545,
+            "save_ms": 21.741221,
+            "total_ms": 113.977766,
+            "elapsed_ms": 2390.048291,
+            "host_peak_rss_bytes": 330379264,
+            "gpu_draws": 1,
+            "upload_ms": 1.071746,
+            "draw_ms": 40.195348,
+            "read_ms": 1.934666,
+            "upload_bytes": 1557532,
+            "read_bytes": 8294400,
+            "device_bytes": 19200060,
+            "peak_device_bytes": 19200060,
+            "draws": 1,
+            "packet_bytes": 1557588,
+            "packet_ms": 3.43642,
+            "reply_ms": 11.986636
+          }
+        ]
+      }
+    ],
+    "cpu": [
+      {
+        "setup": {
+          "event": "setup",
+          "backend": "cpu",
+          "setup_ms": 0.004499,
+          "reason": "CPU selected"
+        },
+        "wall_ms": 6391.392787998484,
+        "frames": [
+          {
+            "event": "frame",
+            "frame": 10,
+            "backend": "cpu",
+            "render_ms": 1650.183646,
+            "save_ms": 20.642134,
+            "total_ms": 1670.82578,
+            "elapsed_ms": 1673.441731,
+            "host_peak_rss_bytes": 23220224,
+            "reason": "CPU selected"
+          },
+          {
+            "event": "frame",
+            "frame": 11,
+            "backend": "cpu",
+            "render_ms": 1520.697971,
+            "save_ms": 19.19265,
+            "total_ms": 1539.890621,
+            "elapsed_ms": 3213.340847,
+            "host_peak_rss_bytes": 23220224,
+            "reason": "CPU selected"
+          },
+          {
+            "event": "frame",
+            "frame": 12,
+            "backend": "cpu",
+            "render_ms": 1552.750405,
+            "save_ms": 18.548947,
+            "total_ms": 1571.299352,
+            "elapsed_ms": 4784.79333,
+            "host_peak_rss_bytes": 23220224,
+            "reason": "CPU selected"
+          },
+          {
+            "event": "frame",
+            "frame": 13,
+            "backend": "cpu",
+            "render_ms": 1467.196478,
+            "save_ms": 20.493631,
+            "total_ms": 1487.690109,
+            "elapsed_ms": 6272.360526,
+            "host_peak_rss_bytes": 23220224,
+            "reason": "CPU selected"
+          }
+        ]
+      },
+      {
+        "setup": {
+          "event": "setup",
+          "backend": "cpu",
+          "setup_ms": 0.006131,
+          "reason": "CPU selected"
+        },
+        "wall_ms": 6756.139319000795,
+        "frames": [
+          {
+            "event": "frame",
+            "frame": 10,
+            "backend": "cpu",
+            "render_ms": 1742.969633,
+            "save_ms": 29.93931,
+            "total_ms": 1772.908943,
+            "elapsed_ms": 1781.64371,
+            "host_peak_rss_bytes": 41930752,
+            "reason": "CPU selected"
+          },
+          {
+            "event": "frame",
+            "frame": 11,
+            "backend": "cpu",
+            "render_ms": 1742.698578,
+            "save_ms": 20.420974,
+            "total_ms": 1763.119552,
+            "elapsed_ms": 3545.271808,
+            "host_peak_rss_bytes": 41930752,
+            "reason": "CPU selected"
+          },
+          {
+            "event": "frame",
+            "frame": 12,
+            "backend": "cpu",
+            "render_ms": 1472.8037,
+            "save_ms": 22.864657,
+            "total_ms": 1495.668357,
+            "elapsed_ms": 5041.301772,
+            "host_peak_rss_bytes": 41930752,
+            "reason": "CPU selected"
+          },
+          {
+            "event": "frame",
+            "frame": 13,
+            "backend": "cpu",
+            "render_ms": 1548.020926,
+            "save_ms": 20.2089,
+            "total_ms": 1568.229826,
+            "elapsed_ms": 6608.104827,
+            "host_peak_rss_bytes": 41930752,
+            "reason": "CPU selected"
+          }
+        ]
+      },
+      {
+        "setup": {
+          "event": "setup",
+          "backend": "cpu",
+          "setup_ms": 0.004389,
+          "reason": "CPU selected"
+        },
+        "wall_ms": 6529.079208001349,
+        "frames": [
+          {
+            "event": "frame",
+            "frame": 10,
+            "backend": "cpu",
+            "render_ms": 1613.730923,
+            "save_ms": 20.554758,
+            "total_ms": 1634.285681,
+            "elapsed_ms": 1636.742289,
+            "host_peak_rss_bytes": 41930752,
+            "reason": "CPU selected"
+          },
+          {
+            "event": "frame",
+            "frame": 11,
+            "backend": "cpu",
+            "render_ms": 1616.748366,
+            "save_ms": 21.135461,
+            "total_ms": 1637.883827,
+            "elapsed_ms": 3274.585619,
+            "host_peak_rss_bytes": 41930752,
+            "reason": "CPU selected"
+          },
+          {
+            "event": "frame",
+            "frame": 12,
+            "backend": "cpu",
+            "render_ms": 1530.440947,
+            "save_ms": 37.978736,
+            "total_ms": 1568.419683,
+            "elapsed_ms": 4843.016353,
+            "host_peak_rss_bytes": 41930752,
+            "reason": "CPU selected"
+          },
+          {
+            "event": "frame",
+            "frame": 13,
+            "backend": "cpu",
+            "render_ms": 1533.775252,
+            "save_ms": 24.565038,
+            "total_ms": 1558.34029,
+            "elapsed_ms": 6401.362383,
+            "host_peak_rss_bytes": 41930752,
+            "reason": "CPU selected"
+          }
+        ]
+      },
+      {
+        "setup": {
+          "event": "setup",
+          "backend": "cpu",
+          "setup_ms": 0.00505,
+          "reason": "CPU selected"
+        },
+        "wall_ms": 7511.157117998664,
+        "frames": [
+          {
+            "event": "frame",
+            "frame": 10,
+            "backend": "cpu",
+            "render_ms": 1663.787927,
+            "save_ms": 18.527786,
+            "total_ms": 1682.315713,
+            "elapsed_ms": 1687.764456,
+            "host_peak_rss_bytes": 41930752,
+            "reason": "CPU selected"
+          },
+          {
+            "event": "frame",
+            "frame": 11,
+            "backend": "cpu",
+            "render_ms": 1803.17702,
+            "save_ms": 22.764716,
+            "total_ms": 1825.941736,
+            "elapsed_ms": 3516.503989,
+            "host_peak_rss_bytes": 41930752,
+            "reason": "CPU selected"
+          },
+          {
+            "event": "frame",
+            "frame": 12,
+            "backend": "cpu",
+            "render_ms": 1831.271904,
+            "save_ms": 34.346704,
+            "total_ms": 1865.618608,
+            "elapsed_ms": 5382.607699,
+            "host_peak_rss_bytes": 41930752,
+            "reason": "CPU selected"
+          },
+          {
+            "event": "frame",
+            "frame": 13,
+            "backend": "cpu",
+            "render_ms": 1977.835619,
+            "save_ms": 22.989855,
+            "total_ms": 2000.825474,
+            "elapsed_ms": 7381.729043,
+            "host_peak_rss_bytes": 41930752,
+            "reason": "CPU selected"
+          }
+        ]
+      }
+    ]
+  },
+  "errors": [
+    {
+      "mae": 1.3432628159987819e-06,
+      "peak": 0.05640372633934021,
+      "pixels": 518400,
+      "above_1_over_255": 76
+    },
+    {
+      "mae": 1.2706763349260167e-06,
+      "peak": 0.05640369653701782,
+      "pixels": 518400,
+      "above_1_over_255": 84
+    },
+    {
+      "mae": 2.0536469108811453e-06,
+      "peak": 0.05640372633934021,
+      "pixels": 518400,
+      "above_1_over_255": 106
+    },
+    {
+      "mae": 5.243654914572547e-07,
+      "peak": 0.027575954794883728,
+      "pixels": 518400,
+      "above_1_over_255": 22
+    },
+    {
+      "mae": 1.3432628159987819e-06,
+      "peak": 0.05640372633934021,
+      "pixels": 518400,
+      "above_1_over_255": 76
+    },
+    {
+      "mae": 1.2706763349260167e-06,
+      "peak": 0.05640369653701782,
+      "pixels": 518400,
+      "above_1_over_255": 84
+    },
+    {
+      "mae": 2.0536469108811453e-06,
+      "peak": 0.05640372633934021,
+      "pixels": 518400,
+      "above_1_over_255": 106
+    },
+    {
+      "mae": 5.243654914572547e-07,
+      "peak": 0.027575954794883728,
+      "pixels": 518400,
+      "above_1_over_255": 22
+    },
+    {
+      "mae": 1.3432628159987819e-06,
+      "peak": 0.05640372633934021,
+      "pixels": 518400,
+      "above_1_over_255": 76
+    },
+    {
+      "mae": 1.2706763349260167e-06,
+      "peak": 0.05640369653701782,
+      "pixels": 518400,
+      "above_1_over_255": 84
+    },
+    {
+      "mae": 2.0536469108811453e-06,
+      "peak": 0.05640372633934021,
+      "pixels": 518400,
+      "above_1_over_255": 106
+    },
+    {
+      "mae": 5.243654914572547e-07,
+      "peak": 0.027575954794883728,
+      "pixels": 518400,
+      "above_1_over_255": 22
+    },
+    {
+      "mae": 1.3432628159987819e-06,
+      "peak": 0.05640372633934021,
+      "pixels": 518400,
+      "above_1_over_255": 76
+    },
+    {
+      "mae": 1.2706763349260167e-06,
+      "peak": 0.05640369653701782,
+      "pixels": 518400,
+      "above_1_over_255": 84
+    },
+    {
+      "mae": 2.0536469108811453e-06,
+      "peak": 0.05640372633934021,
+      "pixels": 518400,
+      "above_1_over_255": 106
+    },
+    {
+      "mae": 5.243654914572547e-07,
+      "peak": 0.027575954794883728,
+      "pixels": 518400,
+      "above_1_over_255": 22
+    }
+  ],
+  "timings": {
+    "gpu": {
+      "wall_ms": 2590.559090998795,
+      "first_ms": 2081.9986445,
+      "warm_ms": {
+        "min": 68.597057,
+        "p10": 69.964012,
+        "median": 81.228368,
+        "p90": 96.4927186,
+        "max": 113.977766
+      }
+    },
+    "cpu": {
+      "wall_ms": 6642.609263501072,
+      "first_ms": 1680.6030934999999,
+      "warm_ms": {
+        "min": 1487.690109,
+        "p10": 1500.0905834,
+        "median": 1569.8595175,
+        "p90": 1861.6509208,
+        "max": 2000.825474
+      }
+    }
+  },
+  "wall_ratio": 2.5641604882056566,
+  "warm_ratio": 19.326493393293337
+}

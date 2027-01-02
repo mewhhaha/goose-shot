@@ -6,7 +6,7 @@ import .importers;
 import .qa;
 import .render;
 import .grade;
-import .gpu_wgpu;
+import .gpu_preview;
 import .layers_types;
 import .format_path;
 import .file_info;

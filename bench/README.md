@@ -8,6 +8,8 @@ standard library on Linux x86-64. Run the commands from the Goose Shot root.
 [Recorded results](results/README.md) include all frame times, image errors,
 the independent plate check and measurements at a smaller resolution.
 
+To compare [CPU and WebGPU on the same films](results/webgpu/README.md),
+use `python3 bench/renderers.py`.
 For the separate [OpenGL preview comparison](results/gpu-preview/README.md), use `python3 bench/preview.py`.
 The commands below work independently of the optional host.
 
