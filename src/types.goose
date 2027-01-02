@@ -73,6 +73,11 @@ enum Texture {
     Procedural { pattern: Pattern },
 }
 
+// Name bytes followed by a raw JSON value in look_text. A name of
+// length -1 is absent. An empty string is distinct from an absent name.
+struct MapLabel { start: i64, name_len: i64, extras_len: i64 }
+struct TextureLabels { image: i32 = -1, texture: i32 = -1, sampler: i32 = -1 }
+
 // Zero selects TEXCOORD_0. One selects the optional second layout.
 struct UVSets {
     base_color: u8 = 0, normal: u8 = 0, metallic_roughness: u8 = 0, emission: u8 = 0,
@@ -304,6 +309,8 @@ root struct Scene {
     shader_values: float3[>..] = [],
     look_text: u8[>..] = [],
     material_names: LookName[>..] = [],
+    map_labels: MapLabel[>..] = [],
+    texture_labels: TextureLabels[>..] = [], // sparse tail, indexed by texture
     variant_names: LookName[>..] = [],
     variant_maps: VariantMap[>..] = [],
     instances: Instance[>..] = [],
@@ -461,6 +468,8 @@ fn clear_scene(s: Scene&) {
     s.shader_bindings.clear();
     s.shader_values.clear();
     s.look_text.clear();
+    s.map_labels.clear();
+    s.texture_labels.clear();
     s.material_names.clear();
     s.variant_names.clear();
     s.variant_maps.clear();

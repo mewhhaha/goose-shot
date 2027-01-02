@@ -277,3 +277,9 @@ The orthographic camera and UVs are the same in each render.
 Run `python3 tests/texture_samplers.py` after building the Orbit example as
 `build/tests/orbit`. Supply `--before PATH` with an original Orbit executable
 to produce both comparison images.
+
+Run `python3 tests/texture_metadata.py` with the same executable to check
+the [image, texture and sampler labels](interchange.md) at every binding.
+It renders the three panels again before and after the GLB round trip.
+The images should match even when the labels differ. An image comparison
+alone cannot detect a missing label.

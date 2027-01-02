@@ -423,6 +423,9 @@ fn check_animation_pose(base: const Scene&, s: const Scene&, factors: const Mate
     }
     let geometry = asset::check_animation_geometry(base,s);
     if geometry != "" { return geometry; }
+    if s.map_labels != base.map_labels || s.texture_labels != base.texture_labels {
+        return "animation changed image, texture or sampler metadata";
+    }
     if s.look_text != base.look_text || s.material_names != base.material_names ||
        s.variant_names != base.variant_names || s.variant_maps != base.variant_maps {
         return "animation changed material names or variants";

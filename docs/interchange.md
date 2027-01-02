@@ -673,6 +673,14 @@ primitive. `load_mesh` skips image decoding. The glTF reader and writer retain
 [wrap and filter modes](textures.md#image-samplers) per texture. Two
 samplers can address the same decoded image.
 
+The glTF round trip keeps the optional `name` and opaque `extras` JSON
+on each referenced image, texture and sampler. Two named textures can
+point to the same image and use identical filtering without losing their
+individual labels. A map used for both color and linear data can produce
+two PNGs. Both carry the image metadata. Resolve the labels through each
+material binding because array indices may change. The renderer does
+not interpret application-specific fields in these records.
+
 The [six-chart box test](../tests/lightmap.goose) reuses one packed image
 for occlusion, roughness and metallic. It also checks two normal maps on the
 same geometry with different UV orientations.

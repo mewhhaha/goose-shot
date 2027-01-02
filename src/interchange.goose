@@ -86,6 +86,8 @@ fn asset::stage_model(scene: Scene&, s: const Scene&, shared: bool) -> const u8[
     if maps.len != 0 { return maps; }
     scene.look_text.clear();
     scene.look_text.append(s.look_text);
+    scene.map_labels.clear();
+    scene.map_labels.append(s.map_labels);
     scene.material_names.clear();
     scene.material_names.append(s.material_names);
     scene.variant_names.clear();

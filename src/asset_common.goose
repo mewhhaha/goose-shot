@@ -12,6 +12,11 @@ fn fits_float(x: f64) -> bool {
     (binary::bits_of_f64(x) & 0x7fffffffffffffff) <= 0x47efffffe0000000
 }
 
+// Labels participate in file identity without changing sampler state,
+// texture filtering or the shared pixel span.
+struct FileSampler { mode: TextureSampler, label: i32 = -1 }
+fn hash(k: FileSampler) -> u64 { hash_combine(::hash(k.mode),::hash(k.label)) }
+
 // glTF texture roles drive both the transfer curve and the JSON key.
 enum MapSlot { BaseColor, Normal, MetallicRoughness, Emission, Clearcoat, CoatRoughness, Transmission, Occlusion,
                Anisotropy, SheenColor, SheenRoughness, Specular, SpecularColor, Thickness }
