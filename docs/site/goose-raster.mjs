@@ -33,6 +33,12 @@ export function rasterOrtho(mesh, target, {
     throw Error('Invalid orthographic options')
 
   const compact = depth instanceof Float32Array
+  // Closed depth maps need the original weights for depth ties, but
+  // have no labels, material attributes or callbacks to interpolate.
+  const shadow = inclusive && !accept && !write && !normals && !coords && !tangents && !ids
+  // A float32 overflows at the midpoint above the largest finite value.
+  // Compare before rounding so the depth tie rule stays unchanged.
+  const ceiling = compact ? 2 ** 128 - 2 ** 103 : Infinity
   let cost = 0
   for (let k = 0; k < indices.length; k += 3) {
     const ia = indices[k], ib = indices[k + 1], ic = indices[k + 2]
@@ -67,7 +73,11 @@ export function rasterOrtho(mesh, target, {
     // Inclusive surfaces may touch both sides of an edge. Dilate the
     // span triangle about its centroid, then test the original barycentrics.
     // Small faces cost less to test directly. Keep the original bounds.
-    const spans = !inclusive || hi - lo > 8
+    // Narrow only well-conditioned spans. Near-collinear edges and
+    // far off-screen endpoints can lose boundary samples to cancellation.
+    let spans = !inclusive || (hi - lo > 3 &&
+      Math.max(Math.abs(ax), Math.abs(bx), Math.abs(cx), Math.abs(ay), Math.abs(cy)) < 65536 &&
+      Math.abs(cross) > 1e-4 * (1 + Math.max(Math.abs(uX), Math.abs(vX)) * (cy - ay)))
     if (inclusive && spans) {
       const e = Math.max(2 * epsilon, 1e-10)
       const sx = ax + bx + cx, sy = ay + by + cy
@@ -77,16 +87,41 @@ export function rasterOrtho(mesh, target, {
     const ac = (cx - ax) / (cy - ay)
     const ab = by === ay ? 0 : (bx - ax) / (by - ay)
     const bc = cy === by ? 0 : (cx - bx) / (cy - by)
+    // The guard above bounds the screen extent by 2^17 and the ratio
+    // of determinant terms to area by 10^4. A 1e-5 pixel pad on both
+    // axes leaves >30 times their product in double precision ulps.
+    // Convert the vertical pad to x with the steepest edge.
+    const pad = inclusive && spans ? 1e-5 * (1 + Math.max(Math.abs(ac), Math.abs(ab), Math.abs(bc))) : 0
+    // For a nearly horizontal edge the uncertainty may span many
+    // pixels. Use the clipped box in that case, even if it is wide.
+    if (!(pad < 1)) spans = false
     for (let y = first; y < end; y++) {
       let start = lo, stop = hi
       if (spans && (!inclusive || (y > ay && y < cy))) {
         const across = ax + (y - ay) * ac
         const short = y < by ? ax + (y - ay) * ab : bx + (y - by) * bc
         const low = Math.min(across, short), high = Math.max(across, short)
-        start = Math.max(lo, inclusive ? Math.floor(low) : Math.ceil(low))
-        stop = Math.min(hi, inclusive ? Math.ceil(high) + 1 : Math.ceil(high))
+        start = Math.max(lo, Math.ceil(low - pad))
+        stop = Math.min(hi, inclusive ? Math.floor(high + pad) + 1 : Math.ceil(high))
       }
       const s = (y - py) * vX, r = (y - py) * uX
+      if (shadow) {
+        for (let x = start; x < stop; x++) {
+          const u = ((x - px) * vY - s) / cross, v = (r - (x - px) * uY) / cross
+          if (u < -epsilon || v < -epsilon) continue
+          let w = 1 - u - v
+          if (w < -epsilon) {
+            w = ((qx - x) * (ry - y) - (rx - x) * (qy - y)) / cross
+            if (w < -epsilon) continue
+          }
+          const z = w * z0 + u * z1 + v * z2
+          if (!(Math.abs(z) < ceiling)) throw Error('Invalid orthographic depth')
+          const at = y * width + x
+          if (z <= depth[at]) continue
+          depth[at] = z
+        }
+        continue
+      }
       for (let x = start; x < stop; x++) {
         const u = ((x - px) * vY - s) / cross, v = (r - (x - px) * uY) / cross
         let w = 1 - u - v
