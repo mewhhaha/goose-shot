@@ -53,10 +53,32 @@ fn morph_scale() {
     }
 }
 
+// Check the serialized values before our own reader can correct them.
+fn check_hinges(path: const u8[:]) {
+    var data: u8[>..] = [];
+    assert(read_file(path,data));
+    let text,_,ok = asset::glb_chunks(data);
+    assert(ok);
+    var doc: json::Node[>..] = [];
+    var decoded: u8[>..] = [];
+    let root .= asset::gltf_json(text,doc,decoded);
+    guard root else { assert(false); return; }
+    let nodes = json::member(root,"nodes");
+    assert(asset::array_len(nodes) == 64);
+    var node = asset::array_first(nodes);
+    while node {
+        var q: f32[4] = [0;4];
+        assert(asset::numbers(json::member(node,"rotation"),q));
+        assert(q[0] == 1.0 && q[1] == 0.0 && q[2] == 0.0 && q[3] == 0.0);
+        node .= node.next;
+    }
+}
+
 fn hierarchy() {
-    // The local quaternion can be left alone in a file, but composing
-    // this half-turn as-is 64 times would change the scale by 1.2e-4.
+    // Composing this half-turn as-is 64 times changes the scale by
+    // about 1e-4 even though one quaternion passes glTF validation.
     let q = floatq { 0.9999996,0,0,0 };
+    let half_turn = floatq { 1,0,0,0 };
     var s = Scene {};
     var mesh = Mesh {};
     rectangle(mesh,float3_0,v(1,0,0),v(0,1,0));
@@ -66,12 +88,23 @@ fn hierarchy() {
     }
     let path = "build/hinges.glb";
     assert(save_scene(s,path) == "");
+    check_hinges(path);
     var copy = Scene {};
     assert(load_scene(copy,path) == "");
     assert(copy.nodes.len == 64 && copy.instances.len == 1);
-    for &node in copy.nodes { assert(node.local.rotation == q); }
+    for &node in copy.nodes {
+        assert(node.local.rotation == half_turn);
+        node.local.rotation = q;
+    }
     assert(copy.instances[0].transform.scale == float3_1);
     assert(evaluate_nodes(copy) == "" && copy.instances[0].transform.scale == float3_1);
+    s.nodes[0].local.rotation = floatq { 0.99999994,0,0,0 };
+    assert(save_scene(s,path) == "");
+    check_hinges(path);
+    let diagonal = floatq { 0.5999998,0.7999997,0,0 };
+    s.nodes[0].local.rotation = diagonal;
+    assert(save_scene(s,path) == "" && load_scene(copy,path) == "");
+    assert(copy.nodes[0].local.rotation == normalize(diagonal));
     for value in [1.00002,1.0000004,-1.0000004] {
         let x = value as f32;
         s.nodes[0].local.rotation = floatq { x,0,0,0 };
@@ -82,6 +115,9 @@ fn hierarchy() {
     }
     s.nodes[0].local.rotation = floatq { 1.1,0,0,0 };
     assert(save_scene(s,path) != "");
+    s.nodes[0].local.rotation = q;
+    assert(save_scene(s,path) == "");
+    check_hinges(path);
 }
 
 fn inverse_binds() {

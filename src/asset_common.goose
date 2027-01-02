@@ -84,10 +84,14 @@ fn file_normal(n: float3) -> float3 {
 }
 
 fn file_rotation(q: floatq) -> floatq {
-    // glTF also requires each component in [-1,1], even when a value
-    // just outside that interval passes a unit-length check.
+    // Keep unit f32 roundoff within four epsilons. Other readers can
+    // compose the serialized values directly, accumulating scale down
+    // a chain. A single dominant component can reach exactly +/-1.
     let peak = max(max(abs(q.x),abs(q.y)),max(abs(q.z),abs(q.w)));
-    if abs(length_sq(q)-1.0) < 1e-6 && peak <= 1.0 { return q; }
+    let len2 = length_sq(q);
+    if len2 == 1.0 { return q; }
+    let epsilon: f32 = 1.1920928955078125e-7;
+    if abs(len2-1.0) < 4*epsilon && peak <= 1.0 && len2 > peak*peak { return q; }
     normalize(q)
 }
 
