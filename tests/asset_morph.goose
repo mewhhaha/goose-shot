@@ -60,7 +60,7 @@ fn fixture(path: const u8[:], variant: const u8[:] = "") {
     if variant != "mixed" && variant != "missing" { text.append(",\"NORMAL\":1"); }
     if uv { text.append(",\"TEXCOORD_0\":10"); }
     text.append("},\"targets\":[");
-    if variant == "too-many" { for i in 127 { text.append("{},"); } }
+    if variant == "too-many" { for i in 255 { text.append("{},"); } }
     text.append("{\"POSITION\":2");
     if uv { text.append(",\"TEXCOORD_0\":11"); }
     if variant != "mixed" { text.append(",\"NORMAL\":3"); }
@@ -142,7 +142,9 @@ fn main() {
     let bad = "build/morph-variant.gltf";
     for variant in ["keys","duplicate","defaults","node","target","count","missing","oversized","too-many"] {
         fixture(bad,variant);
-        assert(load_scene_at(s,bad,0,1) != "");
+        let error = load_scene_at(s,bad,0,1);
+        assert(error != "");
+        if variant == "too-many" { assert(error == "glTF mesh exceeds 256 morph targets"); }
         check_pose(s,0,1,0.5);
     }
     data[178] = 192;

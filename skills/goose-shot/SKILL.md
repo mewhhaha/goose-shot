@@ -164,13 +164,19 @@ stderr before assessing the image.
 ## Hand off
 
 Choose `recipes export-model` for one pose or `recipes export-animation`
-for transform tracks. If contacts slip between keys, drive motion with
+for transform tracks. For a [multi-primitive assembly](../../docs/interchange.md),
+compare fitted views after reloading the pose. Static export regroups
+untouched primitive children. Animation keeps the explicit nodes.
+If contacts slip between keys, drive motion with
 `Frame.time`, add [`--animation-substeps 2`](../../docs/interchange.md#export-a-transform-animation)
 and verify the midpoints in the target engine.
 For changing vertices, choose the [rig, morph or
 VAT pipeline](../../docs/game_pipeline.md). Reimport the result, seek
 representative poses and check scale, materials and animation in the
 [target application](../../docs/engine_checks.md).
+Keep a [glTF scene](../../docs/interchange.md#gltf-20) intact to preserve
+authored tangent frames. Check `--pass normal` on mirrored seams and
+deformed poses before and after static export.
 
 For batches start with `recipes build-assets`. Declare runtime reads and
 dependencies in the [manifest](../../docs/assets.md). Check `failed` and

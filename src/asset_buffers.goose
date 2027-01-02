@@ -276,6 +276,8 @@ fn stream(views: const View[:], accessors: json::Node?[:], id: i64, components: 
         if kind != "VEC2" || (!quantized && component != 5126) || normalized != quantized {
             return Stream {};
         }
+    } else if components == 4 {
+        if kind != "VEC4" || component != 5126 || normalized { return Stream {}; }
     } else if kind != "VEC3" || component != 5126 || normalized { return Stream {}; }
     let size = component_width(component);
     let width = components * size;

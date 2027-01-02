@@ -413,9 +413,11 @@ fn check_animation_pose(base: const Scene&, s: const Scene&, factors: const Mate
         before.local = node.local;
         if before != node { return "animation changed a node binding"; }
     }
+    // frame_mesh tracks the importer's local source for a generated
+    // preview. The node, mesh and actual tangent bindings are exported.
     for &item,i in s.instances {
         if item.mesh != base.instances[i].mesh || looks::original(item) != looks::original(base.instances[i]) ||
-           item.mapping != base.instances[i].mapping {
+           item.mapping != base.instances[i].mapping || item.tangent != base.instances[i].tangent {
             return "animation changed an instance's mesh or material binding";
         }
     }

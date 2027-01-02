@@ -502,11 +502,10 @@ fn texture::from_maps(s: const Scene&, m: const Material&, uv: float2, p: float3
     sample
 }
 
-// Construct a tangent frame from the mesh's UV gradients. The
-// determinant's sign preserves handedness on mirrored UV islands. At a
-// pole or collapsed chart fall back to the original shading normal.
+// Triplanar projection ignores UV and tangent streams. UV normal
+// mapping uses the same surface frame as anisotropy.
 fn mapped_normal(s: const Scene&, m: const Material&, w: const World&, id: i32, uv: float2,
-                 p: float3, n: float3, wo: float3) -> float3 {
+                 p: float3, n: float3, wo: float3, authored: float4 = float4_0) -> float3 {
     if m.normal_texture < 0 || m.normal_scale == 0.0 { return n; }
     if m.projection.space != triplanar::Space.UV {
         let face .= w.facets[id];
@@ -521,28 +520,16 @@ fn mapped_normal(s: const Scene&, m: const Material&, w: const World&, id: i32, 
     let q = texture::transform_uv(m,uv) + m.uv_offset;
     if !texture::finite2(q) { return n; }
     let local = texture::sample(s,m.normal_texture,q,p)*2.0 - float3_1;
-    let result,valid = texture::apply_normal(m,w,id,n,wo,local);
+    let result,valid = texture::apply_normal(m,w,id,n,wo,local,authored);
     result
 }
 
 // Report whether the tangent frame exists. A perfectly valid UV
 // gradient can still be parallel to an authored vertex normal.
 fn texture::apply_normal(m: const Material&, w: const World&, id: i32, n: float3,
-                         wo: float3, local: float3) -> float3,bool {
-    let f = w.facets[id].idx;
-    let a .= w.vertices[f.x];
-    let b .= w.vertices[f.y];
-    let c .= w.vertices[f.z];
-    let second = m.uv_sets.normal == 1;
-    let u = if second { w.uvs1[f.y]-w.uvs1[f.x] } else { b.uv-a.uv };
-    let v0 = if second { w.uvs1[f.z]-w.uvs1[f.x] } else { c.uv-a.uv };
-    let det = u.x*v0.y - u.y*v0.x;
-    if abs(det) < 1.0e-20 || !is_finite(det) { return n,false; }
-    let side: f32 = if det < 0.0 { -1.0 } else { 1.0 };
-    let t = (b.p-a.p)*v0.y - (c.p-a.p)*u.y;
-    let tangent = unit(t - n*dot(t,n))*side;
-    if !finite3(tangent) || length_sq(tangent) < 0.5 { return n,false; }
-    let bitangent = cross(n,tangent) * (if dot(n,w.facets[id].normal) < 0.0 { -side } else { side });
+                         wo: float3, local: float3, authored: float4 = float4_0) -> float3,bool {
+    let tangent,bitangent,ok = surface_axes(w,id,n,m.uv_sets.normal == 1,authored);
+    if !ok { return n,false; }
     let mapped = unit((tangent*local.x + bitangent*local.y)*m.normal_scale + n*local.z);
     if !finite3(mapped) || dot(mapped,n) <= 0.0 || dot(mapped,wo) <= 0.0 { return n,true; }
     return mapped,true;
