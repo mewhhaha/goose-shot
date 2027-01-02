@@ -12,6 +12,10 @@ fn fits_float(x: f64) -> bool {
     (binary::bits_of_f64(x) & 0x7fffffffffffffff) <= 0x47efffffe0000000
 }
 
+// One target per sample for short baked surface animations. This bounds
+// the weight vector independently of the geometry and delta budgets.
+let MAX_MORPH_TARGETS: i64 = 256;
+
 // glTF texture roles drive both the transfer curve and the JSON key.
 enum MapSlot { BaseColor, Normal, MetallicRoughness, Emission, Clearcoat, CoatRoughness, Transmission, Occlusion,
                Anisotropy, SheenColor, SheenRoughness }

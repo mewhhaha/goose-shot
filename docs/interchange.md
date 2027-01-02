@@ -310,7 +310,7 @@ deformed triangles. The renderer regenerates tangents from the posed surface.
 
 Primitives with targets in the same mesh need matching target counts.
 Primitives without targets keep their original shape. Each mesh can have
-up to 128 targets. One import allows up to 65,536 distinct morphed primitive
+up to 256 targets. One import allows up to 65,536 distinct morphed primitive
 shapes, 512 MiB of morphed vertex and triangle data and 134,217,728 pairs
 of vertices and targets.
 
@@ -363,7 +363,7 @@ to the next time. The same layout applies to cubic tangents. Mixed
 transform and weight channels can use independent schedules. Names use
 the common glTF `mesh.extras.targetNames` convention. The second return
 value identifies the offending target, override or channel, or -1 for a
-file or scene error. Up to 128 targets and 512 MiB of expanded float32
+file or scene error. Up to 256 targets and 512 MiB of expanded float32
 deltas are supported.
 
 For frame samples, `capture_morph(base,sample,base_ids,mesh,frame,changes,error)`

@@ -3,7 +3,6 @@
 namespace asset;
 import .asset_buffers;
 
-let MAX_MORPH_TARGETS: i64 = 128;
 type MorphWeights = f32[..MAX_MORPH_TARGETS];
 struct Span { start: i64, end: i64, targets: i64, defaults: i64 }
 

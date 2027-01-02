@@ -276,7 +276,7 @@ fn read_primitives(s: Scene&, root: json::Node&, views: const View[:],
             if targets {
                 let n = array_len(targets);
                 if n < 1 || (count > 0 && n != count) { return "inconsistent glTF morph target count"; }
-                if n > MAX_MORPH_TARGETS { return "glTF mesh exceeds 128 morph targets"; }
+                if n > MAX_MORPH_TARGETS { return "glTF mesh exceeds 256 morph targets"; }
                 count = n;
                 plan.parts.push(Primitive { -1, material as i32, plan.sources.len, attrs,head });
                 plan.sources.push(MorphSource { item, key, coord });

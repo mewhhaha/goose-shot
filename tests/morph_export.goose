@@ -11,6 +11,45 @@ fn compare(s: const Scene&, a: f32, b: f32) {
     }
 }
 
+// A sampled surface can have one target per frame. Exercise a late
+// lane in the mesh defaults, a node override and an interpolated track.
+fn long_clip(s: const Scene&, id: i32) {
+    let count = 256;
+    let changes = [rig::Delta { 0,v(0,0,1) }];
+    var names: u8[>..] = [];
+    for i in count+1 {
+        names.push(('A'+i/26) as u8);
+        names.push(('a'+i%26) as u8);
+    }
+    var targets: MorphTarget[>..] = [];
+    for i in count+1 {
+        targets.push(MorphTarget { names[i*2..i*2+2],changes[..],if i == count-1 { 0.25 } else { 0.0 } });
+    }
+    var over: f32[>..] = [];
+    over.resize(count,0);
+    over[128] = -0.5;
+    var keys: f32[>..] = [];
+    keys.resize(count*2,0);
+    keys[2*count-1] = 1;
+    let times: f32[2] = [0,1];
+    let track = CurveTrack { 0,"weights",times[..],keys[..] };
+    let path = "build/long-morph.glb";
+    let err, _ = save_morphs(s,path,id,targets[..count],[MorphOverride { 1,over[..] }],[track]);
+    if err != "" { abort(err); }
+    let bad, _ = save_morphs(s,path,id,targets);
+    assert(bad == "expected 1 to 256 morph targets");
+    var loaded = Scene {};
+    assert(load_scene(loaded,path) == "");
+    assert(loaded.positions[loaded.meshes[loaded.instances[0].mesh].first_vertex].z == 0.25);
+    for time in [0.0,0.5,1.0] {
+        assert(load_scene_at(loaded,path,0,time as f32) == "");
+        for &item,i in loaded.instances {
+            let at = loaded.meshes[item.mesh].first_vertex;
+            assert(loaded.positions[at].z == (if i == 0 { time as f32 } else { -0.5 }));
+        }
+    }
+}
+
 fn main() {
     var m = Mesh {};
     m.positions.append([v(0,0,0),v(1,0,0),v(0,1,0)]);
@@ -21,6 +60,7 @@ fn main() {
     let id = add_mesh(s,m);
     let slot = add_material(s,Material {});
     for i in 2 { instance(s,id,at(v(2*i,0,0)),slot); }
+    long_clip(s,id);
     let changes = [rig::Delta { 0,v(1,0,0),v(0,1,0) }];
     let puff = [rig::Delta { 0,v(0,0,1) }];
     let targets = [MorphTarget { "Slide",changes[..],0.25 }, MorphTarget { "Puff",puff[..],0.1 }];
