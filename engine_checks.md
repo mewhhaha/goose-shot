@@ -86,8 +86,7 @@ Only `variants` needs the second npm command. The `downloads` case
 imports the published projects in the headless editor, including when
 testing gameplay with `--render`. To inspect editor startup on a display
 too, use `python3 tests/engine/downloads.py --render --graphical-editor`.
-The [OpenGL preview comparison](gpu_preview.md) has separate platform
-requirements.
+The [WebGPU and OpenGL checks](gpu_preview.md#verify-the-renderer) have separate platform requirements.
 
 ## Inspect the Footfall coat in Blender
 

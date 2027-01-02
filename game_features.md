@@ -159,7 +159,7 @@ before adapting any of the three to a different animal.
 | [Render brushed metal and fabric sheen](fibers.md) | [#34](https://github.com/mewhhaha/goose-shot/issues/34) | [#163](https://github.com/mewhhaha/goose-shot/pull/163) |
 | [Scatter light below the surface](subsurface.md) | [#35](https://github.com/mewhhaha/goose-shot/issues/35) | [#166](https://github.com/mewhhaha/goose-shot/pull/166) |
 | [Cover a rock without UVs](triplanar.md) | [#36](https://github.com/mewhhaha/goose-shot/issues/36) | [#168](https://github.com/mewhhaha/goose-shot/pull/168) |
-| [Compare OpenGL preview and CPU rendering](gpu_preview.md) | [#37](https://github.com/mewhhaha/goose-shot/issues/37) | [#173](https://github.com/mewhhaha/goose-shot/pull/173) |
+| [Compare GPU and CPU rendering](gpu_preview.md) | [#37](https://github.com/mewhhaha/goose-shot/issues/37) | [#173](https://github.com/mewhhaha/goose-shot/pull/173) |
 
 ## Generate and stream a landscape
 

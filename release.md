@@ -12,6 +12,9 @@ The directory contains the Linux authoring kit with both pinned
 compilers, the precompiled films, the playable Godot projects,
 Wayfinder's GLB and `SHA256SUMS`. Choose another commit with `--ref`.
 Films compile with `SHOT_CPU=generic` from the unpacked kit.
+The precompiled collection includes the same [GPU renderer](gpu_preview.md).
+Run `engine/webgpu/setup` in the collection to install its optional bindings
+or use `./run orbit --cpu` without any GPU dependencies.
 
 `--verify` checks each hash and unpacks the archives in a temporary
 directory. There it probes the kit, compiles a new film, reviews its

@@ -12,8 +12,12 @@ skips both assets. Outputs are under `build/game/`.
 ```
 
 Python 3.9+ on Linux coordinates the build. Each film still uses
-`scripts/build`, goose-to-wasm and wtime. All drawing, posing, texture
-work, budget checks and exports run inside the compiled Goose film.
+`scripts/build`, goose-to-wasm and wtime. All posing, texture work,
+budget checks and non-image exports run inside the compiled Goose film.
+Stills and atlases try [GPU rendering](gpu_preview.md) first, with CPU
+fallback. Use `--cpu` to skip hardware or `--gpu` to require it for every
+image. Custom readers and multilayer EXR files need the CPU. A strict GPU
+build reports those outputs as failures and preserves their previous files.
 
 ## Plan and select assets
 
@@ -313,8 +317,12 @@ machine. The compiler key includes the source path, files observed by
 `goosew --wasm-deps`, package directory listings, compiler and wtime binary
 hashes, build script, CPU/debug settings and the resulting Wasm and native
 binary hashes. The output key includes the program, options, parameters,
-paths, target settings, builder and contents of file inputs. Reordering
-JSON object keys does not invalidate an asset. Every published file must
+paths, target settings, builder, contents of file inputs and, for image
+assets, the render policy (`auto`, `--cpu` or `--gpu`) and GPU
+host/shader hashes. Switching render policy or editing GPU shaders
+invalidates only affected image assets without probing GPU drivers
+during `--plan`. Reordering JSON object keys does not invalidate an
+asset. Every published file must
 still match its recorded hash. Edits with unchanged timestamps, deleted
 sidecars and damaged models therefore trigger a rebuild. If an editor
 saves a source after the compiler has read it but before the builder

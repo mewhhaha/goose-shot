@@ -10,6 +10,7 @@ the courier's wave.
 ```sh
 ./goose-shot recipes
 ./goose-shot recipes raise hand
+./goose-shot recipes webgpu
 ./goose-shot recipes export glb --json
 ./goose-shot recipes --json -- check-visibility
 ./goose-shot catalog name_material --limit 1

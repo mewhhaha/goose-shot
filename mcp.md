@@ -72,6 +72,11 @@ session. Start in a project without the output files shown.
 `shot_new` copies declared runtime inputs with the template. The project
 directory is the base for all paths. Output destinations must be new.
 `shot_preview` saves a draft PNG and returns the same image to the client.
+The response includes the actual `backend` and any fallback `reason`.
+For `shot_preview`, `shot_plan` and `shot_package`, set `"renderer":"gpu"`
+to require hardware for images or `"renderer":"cpu"` to skip it.
+The default `"auto"` tries hardware first. Use the same setting when
+planning and packaging. See [GPU rendering](gpu_preview.md).
 Use `frame` and `end` for an inclusive transform animation in `shot_export`.
 An export reports path, byte count and SHA-256. A successful export alone
 does not establish that the consumer supports every extension.
