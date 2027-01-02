@@ -137,3 +137,88 @@ export function poseRigid({positions:p, normals:n, tangents:t}, palette, {joints
   }
   return {positions, normals, tangents, collapsed}
 }
+
+// Snapshot four influences per vertex for repeated point queries. An
+// optional index list selects a compact stream in the requested order.
+// Evaluate each joint before weighting. Blending matrices first changes
+// rounding in residuals and can lose small displacements at large pivots.
+export function preparePointSkin({joints, weights}, vertices) {
+  const scale = weightScale(weights), source = weights.length / 4
+  const n = vertices === undefined ? source : vertices?.length
+  if (!Number.isSafeInteger(source) || joints.length !== weights.length ||
+      !Number.isSafeInteger(n) || n < 1 || n > 0x3fffffff)
+    throw Error('Invalid skin streams')
+  let used = 0, top = 0
+  for (let i = 0; i < n; i++) {
+    const v = vertices === undefined ? i : vertices[i]
+    if (!Number.isInteger(v) || v < 0 || v >= source) throw Error('Invalid skin range')
+    let sum = 0
+    for (let k = v*4; k < v*4 + 4; k++) {
+      const id = joints[k], w = weights[k]
+      if (!Number.isInteger(id) || id < 0 || id >= 0xffffffff ||
+          !Number.isFinite(w) || w < 0 || w > scale) throw Error('Invalid skin influence')
+      top = Math.max(top,id)
+      if (!w) continue
+      for (let j = v*4; j < k; j++)
+        if (joints[j] === id && weights[j]) throw Error('Repeated skin influence')
+      sum += w / scale
+      used++
+    }
+    if (Math.abs(sum-1) > 1e-6) throw Error('Skin weights must sum to one')
+  }
+  const ends = new Uint32Array(n)
+  const joint = top <= 65535 ? new Uint16Array(used) : new Uint32Array(used)
+  const factor = new Float64Array(used)
+  for (let i = 0, end = 0; i < n; i++) {
+    const base = (vertices === undefined ? i : vertices[i])*4
+    for (let k = base; k < base + 4; k++) if (weights[k]) {
+      joint[end] = joints[k]
+      factor[end++] = weights[k] / scale
+    }
+    ends[i] = end
+  }
+
+  return function pose(p, palette, out = new Float64Array(n*3), origin = [0,0,0]) {
+    if (p.length !== n*3 || out.length !== n*3 ||
+        !(out instanceof Float32Array || out instanceof Float64Array) ||
+        origin.length !== 3 || !Number.isFinite(origin[0]) ||
+        !Number.isFinite(origin[1]) || !Number.isFinite(origin[2])) throw Error('Invalid skin range')
+    if (palette.length <= top) throw Error('Invalid skin influence')
+    const overlaps = a => a.buffer === out.buffer && a.byteOffset < out.byteOffset + out.byteLength &&
+                          out.byteOffset < a.byteOffset + a.byteLength
+    if (p !== out && overlaps(p)) throw Error('Overlapping skin streams')
+    const planar = palette[0]?.length === 4, stride = planar ? 4 : 12
+    for (const m of palette) {
+      if (m?.length !== stride) throw Error('Inconsistent palette')
+      if (overlaps(m)) throw Error('Overlapping skin streams')
+      for (let j = 0; j < stride; j++)
+        if (!Number.isFinite(m[j])) throw Error('Invalid skin transform')
+    }
+    const ox = origin[0], oy = origin[1], oz = origin[2]
+    for (let i = 0, k = 0, j = 0; i < n; i++, k += 3) {
+      const px = p[k], py = p[k+1], pz = p[k+2]
+      if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz))
+        throw Error('Non-finite skin point')
+      const x = px + ox, y = py + oy, z = pz + oz
+      let a = 0, b = 0, c = 0
+      const last = ends[i]
+      for (; j < last; j++) {
+        const m = palette[joint[j]], w = factor[j]
+        if (planar) {
+          a += w * (m[0]*x - m[1]*y + m[2])
+          b += w * (m[1]*x + m[0]*y + m[3])
+        } else {
+          a += w * (m[0]*x + m[1]*y + m[2]*z + m[3])
+          b += w * (m[4]*x + m[5]*y + m[6]*z + m[7])
+          c += w * (m[8]*x + m[9]*y + m[10]*z + m[11])
+        }
+      }
+      out[k] = a - ox
+      out[k+1] = b - oy
+      out[k+2] = planar ? pz : c - oz
+      if (!Number.isFinite(out[k]) || !Number.isFinite(out[k+1]) || !Number.isFinite(out[k+2]))
+        throw Error('Non-finite skinned point')
+    }
+    return out
+  }
+}

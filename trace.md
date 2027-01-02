@@ -341,12 +341,40 @@ their signs. For a control point or a scaled affine palette, use
 blended matrix. Supply a separate 12-number scratch array as `out`.
 A mesh with scaled joints needs its own normal handling.
 
+For repeated position queries, prepare the binding once. For example, a
+contact check can use the second vertex without posing the whole mesh.
+
+```js
+import {preparePointSkin} from './site/goose-skin.mjs'
+const contact = preparePointSkin({
+  joints: [0,0,0,0, 0,1,0,0],
+  weights: [1,0,0,0, .25,.75,0,0]
+}, [1])
+const sample = contact([3,-4,-1], [[1,0,0,0],[0,1,2,3]])
+// Float64Array [5.25, 3.5, -1]
+```
+
+`preparePointSkin(binding, indices?)` snapshots the selected influences.
+Omit the indices to use every vertex. Call the returned function with
+`(xyz, palette, out?, origin?)`. Supply packed XYZ triples in selection
+order, including repeated indices, with one triple per selection.
+The result defaults to a fresh Float64Array. You can pass a Float32Array
+or Float64Array of the same length for output, including the input
+itself. Keep distinct views disjoint and keep the palette separate.
+
+Each joint transforms the point before its contribution is weighted.
+This keeps small per-joint displacements available to a fitting solver.
+Blending matrices first can round those displacements away. Both palette
+forms work, including affine rows with scale or shear. A planar palette
+preserves Z. Use `poseRigid` for Trace's full normal and tangent frame.
+
 Run `node tests/portable_skin.mjs` to check both palette forms. For the
 before/after comparison, build the Orbit example and point the optional
 check at a trusted checkout of the original editor. It needs FFmpeg.
-The check compares 121 poses and writes three pairs of snapshots with
-the current exporter for a byte comparison. It also renders each
-editor's own GLBs to catch changes across different file layouts.
+The check compares 121 poses, including the prepared point samples,
+and renders three snapshots of each path. It checks matching geometry
+with the current exporter and renders each editor's own GLBs to catch
+changes across different file layouts.
 
 ```sh
 git worktree add --detach ../trace-reference 7f75bd4996fe797ee841cdec1d871fafedbf037d
