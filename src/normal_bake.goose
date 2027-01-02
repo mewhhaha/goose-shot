@@ -211,7 +211,8 @@ fn bake(s: Scene&, out: Result&, source_id: i64, target_id: i64,
     var target = Mesh {};
     let src = extract_mesh(source,s,high.mesh);
     if src != "" { return -1,src; }
-    let mesh,tangent,world,hierarchy = asset::frame_source(s,target_id);
+    var replacement = asset::FrameCache {};
+    let mesh,tangent,world,hierarchy = asset::frame_source(s,target_id,replacement);
     if hierarchy != "" { return -1,hierarchy; }
     let dst = extract_mesh(target,s,mesh);
     if dst != "" { return -1,dst; }
@@ -231,7 +232,6 @@ fn bake(s: Scene&, out: Result&, source_id: i64, target_id: i64,
     let err = project_chart(out,source,target,cfg,high.transform,low.transform,world,authored,mixed);
     if err != "" { return -1,err; }
     if out.stats.hits == 0 { return -1,"no source points within normal bake limits"; }
-    var replacement: float4[>..] = [];
     let problem = asset::destination_frame(s,target_id,cfg.uv_set,mixed,replacement);
     if problem != "" { return -1,problem; }
     let id,issue = texture_linear(s,cfg.width,cfg.height,out.pixels);
@@ -240,6 +240,6 @@ fn bake(s: Scene&, out: Result&, source_id: i64, target_id: i64,
     mat.uv_sets.normal = cfg.uv_set;
     mat.normal_scale = 1;
     atlas::bind_material(s,target_id,mat);
-    asset::bind_frame(s,target_id,cfg.uv_set,replacement);
+    asset::bind_frame(s,target_id,cfg.uv_set,replacement.values);
     return id,"";
 }

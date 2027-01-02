@@ -136,10 +136,46 @@ fn edit_chart() {
     }
 }
 
+// An override after import can touch thousands of separate render meshes
+// under one non-uniform parent. Resolve that hierarchy once per build.
+fn shear_cache() {
+    var s = Scene {};
+    var mesh = Mesh {};
+    panel(mesh);
+    let model = add_mesh(s,mesh);
+    let slot = add_material(s,Material {});
+    let parent = Transform { scale:v(1.6,0.7,1) };
+    add_node(s,-1,parent);
+    var jobs: asset::ShearedPlacement[>..] = [];
+    for i in 128 {
+        let turn = Transform { translation:v(i,0,0),rotation:spin(v(0,0,1),0.1+0.006*i) };
+        instance(s,model,Transform {},slot);
+        let child = add_node(s,0,turn,"",i);
+        s.nodes[child].source_mesh = model;
+        jobs.push(asset::ShearedPlacement { i,mul(asset::matrix(parent),asset::matrix(turn)) });
+    }
+    assert(asset::finish_frames(s,jobs) == "");
+    let image,err = texture_linear(s,1,1,[v(0.8,0.5,0.9)]);
+    assert(err == "");
+    s.materials[slot].normal_texture = image;
+    var cache = asset::FrameCache {};
+    for pass in 2 {
+        for job,i in jobs {
+            let t,issue = asset::current_frame(s,i,[],cache);
+            assert(issue == "" && t.len == 4);
+            let axis = normalize(mul(to3x3(job.world),v(1,0,0)));
+            assert(distance(xyz(t[0]),axis) < 1e-6);
+            assert(cache.owner[i] == i+1 && cache.world.len == jobs.len+1);
+        }
+        assert(cache.values.len == jobs.len*4);
+    }
+}
+
 fn main() {
     change_chart();
     mixed_charts();
     edit_chart();
+    shear_cache();
     var high = Mesh {};
     panel(high);
     for &n in high.normals { n = v(0.6,0,0.8); }

@@ -66,36 +66,42 @@ fn frame_binding(s: const Scene&, mesh: i64, uv: i64) -> TangentStream {
     TangentStream { mesh,s.tangents.len,uv,if uv < 0 { 0 } else { frame_geometry(s,mesh,uv) } }
 }
 
-fn frame_source(s: const Scene&, target_id: i64) -> i32,i32,float4x4,const u8[:] {
+// Recheck once per mesh and chart in each world build. The placement
+// table is only needed when a flattened shear needs a fresh frame.
+root struct FrameCache {
+    offsets: i64[>..] = [],
+    values: float4[>..] = [],
+    owner: i64[>..] = [],
+    world: float4x4[>..] = [],
+}
+
+fn frame_source(s: const Scene&, target_id: i64, cache: FrameCache&) -> i32,i32,float4x4,const u8[:] {
     let low = s.instances[target_id];
     // Imported hierarchies with shear have a flattened render mesh, but
     // glTF writes the original local tangents under the full node matrix.
     // Averaging tangent directions after a shear gives a different frame.
-    var mesh = low.mesh;
-    var tangent = low.tangent;
-    var world = float4x4_identity;
-    if low.frame_mesh == mesh { return mesh,tangent,world,""; }
-    for &node,i in s.nodes {
-        if node.instance_id != target_id || node.source_mesh < 0 { continue; }
-        var chain: float4x4[>..] = [];
-        for &entry,j in s.nodes[..i+1] {
-            if entry.parent < -1 || entry.parent >= j || !asset::valid_transform(entry.local) {
-                return -1,-1,world,"invalid normal bake node hierarchy";
+    if low.frame_mesh == low.mesh || s.nodes.len == 0 { return low.mesh,low.tangent,float4x4_identity,""; }
+    if cache.owner.len == 0 {
+        cache.owner.resize(s.instances.len,-1);
+        for &node,i in s.nodes {
+            if node.parent < -1 || node.parent >= i || !valid_transform(node.local) ||
+               node.instance_id < -1 || node.instance_id >= s.instances.len {
+                return -1,-1,float4x4_identity,"invalid normal bake node hierarchy";
             }
-            let local = asset::matrix(entry.local);
-            chain.push(if entry.parent < 0 { local } else { mul(chain[entry.parent],local) });
+            let local = matrix(node.local);
+            cache.world.push(if node.parent < 0 { local } else { mul(cache.world[node.parent],local) });
+            if node.instance_id >= 0 && node.source_mesh >= 0 { cache.owner[node.instance_id] = i; }
         }
-        mesh = node.source_mesh;
-        tangent = node.source_tangent;
-        world = chain[i];
-        break;
     }
-    return mesh,tangent,world,"";
+    let id = cache.owner[target_id];
+    if id < 0 { return low.mesh,low.tangent,float4x4_identity,""; }
+    let node .= s.nodes[id];
+    return node.source_mesh,node.source_tangent,cache.world[id],"";
 }
 
 // Prepare a replacement after a material or mesh edit. Leave both the
 // scene and the source frame untouched until the bake succeeds.
-fn bake_frame(s: const Scene&, id: i64, uv: u8, dst: float4[>..]&) -> const u8[:] {
+fn bake_frame(s: const Scene&, id: i64, uv: u8, cache: FrameCache&) -> const u8[:] {
     let obj = s.instances[id];
     if obj.tangent >= s.tangent_streams.len { return "invalid bake tangent"; }
     if obj.tangent >= 0 {
@@ -103,7 +109,7 @@ fn bake_frame(s: const Scene&, id: i64, uv: u8, dst: float4[>..]&) -> const u8[:
         if frame.generated_uv < 0 { return ""; }
         if frame.generated_uv == uv && frame.geometry == frame_geometry(s,obj.mesh,uv) { return ""; }
     }
-    let src,_,world,err = frame_source(s,id);
+    let src,_,world,err = frame_source(s,id,cache);
     if err != "" { return err; }
     if src < 0 || src >= s.meshes.len || obj.mesh < 0 || obj.mesh >= s.meshes.len {
         return "invalid bake tangent mesh";
@@ -113,17 +119,17 @@ fn bake_frame(s: const Scene&, id: i64, uv: u8, dst: float4[>..]&) -> const u8[:
     if local.vertex_count != placed.vertex_count || (uv == 1 && !local.has_uv1) {
         return "invalid bake tangent chart";
     }
-    if local.vertex_count > 536870912/16-dst.len { return "bake tangent storage exceeds 512 MiB"; }
+    if local.vertex_count > 536870912/16-cache.values.len { return "bake tangent storage exceeds 512 MiB"; }
     var sums: TangentSum[>..] = [];
     tangent_sums(s,local,sums,uv == 1);
     let linear = to3x3(world);
     let flip = determinant(linear) < 0;
     for &sum,i in sums {
         let t = tangent_frame(unit_normal(s.normals[local.first_vertex+i]),sum);
-        if src == obj.mesh { dst.push(t); continue; }
+        if src == obj.mesh { cache.values.push(t); continue; }
         let d = mul(linear,xyz(t));
         if !finite(length_sq(d)) { return "invalid transformed bake tangent"; }
-        dst.push(orthogonal_tangent(d,s.normals[placed.first_vertex+i],if flip { -t.w } else { t.w }));
+        cache.values.push(orthogonal_tangent(d,s.normals[placed.first_vertex+i],if flip { -t.w } else { t.w }));
     }
     ""
 }
@@ -236,13 +242,8 @@ fn tangent_key(s: const Scene&, item: Instance, sets: const i32[:]) -> i64 {
     (item.mesh as i64)*2 + (mask-1)
 }
 
-// Recheck once per mesh and chart in each world build. An override may
-// change which chart is needed, even for an initially unmapped primitive.
-root struct FrameCache {
-    offsets: i64[>..] = [],
-    values: float4[>..] = [],
-}
-
+// A map override can change which chart is needed, even for an initially
+// unmapped primitive.
 fn current_frame(s: const Scene&, id: i64, sets: const i32[:], cache: FrameCache&) -> const float4[:],const u8[:] {
     var obj = s.instances[id];
     let count = s.meshes[obj.mesh].vertex_count;
@@ -263,7 +264,7 @@ fn current_frame(s: const Scene&, id: i64, sets: const i32[:], cache: FrameCache
             for &offset in cache.offsets { if offset < -1 { offset = -1; } }
         }
         let start = cache.values.len;
-        let err = bake_frame(s,id,(key%2) as u8,cache.values);
+        let err = bake_frame(s,id,(key%2) as u8,cache);
         if err != "" { return s.tangents[..0],err; }
         // Non-negative offsets refer to immutable scene data. Negative
         // offsets below -1 refer to the current world build's scratch.
@@ -280,11 +281,11 @@ fn mixed_destination(s: const Scene&, item: Instance, sets: const i32[:], uv: u8
     frame_mask(item,sets,if uv == 1 { 2 } else { 1 }) == 3
 }
 
-fn destination_frame(s: const Scene&, id: i64, uv: u8, mixed: bool, dst: float4[>..]&) -> const u8[:] {
+fn destination_frame(s: const Scene&, id: i64, uv: u8, mixed: bool, cache: FrameCache&) -> const u8[:] {
     if mixed { return ""; }
-    let issue = bake_frame(s,id,uv,dst);
+    let issue = bake_frame(s,id,uv,cache);
     if issue != "" { return issue; }
-    if dst.len > 536870912/16-s.tangents.len { return "bake tangent storage exceeds 512 MiB"; }
+    if cache.values.len > 536870912/16-s.tangents.len { return "bake tangent storage exceeds 512 MiB"; }
     ""
 }
 

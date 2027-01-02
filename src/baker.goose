@@ -317,13 +317,13 @@ fn bake_with<Paint>(s: Scene&, instance_id: i64, var cfg: Settings, var output: 
     var cache = asset::FrameCache {};
     let current,frame_error = asset::current_frame(s,instance_id,sets,cache);
     if frame_error != "" { return frame_error; }
-    var replacement: float4[>..] = [];
+    var replacement = asset::FrameCache {};
     let mixed = asset::mixed_destination(s,obj,sets,cfg.uv_set);
     if c.normal {
         let issue = asset::destination_frame(s,instance_id,cfg.uv_set,mixed,replacement);
         if issue != "" { return issue; }
     }
-    let next = if c.normal { asset::destination_view(s,obj,mixed,replacement) } else { current };
+    let next = if c.normal { asset::destination_view(s,obj,mixed,replacement.values) } else { current };
     for f,j in s.faces[mesh.first_face..mesh.first_face+mesh.face_count] {
         let a = corner(s,mesh,xf,f.x,cfg,current,next);
         let b = corner(s,mesh,xf,f.y,cfg,current,next);
@@ -367,7 +367,7 @@ fn bake_with<Paint>(s: Scene&, instance_id: i64, var cfg: Settings, var output: 
     }
     let material = atlas::copy_material(s,obj.material,output);
     s.instances[instance_id].material = material;
-    if c.normal { asset::bind_frame(s,instance_id,cfg.uv_set,replacement); }
+    if c.normal { asset::bind_frame(s,instance_id,cfg.uv_set,replacement.values); }
     ""
 }
 
