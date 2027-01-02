@@ -111,11 +111,17 @@ padTexels({width, height, queue, count, mask,
   `epsilon` tolerates small negative barycentric weights. A supplied
   `determinant` is the signed twice-area in pixel space, useful if the
   caller already computed it before translating the UVs.
+- The default `sampleOffset` of 0.5 puts samples at texel centres.
+  Supply 0 when the caller already translated the coordinates by
+  half a texel. Values from 0 to 1 shift both axes together.
 - `padTexels` visits left, right, up and down in breadth-first order. Seed
   each covered pixel once. A tie goes to the earlier seed. Use a reusable
   Int32 or Uint32 queue with space for the whole chart. The returned count
   includes the seeds. A nonzero mask is occupied and is copied with the
   texel. The mask can hold packed colours if zero means empty.
+- For a finite gutter, set `distance` to a nonnegative integer.
+  Each step reaches four-connected neighbours from the previous step.
+  Zero leaves only the seeds. Omit the option for full propagation.
 - Optional `x, y, w, h` restrict the flood to a rectangle. `allow(i)` can
   restrict it further to a chart's reserved region. Include all seeds
   there. Unreachable pixels, holes and other islands stay untouched.

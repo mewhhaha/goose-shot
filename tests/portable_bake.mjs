@@ -23,6 +23,32 @@ assert.equal(rasterUV([1,1,1,1,1,1], 3, 3, assert.fail), 0)
 assert.equal(rasterUV([.1,.1,.2,.1,.1,.2], 3, 3, assert.fail), 0)
 assert.throws(() => rasterUV(tri, 3, 3, assert.fail, {budget: 8}), /budget/)
 assert.throws(() => rasterUV([NaN, ...tri.slice(1)], 3, 3, assert.fail), /Invalid/)
+for (const sampleOffset of [0,.25,.5,1]) {
+  const samples = []
+  rasterUV(tri.map(x=>x+sampleOffset-.5),4,3,(x,y,a,b,c)=>{
+    samples.push(y*4+x)
+    assert.equal(b,(x+.5)/3)
+    assert.equal(c,(y+.5)/3)
+  }, {sampleOffset})
+  assert.deepEqual(samples,[0,1,2,4,5,8])
+}
+for (const sampleOffset of [-1,1.1,null,NaN])
+  assert.throws(()=>rasterUV(tri,3,3,assert.fail,{sampleOffset}),/Invalid/)
+
+// Limit the breadth-first front even when it has to detour around a hole.
+for (const distance of [0,1,2,3,4,Infinity]) {
+  const queue = new Uint32Array(20), mask = new Uint8Array(20)
+  queue[0] = 0
+  mask[0] = 7
+  const setup = {width:5,height:4,queue,count:1,mask,distance,allow:i=>i!==1}
+  let copies = 0
+  const reached = padTexels({...setup,copy:()=>copies++})
+  const costs = [0,Infinity,4,5,6, 1,2,3,4,5, 2,3,4,5,6, 3,4,5,6,7]
+  assert.deepEqual([...mask],costs.map(d=>isFinite(d) && d<=distance ? 7 : 0))
+  assert.equal(reached,copies+1)
+  assert.equal(reached,mask.filter(Boolean).length)
+  for (const bad of [-1,.5,NaN,null]) assert.throws(()=>padTexels({...setup,distance:bad}),/Invalid/)
+}
 
 // Two independent channels travel together. The seeds own ties in queue order.
 // A hole across the short axis disconnects an island even inside its rectangle.
