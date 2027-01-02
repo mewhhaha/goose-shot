@@ -171,7 +171,8 @@ Unsigned 8- and 16-bit streams sum to 255 and 65535 respectively. The
 optional fourth argument is the mesh origin, added before posing and
 subtracted after. The result has fresh Float32 streams. Tangents are
 optional. Inspect `frame.collapsed` for the count of zero-length normals
-or tangents, e.g. when opposite rotations cancel.
+or tangents, e.g. when opposite rotations cancel. Residuals no larger
+than 1e−10 of the input length become zero before normalization.
 
 This preview assumes rotation and translation joints. It blends the rotated
 directions, normalizes normals and orthogonalizes tangents while preserving

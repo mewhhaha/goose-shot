@@ -47,6 +47,23 @@ assert.equal(fold.collapsed,2)
 close(fold.normals,[0,0,0])
 close(fold.tangents,[0,0,0,-1])
 
+// Equal rotations can make originally perpendicular vectors parallel.
+// Never normalize the tiny remainder after Gram-Schmidt into a direction.
+const swap = [0,1,0,0, 1,0,0,0, 0,0,-1,0]
+const half = {...two, weights:[.5,.5,0,0]}
+const parallel = poseRigid(point,[identity,swap],half)
+assert.equal(parallel.collapsed,1)
+close(parallel.normals,[Math.SQRT1_2,Math.SQRT1_2,0])
+close(parallel.tangents,[0,0,0,-1])
+const turn = a => [Math.cos(a),Math.sin(a),0,0]
+const cancelling = poseRigid(point,[turn(0),turn(Math.PI)],half)
+assert.equal(cancelling.collapsed,2)
+assert.deepEqual([...cancelling.normals],[0,0,0])
+assert.deepEqual([...cancelling.tangents],[0,0,0,-1])
+const narrow = poseRigid(point,[turn(0),turn(Math.PI-1e-5)],half)
+assert.equal(narrow.collapsed,0)
+close([Math.hypot(...narrow.normals),Math.hypot(...narrow.tangents.slice(0,3))],[1,1])
+
 for (const [bad,why] of [
   [{weights:[.5,.4,0,0]},/sum/], [{weights:[1,-1,0,1]},/influence/],
   [{weights:[NaN,1,0,0]},/influence/], [{weights:new Int8Array(4)},/normalized/],

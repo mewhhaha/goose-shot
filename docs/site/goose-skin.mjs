@@ -100,8 +100,14 @@ export function poseRigid({positions:p, normals:n, tangents:t}, palette, {joints
     const length = planar ? Math.hypot(u,v,w) : Math.sqrt(u*u+v*v+w*w)
     if (!Number.isFinite(positions[i]) || !Number.isFinite(positions[i+1]) ||
         !Number.isFinite(positions[i+2]) || !Number.isFinite(length)) throw Error('Non-finite skinned vertex')
-    if (!length) collapsed++
-    const inv = 1/(length || 1)
+    // Opposite rotations can leave roundoff even for a perfect half turn.
+    // Test relative to the source before normalizing that residual.
+    const lost = length*length <= 1e-20*(a*a + b*b + c*c)
+    if (lost) {
+      collapsed++
+      u = v = w = 0
+    }
+    const inv = lost ? 1 : 1/length
     normals[i] = u *= inv
     normals[i+1] = v *= inv
     normals[i+2] = w *= inv
@@ -116,8 +122,12 @@ export function poseRigid({positions:p, normals:n, tangents:t}, palette, {joints
       tz -= w*dot
       const len = Math.sqrt(tx*tx+ty*ty+tz*tz)
       if (!Number.isFinite(len)) throw Error('Non-finite skinned tangent')
-      if (!len) collapsed++
-      const f = 1/(len || 1)
+      const parallel = len*len <= 1e-20*(r*r + s*s + q*q)
+      if (parallel) {
+        collapsed++
+        tx = ty = tz = 0
+      }
+      const f = parallel ? 1 : 1/len
       if (Math.abs(t[j+3]) !== 1) throw Error('Invalid tangent sign')
       tangents[j] = tx*f
       tangents[j+1] = ty*f
