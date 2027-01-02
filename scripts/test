@@ -40,6 +40,7 @@ if command -v node > /dev/null; then
     node tests/portable_skin.mjs
     node tests/trace_quadruped.mjs
     node tests/portable_bake.mjs
+    node tests/portable_crossings.mjs
     node tests/trace_core.mjs
     node tests/portable_glb.mjs --native
     node tests/trace_cli.mjs

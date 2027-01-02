@@ -15,6 +15,8 @@ Read the [guide](../../docs/trace.md). Save an editable project alongside the GL
 Check visible paw contacts and occluded joints against the original before
 accepting the track. Only project source colours into a shared model when intended.
 For offline atlas tools, see [UV samples and masked gutters](../../docs/bake_texture.md#baking-into-an-offline-editors-atlas).
+For thickness or voxel bakes, [sample signed crossings](../../docs/bake_texture.md#signed-crossings-through-a-grid)
+and check that the winding returns to zero across each closed column.
 
 For offline JS importers, [place a mesh or split chart seams](../../docs/mesh_convert.md#portable-mesh-operations)
 and keep the same vertex map for skin weights and shape deltas.
