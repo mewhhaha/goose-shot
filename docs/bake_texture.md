@@ -157,7 +157,9 @@ const cost = rasterCrossings(mesh, width, height, (x, y, z, sign, face) => {
 - A shared edge between adjacent triangles with matching projected winding
   belongs to one face. An axis-aligned rectangle includes its high X and Y
   edges. Coincident surfaces each contribute. Constant Z planes return that
-  exact Z, including ties on a slice boundary.
+  exact Z, including ties on a slice boundary. The sampler rechecks
+  uncertain edges, nearly singular projections and half-depth ties with
+  integer arithmetic so switching corner order preserves the occupied slice.
 - The default `sampleOffset` of 0.5 selects cell centres. Values from 0 to 1
   shift both axes together. Zero-area projections are skipped. To skip very
   thin faces, set `minArea` in absolute twice-area units. The default is 0.

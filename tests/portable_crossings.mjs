@@ -46,6 +46,47 @@ rasterCrossings(plate,13,13,(_x,_y,z)=>{
 })
 assert.equal(flat,91)
 
+// Two opposite copies of Z = X used to land in adjacent slices.
+// Cyclic permutations must make the same choice at and near the tie.
+const orders = [[0,1,2],[1,2,0],[2,0,1],[2,1,0],[1,0,2],[0,2,1]]
+for (const depth of [1.1,1.1-Number.EPSILON,1.1+Number.EPSILON,-1.1]) {
+  const positions = [0,0,0, 1.1,0,depth, 0,1.8,0]
+  let balance=0, count=0
+  rasterCrossings({positions,indices:orders.flat()},1,1,(x,y,z,sign)=>{
+    assert.equal(z,depth/2.2)
+    balance+=sign*Math.round(z)
+    count++
+  })
+  assert.equal(count,6)
+  assert.equal(balance,0)
+}
+
+// Rounding the differences from the far corner can erase the area
+// entirely. The exact projection covers 144 samples along the diagonal.
+const grazing = [208,208,1, 64,64,2, 64,64.00000000000001,3]
+for (const indices of orders) {
+  let n=0
+  const mesh = {positions:grazing,indices}
+  const cost = rasterCrossings(mesh,208,208,(x,y,z)=>{
+    assert.equal(x,y)
+    assert.equal(x,64+n++)
+    assert(Math.abs(z-(1+(207.5-x)/144)) < 3e-16)
+  },{minArea:1e-12})
+  assert.equal(n,144)
+  assert.equal(cost,144*144)
+  assert.equal(rasterCrossings(mesh,208,208,assert.fail,{minArea:3e-12}),0)
+}
+
+// The hypotenuse goes through the sample. Its depth is the average
+// of the last two values, even across a subnormal rounding boundary.
+const tiny = Number.MIN_VALUE
+for (const [b,c,expected] of [[tiny,2*tiny,2*tiny],[tiny,0,0],[1e308,-1e308,0]]) {
+  const positions = [0,0,3, 1,0,b, 0,1,c]
+  const values = []
+  rasterCrossings({positions,indices:orders.flat()},1,1,(x,y,z)=>values.push(z))
+  assert.deepEqual(values,Array(6).fill(expected))
+}
+
 // A sloped plane, a coincident reversed surface and a separate second
 // layer. The callback preserves input face order even for identical hits.
 const vertices = [-4,-4,-1, 4,-4,7, 4,4,23, -4,4,15]
