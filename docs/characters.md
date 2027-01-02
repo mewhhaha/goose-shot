@@ -79,6 +79,9 @@ The diagnostic joint is a glTF node index.
   copies its original vertices before morphs or skinning, including both
   UV sets when present. The part index defaults to 0. Texture images are
   outside this geometry and motion API.
+- `character::bind_tangents(model,part)` borrows that part's signed
+  tangent stream until the next successful load. It returns an empty
+  slice for an invalid index or a part without authored tangents.
 
 ## Play and edit an animation
 
@@ -141,10 +144,13 @@ fn main() {
     var scales = character::rest_scales(model);
     var weights: f32[>..] = [];
     weights.append(model.defaults);
+    var tangents: float4[>..] = [];
+    tangents.resize(character::bind_tangents(model,0).len,float4_0);
     assert(character::sample(actor,model,0,0,weights[..],scales[..]).message.len == 0);
     let wrist = character::find(model,"Wrist");
     scales[wrist] = v(2,1,1);
-    assert(character::deform(live,model,actor,0,weights[..],scales[..]).message.len == 0);
+    let result = character::deform(live,model,actor,0,weights[..],scales[..],tangents[..]);
+    assert(result.message.len == 0);
     assert(live.positions[0].x == plate.positions[0].x*2);
 }
 ```
@@ -162,11 +168,19 @@ poses, `rig::place` and rigid IK omit that stretch.
 
 ## Skinning choices and limits
 
-`character::deform` applies position, normal and UV morph changes before
+`character::deform` applies position, normal, tangent and UV morph changes before
 glTF matrix blending. It uses the original inverse binds and all influences,
 including the fifth through sixteenth. Missing normals are generated from
 the final faces. The [fixture](../tests/character.goose) compares the result
 against single-pose imports at keys and between keys.
+
+When a normal map depends on the authored tangent frame, pass a writable
+`float4` slice as the last argument to `deform`. Use `[]` for scales on
+a rigid actor. A nonempty destination must match the part's bind tangent
+count. Omitting it skips tangent evaluation. On failure both outputs stay
+unchanged. Morphs change XYZ before the joint blend. A reflected blend
+also reverses W. Deriving tangents from UVs can change both the direction
+and the sign, even for [identical UVs](../tests/fixtures/editable_frames.goose).
 
 For a native dual-quaternion binding, use
 `character::native(weights,model,part)` with a `rig::Weights[>..]` output.

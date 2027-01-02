@@ -114,6 +114,9 @@ and read the closest working example.
   parts, use `character::load_affine`. Give each actor its own
   `character::rest_scales(model)` array and pass it to `sample` and `deform`.
   Check a prop with `character::world_matrices` at a key and between keys.
+  For authored tangent frames, size a `float4` array with
+  `character::bind_tangents(model,part).len` and pass its slice as the
+  last argument to `deform`. Check the sign on mirrored joints.
 - [Generate starting weights](../../docs/body_weights.md) with
   `weights::biped(binding,actor,ids,mesh)`. Fit the mesh to the bind pose.
   Correct `binding.unmapped` vertices and inspect the pose at full bend.

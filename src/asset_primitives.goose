@@ -246,8 +246,12 @@ fn read_geometry(s: Scene&, key: PrimitiveKey, views: const View[:],
             let failed = read_tangents(s,range,s.meshes.len as i32,key.tangent,views,accessors,true);
             if failed.len > 0 { return failed; }
         }
-        let err = apply_targets(s,range,item,coord,weights,views,accessors,start);
-        if err.len != 0 { return err; }
+        // A pose has one weight per target, even at zero. With no
+        // weights an editable skin needs the original attribute values.
+        if weights.len > 0 {
+            let err = apply_targets(s,range,item,coord,weights,views,accessors,start);
+            if err.len != 0 { return err; }
+        }
     }
     // Keep an absent NORMAL stream zero until all vertex-indexed
     // operations, including morphs and joint weighting, have finished.

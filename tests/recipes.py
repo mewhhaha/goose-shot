@@ -76,6 +76,7 @@ def discovery(tmp):
         assert json.loads(run(tmp, "recipes", query, "--json"))[0] == tasks[key], query
     for query, key in [("biped", "body::build"), ("keyed poses", "poses::apply"), ("foot lock", "body::reach"),
                        ("automatic skin weights", "weights::biped"),
+                       ("signed tangent frames", "character::bind_tangents"),
                        ("quad::PawProfile", "quad::PawProfile"), ("quad::feline", "quad::feline"),
                        ("skinned mesh", "rig::attach"), ("muscle impact", "body::sample"),
                        ("rig/catch", "body::sample")]:
