@@ -63,6 +63,33 @@ fn brush_variants() {
     s.materials[base].anisotropy_texture = pattern;
     assert(save_scene(s,path) == "");
     s.materials[base].anisotropy_texture = image;
+    // Unlit export carries only the base color. A dormant direction
+    // map on that material imposes no tangent requirement.
+    let lit = s.materials[base];
+    s.materials[base] = Material { albedo:float3_0,emission:v(0.7,0.2,0.1),ior:1,unlit_base:true,
+                                   anisotropy:0.8,anisotropy_texture:image };
+    assert(save_scene(s,path) == "");
+    var flat = Scene {};
+    assert(load_scene(flat,path) == "");
+    let default_material = flat.materials[flat.instances[0].material];
+    assert(default_material.unlit_base && default_material.anisotropy_texture == -1);
+    let active = s.materials[other];
+    s.materials[other] = s.materials[base];
+    s.materials[other].uv_sets.anisotropy = 1;
+    s.materials[base] = lit;
+    // Inert slots on an override must not prevent generating the
+    // default's tangent stream.
+    for unlit in [true,false] {
+        if !unlit {
+            s.materials[other].unlit_base = false;
+            s.materials[other].anisotropy_texture = pattern;
+            s.materials[other].anisotropy = 0;
+        }
+        assert(save_scene(s,path) == "");
+        var fallback = Scene {};
+        assert(load_scene(fallback,path) == "" && fallback.instances[0].tangent >= 0);
+    }
+    s.materials[other] = active;
     s.tangent_streams.push(TangentStream { id,s.tangents.len });
     s.instances[0].tangent = (s.tangent_streams.len-1) as i32;
     s.tangents.resize(s.tangents.len+m.positions.len,float4 { 0,1,0,-1 });

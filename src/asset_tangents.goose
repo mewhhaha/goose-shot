@@ -195,7 +195,7 @@ fn write_tangents(s: const Scene&, bind: const Scene&, bin: u8[>..]&, views: u8[
         // A consumer can derive a frame from the default normal map,
         // but glTF requires TANGENT for a lone anisotropy texture.
         let m .= s.materials[item.material];
-        if exports_image(s,m.anisotropy_texture) && !exports_image(s,m.normal_texture) {
+        if !m.unlit_base && exports_image(s,m.anisotropy_texture) && !exports_image(s,m.normal_texture) {
             return 0,"anisotropy texture requires authored tangents or one shared UV chart across variants";
         }
     }
@@ -229,8 +229,11 @@ fn write_tangents(s: const Scene&, bind: const Scene&, bin: u8[>..]&, views: u8[
 // the correct frame from the active material instead of writing a lie.
 fn normal_set(s: const Scene&, mat: i32) -> i32 {
     let m .= s.materials[mat];
+    // Unlit materials write only a base color. A zero-strength
+    // procedural brush has neither an active nor an exported map.
+    if m.unlit_base { return 0; }
     if needs_tangents(s,mat) { return if m.uv_sets.normal == 1 { 2 } else { 1 }; }
-    if m.anisotropy <= 0.0 && m.anisotropy_texture < 0 { return 0; }
+    if m.anisotropy <= 0.0 && !exports_image(s,m.anisotropy_texture) { return 0; }
     if m.anisotropy_texture >= 0 && m.uv_sets.anisotropy == 1 { 2 } else { 1 }
 }
 
