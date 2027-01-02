@@ -192,7 +192,7 @@ keys, including the 480 Hz clock after expanding the key block.
 
 These captures used a 1120 × 840 Chromium viewport with software
 WebGL and the opening camera in both cases. Both canvas captures and
-both downloaded GLBs match the original implementation at `f7b43d1`.
+both downloaded GLBs match the original implementation at `783fa16`.
 
 ## Trace comparison
 

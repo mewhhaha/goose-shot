@@ -1,4 +1,4 @@
-import {loadRig} from "./postmark-model.js";
+import {loadRig} from "./postmark-model.js?v=5";
 import {viewport} from "./postmark-view.js";
 
 const el = id => document.getElementById(id);
