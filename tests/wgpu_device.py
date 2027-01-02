@@ -177,7 +177,6 @@ def test_selection():
 def test_draw_update_and_validation(listed):
     with Device("auto") as dev:
         assert dev.info == listed[dev.info["index"]] and not dev.info["software"]
-        check_shared_edges(dev)
         pkt0, sec0 = make_scene(w=16, h=12)
         u0 = make_update([(0, sec0[0])] + [(0, b"")] * 6)
         expect(RuntimeError, dev.update, u0)
@@ -258,6 +257,7 @@ def test_draw_update_and_validation(listed):
         with Device(str(dev.info["index"])) as peer:
             assert peer.info == dev.info and peer.draw(pkt0)[0] == raw0
         assert dev.draw(pkt0)[0] == raw0
+        check_shared_edges(dev)
 
     dev.close()
     expect(RuntimeError, dev.draw, pkt0)
