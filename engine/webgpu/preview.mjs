@@ -35,6 +35,17 @@ function toBytes(data) {
 
 const exactInt = x => Number.isFinite(x) && Math.floor(x) === x && Math.abs(x) <= 16777216
 
+function validateProjections(view, start, materials, size) {
+  const counts = Array.from({ length: 6 }, (_, i) => view.getFloat32(start + 4*i, true))
+  if (!counts.every(x => exactInt(x) && x >= 0)) fail('invalid projection counts')
+  const [mats, triplanar, objects, instances, decals, total] = counts
+  const words = 2 + Math.ceil(mats/4) + 2*triplanar + Math.ceil(objects/4) + 3*instances + 9*decals
+  if (triplanar > mats || mats > materials || instances > objects || decals > 4096 ||
+      total !== size || size !== Math.ceil(words/4)*4 || size > 4*65536) {
+    fail('inconsistent projection table')
+  }
+}
+
 function validateGraphs(view, mapsOff, mapVec4s, matCount, texCount, graphBase) {
   const tableLen = (matCount + 3) >> 2
   if (graphBase + tableLen + 2 > mapVec4s) fail('graph table exceeds maps buffer')
@@ -164,6 +175,19 @@ export function parsePacket(data) {
   const graphBase = graphBaseF | 0
   let texEnd = graphBase || mapVec4s
   const matCount = texOff / 9
+  const projection = view.getFloat32(HEADER_BYTES + SETTINGS_BASE - 4, true)
+  if (projection !== 0) {
+    if (!exactInt(projection) || projection < texOff || projection > texEnd - 4 || texEnd > mapVec4s) {
+      fail('invalid projection table offset')
+    }
+    validateProjections(view, offsets[5] + projection * 16, matCount, texEnd - projection)
+    texEnd = projection
+  }
+  const opticsBase = view.getFloat32(HEADER_BYTES + SETTINGS_BASE + 76, true)
+  if (opticsBase !== 0) {
+    if (!exactInt(opticsBase) || opticsBase + Math.ceil(matCount/4)*4 !== texEnd) fail('invalid optics table offset')
+    texEnd = opticsBase
+  }
   const finishBase = view.getFloat32(HEADER_BYTES + SETTINGS_BASE + 72, true)
   if (finishBase !== 0) {
     if (!exactInt(finishBase) || finishBase + 4 * matCount !== texEnd) fail('invalid finish table offset')
@@ -178,7 +202,11 @@ export function parsePacket(data) {
 
   return {
     width, height, samples, bounces, sizes, offsets, bytes,
-    paletteImages: (word(15) & 0x80000000) !== 0,
+    constants: {
+      projections: Number(projection > 0), graphs: Number(graphBase > 0),
+      optics: Number(opticsBase > 0), finishing: Number(finishBase > 0),
+      paletteImages: word(15) >>> 31,
+    },
     uploadBytes: total - HEADER_BYTES,
     outputBytes: width * height * LIMITS.outputStride,
   }
@@ -297,15 +325,12 @@ async function initGpu(mode, powerPreference, signal) {
     }))
     const bindGroupLayout = dev.createBindGroupLayout({ entries })
     const layout = dev.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] })
-    const compile = (constants) => dev.createComputePipelineAsync({
-      layout, compute: { module, entryPoint: 'main', constants },
-    })
-    const pipeline = await compile({})
+    const pipelines = new Map()
     const errs = await popScopes(dev)
     if (errs.length) fail(`pipeline setup failed: ${errs.map(e => e.message).join('; ')}`)
     if (lostError) throw lostError
     if (uncaptured) throw uncaptured
-    return { dev, lim, bindGroupLayout, pipeline, compile, rawInfo, software, lostSignal, state }
+    return { dev, lim, bindGroupLayout, layout, module, pipelines, rawInfo, software, lostSignal, state }
   } catch (err) {
     state.closed = true
     try { dev.destroy() } catch {}
@@ -447,22 +472,33 @@ export async function openPreview(options) {
         })
       }
 
-      // Upload the caller's possibly transient bytes before the first
-      // await, including the first draw that needs the extra decoder.
-      if (pkt.paletteImages && !g.palettePipeline) {
-        g.palettePipeline = await g.compile({ paletteImages: 1 })
+      // Upload all caller-owned bytes before the first await. Reuse up to
+      // 32 pipelines, keyed by four table offsets and one packing bit.
+      const key = Object.values(pkt.constants).join('')
+      let pipeline = g.pipelines.get(key)
+      let pipelineMs = 0
+      if (!pipeline) {
+        const t = performance.now()
+        pipeline = await Promise.race([
+          dev.createComputePipelineAsync({
+            layout: g.layout, compute: { module: g.module, entryPoint: 'main', constants: pkt.constants },
+          }),
+          g.lostSignal,
+        ])
         checkAlive()
+        g.pipelines.set(key, pipeline)
+        pipelineMs = performance.now() - t
       }
       const enc = dev.createCommandEncoder()
       enc.clearBuffer(outBuf, 0, pkt.outputBytes)
       const pass = enc.beginComputePass()
-      pass.setPipeline(pkt.paletteImages ? g.palettePipeline : g.pipeline)
+      pass.setPipeline(pipeline)
       pass.setBindGroup(0, bindGroup)
       pass.dispatchWorkgroups(Math.ceil(pkt.width / 8), Math.ceil(pkt.height / 8), 1)
       pass.end()
       enc.copyBufferToBuffer(outBuf, 0, readBuf, 0, pkt.outputBytes)
       dev.queue.submit([enc.finish()])
-      const uploadMs = performance.now() - startMs
+      const uploadMs = performance.now() - startMs - pipelineMs
 
       const gpuErrors = await finishScopes()
       checkAlive()
@@ -484,7 +520,7 @@ export async function openPreview(options) {
         width: pkt.width, height: pkt.height, samples: pkt.samples, bounces: pkt.bounces, pixels,
         stats: {
           backend: g.software ? 'wgpu-software' : 'wgpu-hardware',
-          uploadMs, readbackMs, totalMs: performance.now() - startMs,
+          pipelineMs, uploadMs, readbackMs, totalMs: performance.now() - startMs,
           uploadBytes: pkt.uploadBytes, readbackBytes: pkt.outputBytes,
           deviceBytes, peakDeviceBytes: peakBytes, reusedBuffers, reusedBindGroup,
         },

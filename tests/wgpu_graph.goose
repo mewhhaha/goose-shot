@@ -4,7 +4,8 @@
 //         and all wear::Mask sources (procedural local transform, RGBA alpha+invert+uv1+offset,
 //         constant, vertex channel) across 2 animated frames (kind-4 + kind-7 update).
 // mode=1: valid 49-node shader graph requiring >16 live registers (CPU fallback / --gpu reject).
-// mode=2: valid shader graph on a transmissive material (preserves existing CPU fallback reason).
+// mode=2: a graph on a blended material requires CPU.
+// mode=3: one surface draws from all four optional material sections.
 import shot from "../src";
 
 fn make_image(s: Scene&) -> i32 {
@@ -163,11 +164,24 @@ fn draw(s: Scene&, f: Frame) {
         return;
     }
 
-    if mode == 2 {
+    if mode == 2 || mode == 3 {
         let prog = backface_shader(s);
         let id = s.instances.len;
-        instance(s, quad, Transform {}, Material { albedo: v(0.6, 0.8, 0.9), transmission: 0.5 });
+        var fabric = Material {
+            albedo:v(0.6,0.8,0.9),roughness:0.4,transmission:0.5,
+            anisotropy:0.63,sheen_color:v(0.2,0.3,0.4),sheen_roughness:0.48,
+            subsurface:0.37,subsurface_radius:v(0.05,0.02,0.04),rough_transmission:true,
+        };
+        if mode == 2 { fabric.alpha = 0.5; fabric.alpha_blend = true; }
+        instance(s,quad,Transform {},fabric);
         assert(shader::bind(s, id, prog) == "");
+        if mode == 3 {
+            s.environment = v(0.33,0.8,0.34);
+            assert(decal::place(s,decal::Projector {
+                receiver:0,id:1,size:float2 { 0.4,0.4 },edge:0.13,
+                paint:decal::Paint { color:v(0.97,0.8,0.15),color_mix:0.9,normal:v(0.35,0,1),normal_mix:0.5 },
+            }) == "");
+        }
         s.camera = Camera { eye: v(0, 0, 2.4), aim: float3_0, fov: 35 };
         point_light(s, v(1, 1.5, 2.5), rgb(14));
         return;
@@ -260,7 +274,7 @@ fn draw(s: Scene&, f: Frame) {
 fn main() {
     film(Film {
         title: "WebGPU Graph Parity", frames: 2, fps: 24,
-        params: [Param { "mode", 0, 0, 2 }],
+        params: [Param { "mode", 0, 0, 3 }],
         render: Render { width: 160, height: 90, spp: 1, bounces: 1 },
     }, draw);
 }

@@ -4,6 +4,8 @@
 namespace gpu_preview;
 import .gpu_refit;
 import .gpu_graph;
+import .gpu_projection;
+import .gpu_optics;
 import .gpu_texels;
 
 fn wgpu_limits(s: const Scene&, cfg: Render, area: Window) -> const u8[:] {
@@ -15,13 +17,14 @@ fn wgpu_limits(s: const Scene&, cfg: Render, area: Window) -> const u8[:] {
     // The preview preset keeps its camera samples and denoiser. On GPU
     // evaluate shading per hit rather than sharing it across a CPU tile.
     if shading_rate(cfg) != 1 && !cfg.balanced_preview { return "shared shading uses CPU"; }
-    if s.decals.len != 0 { return "projected decals use CPU"; }
     if s.materials.len > 65536 || s.textures.len > 65536 { return "too many WebGPU materials or textures"; }
     if s.lights.len + s.suns.len > 256 { return "WebGPU supports up to 256 lights"; }
     for &m in s.materials {
-        if m.projection.space != triplanar::Space.UV { return "triplanar textures use CPU"; }
-        if m.alpha_blend || m.transmission != 0 || m.thickness >= 0 { return "blending and transmission use CPU"; }
+        let issue = optics_limits(m);
+        if issue.len > 0 { return issue; }
     }
+    let projection = wgpu_projection_limits(s);
+    if projection.len > 0 { return projection; }
     let graph_issue = wgpu_graph_check(s);
     if graph_issue.len > 0 { return graph_issue; }
     let _,smallest = texel_sizes(s);
@@ -125,9 +128,15 @@ fn wgpu_finish(s: const Scene&, maps: float4[>..]&) -> u32 {
     base
 }
 
-fn wgpu_lights(s: const Scene&, cfg: Render, graph_base: u32, settings: float4[>..]&) {
+// These four optional sections follow the textures in order. Their
+// offsets occupy the unused lanes of panorama and the first camera clip.
+fn wgpu_settings(s: const Scene&, cfg: Render, maps: float4[>..]&, settings: float4[>..]&) {
+    let finish_base = wgpu_finish(s,maps);
+    let optics_base = wgpu_optics(s,maps);
+    let projection_base = wgpu_pack_projections(s,maps);
+    let graph_base = wgpu_graph_pack(s,maps);
     settings.push(lane(s.environment,s.environment_texture+1));
-    settings.push(float4 { s.environment_rotation,s.environment_strength,graph_base,0 });
+    settings.push(float4 { s.environment_rotation,s.environment_strength,graph_base,projection_base });
     for i in cfg.spp {
         let pixel = pixel_sample(i,cfg.spp,cfg.seed);
         let lens = lens_sample(i,cfg.spp,cfg.seed,balanced_samples(cfg));
@@ -138,6 +147,8 @@ fn wgpu_lights(s: const Scene&, cfg: Render, graph_base: u32, settings: float4[>
         settings.push(lane(cam.up,cam.cy));
         settings.push(float4 { cam.near,cam.far,0,0 });
     }
+    settings[6].z = finish_base;
+    settings[6].w = optics_base;
     for &light in s.lights {
         let l = emitter(light);
         settings.push(lane(l.center,l.area));
@@ -206,8 +217,6 @@ fn wgpu_draw(state: WebCache&, tree: Tree&, s: const Scene&, var cfg: Render, fr
     var maps: float4[>..] = [];
     var texels: float3[>..] = [];
     if !wgpu_maps(s,maps,texels) { return fallback(frame,"WebGPU texels exceed 128 MiB"); }
-    let finish_base = wgpu_finish(s,maps);
-    let graph_base = wgpu_graph_pack(s,maps);
     // The high bit of the last settings word selects the texture
     // decoder on both full draws and partial updates.
     let raw,_ = texel_sizes(s);
@@ -224,8 +233,7 @@ fn wgpu_draw(state: WebCache&, tree: Tree&, s: const Scene&, var cfg: Render, fr
         channel(cfg.pass),if cfg.transparent { 1 } else { 0 },s.lights.len as u32,s.suns.len as u32,
         (s.materials.len*9) as u32,tree.nodes.len as u32,tree.triangles.len as u32,lighting];
     var settings: float4[>..] = [];
-    wgpu_lights(s,cfg,graph_base,settings);
-    settings[6].z = finish_base;
+    wgpu_settings(s,cfg,maps,settings);
     let buffers = [bytes_of(verts),bytes_of(w.facets),bytes_of(tree.nodes),
                    bytes_of(tree.triangles),bytes_of(maps),bytes_of(texels)];
     var lengths: u32[7] = [0; 7];

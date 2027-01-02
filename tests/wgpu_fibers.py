@@ -8,28 +8,18 @@ import struct
 import subprocess as sp
 import sys
 import tempfile
-from time import perf_counter_ns
 
-from wgpu_parity import compare_linear, compare_rgba, linear
+from wgpu_parity import compare_linear, compare_rgba, linear, render_pair
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "engine"))
-import host
 
 FILM = "wgpu_fibers"
 DIRECT = "--spp 1 --bounces 1 --exact"
 INDIRECT = "--spp 16 --bounces 3"
 
 
-def ensure_built(src, out):
-    if not out.is_file():
-        out.parent.mkdir(parents=True, exist_ok=True)
-        sp.run(["./scripts/build", src, str(out)], cwd=ROOT, check=True)
-    return out
-
-
 def verify_packet(packet_path):
-    """Verify the cross-branch kind-4 wire layout and browser parsePacket compatibility."""
+    """Verify native and browser layout for a full frame."""
     data = packet_path.read_bytes()
     sizes = struct.unpack_from("<7I", data, 0)
     assert sum(sizes) + 28 == len(data)
@@ -62,30 +52,8 @@ def verify_packet(packet_path):
 
 
 def check(device, tmp):
-    opts = argparse.Namespace(gpu=True, save_packet=None, pipe=False, quiet=True, preview_json=False)
-    fibers_bin = ensure_built("tests/wgpu_fibers.goose", ROOT / "build/tests/wgpu_fibers")
-    meridian_bin = ensure_built("examples/game/meridian.goose", ROOT / "build/tests/examples/game/meridian")
-
-    def pair(label, flags, fmt="pfm", binary=fibers_bin, size="96x64", frames=(0,), save_packet=None):
-        cpu, gpu = tmp / (label + "-cpu"), tmp / (label + "-gpu")
-        argv = ["--size", size, "--at", ",".join(f"f{i}" for i in frames), "--format", fmt, *flags.split()]
-        if fmt == "png":
-            argv.append("--transparent")
-        sp.run([str(binary), "--allow-files", ".", "--allow-fork", "--", *argv, "--stills", str(cpu)],
-               cwd=ROOT, check=True)
-        cmd = [str(binary), "--allow-files", ".", "--allow-fork", "--",
-               "--preview-link", "wgpu-required", "--preview-id", "wgpu-fibers", *argv, "--stills", str(gpu)]
-        opts.save_packet = save_packet
-        with sp.Popen(cmd, cwd=ROOT, stdin=sp.PIPE, stdout=sp.PIPE) as proc:
-            try:
-                host.frames(opts, proc, device, "wgpu", "wgpu-hardware", "", perf_counter_ns())
-            finally:
-                proc.stdin.close()
-            assert proc.wait() == 0, cmd
-        paths = [(cpu / f"f{i:06d}.{fmt}", gpu / f"f{i:06d}.{fmt}") for i in frames]
-        assert len({g.read_bytes() for _, g in paths}) == len(frames)
-        print(label, fmt, end=" ")
-        return paths
+    def pair(label, flags, fmt="pfm", film=FILM, **kwargs):
+        return render_pair(device, tmp, film, label, flags, fmt, **kwargs)
 
     # 1. Textured anisotropy & sheen direct parity + wire packet check + fiber signal control.
     pkt = tmp / "fibers.gsp"
@@ -111,11 +79,11 @@ def check(device, tmp):
         compare_rgba(*paths, 3.0)
 
     # 4. Target game/meridian: default brushed dials + velvet sheen (b1 and multibounce b3).
-    m_b1 = compare_linear(*pair("meridian-b1", "--spp 8 --bounces 1", binary=meridian_bin, size="160x90")[0], 0.002)
-    m_b3 = compare_linear(*pair("meridian-b3", "--spp 16 --bounces 3", binary=meridian_bin, size="160x90")[0], 0.01)
+    m_b1 = compare_linear(*pair("meridian-b1", "--spp 8 --bounces 1", film="examples/game/meridian", size="160x90")[0], 0.002)
+    m_b3 = compare_linear(*pair("meridian-b3", "--spp 16 --bounces 3", film="examples/game/meridian", size="160x90")[0], 0.01)
     assert all(y > x for x, y in zip(m_b1, m_b3)), (m_b1, m_b3)
     m_off = compare_linear(*pair("meridian-off", "--spp 8 --bounces 1 --set grain=0 --set fuzz=0",
-                                 binary=meridian_bin, size="160x90")[0], 0.002)
+                                 film="examples/game/meridian", size="160x90")[0], 0.002)
     assert abs(m_b1[1] - m_off[1]) > 0.02, (m_b1, m_off)
 
     compare_linear(*pair("sheen-scatter", DIRECT + " --set sss=1")[0], 0.002)
@@ -125,8 +93,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--require-gpu", action="store_true")
     args = parser.parse_args()
-    fibers_bin = ensure_built("tests/wgpu_fibers.goose", ROOT / "build/tests/wgpu_fibers")
-    sp.run([str(fibers_bin), "--allow-files", ".", "--allow-fork", "--"], cwd=ROOT, check=True)
     if find_spec("wgpu"):
         from webgpu.device import Device, devices
         if any(not adapter["software"] for adapter in devices()):

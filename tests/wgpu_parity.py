@@ -67,29 +67,33 @@ def compare_rgba(cpu, gpu, limit=0.25, alpha=2, partial=False):
         assert sum(0 < x < 255 for x in coverage) > 30
 
 
-def check(device, tmp):
-    # Keep one hardware pipeline warm across independent compiled films.
-    opts = argparse.Namespace(gpu=True, save_packet=None, pipe=False, quiet=True, preview_json=False)
+def render_pair(device, tmp, film, label, flags, fmt="pfm", frames=(0,), size="96x64", save_packet=None):
+    """Compare compiled films while keeping a single hardware pipeline warm."""
+    cpu, gpu = tmp/(label+"-cpu"), tmp/(label+"-gpu")
+    flags = ["--at", ",".join(f"f{i}" for i in frames), "--format", fmt, *flags.split()]
+    if size:
+        flags = ["--size", size, *flags]
+    if fmt == "png":
+        flags.append("--transparent")
+    run(*flags, "--stills", cpu, film=film)
+    opts = argparse.Namespace(gpu=True, save_packet=save_packet, pipe=False, quiet=True, preview_json=False)
+    cmd = ["build/tests/"+film, "--allow-files", ".", "--allow-fork", "--",
+           "--preview-link", "wgpu-required", "--preview-id", "wgpu-parity", *flags, "--stills", gpu]
+    with sp.Popen(cmd, stdin=sp.PIPE, stdout=sp.PIPE) as proc:
+        try:
+            host.frames(opts, proc, device, "wgpu", "wgpu-hardware", "", perf_counter_ns())
+        finally:
+            proc.stdin.close()
+        assert proc.wait() == 0, cmd
+    paths = [(cpu/f"f{i:06d}.{fmt}", gpu/f"f{i:06d}.{fmt}") for i in frames]
+    assert len({g.read_bytes() for _, g in paths}) == len(frames)
+    print(label, fmt, end=" ")
+    return paths
 
-    def pair(label, flags, fmt="pfm", film=FILM, frames=(0,)):
-        cpu, gpu = tmp/(label+"-cpu"), tmp/(label+"-gpu")
-        flags = ["--size", "96x64", "--at", ",".join(f"f{i}" for i in frames),
-                 "--format", fmt, *flags.split()]
-        if fmt == "png":
-            flags.append("--transparent")
-        run(*flags, "--stills", cpu, film=film)
-        cmd = ["build/tests/"+film, "--allow-files", ".", "--allow-fork", "--",
-               "--preview-link", "wgpu-required", "--preview-id", "wgpu-parity", *flags, "--stills", gpu]
-        with sp.Popen(cmd, stdin=sp.PIPE, stdout=sp.PIPE) as proc:
-            try:
-                host.frames(opts, proc, device, "wgpu", "wgpu-hardware", "", perf_counter_ns())
-            finally:
-                proc.stdin.close()
-            assert proc.wait() == 0, cmd
-        paths = [(cpu/f"f{i:06d}.{fmt}", gpu/f"f{i:06d}.{fmt}") for i in frames]
-        assert len({g.read_bytes() for _, g in paths}) == len(frames)
-        print(label, fmt, end=" ")
-        return paths
+
+def check(device, tmp):
+    def pair(label, flags, fmt="pfm", film=FILM, **kwargs):
+        return render_pair(device, tmp, film, label, flags, fmt, **kwargs)
 
     for name in PASSES.split():
         flags = DIRECT+" --pass "+name

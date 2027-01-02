@@ -47,22 +47,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-def generate_fixture(stage, env):
-    film = ROOT / "build/tests/gpu_preview"
+def generate_fixture(stage, env, name="gpu_preview", flags=FLAGS):
+    film = ROOT / "build/tests" / name
     if not film.is_file():
-        film = ROOT / "build/workers" / env["SHOT_WORKER"] / "gpu_preview"
+        film = ROOT / "build/workers" / env["SHOT_WORKER"] / name
         film.parent.mkdir(parents=True, exist_ok=True)
-        sp.run(["./scripts/build", "tests/gpu_preview.goose", str(film)], cwd=ROOT, env=env, check=True)
-    gsp, pfm = stage / "frame.gsp", stage / "cpu.pfm"
+        sp.run(["./scripts/build", f"tests/{name}.goose", str(film)], cwd=ROOT, env=env, check=True)
+    gsp, pfm = stage / f"{name}.gsp", stage / f"{name}.pfm"
     # Decline the first draw so one film run produces both the real packet and CPU reference.
-    cmd = [str(film), "--allow-files", ".", "--allow-fork", "--", "--preview-link", "wgpu", *FLAGS, "--still", str(pfm)]
+    cmd = [str(film), "--allow-files", ".", "--allow-fork", "--", "--preview-link", "wgpu", *flags, "--still", str(pfm)]
     with sp.Popen(cmd, cwd=ROOT, env=env, stdin=sp.PIPE, stdout=sp.PIPE) as proc:
         sig, kind, _, size = struct.unpack("<4sIQQ", proc.stdout.read(24))
         assert sig == b"GSP1" and kind == 4
         gsp.write_bytes(proc.stdout.read(size))
         proc.communicate(b"\0", timeout=120)
         assert proc.returncode == 0 and pfm.is_file()
-    (stage / "indexed.gsp").write_bytes(indexed(gsp.read_bytes()))
+    if name == "gpu_preview":
+        (stage / "indexed.gsp").write_bytes(indexed(gsp.read_bytes()))
     return gsp, pfm
 
 
@@ -170,29 +171,47 @@ const r1 = await pending
 assert(r1.stats.reusedBuffers && r1.stats.reusedBindGroup, 'expected buffer and bind group reuse')
 assert(r1.pixels.every((v, i) => v === r0.pixels[i]), 'reused pixels diverged')
 
-let maxRgb = 0, sumRgb = 0
-if (pfm) {
+async function difference(frame, pfm) {
+    let maxRgb = 0, sumRgb = 0
     const bytes = new Uint8Array(await (await fetch(`/${pfm}`)).arrayBuffer())
     let nl = 0, off = 0
     while (nl < 3 && off < bytes.length) if (bytes[off++] === 10) nl++
     const ref = new Float32Array(bytes.slice(off).buffer)
-    for (let y = 0; y < r0.height; y++) for (let x = 0; x < r0.width; x++) for (let c = 0; c < 3; c++) {
-        const d = Math.abs(r0.pixels[(y * r0.width + x) * 4 + c] - ref[((r0.height - 1 - y) * r0.width + x) * 3 + c])
+    for (let y = 0; y < frame.height; y++) for (let x = 0; x < frame.width; x++) for (let c = 0; c < 3; c++) {
+        const d = Math.abs(frame.pixels[(y * frame.width + x) * 4 + c] - ref[((frame.height - 1 - y) * frame.width + x) * 3 + c])
         if (d > maxRgb) maxRgb = d
         sumRgb += d
     }
-    sumRgb /= r0.width * r0.height * 3
+    sumRgb /= frame.width * frame.height * 3
+    return [maxRgb, sumRgb]
+}
+let maxRgb = 0, sumRgb = 0
+if (pfm) {
+    [maxRgb, sumRgb] = await difference(r0, pfm)
     assert(maxRgb < 1e-3 && sumRgb < 1e-5, `CPU parity failed: maxRgb=${maxRgb} meanRgb=${sumRgb}`)
 
     // The first indexed draw may compile a second pipeline. It must still
     // take ownership of transient WASM bytes before yielding to the caller.
-    const encoded = new Uint8Array(await (await fetch(`/${gsp.replace('frame.gsp', 'indexed.gsp')}`)).arrayBuffer())
+    const encoded = new Uint8Array(await (await fetch(`/${gsp.replace('gpu_preview.gsp', 'indexed.gsp')}`)).arrayBuffer())
     const pendingPalette = dev.draw(encoded)
     encoded.fill(0)
     const pendingRaw = dev.draw(raw)
     for (const result of await Promise.all([pendingPalette, pendingRaw])) {
         assert(result.pixels.every((v, i) => v === r0.pixels[i]), 'texture decoder changed pixels')
     }
+}
+
+if (arg.glass) {
+    const [packet, reference] = arg.glass
+    const bytes = new Uint8Array(await (await fetch(`/${packet}`)).arrayBuffer())
+    const glass = dev.draw(bytes)
+    bytes.fill(0) // The second shader may still be compiling.
+    const queued = dev.draw(raw)
+    const [, error] = await difference(await glass, reference)
+    assert(error < 0.005, `glass CPU parity failed: meanRgb=${error}`)
+    const plain = await queued
+    assert(plain.stats.pipelineMs === 0, 'did not reuse the original pipeline')
+    assert(plain.pixels.every((v, i) => v === r0.pixels[i]), 'stale material features')
 }
 
 dev.close()
@@ -254,11 +273,15 @@ def main():
     try:
         with tempfile.TemporaryDirectory(dir=ROOT / "build", prefix=f"{worker}-") as td:
             stage = Path(td)
+            glass = None
             if args.packet:
                 gsp, pfm = stage / "input.gsp", None
                 shutil.copy2(args.packet, gsp)
             else:
                 gsp, pfm = generate_fixture(stage, env)
+                flags = ["--size", "80x56", "--at", "f0", "--spp", "4", "--bounces", "4"]
+                glass = [p.relative_to(ROOT).as_posix()
+                         for p in generate_fixture(stage, env, "wgpu_optics", flags)]
             gsp_rel = gsp.relative_to(ROOT).as_posix()
             pfm_rel = pfm.relative_to(ROOT).as_posix() if pfm else ""
 
@@ -266,11 +289,11 @@ def main():
                 print("no-gpu:", run_browser(pw, url, NO_GPU, NO_GPU_BODY, {"gsp": gsp_rel}), flush=True)
                 if args.mode in ("software", "all"):
                     print("software:", run_browser(pw, url, SW_ARGS, GPU_BODY,
-                                                   {"gsp": gsp_rel, "pfm": pfm_rel, "mode": "software"}), flush=True)
+                                                   {"gsp": gsp_rel, "pfm": pfm_rel, "glass": glass, "mode": "software"}), flush=True)
                 if args.mode in ("hardware", "all"):
                     try:
                         print("hardware:", run_browser(pw, url, HW_ARGS, GPU_BODY,
-                                                       {"gsp": gsp_rel, "pfm": pfm_rel, "mode": "hardware"}), flush=True)
+                                                       {"gsp": gsp_rel, "pfm": pfm_rel, "glass": glass, "mode": "hardware"}), flush=True)
                     except Exception as err:
                         if args.mode == "hardware" or args.require_hardware:
                             raise
