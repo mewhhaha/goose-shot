@@ -15,7 +15,9 @@ fn compare(s: const Scene&, a: f32, b: f32) {
 // lane in the mesh defaults, a node override and an interpolated track.
 fn long_clip(s: const Scene&, id: i32) {
     let count = 256;
-    let changes = [rig::Delta { 0,v(0,0,1) }];
+    let early = [rig::Delta { 0,v(1,0,0) }];
+    let middle = [rig::Delta { 0,v(0,1,0) }];
+    let last = [rig::Delta { 0,v(0,0,1) }];
     var names: u8[>..] = [];
     for i in count+1 {
         names.push(('A'+i/26) as u8);
@@ -23,7 +25,8 @@ fn long_clip(s: const Scene&, id: i32) {
     }
     var targets: MorphTarget[>..] = [];
     for i in count+1 {
-        targets.push(MorphTarget { names[i*2..i*2+2],changes[..],if i == count-1 { 0.25 } else { 0.0 } });
+        let changes = if i == count-1 { last[..] } else if i == 128 { middle[..] } else { early[..] };
+        targets.push(MorphTarget { names[i*2..i*2+2],changes,if i == count-1 { 0.25 } else { 0.0 } });
     }
     var over: f32[>..] = [];
     over.resize(count,0);
@@ -45,7 +48,7 @@ fn long_clip(s: const Scene&, id: i32) {
         assert(load_scene_at(loaded,path,0,time as f32) == "");
         for &item,i in loaded.instances {
             let at = loaded.meshes[item.mesh].first_vertex;
-            assert(loaded.positions[at].z == (if i == 0 { time as f32 } else { -0.5 }));
+            assert(loaded.positions[at] == (if i == 0 { v(0,0,time as f32) } else { v(0,-0.5,0) }));
         }
     }
 }
