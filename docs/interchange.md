@@ -67,6 +67,21 @@ Use `--aperture 0` for a pinhole preview. If a correctly framed model is
 dark, inspect it with `--pass normal` or add an environment map and use
 `--bounces 2`. The film's lights may be far from the imported geometry.
 
+Reordering instances keeps the fitted camera fixed when the visible
+surfaces, their vertex order and default material slots are unchanged.
+A static export can move an unbound skin to a separate root. Its new
+position in the scene traversal should not move the camera. This does
+not fix surfaces competing at exactly the same depth or preserve object
+numbers across a reorder.
+
+Run `python3 bench/check_fit.py` to fit the same Kinetic lamp at frame 18
+before and after reversing its 70 roots. Both views omit the studio cove
+and use the film's lights, 24 samples per pixel and two bounces.
+
+| Original order | Reversed roots |
+| --- | --- |
+| ![Lamp at frame 18](gallery/fit-original.png) | ![Same lamp with reversed roots](gallery/fit-reversed.png) |
+
 With `--clip`, the camera fits the current pose after animation, morphing
 and skinning. The fit runs again for each frame and shutter sample. It
 can follow a moving subject or change the apparent scale as the pose
