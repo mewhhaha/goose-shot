@@ -1,5 +1,16 @@
 // Offline texture baking for typed-array clients. Samples are at the
 // centres of texels. Coordinates use image rows, increasing downwards.
+// Compare the actual sample position, as in the fragment loop. Subtracting
+// a fractional offset can round a vertex just outside its own bounds.
+function firstSample(v, offset) {
+  const i = Math.ceil(v) - 1
+  return i + offset < v ? i + 1 : i
+}
+function lastSample(v, offset) {
+  const i = Math.floor(v)
+  return i + offset > v ? i - 1 : i
+}
+
 export function rasterUV(xy, width, height, write, {
   determinant, epsilon = 0, budget = Infinity, sampleOffset = .5
 } = {}) {
@@ -10,10 +21,10 @@ export function rasterUV(xy, width, height, write, {
       sampleOffset < 0 || sampleOffset > 1 || epsilon < 0 || !(budget >= 0))
     throw Error('Invalid UV triangle or raster bounds')
   if (!area) return 0
-  const left = Math.max(0, Math.ceil(Math.min(x, x1, x2) - sampleOffset))
-  const top = Math.max(0, Math.ceil(Math.min(y, y1, y2) - sampleOffset))
-  const right = Math.min(width - 1, Math.floor(Math.max(x, x1, x2) - sampleOffset))
-  const bottom = Math.min(height - 1, Math.floor(Math.max(y, y1, y2) - sampleOffset))
+  const left = Math.max(0, firstSample(Math.min(x, x1, x2), sampleOffset))
+  const top = Math.max(0, firstSample(Math.min(y, y1, y2), sampleOffset))
+  const right = Math.min(width - 1, lastSample(Math.max(x, x1, x2), sampleOffset))
+  const bottom = Math.min(height - 1, lastSample(Math.max(y, y1, y2), sampleOffset))
   const cost = Math.max(0, right - left + 1) * Math.max(0, bottom - top + 1)
   if (cost > budget || !Number.isSafeInteger(cost)) throw Error('UV raster budget exceeded')
   if (!cost) return 0

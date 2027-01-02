@@ -34,6 +34,14 @@ for (const sampleOffset of [0,.25,.5,1]) {
 }
 for (const sampleOffset of [-1,1.1,null,NaN])
   assert.throws(()=>rasterUV(tri,3,3,assert.fail,{sampleOffset}),/Invalid/)
+const edge = []
+for (const x of [2.1,5.1]) {
+  const cost = rasterUV([4.1,1.1,x,1.1,4.1,3.1],6,6,(i,j)=>{
+    if (i===4) edge.push(j)
+  },{sampleOffset:.1})
+  assert.equal(cost,x===2.1 ? 9 : 6)
+}
+assert.deepEqual(edge,[1,2,3,1,2,3])
 
 // Limit the breadth-first front even when it has to detour around a hole.
 for (const distance of [0,1,2,3,4,Infinity]) {
