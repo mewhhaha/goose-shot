@@ -182,6 +182,29 @@ def verify():
     for direction in expected:
         assert any(all(math.dist(t,direction) < 1e-6 for t in values) for values in saved), (direction,saved)
 
+    # A joint must not deform the original mesh of another instance
+    # whose hierarchy needed a private, flattened render mesh.
+    shared = deepcopy(doc)
+    shared["scenes"][0]["nodes"] = [0,2,3]
+    shared["nodes"] = [
+        {"children":[1], "scale":[1.5,1,1], "translation":[-1.6,0,0]},
+        {"name":"Static", "mesh":1, "rotation":[0,0,math.sin(math.pi/8),math.cos(math.pi/8)]},
+        {"name":"Skin", "mesh":0, "skin":0},
+        {"translation":[1.2,0,0], "rotation":[math.sin(math.pi/12),0,0,math.cos(math.pi/12)]},
+    ]
+    shared["skins"] = [{"joints":[3]}]
+    shared["meshes"][0]["primitives"][0]["attributes"].update(JOINTS_0=7, WEIGHTS_0=8)
+    source.write_text(json.dumps(shared))
+    run("--export", export)
+    result,_ = unpack(export)
+    index = next(node["mesh"] for node in result["nodes"] if node.get("name") == "Static")
+    assert list(vectors(export,"NORMAL"))[index] == [(0,0,1)]*6
+    assert list(vectors(export))[index] == [directions[1]]*6
+    for model in [source,export]:
+        run("--fit","--pass","normal","--still",root/("mix-"+model.suffix[1:]+".png"),
+            "--size","320x160","--spp","1",model=model)
+    assert (root/"mix-gltf.png").read_bytes() == (root/"mix-glb.png").read_bytes()
+
     # In a reflected instance keep mesh-local tangents unchanged on disk.
     # A nonuniform parent times a rotated child also exercises baked shear.
     for scale, angle in [([-1,1,1],0), ([2,1,1],math.pi/4), ([-2,1,1],math.pi/4)]:
