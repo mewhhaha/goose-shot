@@ -108,7 +108,9 @@ Existing output files are preserved unless you pass `--force`.
 A project has `version: 1`. Its binary mask is stored as alternating
 background and foreground run lengths in row order, beginning with
 background. Use [the shared API](site/trace-core.mjs) to parse, pose,
-track and serialize. Unknown fields are discarded.
+track and serialize. Unknown fields are discarded. For a separate browser
+editor or a Node tool, use the [portable GLB writer](portable-glb.md)
+that Trace uses for its geometry, skin and animation.
 
 ```json
 [
