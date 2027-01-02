@@ -36,6 +36,7 @@ if command -v node > /dev/null; then
     node tests/portable_mesh.mjs --native
     node tests/portable_tangents.mjs --native
     node tests/portable_shading.mjs --trace
+    node tests/portable_normals.mjs --trace
     node tests/trace_track.mjs
     node tests/portable_skin.mjs
     node tests/trace_quadruped.mjs

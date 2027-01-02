@@ -172,6 +172,10 @@ stderr before assessing the image.
 | Is it visible and moving? | [Visibility](../../docs/visibility.md) compares sampled coverage with an isolated render. Check failure previews and blockers. Camera movement and occlusion affect centroid motion. For a planted foot use `recipes check-contact`. |
 | Did the image improve? | [Direction](../../docs/direction.md) measures masked color, brightness and framing. [Compare and match](../../docs/compare.md) show changes or try bounded controls against a reference. Inspect the final beauty at delivery resolution. |
 
+When rebuilding [vertex normals](../../docs/trace-mesh.md#refresh-vertex-normals),
+match the original area, equal-face or corner-angle weighting.
+Check for skipped triangles and undefined directions before export.
+
 For offline visibility and IDs, reuse the
 [orthographic canvas](../../docs/trace.md#reuse-the-canvas-rasterizer)
 or [projected triangles](../../docs/trace.md#projected-triangles)
