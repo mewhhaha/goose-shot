@@ -178,7 +178,9 @@ the next push. [Trace that motion in 16 frames](greyhound.md).
 
 At image 153 both paws hang close together. Step through images 161, 168
 and 173. The first paw extends while the second still hangs below its
-wrist. The second then swings forward and flattens before it lands.
+wrist. At image 168 the second shoulder blade slides down and forward.
+The elbow follows, giving the second paw room to open before it lands.
+[Check the two elbows and wrists](../tests/gait_run.goose) on both leads.
 To check the same poses on either lead, use
 `run.period * (image - 138) / 79` seconds. Measure from the wrist to
 the toe tip in side view. Check this angle separately from the forearm

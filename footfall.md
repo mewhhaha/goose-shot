@@ -159,7 +159,7 @@ resamples the animation at 60 Hz can lose the extra detail.
 ./goose-shot rig/footfall --set animal=0 --set gait=3 --set stage=0 --animation-substeps 8 --export-animation build/dog-dense.glb
 ```
 
-For the right-lead dog this increases the GLB from 4.90 MB to 5.98 MB.
+For the right-lead dog this increases the GLB from 4.90 MB to 5.97 MB.
 At 32 samples per frame in Blender 5.3.1, the deepest dip fell from
 11.25 mm to 0.24 mm. On the left-lead cat it fell from 4.43 mm to 0.13 mm.
 For exact contact at an arbitrary seek, call the
@@ -297,7 +297,10 @@ In side view, follow the midpoint between the top and bottom of the
 forearm as it reaches forward. If it bows away from the straight line
 from elbow to wrist, inspect the weights on the skin. In this example,
 `dog_forearm` moves the influence of the chest off the lower arm while
-keeping the elbow free to bend.
+keeping the elbow free to bend. The [skin test](../tests/footfall.goose)
+takes ten slices along each forearm during the reach. The centre of
+each slice stays within 1.1% of shoulder height of the line joining
+the first and last centres.
 
 When changing proportions, adjust the sampling box to surround the
 entire shape, including the tail. Check the [coat in Blender](engine_checks.md)

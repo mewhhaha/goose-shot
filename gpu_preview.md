@@ -51,10 +51,16 @@ explicit test option `--device software` and cannot satisfy `--gpu`.
 With `--preview-json`, read the **frame** record to learn which renderer
 drew the image. A hardware setup record alone tells you only that the
 driver opened. If a device fails during a multi-sample shutter, a
-`mixed` frame reports its `gpu_draws` and the fallback reason. Check `reason` on a CPU frame, `render_ms` and `save_ms`
-for film timings and `elapsed_ms` for the whole session so far. Pipe
+`mixed` frame reports its `gpu_draws` and the fallback reason. Check `reason`
+on a CPU frame, `render_ms` and `save_ms` for film timings and `elapsed_ms`
+for the whole session so far. Pipe
 mode writes diagnostics to standard error to leave the video stream
 intact. Emit custom film logs to standard error too.
+
+The [Footfall](footfall.md) and [Postmark](postmark.md) clip scripts
+use the same default and accept either renderer flag. For example,
+`./scripts/footfall-clips dog --gallop --poster --gpu` requires hardware.
+Use `./scripts/character-clips impact --cpu` to render both views on CPU.
 
 ## What runs on hardware
 
@@ -65,6 +71,13 @@ triangles, combines shutter samples, runs screen effects and writes
 the final image. The GPU follows camera, shadow and reflected rays.
 The host stays open across all frames of a single invocation. Use a
 range instead of opening a new process for each frame.
+
+WebGPU compiles the shader on the first draw. Both hosts leave out
+unused paths for decals and triplanar textures, material graphs, glass
+and surface finishes. A new combination in a later frame can trigger
+another compile. The device keeps each version for reuse. Check
+`pipeline_ms` in the frame record or `stats.pipelineMs` in the browser
+to separate this cost from drawing the frame.
 
 On Linux with NVIDIA, the host gives the driver a local directory
 (`build/wgpu-cache`) to reuse compiled shaders across commands. It
@@ -78,6 +91,15 @@ driver cache. A read-only installation can still render.
 - Direct and indirect lighting, point, spot and area lights, suns,
   panoramas, shadows, GGX reflection, normal and material maps, vertex
   colours, UV sets, patterns, clearcoat and specular strength and colour maps.
+- Clear or rough glass, thin sheets, refraction, total internal reflection
+  and transmission maps. Use the CPU for materials with positive thickness.
+- Brushed highlights follow the grain of a surface. Cloth sheen and
+  anisotropy accept textures, authored tangents and UV rotations.
+- Subsurface scattering spreads diffuse light across a surface, keeping
+  the original light at silhouettes, material boundaries and gaps.
+- Triplanar textures can follow objects or stay fixed in world space.
+  A frame supports up to 4,096 projected decals with at most 256
+  per receiver. Extreme transforms use the CPU.
 - Material graphs of up to 96 operations with at most 16 simultaneously
   live values. Wear layers can use constant, vertex, image or procedural masks.
 - Up to 64 samples per pixel and 12 bounces. The [lighting preview](films.md#preview-indirect-lighting)
@@ -90,10 +112,9 @@ driver cache. A read-only installation can still render.
 [Check a validated pose](../src/gpu_wgpu.goose) with
 `gpu_preview::wgpu_limits(scene, settings, window)`. An empty result
 allows the upload checks to proceed. The CPU handles scenes with no
-visible geometry, transmission, alpha blending, projected decals, triplanar
-textures, graphs that exceed the limits, combined graph and wear materials,
-subsurface scattering, anisotropy, sheen, filtered
-gloss and explicit shared shading. Multilayer EXR, inspection, lint and
+visible geometry, material volumes, alpha blending, graphs that exceed the
+limits, combined graph and wear materials, filtered gloss and explicit shared
+shading. Multilayer EXR, inspection, lint and
 model export run directly in the film. The separate OpenGL renderer
 supports a smaller set, mainly one point light, one sample and beauty
 or depth. Check `gpu_preview::compatible(scene, settings)` for that path.
@@ -147,6 +168,9 @@ hardware. The browser check also needs Playwright and Chromium.
 build/wgpu-env/bin/python tests/wgpu_parity.py --require-gpu
 build/wgpu-env/bin/python tests/wgpu_screen.py --require-gpu
 build/wgpu-env/bin/python tests/wgpu_graph.py --require-gpu
+build/wgpu-env/bin/python tests/wgpu_fibers.py --require-gpu
+build/wgpu-env/bin/python tests/wgpu_projection.py --require-gpu
+build/wgpu-env/bin/python tests/wgpu_optics.py --require-gpu
 python3 tests/wgpu_browser.py --require-hardware
 python3 tests/asset_render.py --require-gpu
 ```

@@ -217,7 +217,7 @@ values. The source measurements are approximate.
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | Dog | Paw drop | 161 | 5 | 0.320 | 0.317 | −0.003 |
 | Dog | Paw drop | 168 | 7 | 0.209 | 0.203 | −0.006 |
-| Dog | Span | 168 | 7 | 2.960 | 3.096 | +0.136 |
+| Dog | Span | 168 | 7 | 2.960 | 3.174 | +0.214 |
 | Dog | Arch | 176 | 9 | −0.018 | 0.004 | +0.022 |
 | Dog | Arch | 209 | 16 | 0.080 | 0.111 | +0.031 |
 | Dog | Crossover | 209 | 16 | 1.120 | 1.128 | +0.008 |
@@ -245,7 +245,7 @@ Divide the two drops of 98 and 64 pixels by the [306 pixel shoulder
 height](greyhound.md). Both landmarks are estimates through motion blur.
 
 At full reach the hind paws point back after push-off. The distance
-between the toe tips at image 168 is 3.096 H, about 5% longer than the
+between the toe tips at image 168 is 3.174 H, about 7% longer than the
 filmed span of 2.96 H. At image 209 the hind toes cross 1.128 H
 past the front toes. Compare the turning greyhound's 1.12 H with
 roughly 0.78 H in the sixth side exposure of
