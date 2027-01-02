@@ -145,6 +145,51 @@ fn apply<Shade>(s: const Scene&, cfg: Render, plan: const Plan&, seconds: f32, t
     apply_with_cache(cache,false,s,cfg,plan,seconds,target,pixels,Shade)
 }
 
+fn apply_buffers<Shade>(s: const Scene&, cfg: Render, plan: const Plan&, seconds: f32, target: Window,
+                        pixels: float3[>..]&, depths: const float3[:], normals: const float3[:]) -> const u8[:] {
+    if !valid_window(target,cfg.width,cfg.height) || !is_finite(seconds) { return "invalid screen pass window or time"; }
+    let area = expand_window(target,cfg.width,cfg.height,plan.margin);
+    let count = area.width*area.height;
+    if count != pixels.len { return "screen input does not cover the requested margins"; }
+    if plan.stages.len == 0 { return ""; }
+    if plan.depth && depths.len != count { return "screen depth input does not cover the requested margins"; }
+    if plan.normals && normals.len != count { return "screen normal input does not cover the requested margins"; }
+    var scratch: float3[>..] = [];
+    scratch.resize(count,float3_0);
+    // Match the center rays used for depth, after film, CLI and glTF
+    // camera selection. The crop has full-frame pixel coordinates.
+    let center = view(s.camera,cfg.width,cfg.height);
+    var margin = plan.margin;
+    for &effect,k in plan.stages {
+        let src = if k%2 == 0 { pixels[..] } else { scratch[..] };
+        let dst = if k%2 == 0 { scratch[..] } else { pixels[..] };
+        // Shrink the valid rectangle after each stage. The following
+        // pass never reads the uncomputed edge of the scratch buffer.
+        margin -= effect.radius;
+        let output = expand_window(target,cfg.width,cfg.height,margin);
+        var p = Pixel { 0,0,cfg.width,cfg.height,seconds,effect.radius,area,src,depths[..0],normals[..0],center };
+        if effect.depth || effect.normals { p.depths = depths; }
+        if effect.normals { p.normals = normals; }
+        for y in output.y..output.y+output.height {
+            p.y = y;
+            for x in output.x..output.x+output.width {
+                p.x = x;
+                let result,ok = Shade(p,effect);
+                if !ok { return issue(effect.name,"has no implementation"); }
+                if !finite3(result) { return issue(effect.name,"returned non-finite RGB"); }
+                dst[(y-area.y)*area.width+x-area.x] = result;
+            }
+        }
+    }
+    let final = if plan.stages.len%2 == 0 { pixels[..] } else { scratch[..] };
+    for y in target.height {
+        let start = (y+target.y-area.y)*area.width+target.x-area.x;
+        for x in target.width { pixels[y*target.width+x] = final[start+x]; }
+    }
+    pixels.resize(target.width*target.height,float3_0);
+    ""
+}
+
 fn apply_with_cache<Shade>(cache: frame_cache::State&, beauty_ready: bool, s: const Scene&, var cfg: Render,
                            plan: const Plan&, seconds: f32, target: Window, pixels: float3[>..]&) -> const u8[:] {
     if !valid_window(target,cfg.width,cfg.height) || !is_finite(seconds) { return "invalid screen pass window or time"; }
@@ -178,38 +223,5 @@ fn apply_with_cache<Shade>(cache: frame_cache::State&, beauty_ready: bool, s: co
         // The beauty cache uses empty offsets to signal per-lens projection.
         if dynamic_lens { shaders.offsets.clear(); }
     }
-    var scratch: float3[>..] = [];
-    scratch.resize(count,float3_0);
-    // Match the center rays used for depth, after film, CLI and glTF
-    // camera selection. The crop has full-frame pixel coordinates.
-    let center = view(s.camera,cfg.width,cfg.height);
-    var margin = plan.margin;
-    for &effect,k in plan.stages {
-        let src = if k%2 == 0 { pixels[..] } else { scratch[..] };
-        let dst = if k%2 == 0 { scratch[..] } else { pixels[..] };
-        // Shrink the valid rectangle after each stage. The following
-        // pass never reads the uncomputed edge of the scratch buffer.
-        margin -= effect.radius;
-        let output = expand_window(target,cfg.width,cfg.height,margin);
-        var p = Pixel { 0,0,cfg.width,cfg.height,seconds,effect.radius,area,src,depths[..0],normals[..0],center };
-        if effect.depth || effect.normals { p.depths = depths[..]; }
-        if effect.normals { p.normals = normals[..]; }
-        for y in output.y..output.y+output.height {
-            p.y = y;
-            for x in output.x..output.x+output.width {
-                p.x = x;
-                let result,ok = Shade(p,effect);
-                if !ok { return issue(effect.name,"has no implementation"); }
-                if !finite3(result) { return issue(effect.name,"returned non-finite RGB"); }
-                dst[(y-area.y)*area.width+x-area.x] = result;
-            }
-        }
-    }
-    let final = if plan.stages.len%2 == 0 { pixels[..] } else { scratch[..] };
-    for y in target.height {
-        let start = (y+target.y-area.y)*area.width+target.x-area.x;
-        for x in target.width { pixels[y*target.width+x] = final[start+x]; }
-    }
-    pixels.resize(target.width*target.height,float3_0);
-    ""
+    apply_buffers(s,cfg,plan,seconds,target,pixels,depths[..],normals[..],Shade)
 }

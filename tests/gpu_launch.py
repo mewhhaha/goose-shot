@@ -124,19 +124,37 @@ class Device:
     assert (tmp / "strict/f000000.png").is_file() and not (tmp / "strict/f000001.png").exists()
     launch("orbit", "--gpu", "--filter-gloss", "--still", "unsupported.png", fail=True)
     assert not (tmp / "unsupported.png").exists()
-    # The outline shader expands its source by one pixel. Fallback
-    # must return coverage for the requested crop, including on an atlas.
+    # The outline shader expands its source by one pixel. Both declined
+    # unsupported fallback and mid-sample device loss must return coverage
+    # for the requested crop, including on an atlas.
     fuse = ROOT / "build/tests/examples/game/fuse"
-    flags = ["--transparent", "--crop", "2,2,20,12", "--at", "f0,f1", "--atlas"]
+    crop_atlas = ["--transparent", "--crop", "2,2,20,12", "--at", "f0,f1", "--atlas"]
     cmd = [sys.executable, "-S", ROOT / "engine/host.py", fuse, "--film-settings", *FLAGS]
     for mode in ("auto", "cpu", "gpu"):
-        options = []
-        if mode != "auto":
-            options.append("--" + mode)
-        result = sp.run([*cmd, *options, *flags, mode + ".png"], env=env, cwd=tmp, capture_output=True)
+        options = [] if mode == "auto" else ["--" + mode]
+        result = sp.run([*cmd, *options, "--filter-gloss", *crop_atlas, mode + ".png"],
+                        env=env, cwd=tmp, capture_output=True)
         assert bool(result.returncode) == (mode == "gpu"), (mode, result.stderr)
+        if mode == "gpu":
+            assert b"filtered gloss" in result.stderr
     assert not (tmp / "gpu.png").exists()
     assert (tmp / "auto.png").read_bytes() == (tmp / "cpu.png").read_bytes()
+    # Without --filter-gloss, beauty draws on the mock device and the depth
+    # update loses the device mid-sample.
+    sp.run([*cmd, "--cpu", *crop_atlas, "fuse_cpu.png"], env=env, cwd=tmp, check=True, capture_output=True)
+    partial = sp.run([*cmd, "--preview-json", *crop_atlas, "fuse_auto.png"],
+                     env=env, cwd=tmp, check=True, capture_output=True)
+    setup, first, second = map(json.loads, partial.stdout.splitlines())
+    assert setup["backend"] == "wgpu-hardware"
+    assert first["backend"] == "mixed" and first["gpu_draws"] == 1 and "test device lost" in first["reason"]
+    assert second["backend"] == "cpu"
+    assert (tmp / "fuse_auto.png").read_bytes() == (tmp / "fuse_cpu.png").read_bytes()
+    auto_doc = json.loads((tmp / "fuse_auto.json").read_text())
+    cpu_doc = json.loads((tmp / "fuse_cpu.json").read_text())
+    assert auto_doc["image"] == "fuse_auto.png" and {**auto_doc, "image": cpu_doc["image"]} == cpu_doc
+    strict_fuse = sp.run([*cmd, "--gpu", *crop_atlas, "fuse_gpu.png"], env=env, cwd=tmp, capture_output=True)
+    assert strict_fuse.returncode == 2 and b"test device lost" in strict_fuse.stderr
+    assert not (tmp / "fuse_gpu.png").exists() and not (tmp / "fuse_gpu.json").exists()
     if shutil.which("ffmpeg"):
         report = launch("movie", "orbit", "movie.mp4", "--range", "0:2", "--gpu", fail=True)
         assert b"test device lost" in report.stderr and not (tmp / "movie.mp4").exists()

@@ -575,6 +575,53 @@ fn export_vat<Draw>(spec: const Film&, opt: const Options&, model: const Scene&,
     }
 }
 
+fn add_coverage(alpha: f32[>..]&, area: Window, sample_area: Window, sample_alpha: const f32[:]) {
+    let count = area.width*area.height;
+    if alpha.len == 0 { alpha.resize(count,0.0); }
+    assert(alpha.len == count && sample_alpha.len == sample_area.width*sample_area.height);
+    let ox = area.x-sample_area.x;
+    let oy = area.y-sample_area.y;
+    for y in area.height {
+        let src = (oy+y)*sample_area.width+ox;
+        let dst = y*area.width;
+        for x in area.width { alpha[dst+x] += sample_alpha[src+x]; }
+    }
+}
+
+// Draw beauty and any auxiliary depth or normal passes needed by active screen
+// stages on WebGPU. Only commit cropped coverage after every draw succeeds so
+// mid-sample device loss can fall back cleanly to CPU without corrupting alpha.
+fn wgpu_sample(web_cache: gpu_preview::WebCache&, web_tree: Tree&, s: const Scene&, cfg: Render,
+               plan: const screen::Plan&, active: bool, frame: i64, area: Window, sample_area: Window,
+               pixels: float3[>..]&, depths: float3[>..]&, normals: float3[>..]&,
+               alpha: f32[>..]&) -> bool {
+    var sample_alpha: f32[>..] = [];
+    if !gpu_preview::wgpu_draw(web_cache,web_tree,s,cfg,frame,sample_area,pixels,sample_alpha) {
+        return false;
+    }
+    if active && plan.depth {
+        var aux = cfg;
+        aux.pass = Pass.Depth;
+        aux.spp = 1;
+        aux.bounces = 1;
+        aux.transparent = false;
+        aux.shade_block = 1;
+        aux.balanced_preview = false;
+        var unused: f32[>..] = [];
+        if !gpu_preview::wgpu_draw(web_cache,web_tree,s,aux,frame,sample_area,depths,unused) {
+            return false;
+        }
+        if plan.normals {
+            aux.pass = Pass.Normal;
+            if !gpu_preview::wgpu_draw(web_cache,web_tree,s,aux,frame,sample_area,normals,unused) {
+                return false;
+            }
+        }
+    }
+    if cfg.transparent { add_coverage(alpha,area,sample_area,sample_alpha); }
+    true
+}
+
 fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&,
                input: const asset::Document&, start: i64, effects: const screen::Effect[:]) {
     let write = opt.atlas.len > 0 || opt.still.len > 0 || opt.directory.len > 0 || opt.pipe;
@@ -609,7 +656,11 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
     var cache = frame_cache::State { world,tree,grid,shaders };
     let fixed_input = opt.input.len > 0 && opt.clip < 0;
     var web_tree = Tree {};
-    var web_cache = gpu_preview::WebCache { opt.preview_id.len > 0 && (frames > 1 || opt.temporal > 1) };
+    var surface_passes = false;
+    for &effect in effects {
+        if effect.depth || effect.normals { surface_passes = true; break; }
+    }
+    var web_cache = gpu_preview::WebCache { opt.preview_id.len > 0 && (frames > 1 || opt.temporal > 1 || surface_passes) };
     let linked = opt.preview_link != gpu_preview::Link.Off;
     for index in frames {
         let number = if opt.selection.len > 0 { opt.selection[index] } else { opt.first+index };
@@ -710,7 +761,9 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
                 let active = plan.stages.len > 0 && cfg.pass == Pass.Beauty;
                 let sample_area = if active { expand_window(area,cfg.width,cfg.height,plan.margin) } else { area };
                 let web = opt.preview_link == gpu_preview::Link.Wgpu;
-                let drawn = web && gpu_preview::wgpu_draw(web_cache,web_tree,s,cfg,number,sample_area,pixels,alpha);
+                var depths: float3[>..] = [];
+                var normals: float3[>..] = [];
+                let drawn = web && wgpu_sample(web_cache,web_tree,s,cfg,plan,active,number,area,sample_area,pixels,depths,normals,alpha);
                 if web {
                     accelerated = drawn && (step == 0 || accelerated);
                     used_device = used_device || drawn;
@@ -721,7 +774,11 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
                     if cfg.transparent { coverage::accumulate(alpha,cfg,area,pixels[..area.width*area.height]); }
                 }
                 if active {
-                    let err = screen::apply_with_cache(cache,true,s,cfg,plan,seconds,area,pixels,Shade);
+                    let err = if drawn {
+                        screen::apply_buffers(s,cfg,plan,seconds,area,pixels,depths[..],normals[..],Shade)
+                    } else {
+                        screen::apply_with_cache(cache,true,s,cfg,plan,seconds,area,pixels,Shade)
+                    };
                     if err.len > 0 { fail_pose(err,number,step,opt.temporal); }
                 }
                 if passes > 1 {

@@ -14,11 +14,6 @@ fn wgpu_limits(s: const Scene&, cfg: Render, area: Window) -> const u8[:] {
     // evaluate shading per hit rather than sharing it across a CPU tile.
     if shading_rate(cfg) != 1 && !cfg.balanced_preview { return "shared shading uses CPU"; }
     if s.decals.len != 0 { return "projected decals use CPU"; }
-    // A Goose screen program can request additional depth and normal
-    // draws. Keep those, the expanded crop and its coverage on one path.
-    if cfg.pass == Pass.Beauty {
-        for &stage in s.screen_passes { if stage.enabled { return "custom screen passes use CPU"; } }
-    }
     if s.materials.len > 65536 || s.textures.len > 65536 { return "too many WebGPU materials or textures"; }
     if s.lights.len + s.suns.len > 256 { return "WebGPU supports up to 256 lights"; }
     for &m in s.materials {
