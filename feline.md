@@ -24,6 +24,8 @@ The GLB holds the clips `Walk`, `Trot`, `Run` and `Leap`. `--shelf` sets
 how many metres the cat leaps up, between 0.8 and 4.2 times its shoulder
 height. The report gives the front `edge` of that shelf. Put your own
 shelf there, with its top at that height, and the paws land on it.
+The forelegs open over the last four frames before contact at 60 fps.
+On a low hop the cat keeps a little bend in its elbows as it drops.
 
 | In the report | Meaning |
 | --- | --- |
