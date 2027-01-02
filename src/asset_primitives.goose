@@ -10,20 +10,10 @@ fn default_gltf_material() -> Material {
 
 fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const View[:],
                   with_maps: bool, required_coat: bool) -> const u8[:] {
-    var images: ImageSource[>..] = [];
-    var sources: i64[>..] = [];
+    var refs = MapSources {};
     if with_maps {
-        var image = array_first(json::member(root, "images"));
-        while image {
-            images.push(ImageSource { node: image });
-            image .= image.next;
-        }
-        var texture = array_first(json::member(root, "textures"));
-        while texture {
-            let fallback = if object(json::member(texture, "extensions")) { -1 } else { -2 };
-            sources.push(integer(json::member(texture, "source"), fallback));
-            texture .= texture.next;
-        }
+        let issue = read_sources(refs,root);
+        if issue.len != 0 { return issue; }
     }
     var item = array_first(json::member(root, "materials"));
     while item {
@@ -42,6 +32,22 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
         let ior = json::member(extensions, "KHR_materials_ior");
         let emission = json::member(extensions, "KHR_materials_emissive_strength");
         let unlit = json::member(extensions, "KHR_materials_unlit");
+        let volume = json::member(extensions,"KHR_materials_volume");
+        let thickness = scalar(json::member(volume,"thicknessFactor"),if volume { 0 } else { -1 });
+        let distance_field = json::member(volume,"attenuationDistance");
+        let attenuation = scalar(distance_field,0);
+        var absorption: f32[3] = [1;3];
+        if volume && (!object(volume) || unlit || json::member(extensions,"KHR_materials_pbrSpecularGlossiness") ||
+                      thickness < 0 || (distance_field && attenuation <= 0) ||
+                      !numbers(json::member(volume,"attenuationColor"),absorption)) {
+            return "invalid glTF volume extension";
+        }
+        let reflection = json::member(extensions,"KHR_materials_specular");
+        var tint: f32[3] = [1;3];
+        if reflection && (!object(reflection) || unlit || json::member(extensions,"KHR_materials_pbrSpecularGlossiness") ||
+                          !numbers(json::member(reflection,"specularColorFactor"),tint)) {
+            return "invalid glTF specular extension";
+        }
         if (coat && !object(coat)) || (transmission && !object(transmission)) ||
            (ior && !object(ior)) || (emission && !object(emission)) || (unlit && !object(unlit)) {
             return "invalid glTF material extension";
@@ -59,8 +65,12 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
         }
         let mode = json::member(item,"alphaMode");
         let alpha, found = json::as_string(mode);
-        if alpha == "BLEND" { return "unsupported glTF alphaMode BLEND. Use MASK or OPAQUE"; }
-        if mode && (!found || (alpha != "MASK" && alpha != "OPAQUE")) { return "invalid glTF alphaMode"; }
+        if mode && (!found || (alpha != "MASK" && alpha != "OPAQUE" && alpha != "BLEND")) {
+            return "invalid glTF alphaMode";
+        }
+        let sides = json::member(item,"doubleSided");
+        let both, valid_sides = json::as_bool(sides);
+        if sides && !valid_sides { return "invalid glTF doubleSided"; }
         var m = Material {
             albedo: v(rgba[0], rgba[1], rgba[2]),
             roughness: scalar(json::member(pbr, "roughnessFactor"), 1.0),
@@ -75,6 +85,11 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             anisotropy: scalar(json::member(brush,"anisotropyStrength"),0.0), anisotropy_rotation:angle,
             sheen_color:v(fuzz[0],fuzz[1],fuzz[2]),
             sheen_roughness:scalar(json::member(sheen,"sheenRoughnessFactor"),0.0),
+            alpha_blend: alpha == "BLEND", double_sided: both,
+            specular: scalar(json::member(reflection,"specularFactor"),1),
+            specular_color: v(tint[0],tint[1],tint[2]),
+            thickness: thickness, attenuation_color: v(absorption[0],absorption[1],absorption[2]),
+            attenuation_distance: attenuation,
         };
         let extras,_ = json::as_string(json::member(item,"extras"));
         var tree: json::Node[>..] = [];
@@ -103,9 +118,10 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             m = Material { albedo: float3_0, roughness: 1.0, emission: base, ior: 1.0, coat_roughness: 0.0,
                            alpha: m.alpha, alpha_mask: m.alpha_mask, alpha_cutoff: m.alpha_cutoff,
                            unlit_base: true, subsurface: m.subsurface, subsurface_radius: m.subsurface_radius,
-                           rough_transmission:m.rough_transmission };
+                           rough_transmission:m.rough_transmission,
+                           alpha_blend:m.alpha_blend, double_sided:m.double_sided };
         }
-        let err = read_maps(m, s, item, pbr, path, views, sources, images, with_maps, object(unlit));
+        let err = read_maps(m, s, item, pbr, path, views, refs, with_maps, object(unlit));
         if err.len != 0 { return err; }
         s.materials.push(m);
         let name = json::member(item,"name");

@@ -47,6 +47,17 @@ fn channels() {
     close(mid.lod.y,0);
     close(mid.pigment.roughness,0.3);
     close(mid.pigment.coat_roughness,0.125);
+    // Mode switches reuse the same reduced pixels. Sampling at
+    // either side of the midpoint chooses the closest mip level.
+    for mode in [9984,9985] {
+        s.textures[base] = Texture.Image { 0,2,2,false,TextureSampler { minify:mode as i32 } };
+        assert(gloss::prepare(cache,s).reused);
+        close(inspect(s,cache,w,60).pigment.roughness,0);
+        close(inspect(s,cache,w,80).pigment.roughness,0.6*sqrt(0.5 as f32));
+    }
+    s.textures[base] = Texture.Image { 0,2,2,false,TextureSampler { minify:9986 } };
+    close(inspect(s,cache,w,70.710678).pigment.roughness,0.3);
+    s.textures[base] = Texture.Image { 0,2,2 };
     assert(gloss::prepare(cache,s).reused);
     s.texels[0].y = 1;
     assert(!gloss::prepare(cache,s).reused);

@@ -267,7 +267,8 @@ fn read_overrides(images: Scene&, opt: const Options&, model: const Scene&) {
                 let first = if packed.len == source.pixels.len { img.first } else { images.texels.len };
                 if first == images.texels.len { images.texels.append(packed); }
                 else { for c,j in packed { images.texels[first+j] = c; } }
-                images.textures[i] = Texture.Image { first,w,h };
+                let mode = if old.width > 0 { old.sampler } else { source.sampler };
+                images.textures[i] = Texture.Image { first,w,h,false,mode };
             },
             Procedural _ => { fail("expected a roughness image"); },
         }
