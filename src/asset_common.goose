@@ -91,8 +91,45 @@ fn file_rotation(q: floatq) -> floatq {
     let len2 = length_sq(q);
     if len2 == 1.0 { return q; }
     let epsilon: f32 = 1.1920928955078125e-7;
-    if abs(len2-1.0) < 4*epsilon && peak <= 1.0 && len2 > peak*peak { return q; }
+    if abs(len2-1.0) < 4*epsilon && peak <= 1.0 {
+        // A small component can survive in the file but not in the f32
+        // sum of squares. Never infer the count from the rounded sum.
+        var lanes = 0;
+        for component in [q.x,q.y,q.z,q.w] { if component != 0 { lanes++; } }
+        if lanes > 1 { return q; }
+    }
     normalize(q)
+}
+
+fn largest_lane(q: f32[4]) -> i64 {
+    var lane = 0;
+    for i in 1..4 { if abs(q[i]) > abs(q[lane]) { lane = i; } }
+    lane
+}
+
+// Readers can multiply the JSON rotations directly down the hierarchy.
+// Encode a unit parent in double precision while keeping three f32 lanes
+// exact. Normalizing all four again can walk a tiny lane by one ulp per
+// reload. Solve for the largest component to minimize angular error.
+fn parent_rotation(q: floatq) -> f64[4] {
+    var a = [q.x,q.y,q.z,q.w];
+    var lane = largest_lane(a);
+    var out: f64[4] = [0;4];
+    for pass in 2 {
+        var sum: f64 = 0;
+        for i in 4 {
+            out[i] = a[i];
+            if i != lane { sum += out[i]*out[i]; }
+        }
+        out[lane] = sign(out[lane])*sqrt(1.0-sum);
+        // Near a tie, rounding can make another lane the largest.
+        // Resolve with that lane so a second export uses the same one.
+        a[lane] = out[lane] as f32;
+        let next = largest_lane(a);
+        if next == lane { break; }
+        lane = next;
+    }
+    out
 }
 
 fn unit_normal(n: float3) -> float3 {

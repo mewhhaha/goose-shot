@@ -118,7 +118,8 @@ fn hierarchy() {
     let diagonal = floatq { 0.5999998,0.7999997,0,0 };
     s.nodes[0].local.rotation = diagonal;
     assert(save_scene(s,path) == "" && load_scene(copy,path) == "");
-    assert(copy.nodes[0].local.rotation == normalize(diagonal));
+    assert(length(copy.nodes[0].local.rotation-normalize(diagonal)) < 2e-7);
+    assert(abs(length_sq(copy.nodes[0].local.rotation)-1) < 2e-7);
     for value in [1.00002,1.0000004,-1.0000004] {
         let x = value as f32;
         s.nodes[0].local.rotation = floatq { x,0,0,0 };
@@ -142,6 +143,19 @@ fn hierarchy() {
         assert(load_scene(copy,chain) == "");
         assert(save_scene(copy,chain) == "");
         check_hinges(chain,true);
+    }
+}
+
+fn parent_lanes() {
+    // Rounding a unit double back to floats can select a different
+    // largest component or lose a tiny contribution to length_sq.
+    for q in [normalize(floatq { 1,1,3,3 }),floatq { 1,0.000141,0,0 },
+              floatq { 0.50000006,-0.5,-0.50000006,0.5 },floatq { 0,0,-0.99999994,0.0001 }] {
+        let a = asset::parent_rotation(asset::file_rotation(q));
+        let f = floatq { a[0] as f32,a[1] as f32,a[2] as f32,a[3] as f32 };
+        assert(length(f-q) < 5e-7);
+        assert(abs(a[0]*a[0]+a[1]*a[1]+a[2]*a[2]+a[3]*a[3]-1.0) < 1e-14);
+        assert(a == asset::parent_rotation(asset::file_rotation(f)));
     }
 }
 
@@ -172,26 +186,34 @@ fn reflection(path: const u8[:], out: float3[>..]&) {
     render(s,Render { width:160, height:64, spp:4, bounces:5 },out);
 }
 
-fn fixture() {
+fn fixture(sockets: bool) {
     var s = Scene {};
     var band = Mesh {};
     torus(band,0.51,0.12,80,30);
     let id = add_mesh(s,band);
     for i in 5 {
         let axis = normalize(v(0.8,i*0.19,0.25));
-        let local = Transform { translation:v((i-2)*0.86,0,0),rotation:spin(axis,0.7+i*0.33) };
+        let q = if sockets && i == 2 { normalize(floatq { 1,1,3,3 }) } else { spin(axis,0.7+i*0.33) };
+        let local = Transform { translation:v((i-2)*0.86,0,0),rotation:q };
         let tint = if i%2 == 0 { v(0.8,0.45,0.15) } else { v(0.12,0.4,0.54) };
         instance(s,id,local,Material { albedo:tint,roughness:0.14,metallic:0.88,clearcoat:0.25 });
         add_node(s,-1,local,str("ring ",i),i);
     }
-    assert(save_scene(s,"build/rings.glb") == "");
+    if sockets { for i in 5 { add_node(s,i,Transform {},str("socket ",i)); } }
+    let path = if sockets { "build/socket-rings.glb" } else { "build/rings.glb" };
+    let copy = if sockets { "build/socket-rings-copy.glb" } else { "build/rings-copy.glb" };
+    assert(save_scene(s,path) == "");
     var imported = Scene {};
-    assert(load_scene(imported,"build/rings.glb") == "");
-    assert(save_scene(imported,"build/rings-copy.glb") == "");
+    assert(load_scene(imported,path) == "");
+    assert(save_scene(imported,copy) == "");
+    var before: u8[>..] = [];
+    var after: u8[>..] = [];
+    assert(read_file(path,before) && read_file(copy,after));
+    assert(before[..] == after[..]);
     var first: float3[>..] = [];
     var second: float3[>..] = [];
-    reflection("build/rings.glb",first);
-    reflection("build/rings-copy.glb",second);
+    reflection(path,first);
+    reflection(copy,second);
     var changed = 0;
     for pixel,i in first { if pixel != second[i] { changed++; } }
     print("Changed ",changed," of ",first.len," scene-linear pixels");
@@ -200,7 +222,9 @@ fn fixture() {
 
 fn main() {
     poses();
-    fixture();
+    fixture(false);
+    fixture(true);
+    parent_lanes();
     morph_scale();
     hierarchy();
     inverse_binds();

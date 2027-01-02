@@ -41,6 +41,10 @@ fn node_matrix(node: json::Node?, trs: Transform&, poses: const NodePose[:], id:
         if pose.rotation { trs.rotation = pose.value.rotation; }
         if pose.scale { trs.scale = pose.value.scale; }
     }
+    if array_first(json::member(node,"children")) {
+        let a = parent_rotation(trs.rotation);
+        trs.rotation = floatq { a[0] as f32,a[1] as f32,a[2] as f32,a[3] as f32 };
+    }
     // Both authored and keyed zero scale hide ordinary descendants. Keep
     // the matrix for any joints and always traverse the subtree.
     if trs.scale == float3_0 { return matrix(trs), true; }

@@ -104,6 +104,8 @@ are rejected.
   shift a reflection by a pixel. Hierarchy composition uses unit rotations.
   Parent rotations are written at double precision to avoid accumulating
   scale in readers that directly compose the serialized components.
+  The largest component is solved from the other three so rounding back
+  to float32 gives a stable rotation on subsequent exports.
   Morph normal deltas follow the same rescaling as their base normal.
 - The default scene supplies the hierarchy. Mesh primitives become individual
   instances. Repeated geometry shares storage across material variants.

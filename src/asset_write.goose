@@ -325,14 +325,8 @@ fn write_rotation(out: u8[>..]&, rotation: floatq, parent: bool) {
         format(out,q.x,",",q.y,",",q.z,",",q.w);
         return;
     }
-    // Some readers multiply the JSON components directly. Prevent a
-    // small residual scale from propagating into every descendant.
-    let x: f64 = q.x;
-    let y: f64 = q.y;
-    let z: f64 = q.z;
-    let w: f64 = q.w;
-    let n = sqrt(x*x+y*y+z*z+w*w);
-    format(out,x/n,",",y/n,",",z/n,",",w/n);
+    let a = parent_rotation(q);
+    format(out,a[0],",",a[1],",",a[2],",",a[3]);
 }
 
 fn write_gltf(out: u8[>..]&, s: const Scene&, glb: bool) -> const u8[:] {
