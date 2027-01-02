@@ -279,8 +279,10 @@ if (mode === 'hardware') {
 return {
     mode, backend: dev.info.backend, vendor: dev.info.vendor, arch: dev.info.architecture,
     size: `${r0.width}x${r0.height}`, ms: Number(r0.stats.totalMs.toFixed(1)),
-    warmMs: Number(r1.stats.totalMs.toFixed(1)), maxRgb: Number(maxRgb.toExponential(3)),
-    meanRgb: Number(sumRgb.toExponential(3)), lossFallback,
+    warmMs: Number(r1.stats.totalMs.toFixed(1)),
+    // An external packet has no CPU reference. Zero would claim an exact match.
+    maxRgb: pfm ? Number(maxRgb.toExponential(3)) : null,
+    meanRgb: pfm ? Number(sumRgb.toExponential(3)) : null, lossFallback,
 }
 """
 
