@@ -31,6 +31,29 @@ assert.throws(() => bakeMesh(source, m, buffer(6), {unit:1e80}), /Non-finite/)
 // A shear and unequal axis scales must keep both transformed edges
 // perpendicular to the normal. Reconstruct the handed bitangent.
 const dot = (a,b) => a.reduce((s,x,i) => s+x*b[i],0)
+{
+  // Reproduce a staged transform where tangent projection reads the
+  // normal stream from disk. Even the tiny middle component must agree.
+  const normalize = a => a.map(x => x / Math.sqrt(dot(a,a)))
+  const n = normalize([1,1,3]).map(Math.fround)
+  const t = normalize([3,0,-1]).map(Math.fround)
+  const normals = [...n,...n,...n], mx = [1,0,0,0, 0,1,0,0, 0,0,1,0]
+  const run = t => {
+    const dst = buffer(3)
+    const tangents = [...t,1, ...t,1, ...t,1]
+    bakeMesh({...source,normals,tangents},mx,dst)
+    return dst
+  }
+  const dst = run(t)
+  const stored = [...dst.normals.slice(0,3)], unit = normalize(t)
+  const expected = normalize(unit.map((x,i) => x - stored[i]*dot(stored,unit))).map(Math.fround)
+  assert.deepEqual([...dst.tangents.slice(0,3)], expected)
+  assert.throws(() => run(n), /tangent/)
+  for (const scale of [1e-200,1e200]) {
+    const v = run(t.map(x => x*scale)).tangents
+    assert(Math.abs(dot(stored,v)) < 1e-6 && v[3] === 1)
+  }
+}
 for (const sign of [-1,1]) {
   const mx = [2*sign,1,0,0, 0,1,-1,0, 1,.5,3,0]
   const dst = buffer(3)

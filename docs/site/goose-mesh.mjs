@@ -58,17 +58,41 @@ export function bakeMesh(source, m, destination, {
     if (t) {
       const src = j/3*4, out = k/3*4
       const tx = t[src], ty = t[src+1], tz = t[src+2]
-      const nx = u*factor, ny = v*factor, nz = w*factor
+      // Reproject against the Float32 normal that a separate consumer
+      // reads from this stream. Normalize the direction before projection
+      // so its units cannot affect the degeneracy check.
+      const nx = normals[k], ny = normals[k+1], nz = normals[k+2]
       let i = m[0]*tx + m[1]*ty + m[2]*tz
       let l = m[4]*tx + m[5]*ty + m[6]*tz
       let q = m[8]*tx + m[9]*ty + m[10]*tz
-      const before = Math.hypot(i,l,q)
+      const inv = 1/Math.sqrt(i*i + l*l + q*q)
+      if (inv && Number.isFinite(inv)) {
+        i *= inv
+        l *= inv
+        q *= inv
+      } else {
+        const length = Math.hypot(i,l,q)
+        i /= length
+        l /= length
+        q /= length
+      }
       const dot = nx*i + ny*l + nz*q
-      i -= dot*nx
-      l -= dot*ny
-      q -= dot*nz
+      // A direction closer to the normal than to its tangent plane can
+      // amplify a rounding residual. Use the unrounded axis to repair it
+      // and reject a parallel direction even on oblique surfaces.
+      if (Math.abs(dot) > Math.SQRT1_2) {
+        const x = u*factor, y = v*factor, z = w*factor
+        const a = y*q-z*l, b = z*i-x*q, c = x*l-y*i
+        i = b*z-c*y
+        l = c*x-a*z
+        q = a*y-b*x
+      } else {
+        i -= dot*nx
+        l -= dot*ny
+        q -= dot*nz
+      }
       const length = Math.hypot(i,l,q)
-      if (!Number.isFinite(length) || length <= 1e-12*before || Math.abs(t[src+3]) !== 1)
+      if (!Number.isFinite(length) || length <= 1e-12 || Math.abs(t[src+3]) !== 1)
         throw Error('Invalid transformed tangent')
       tangents[out] = i / length
       tangents[out+1] = l / length

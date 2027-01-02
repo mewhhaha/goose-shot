@@ -126,7 +126,10 @@ const positions = copy(dest.positions, 3)
   `origin` is subtracted from the translation before applying the
   positive `unit` factor. Bounds cover the stored positions.
 - Supply normals for inverse-transpose shading and optional four-lane
-  tangents to project onto the transformed surface. A reflection
+  tangents to project onto the transformed surface. The projection uses
+  the stored Float32 normal so separate downstream passes reproduce
+  the same frame. For directions closer to the normal than the tangent
+  plane it uses the unrounded normal to limit cancellation. A reflection
   reverses winding and tangent handedness. Set `back: true` to turn a
   back face into a front face. Singular transforms, invalid normals and
   collapsed tangent frames fail explicitly.
