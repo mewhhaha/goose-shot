@@ -5,6 +5,9 @@ import .textures;
 
 const MAX_VIEWS: i64 = 16;
 
+// Where the crop came from, so a second sheet can use the very same pixels.
+struct Crop { x: i64, y: i64, width: i64, height: i64, columns: i64, count: i64 }
+
 struct View {
     yaw: f32,              // degrees, 0 faces the camera and 90 shows its left side
     width: i64, height: i64,
@@ -14,12 +17,14 @@ struct View {
     // Map metres to pixels. The ground line is Y = 0.
     scale: f32 = 1, center: f32 = 0, ground: f32 = 0,
     turned: f32 = 0, // degrees the carver moved yaw from the angle asked for
+    crop: Crop = Crop { 0,0,0,0,0,0 },
 }
 
 root struct Drawings {
     views: View[>..] = [],
     cover: f32[>..] = [],   // subject coverage in [0,1]
     color: float3[>..] = [], // linear RGB, extended past the outline
+    normals: float3[>..] = [], // optional camera-space directions in the same crops
 }
 
 struct Key {
@@ -298,8 +303,9 @@ fn add(d: Drawings&, rgba: const u8[:], w: i64, h: i64, yaws: const f32[:],
         let y0 = box.y0-3;
         let vw = box.x1-box.x0+7;
         let vh = box.y1-box.y0+7;
-        let view = View { yaw,vw,vh,d.cover.len,
+        var view = View { yaw,vw,vh,d.cover.len,
                           float2 { 3,3 },float2 { vw-3,vh-3 },box.area };
+        view.crop = Crop { x0,y0,w,h,columns,yaws.len };
         staged.clear();
         stains.clear();
         for y in y0..y0+vh {
@@ -326,5 +332,6 @@ fn add(d: Drawings&, rgba: const u8[:], w: i64, h: i64, yaws: const f32[:],
         d.views.push(view);
         clean(d,view,staged[..],stains[..]);
     }
+    d.normals.clear();
     ""
 }

@@ -50,7 +50,7 @@ fn axes(yaw: f32) -> float3, float3 {
     return v(c,0,-s),v(s,0,c);
 }
 
-fn sample(a: const f32[:], w: i64, h: i64, x: f32, y: f32) -> f32 {
+fn sample<T>(a: const T[:], w: i64, h: i64, x: f32, y: f32) -> T {
     let u = clamp(x,0.0,(w-1) as f32);
     let t = clamp(y,0.0,(h-1) as f32);
     let i = min(floor(u) as i64,w-2);

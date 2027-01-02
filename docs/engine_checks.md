@@ -61,6 +61,7 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 tests/engine/suite.py --render
 
 | Checks for `--only` | What they exercise |
 | --- | --- |
+| `carve` | [Carved cat](carve.md#add-surface-detail) face error against the source mesh with and without relief, normal pixels and tangent orientation in Godot and Blender |
 | `check cascade downloads` | Transform and scale comparisons, [live dominoes](cascade.md), editor import and standalone projects |
 | `rig actions events viseme postmark` | Skinning, action selection, event loops, mouth shapes, [closed garments, bone and socket alignment and planted feet](postmark.md#measure-foot-slide) |
 | `trace` | [Side-view rig](trace.md), clay and projected colour exports, 23 joints, 36 keys and quarter steps in Blender and Godot. Requires FFmpeg and ffprobe. |

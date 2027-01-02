@@ -49,6 +49,27 @@ def refusals(tmp):
     for path in [ROOT / "docs/daylight.jpg", photo]:
         assert "flat backdrop" in run(path, "--out", out, expected=2)["message"]
     assert not out.exists() and not list(tmp.glob(".carve-*"))
+    assert "not allowed" in run(SHEET, "--out", out, "--normals", photo,
+                                "--depth", photo, expected=2)["message"]
+
+
+def fallback(tmp):
+    out, proof = tmp / "plain.glb", tmp / "plain.png"
+    args = (SHEET, "--out", out, "--proof", proof, "--triangles", "2000",
+            "--detail", "64", "--texture", "256", "--force")
+    assert "relief" not in run(*args)
+    original = out.read_bytes(), proof.read_bytes()
+    wrong = tmp / "wrong.png"
+    shutil.copyfile(proof, wrong)
+    assert "relief and output" in run(*args, "--normals", proof, expected=2)["message"]
+    broken = tmp / "truncated.png"
+    broken.write_bytes(proof.read_bytes()[:20])
+    # A previous proof is a valid PNG of the wrong dimensions.
+    for kind, file in (("--normals", tmp / "absent.png"), ("--normals", broken), ("--depth", wrong)):
+        info = run(*args, kind, file)["relief"]
+        assert info["status"] == "ignored" and info["message"]
+        assert info["mapped"] == info["moved"] == 0
+        assert (out.read_bytes(), proof.read_bytes()) == original
 
 
 def sample(tmp):
@@ -83,5 +104,6 @@ if __name__ == "__main__":
     (ROOT / "build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
         refusals(Path(folder))
+        fallback(Path(folder))
         sample(Path(folder))
     print("Carved the sample sheet, checked its size, colours and views, and refused bad input")

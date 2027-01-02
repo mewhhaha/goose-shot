@@ -120,6 +120,8 @@ def tools(allow_edits, searches):
         "image maker for them. Give either prompt, or drawings and output. Findings give status fail.",
         {"prompt": string("Subject to describe to an image maker"),
          "drawings": array(string("One sheet, or one PNG or JPEG per view"), 16),
+         "normals": string("Matching linear RGB PNG of camera-space normals. Omit when using depth"),
+         "depth": string("Matching greyscale depth PNG, lighter nearer. Omit when using normals"),
          "views": array(number(-360, 360), 16, 2), "columns": number(1, 16, True), "height": number(0.001, 1000),
          "roundness": unit, "triangles": number(200, 200000, True), "output": output, "proof": output})
     add("bind", "Find a skeleton inside a standing GLB of a person or four-legged animal, skin the model to it and export "

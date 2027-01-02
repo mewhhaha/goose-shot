@@ -178,7 +178,11 @@ def workflow(tmp):
         asked = c.call("carve", prompt="a red fox")
         assert "a red fox" in asked["prompt"] and "8. turned" in asked["prompt"]
         shutil.copyfile(ROOT / "docs/gallery/carve-sheet.jpg", tmp / "cat.png")
-        carved = c.call("carve", drawings=["cat.png"], output="out/cat.glb", height=0.38, triangles=4000)
+        c.call("carve", drawings=["cat.png"], normals="map.png", depth="map.png", output="out/cat.glb", error=True)
+        c.call("carve", drawings=["cat.png"], normals="../map.png", output="out/cat.glb", error=True)
+        carved = c.call("carve", drawings=["cat.png"], output="out/cat.glb", height=0.38, triangles=4000,
+                        normals="missing.png")
+        assert carved["relief"]["status"] == "ignored"
         assert carved["status"] == "pass" and len(carved["views"]) == 8
         assert (tmp / "out/cat.glb").read_bytes().startswith(b"glTF")
         c.call("carve", drawings=["cat.png"], output="out/cat.glb", error=True)

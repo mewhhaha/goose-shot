@@ -1,7 +1,8 @@
 // Paint a carved solid from its drawings. Each patch of the surface is
 // laid out as the drawing that faces it sees it, so texels follow pixels.
 namespace carve;
-import .carve;
+import .carve_relief;
+import .asset_tangents;
 import .lod;
 import .textures;
 import .bake_texture;
@@ -17,6 +18,7 @@ struct Report {
     vertices: i64 = 0, triangles: i64 = 0,
     patches: i64 = 0, dropped: i64 = 0,
     density: f32 = 0,          // texels per metre
+    mapped: i64 = 0, moved: i64 = 0, // normal texels and displaced welded vertices
     unseen: f32 = 0,           // share of painted texels no view can see
     disagreement: f32[16] = [0.0;16], // per view: outline mismatch / outline area
 }
@@ -136,12 +138,14 @@ fn grid(s: const Sight&, right: float3, p: float3) -> double2 {
     double2 { (dot(p,right)-s.lo.x)/s.step,(p.y-s.lo.y)/s.step }
 }
 
-struct Tint { color: float3, weight: f32 }
+struct Tint { color: float3, weight: f32, pair: Pair = Pair {}, normal: float3 = float3_0 }
 
 fn tint(s: const Sight&, d: const Drawings&, f: const Form&, p: float3, n: float3) -> Tint {
     var sum = float3_0;
     var total: f32 = 0;
     var best: f32 = 0;
+    var pair = Pair {};
+    var normal = float3_0;
     for &view,k in d.views {
         let right,toward = axes(view.yaw);
         let facing = dot(n,toward);
@@ -168,22 +172,21 @@ fn tint(s: const Sight&, d: const Drawings&, f: const Form&, p: float3, n: float
         let weight = q4*q4*(if rim { 0.0001 } else { 1.0 });
         let at = pixel(d,f,k,p);
         sum += weight*paint_at(d,view,at);
+        if d.normals.len > 0 && !rim {
+            let sample = read_direction(d,k,at,n,right,toward);
+            observe(pair,sample);
+            // Keep painted features and their shading in the same camera.
+            normal += weight*sample.n;
+        }
         total += weight;
         best = max(best,facing);
     }
-    if total > 0 { Tint { sum/total,best } } else { Tint { float3_0,0 } }
+    if length_sq(normal) > 0 { normal = unit(normal); }
+    if total > 0 { Tint { sum/total,best,pair,normal } } else { Tint { float3_0,0 } }
 }
 
 fn paint_at(d: const Drawings&, view: const View&, p: float2) -> float3 {
-    let x = clamp(p.x,0.0,(view.width-1) as f32);
-    let y = clamp(p.y,0.0,(view.height-1) as f32);
-    let i = min(floor(x) as i64,view.width-2);
-    let j = min(floor(y) as i64,view.height-2);
-    let fx = x-i;
-    let fy = y-j;
-    let at = view.first+j*view.width+i;
-    let c .= d.color;
-    (c[at]*(1-fx)+c[at+1]*fx)*(1-fy)+(c[at+view.width]*(1-fx)+c[at+view.width+1]*fx)*fy
+    sample3(d.color,view,p)
 }
 
 // Continue the closest painted spot over the places no drawing shows.
@@ -410,6 +413,51 @@ fn covered_at(d: const Drawings&, view: const View&, p: float2) -> f32 {
     if sample(d.cover[view.first..view.first+view.width*view.height],view.width,view.height,p.x,p.y) >= 0.5 { 1 } else { 0 }
 }
 
+// The map was painted in world coordinates before the solid moved.
+// Express those directions in the final glTF tangent frames. A missed
+// texel keeps the smooth surface normal, including in the gutters.
+fn tangent_map(directions: float3[:], mask: u8[:], m: const Mesh&, size: i64,
+               tangents: float4[>..]&, up: bool) -> i64 {
+    var sums: asset::TangentSum[>..] = [];
+    asset::tangent_sums(m,asset::whole_mesh(m),sums,false);
+    var uv: double2[>..] = [];
+    for sum,i in sums {
+        var t = asset::tangent_frame(m.normals[i],sum);
+        // All patches face their camera and none are mirrored. Author
+        // the up-facing sign used by Blender after it flips V. Keep it
+        // constant even on slivers with nearly tangent vertex normals.
+        if up { t.w = 1; }
+        tangents.push(t);
+        uv.push(double2 { m.uvs[i].x,m.uvs[i].y }*size);
+    }
+    var mapped: i64 = 0;
+    for &c in mask { c = 0; }
+    for f in m.faces {
+        let a = tangents[f.x];
+        let b = tangents[f.y];
+        let c = tangents[f.z];
+        fill(uv[f.x],uv[f.y],uv[f.z],size,size) { x,y,u,w =>
+            let i = y*size+x;
+            let q = directions[i];
+            let n = unit(m.normals[f.x]*(1-u-w)+m.normals[f.y]*u+m.normals[f.z]*w);
+            var local = v(0,0,1);
+            let facing = dot(q,n);
+            if facing > 0.32 {
+                let mapped_normal = unit(lerp(n,q,clamp((facing-0.32)/0.48,0.0,1.0)));
+                let raw = xyz(a)*(1-u-w)+xyz(b)*u+xyz(c)*w;
+                let t = unit(raw-dot(raw,n)*n);
+                local = v(dot(mapped_normal,t),dot(mapped_normal,cross(n,t))*a.w,dot(mapped_normal,n));
+                mapped++;
+            }
+            directions[i] = (local+float3_1)*0.5;
+            mask[i] = 1;
+        }
+    }
+    for c,i in mask { if c == 0 { directions[i] = v(0.5,0.5,1); } }
+    atlas::dilate(directions,mask,size,GUTTER/2+1);
+    mapped
+}
+
 // Pack the surface into patches and return their shared texel density.
 fn lay_patches(a: Atlas&, m: const Mesh&, size: i64) -> f64 {
     assign(a,m);
@@ -467,7 +515,29 @@ fn paint_patches<PaintPoint>(out: Mesh&, source: i32[>..]&, m: const Mesh&, a: c
 }
 
 // Add a textured mesh to the scene. Return its mesh index and material.
+// A loose mesh uses the renderer's default UV frame. Placing it here
+// also installs the matching tangent stream for portable normal maps.
 fn build(s: Scene&, d: Drawings&, r: Report&, cfg: Settings = Settings {}, paint: Paint = Paint {}) -> i32, Material, const u8[:] {
+    var tangents: float4[>..] = [];
+    finish_model(s,d,r,cfg,paint,tangents,false)
+}
+
+fn place(s: Scene&, d: Drawings&, r: Report&, cfg: Settings = Settings {}, paint: Paint = Paint {},
+         transform: Transform = Transform {}) -> const u8[:] {
+    var tangents: float4[>..] = [];
+    let mesh,material,error = finish_model(s,d,r,cfg,paint,tangents,true);
+    if error != "" { return error; }
+    instance(s,mesh,transform,material);
+    if material.normal_texture >= 0 {
+        s.instances[s.instances.len-1].tangent = s.tangent_streams.len as i32;
+        s.tangent_streams.push(TangentStream { mesh,s.tangents.len });
+        s.tangents.append(tangents);
+    }
+    ""
+}
+
+fn finish_model(s: Scene&, d: Drawings&, r: Report&, cfg: Settings, paint: Paint,
+                tangents: float4[>..]&, up: bool) -> i32, Material, const u8[:] {
     if paint.triangles < 200 || paint.triangles > 500000 { return -1,Material {},"choose 200 to 500,000 triangles"; }
     if paint.texture < 128 || paint.texture > 4096 { return -1,Material {},"texture must be between 128 and 4096"; }
     var f = Form {};
@@ -504,12 +574,17 @@ fn build(s: Scene&, d: Drawings&, r: Report&, cfg: Settings = Settings {}, paint
     var sight = Sight {};
     look(sight,d,m,cfg.height);
     widen(sight);
-    compare(r,sight,d,f);
+    let detail = d.normals.len > 0;
+    var targets: Target[>..] = [];
+    var source: i32[>..] = [];
+    var directions: float3[>..] = [];
+    if detail { directions.resize(size*size,float3_0); }
     var colors: float3[>..] = [];
     var known: u8[>..] = [];
     for p,i in m.positions {
         let q = tint(sight,d,f,p,m.normals[i]);
         colors.push(q.color);
+        if detail { targets.push(match_surface(d,f,p,m.normals[i],q.pair,cfg.height)); }
         known.push(if q.weight > 0.35 { 1 } else { 0 });
     }
     spread(colors[..],known[..],m);
@@ -519,7 +594,6 @@ fn build(s: Scene&, d: Drawings&, r: Report&, cfg: Settings = Settings {}, paint
     pixels.resize(size*size,float3_0);
     mask.resize(size*size,0);
     var out = Mesh {};
-    var source: i32[>..] = [];
     var hidden: i64 = 0;
     var total: i64 = 0;
     paint_patches(out,source,m,a,size,density) { at,t,p,n,o,u,w =>
@@ -527,6 +601,7 @@ fn build(s: Scene&, d: Drawings&, r: Report&, cfg: Settings = Settings {}, paint
         let base = colors[t.x]*o+colors[t.y]*u+colors[t.z]*w;
         let trust = clamp((q.weight-0.15)/0.2,0.0,1.0);
         pixels[at] = base*(1-trust)+q.color*trust;
+        if detail { directions[at] = q.normal; }
         mask[at] = 1;
         total++;
         if q.weight == 0 { hidden++; }
@@ -536,10 +611,30 @@ fn build(s: Scene&, d: Drawings&, r: Report&, cfg: Settings = Settings {}, paint
     for q in pixels { bytes.append([byte(q.x),byte(q.y),byte(q.z)]); }
     let texture,issue = texture_rgb(s,size,size,bytes);
     if issue != "" { return -1,Material {},issue; }
+    var material = Material { albedo: float3_1,roughness: 0.8,texture: texture };
+    r.mapped = 0;
+    r.moved = 0;
+    if detail {
+        r.moved = displace(m,targets,cfg.height);
+        if r.moved > 0 {
+            for id,i in source {
+                out.positions[i] = m.positions[id];
+                out.normals[i] = m.normals[id];
+            }
+            look(sight,d,m,cfg.height);
+        }
+        r.mapped = tangent_map(directions[..],mask[..],out,size,tangents,up);
+        if r.mapped > 0 {
+            let id,err = texture_linear(s,size,size,directions);
+            if err != "" { return -1,Material {},err; }
+            material.normal_texture = id;
+        }
+    }
+    compare(r,sight,d,f);
     r.vertices = out.positions.len;
     r.triangles = out.faces.len;
     r.patches = a.patches.len;
     r.density = density as f32;
     r.unseen = (hidden as f32)/max(1,total);
-    return add_mesh(s,out),Material { albedo: float3_1,roughness: 0.8,texture: texture },"";
+    return add_mesh(s,out),material,"";
 }

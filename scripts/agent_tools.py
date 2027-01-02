@@ -28,7 +28,7 @@ class ToolError(Exception):
         self.details = details
 
 
-def path_for(name, suffix=None, *, new=False, directory=False):
+def path_for(name, suffix=None, *, new=False, directory=False, optional=False):
     """Use only project-relative file arguments. Reject symbolic links even inside the root."""
     path = Path(name)
     if (path.is_absolute() or not path.parts or path.parts[0].startswith("-") or
@@ -44,7 +44,7 @@ def path_for(name, suffix=None, *, new=False, directory=False):
     elif directory:
         if not path.is_dir():
             raise ValueError(f"No directory at {name}")
-    elif not path.is_file():
+    elif not path.is_file() and (not optional or path.exists()):
         raise ValueError(f"No regular file at {name}")
     return path
 
@@ -339,6 +339,11 @@ class Project:
             if "output" not in args:
                 raise ValueError("Choose a new .glb output")
             cmd.extend(options(args, "height", "roundness", "triangles"))
+            if "normals" in args and "depth" in args:
+                raise ValueError("Choose either normals or depth")
+            for kind in ("normals", "depth"):
+                if kind in args:
+                    cmd.extend(["--" + kind, path_for(args[kind], [".png"], optional=True)])
             cmd.extend(["--out", path_for(args["output"], [".glb"], new=True)])
             if "proof" in args:
                 cmd.extend(["--proof", path_for(args["proof"], [".png"], new=True)])

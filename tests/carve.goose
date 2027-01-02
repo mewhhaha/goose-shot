@@ -199,9 +199,62 @@ fn cutout() {
     for c in keyed.color { assert(c.y < 0.2); }
 }
 
+// A sheet of flat, camera-facing normals can shade the model, but
+// neighbouring cameras disagree on every world direction. The surface
+// must stay put. Reject mismatched masks even if the image size is right.
+fn flat_relief() {
+    let angles = turns();
+    var pixels: u8[>..] = [];
+    var plain: Slip[8] = [Slip {};8];
+    sheet(pixels,plain[..],4);
+    var d = carve::Drawings {};
+    assert(carve::add(d,pixels[..],4*N,2*N,angles[..],4) == "");
+    for i in 8*N*N {
+        let visible = pixels[4*i+1] < 145;
+        pixels[4*i] = 128;
+        pixels[4*i+1] = 128;
+        pixels[4*i+2] = 255;
+        if !visible { pixels[4*i+3] = 0; }
+    }
+    expect(carve::relief(d,pixels[..],4*N,2*N),"");
+    var s = Scene {};
+    var report = carve::Report {};
+    let id,material,error = carve::build(s,d,report,carve::Settings { detail: 64 },
+                                         carve::Paint { triangles: 2000,texture: 256 });
+    expect(error,"");
+    assert(id == 0 && report.moved == 0 && report.mapped > 0 && material.normal_texture >= 0);
+    for y in N {
+        for x in N { pixels[4*(y*4*N+x)+3] = 0; }
+    }
+    expect(carve::relief(d,pixels[..],4*N,2*N),"relief outline differs from a drawing");
+    assert(d.normals.len == 0);
+}
+
+// A raised detail faces up in the world. The portable map and the
+// renderer's UV frame use opposite green directions for that same slope.
+fn raised_detail() {
+    var m = Mesh {};
+    for p in [v(0,0,0),v(1,0,0),v(0,1,0)] {
+        mesh_vertex(m,p,v(0,0,1),float2 { p.x,p.y });
+    }
+    mesh_face(m,0,1,2);
+    for up in [false,true] {
+        var directions: float3[64] = [v(0,0.6,0.8);64];
+        var mask: u8[64] = [0;64];
+        var tangents: float4[>..] = [];
+        assert(carve::tangent_map(directions[..],mask[..],m,8,tangents,up) > 0);
+        let q = directions[6*8+1]*2-float3_1;
+        let t = tangents[0];
+        assert(t.w == (if up { 1 } else { -1 }));
+        assert(length(v(q.x,q.y*t.w,q.z)-v(0,0.6,0.8)) < 0.0001);
+    }
+}
+
 fn main() {
     reject();
     cutout();
+    raised_detail();
+    flat_relief();
     var plain: Slip[8] = [Slip {};8];
     let a = judge(plain[..],true,turns()[..]);
     print("exact drawings: ",a.mean," m mean, ",a.p95," m p95, ",a.colors," colours, ",a.worst_view," mismatch");

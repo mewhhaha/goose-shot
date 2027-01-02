@@ -22,6 +22,9 @@ and keep the same vertex map for skin weights and shape deltas.
 For a model from a concept picture, run `./goose-shot carve --prompt "SUBJECT"`
 and give the text with the picture to an image maker. Carve its eight-view
 sheet with [`carve`](../../docs/carve.md) and compare both rows of the proof.
+For shallow features, use a matching `--normals` or `--depth` PNG when
+available. Check `relief.status` in the report. An ignored sheet leaves
+the outline model unchanged. Turn a light across the GLB to see relief.
 Redraw any view with a mismatch above 0.2 instead of raising the limit.
 
 To make a model without a skeleton move, run

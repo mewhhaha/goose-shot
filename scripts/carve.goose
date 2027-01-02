@@ -37,6 +37,16 @@ fn read(path: const u8[:], pixels: u8[>..]&) -> i64, i64 {
     return w,h;
 }
 
+fn attach(d: carve::Drawings&, columns: i64) -> const u8[:] {
+    var data: u8[>..] = [];
+    if !read_file("relief.png",data) { return "missing, unreadable or oversized relief sheet"; }
+    var pixels: u8[>..] = [];
+    let w,h,error = png::decode(data,pixels,true);
+    if error != "" { return "expected a PNG relief sheet"; }
+    let kind = if option("relief") == "depth" { carve::Relief.Depth } else { carve::Relief.Normals };
+    carve::relief(d,pixels,w,h,kind,columns)
+}
+
 // The drawings above, the carved model below, in the same poses.
 fn proof(path: const u8[:], s: const Scene&, d: const carve::Drawings&, height: f32) -> const u8[:] {
     var w = World {};
@@ -106,14 +116,15 @@ fn main() {
         if error != "" { fail(error); }
         slot++;
     }
+    let relief = option("relief");
+    let ignored = if relief != "" { attach(d,columns) } else { "" };
     var s = Scene {};
     var r = carve::Report {};
     let height = number("height");
-    let mesh,material,error = carve::build(s,d,r,
+    let error = carve::place(s,d,r,
         carve::Settings { height: height,detail: count("detail"),roundness: number("roundness"),align: count("align") == 1 },
         carve::Paint { triangles: count("triangles"),texture: count("texture") });
     if error != "" { fail(error); }
-    instance(s,mesh,Transform {},material);
     let saved = save_scene(s,option("out"));
     if saved != "" { fail(saved); }
     if option("proof") != "" {
@@ -126,5 +137,12 @@ fn main() {
         if k > 0 { print(","); }
         print("{\"yaw\":",view.yaw-view.turned,",\"drawn\":",view.yaw,",\"mismatch\":",r.disagreement[k],"}");
     }
-    print("]}");
+    print("]");
+    if relief != "" {
+        let status = if ignored == "" { "applied" } else { "ignored" };
+        print(",\"relief\":{\"status\":\"",status,"\",\"mapped\":",r.mapped,",\"moved\":",r.moved);
+        if ignored != "" { print(",\"message\":\"",ignored,"\""); }
+        print("}");
+    }
+    print("}");
 }

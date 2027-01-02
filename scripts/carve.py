@@ -62,6 +62,9 @@ def carve():
     p.add_argument("drawings", nargs="*", type=Path, help="one sheet, or one PNG or JPEG per view")
     p.add_argument("--out", type=Path, help="new .glb file")
     p.add_argument("--proof", type=Path, help="new PNG with the drawings above the model")
+    maps = p.add_mutually_exclusive_group()
+    maps.add_argument("--normals", type=Path, help="matching camera-space normal sheet (linear RGB PNG)")
+    maps.add_argument("--depth", type=Path, help="matching depth sheet (greyscale PNG, lighter is nearer)")
     p.add_argument("--views", default=VIEWS, help=f"camera angles in reading order (default {VIEWS})")
     p.add_argument("--columns", type=int, help="drawings per row of a sheet (default: half of them)")
     p.add_argument("--height", type=float, default=1, help="metres from the ground to the highest point (default 1)")
@@ -92,8 +95,10 @@ def carve():
     require(1 <= args.tolerance <= 200, "tolerance must be between 1 and 200")
     require(0 < args.max_mismatch <= 1, "max-mismatch must be above 0 and at most 1")
     outputs = [args.out] + ([args.proof] if args.proof else [])
+    sheet = args.normals or args.depth
     require(not args.proof or args.proof.suffix == ".png", "the proof is a .png file")
     for path in outputs:
+        require(not sheet or path.resolve() != sheet.resolve(), "use different files for relief and output")
         require(args.force or not path.exists(), f"output already exists: {path}. Add --force to replace it")
     require(not args.proof or args.proof != args.out, "choose two different outputs")
     exe = tool()
@@ -111,6 +116,14 @@ def carve():
             require(head == PNG or head[:3] == b"\xff\xd8\xff", f"expected a PNG or JPEG drawing: {path}")
             shutil.copyfile(path, folder / f"in{i}")
             options.append(f"image=in{i}")
+        if sheet:
+            options.append("relief=normals" if args.normals else "relief=depth")
+            # The colour model remains usable without the companion sheet.
+            try:
+                if sheet.is_file() and sheet.stat().st_size <= 256 << 20:
+                    shutil.copyfile(sheet, folder / "relief.png")
+            except (FileNotFoundError, PermissionError):
+                pass
         options += [f"files={len(args.drawings)}", "views=" + ",".join(f"{y:.6f}" for y in yaws),
                     f"columns={columns}", f"height={args.height:.9f}", f"triangles={args.triangles}",
                     f"texture={args.texture}", f"detail={args.detail}", f"roundness={args.roundness:.6f}",

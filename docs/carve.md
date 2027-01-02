@@ -2,7 +2,8 @@
 
 `carve` turns pictures of one subject, seen from several sides, into a
 closed, textured GLB. The outlines cut the shape. The pictures supply
-the colours.
+the colours. A matching [normal or depth sheet](#add-surface-detail)
+can add eye sockets, the curve of a muzzle and other shallow features.
 
 ![A sheet with eight views of a tabby cat, the carved model from above and the same model in clay](gallery/carve-cat.png)
 
@@ -111,10 +112,73 @@ build/carve_truth --allow-files . -- draw build/model.glb build/sheet.png 0.03 0
 build/carve_truth --allow-files . -- score build/model.glb build/copy.glb
 ```
 
+## Add surface detail
+
+![Unpainted cat faces in Blender from outlines, from outlines plus normals and from the original mesh](gallery/carve-relief.png)
+
+The cat's eye sockets barely affect its outline. A normal sheet records
+which way each part of the face points. With the same eight views, adding
+the sheet reduced the mean distance to the original face from 4.34 mm to
+2.81 mm on a 489 mm tall model. The distance measures the mesh alone.
+Blender also shows the finer shading from the normal map. Thin whiskers
+still need separate geometry.
+
+Put a second PNG next to the colour drawings. Use the same dimensions,
+view order, poses and framing. For individual colour files, tile the
+matching views into one sheet using the same `--columns`. Leave empty
+pixels black or transparent. Choose one of these two encodings.
+
+- `--normals` reads a direction at each pixel. Red points right, green
+  points up and blue points towards the camera. Encode each component
+  from −1 to +1 as a linear byte from 0 to 255. A patch facing the
+  camera is (128, 128, 255). Each camera has its own axes.
+- `--depth` reads greyscale. Values 1 to 255 run from far to near over
+  the width of one view. Zero is background. The slope between nearby
+  pixels gives the surface direction.
+
+The [carver](../src/carve_relief.goose) first records the directions
+in the texture atlas. It moves the underlying surface inward only
+where neighbouring views agree, by at most 3% of the model height.
+The exported normal map describes the remaining detail relative
+to that surface. Rotate a light over the GLB to see it. The proof
+compares outlines and colour in flat light.
+
+Check `relief.status` in the JSON report. When it is `applied`,
+`mapped` counts shaded texels and `moved` counts vertices before UV
+seams are split. Either count may be zero. When it is `ignored`,
+`message` explains why the carver kept the original model and proof.
+Missing or unreadable files, incompatible layouts, incorrect encodings
+and poorly matched outlines cause this fallback. At least 94% of
+each drawing must have data and 94% of the sheet's marked pixels must
+overlap the drawings. Small differences inside those limits can still
+misplace a feature. Omit both flags to skip this step entirely.
+
+Try a cat with a known surface. This renders eight views of the standing
+Footfall cat, then measures each reconstruction against the original.
+
+```sh
+./goose-shot rig/footfall --set animal=1 --set gait=-1 --set stage=0 --at f0 --export build/source-cat.glb
+scripts/build bench/carve.goose build/carve_truth
+build/carve_truth --allow-files . -- draw build/source-cat.glb build/views.png 0 0 build/normals.png build/depth.png
+./goose-shot carve build/views.png --out build/plain.glb
+./goose-shot carve build/views.png --normals build/normals.png --out build/relief.glb
+./goose-shot carve build/views.png --depth build/depth.png --out build/depth.glb
+build/carve_truth --allow-files . -- score build/source-cat.glb build/relief.glb cat-face
+python3 tests/engine/suite.py --only carve
+```
+
+The [measurement](../bench/carve.goose) aligns the models horizontally,
+then samples each surface in proportion to triangle area. For points
+on the face it measures the nearest distance to the other mesh.
+Average the two means and multiply by the original height to get a
+distance. The [engine check](../tests/engine/carve.py) compares both
+methods to the outline model. It also checks the normal map and its
+orientation in Godot and Blender.
+
 ## What outlines can't show
 
-- Hollows are filled in. Eye sockets, a cupped hand or the inside of an
-  ear are only painted on.
+- Outlines alone fill in hollows. A detail sheet can recover shallow
+  curves. Deep cavities still need modelling.
 - Lighting in the drawings stays in the texture. Ask for flat, soft light.
 - Whiskers and loose hair disappear. A stroke thinner than 1.4% of the
   height is dropped.
@@ -148,6 +212,15 @@ fn main() {
     assert(report.disagreement[0] < 0.1);
 }
 ```
+
+For a relief sheet, call `carve::relief` after the last `carve::add`
+with the drawing set, raw RGBA bytes, width, height and either
+`carve::Relief.Normals` or `carve::Relief.Depth`. A nonempty return
+string gives the reason the sheet was ignored. Use `carve::place` in
+place of the `carve::build` and `instance` calls to install matching
+glTF tangents on the instance. It takes the same arguments as
+`carve::build`, optionally followed by a transform, and returns an
+error string.
 
 The [solver](../src/carve.goose) merges opposite views, lines the
 directions up with each other and intersects them with rounded corners.
