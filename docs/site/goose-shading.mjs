@@ -70,6 +70,36 @@ function corner(p,a,b,c,area) {
   return edgeAngle(size,dot,x,y,z,u,v,w)
 }
 
+// Close to the smallest double, even the products in a cross or dot
+// can lose most of their significant bits. Lift this triangle before
+// forming them. Leave ordinary faces and the caller's positions alone.
+const lift=2**128
+function tinyFace(p,i,j,k,angles) {
+  const q=new Float64Array(9)
+  for (let h=0;h<3;h++) {
+    // Drop a constant component before lifting. A large translation
+    // normal to a very small planar face need not fit after scaling.
+    if (p[i+h]===p[j+h] && p[i+h]===p[k+h]) continue
+    q[h]=p[i+h]*lift
+    q[h+3]=p[j+h]*lift
+    q[h+6]=p[k+h]*lift
+  }
+  function minor(a,b) {
+    return signedArea2(q[a],q[b],q[a+3],q[b+3],q[a+6],q[b+6])
+  }
+  const x=minor(1,2), y=minor(2,0), z=minor(0,1)
+  const size=Math.hypot(x,y,z), area=size/(lift*lift)
+  if (area===0) return {x:0,y:0,z:0,size:0,area}
+  if (!Number.isFinite(size)) throw Error('Normal face outside numeric range')
+  if (!angles) return {x,y,z,size,area}
+  return {x,y,z,size,area,a:corner(q,0,3,6,size),b:corner(q,3,6,0,size),c:corner(q,6,0,3,size)}
+}
+
+function uvMinor(p,i,j,k,a,b,c,m) {
+  if (p[i]===p[j] && p[i]===p[k]) return 0
+  return signedArea2(p[i]*m,a,p[j]*m,b,p[k]*m,c)
+}
+
 export function prepareSurface({indices, weld, uv}, {
   positions='vertices', fast=false, minDoubleArea=0, minUVDet=0, invertV=false
 }={}) {
@@ -152,19 +182,26 @@ export function prepareSurface({indices, weld, uv}, {
         nz=signedArea2(p[i],p[i+1],p[j],p[j+1],p[k],p[k+1])
         area=length(nx,ny,nz,fast)
       }
-      if (!(area>minDoubleArea) || !Number.isFinite(area)) throw Error('Collapsed or invalid surface face')
-      const A=Number.isFinite(dot) ? Math.atan2(area,dot) : edgeAngle(area,dot,x,y,z,u,v,w)
-      if (!(A>0)) throw Error('Angle outside numeric range')
-      // Moving surfaces can save one atan2 per triangle. At a small
-      // angle the subtraction loses precision, so use local edges again.
-      let B=0, C=0
-      if (fast) {
-        B=Math.atan2(area,x*x+y*y+z*z-dot)
-        C=Math.PI-A-B
-      }
-      if (!fast || !(A>1e-6 && B>1e-6 && C>1e-6)) {
-        B=corner(p,j,k,i,area)
-        C=corner(p,k,i,j,area)
+      let A, B=0, C=0
+      if (area<2**-1022) {
+        const tiny=tinyFace(p,i,j,k,true)
+        if (!(tiny.area>minDoubleArea)) throw Error('Collapsed or invalid surface face')
+        nx=tiny.x; ny=tiny.y; nz=tiny.z; area=tiny.size
+        A=tiny.a; B=tiny.b; C=tiny.c
+      } else {
+        if (!(area>minDoubleArea) || !Number.isFinite(area)) throw Error('Collapsed or invalid surface face')
+        A=Number.isFinite(dot) ? Math.atan2(area,dot) : edgeAngle(area,dot,x,y,z,u,v,w)
+        if (!(A>0)) throw Error('Angle outside numeric range')
+        // Moving surfaces can save one atan2 per triangle. At a small
+        // angle the subtraction loses precision, so use local edges again.
+        if (fast) {
+          B=Math.atan2(area,x*x+y*y+z*z-dot)
+          C=Math.PI-A-B
+        }
+        if (!fast || !(A>1e-6 && B>1e-6 && C>1e-6)) {
+          B=corner(p,j,k,i,area)
+          C=corner(p,k,i,j,area)
+        }
       }
       normalWeight[ga]+=A
       normalWeight[gb]+=B
@@ -189,13 +226,13 @@ export function prepareSurface({indices, weld, uv}, {
         const l=coeff[h], r=coeff[h+1]
         let tx=l*x+r*u, ty=l*y+r*v, tz=l*z+r*w
         let size=length(tx,ty,tz,fast)
-        if (size<1e-8*(Math.abs(l*x)+Math.abs(l*y)+Math.abs(l*z)) || !Number.isFinite(size)) {
+        if (size<2**-1022 || size<1e-8*(Math.abs(l*x)+Math.abs(l*y)+Math.abs(l*z)) || !Number.isFinite(size)) {
           // Use signed UV minors when the two scaled edges cancel.
           // Normalization removes the common absolute determinant.
-          const sign=invertV ? -signs[a] : signs[a]
-          tx=sign*signedArea2(p[i],vCoord[a],p[j],vCoord[b],p[k],vCoord[c])
-          ty=sign*signedArea2(p[i+1],vCoord[a],p[j+1],vCoord[b],p[k+1],vCoord[c])
-          tz=sign*signedArea2(p[i+2],vCoord[a],p[j+2],vCoord[b],p[k+2],vCoord[c])
+          const sign=invertV ? -signs[a] : signs[a], m=size<2**-1022 ? lift : 1
+          tx=sign*uvMinor(p,i,j,k,vCoord[a],vCoord[b],vCoord[c],m)
+          ty=sign*uvMinor(p,i+1,j+1,k+1,vCoord[a],vCoord[b],vCoord[c],m)
+          tz=sign*uvMinor(p,i+2,j+2,k+2,vCoord[a],vCoord[b],vCoord[c],m)
           size=length(tx,ty,tz,fast)
         }
         if (!(size>0 && size<Infinity)) throw Error('Undefined surface derivative')
@@ -272,7 +309,6 @@ export function updateNormals({positions:p, indices:f, weld}, out, {
 
   const sums=weld ? new out.constructor(out.length) : out
   const mass=scratch ?? new Float64Array(count)
-  const unit=areaWeight && !faces ? null : new Float64Array(3)
   sums.fill(0)
   mass.fill(0,0,count)
   let skipped=0, zero=0
@@ -294,6 +330,11 @@ export function updateNormals({positions:p, indices:f, weld}, out, {
         nz=signedArea2(p[i],p[i+1],p[j],p[j+1],p[k],p[k+1])
         area=length(nx,ny,nz,true)
       }
+      const tiny=area<2**-1022 ? tinyFace(p,i,j,k,angles) : null
+      if (tiny) {
+        area=tiny.size
+        nx=tiny.x; ny=tiny.y; nz=tiny.z
+      }
       if (area===0) {
         if (faces) faces.fill(0,h,h+3)
         skipped++
@@ -301,8 +342,8 @@ export function updateNormals({positions:p, indices:f, weld}, out, {
       }
       if (!Number.isFinite(area)) throw Error('Normal face outside numeric range')
       if (!areaWeight || faces && side===0) {
-        writeUnit(unit,0,nx,ny,nz,area)
-        const dx=unit[0], dy=unit[1], dz=unit[2]
+        const d=1/area
+        const dx=nx*d, dy=ny*d, dz=nz*d
         if (faces && side===0) {
           faces[h]=dx
           faces[h+1]=dy
@@ -318,9 +359,9 @@ export function updateNormals({positions:p, indices:f, weld}, out, {
         // The same face area gives all three sines. Form the third
         // edge from the original points to keep a short side intact.
         const r=p[k]-p[j], s=p[k+1]-p[j+1], t=p[k+2]-p[j+2]
-        const wa=edgeAngle(area,r*u+s*v+t*w,r,s,t,u,v,w)
-        const wb=edgeAngle(area,dot,x,y,z,u,v,w)
-        const wc=edgeAngle(area,-(x*r+y*s+z*t),-x,-y,-z,r,s,t)
+        const wa=tiny ? tiny.c : edgeAngle(area,r*u+s*v+t*w,r,s,t,u,v,w)
+        const wb=tiny ? tiny.a : edgeAngle(area,dot,x,y,z,u,v,w)
+        const wc=tiny ? tiny.b : edgeAngle(area,-(x*r+y*s+z*t),-x,-y,-z,r,s,t)
         add(sums,3*a,nx,ny,nz,wa)
         add(sums,3*b,nx,ny,nz,wb)
         add(sums,3*c,nx,ny,nz,wc)
@@ -332,13 +373,20 @@ export function updateNormals({positions:p, indices:f, weld}, out, {
         // either endpoint can erase a small angle. Keep the sine too.
         const product=(x*x+y*y+z*z)*(u*u+v*v+w*w)
         const cosine=product>=1e-280 && product<Infinity ? dot/Math.sqrt(product) : NaN
-        const scale=Math.abs(cosine)<1-1e-8 ? Math.acos(cosine) : edgeAngle(area,dot,x,y,z,u,v,w)
+        const scale=tiny ? tiny.a : Math.abs(cosine)<1-1e-8
+          ? Math.acos(cosine) : edgeAngle(area,dot,x,y,z,u,v,w)
         const id=side===0 ? b : side===1 ? c : a
         add(sums,3*id,nx,ny,nz,scale)
         mass[id]+=scale
         const first=i
         i=j; j=k; k=first
       } else {
+        if (tiny && areaWeight) {
+          area=tiny.area
+          nx=tiny.x/(lift*lift)
+          ny=tiny.y/(lift*lift)
+          nz=tiny.z/(lift*lift)
+        }
         const scale=areaWeight ? area : 1
         mass[a]+=scale
         mass[b]+=scale

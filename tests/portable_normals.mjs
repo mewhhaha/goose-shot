@@ -111,6 +111,60 @@ for (const options of modes) for (const s of [1e-155,1e-161]) {
     xyz(tangents,i,1,0,0)
   }
 }
+// The exact components are [1,-1,1] times the smallest double.
+// Rounding both partial products first makes the winding order matter.
+const cyclic=[[0,1,2],[1,2,0],[2,0,1]]
+for (const options of modes) for (const indices of cyclic) {
+  const positions=D.of(0,0,0, 2,2,0, 1,3,2).map(x=>x*2**-538)
+  const out=new D(9), faces=new D(3), u=1/Math.sqrt(3)
+  const stats=updateNormals({positions,indices},out,{...options,faces})
+  assert.deepEqual(stats,{skipped:0,zero:0})
+  xyz(faces,0,u,-u,u)
+  for (const i of indices) xyz(out,i,u,-u,u)
+  prepareSurface({indices,weld:[0,1,2]},{fast:options.fast})(positions,out)
+  for (const i of indices) xyz(out,i,u,-u,u)
+}
+for (const fast of [true,false]) {
+  // Both dot and cross can round before measuring the incident angle.
+  const p=D.of(0,0,0, 1,0,0, 1,1,1, 0,0,1).map(x=>x*2**-537)
+  const indices=[0,1,2,0,3,1], out=new D(12), scratch=new D(4)
+  const a=Math.atan(Math.SQRT2), y=Math.PI/2-a*Math.SQRT1_2, z=a*Math.SQRT1_2
+  const d=Math.hypot(y,z)
+  updateNormals({positions:p,indices},out,{weight:'angle',fast,scratch})
+  close(scratch[0],Math.PI/2+a)
+  xyz(out,0,0,y/d,z/d)
+  prepareSurface({indices,weld:[0,1,2,3]},{fast})(p,out)
+  xyz(out,0,0,y/d,z/d)
+
+  // A tiny UV derivative with components in a 1:2 ratio.
+  const vertices=D.of(0,0,0, 4,4,0, 4,-4,0).map(x=>x*2**-478)
+  const uv=D.of(0,0, 2**598,.5, 2**598,1.5)
+  for (const f of cyclic) {
+    const tangent=new D(9)
+    prepareSurface({indices:f,weld:[0,1,2],uv},{fast})(vertices,out.subarray(0,9),tangent)
+    for (const i of f) xyz(tangent,i,1/Math.sqrt(5),2/Math.sqrt(5),0)
+  }
+}
+// A constant component may be too large to lift. A subnormal angle
+// is irrelevant when the caller asks only for a unit face or an area.
+{
+  const s=2**-535, z=2**980, out=new D(9), faces=new D(3)
+  const positions=D.of(0,0,z, 2*s,2*s,z, s,3*s,z)
+  const uv=D.of(0,0,2**540,0,0,1), tangent=new D(9)
+  prepareSurface({indices:[0,1,2],weld:[0,1,2],uv})(positions,out,tangent)
+  xyz(out,0,0,0,1)
+  xyz(tangent,0,Math.SQRT1_2,Math.SQRT1_2,0)
+  assert.deepEqual(updateNormals({positions},out,{faces}),{skipped:0,zero:0})
+  xyz(faces,0,0,0,1)
+  const collapsed=D.of(0,0,z, 0,0,z, 0,0,z)
+  assert.deepEqual(updateNormals({positions:collapsed},out),{skipped:1,zero:3})
+  const thin=D.of(0,0,0, 2**45,0,0, 0,Number.MIN_VALUE,0)
+  for (const weight of ['area','uniform']) {
+    updateNormals({positions:thin},out,{weight,faces})
+    xyz(faces,0,0,0,1)
+    xyz(out,0,0,0,1)
+  }
+}
 // A real-time path stores each intermediate result in the target
 // precision. This asymmetric fan distinguishes it from a double sum.
 const fan=F.of(0,0,0, 1,0,0, 0,.3,0, 0,.7,1, 0,-1.1,.05)
