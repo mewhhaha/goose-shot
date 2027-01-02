@@ -1,6 +1,10 @@
 // Recompute a smooth frame on a moving, indexed triangle surface. Coincident
 // chart vertices share a normal via weld, but keep their own UV derivatives.
 // Topology is copied and the double precision accumulators are reused.
+// Reject cancellation that loses half the mantissa. Compare to the
+// incident angles so a single thin corner is still well conditioned.
+const relativeFloor = 2 ** -26
+
 function floats(a) {
   return a instanceof Float32Array || a instanceof Float64Array
 }
@@ -63,7 +67,9 @@ export function prepareSurface({indices, weld, uv}, {
   const input = compact ? 3*controls : width
   const at = compact ? refs : Uint32Array.from(refs,(_,i)=>i*3)
   const sums = new Float64Array(3*controls)
+  const normalWeight = new Float64Array(controls)
   const along = uv && new Float64Array(width)
+  const tangentWeight = uv && new Float64Array(count)
   const signs = uv && new Int8Array(count)
   const coeff = uv && new Float64Array(2*(faces.length/3))
   if (uv) for (let f=0,h=0; f<faces.length; f+=3,h+=2) {
@@ -89,7 +95,11 @@ export function prepareSurface({indices, weld, uv}, {
       throw Error('Invalid surface streams')
     if (overlaps(p,n) || (t && (overlaps(t,n) || overlaps(t,p)))) throw Error('Overlapping surface streams')
     sums.fill(0)
-    if (along) along.fill(0)
+    normalWeight.fill(0)
+    if (along) {
+      along.fill(0)
+      tangentWeight.fill(0)
+    }
     for (let f=0,h=0; f<faces.length; f+=3,h+=2) {
       const a=faces[f], b=faces[f+1], c=faces[f+2], i=at[a], j=at[b], k=at[c]
       const x=p[j]-p[i], y=p[j+1]-p[i+1], z=p[j+2]-p[i+2]
@@ -110,6 +120,9 @@ export function prepareSurface({indices, weld, uv}, {
         B=corner(p,j,k,i)
         C=corner(p,k,i,j)
       }
+      normalWeight[refs[a]/3]+=A
+      normalWeight[refs[b]/3]+=B
+      normalWeight[refs[c]/3]+=C
       if (fast) {
         add(sums,refs[a],nx,ny,nz,A/area)
         add(sums,refs[b],nx,ny,nz,B/area)
@@ -124,6 +137,9 @@ export function prepareSurface({indices, weld, uv}, {
         const l=coeff[h], r=coeff[h+1], tx=l*x+r*u, ty=l*y+r*v, tz=l*z+r*w
         const d=1/length(tx,ty,tz,fast)
         if (!(d>0 && d<Infinity)) throw Error('Undefined surface derivative')
+        tangentWeight[a]+=A
+        tangentWeight[b]+=B
+        tangentWeight[c]+=C
         add(along,3*a,tx,ty,tz,A*d)
         add(along,3*b,tx,ty,tz,B*d)
         add(along,3*c,tx,ty,tz,C*d)
@@ -132,15 +148,16 @@ export function prepareSurface({indices, weld, uv}, {
     const signed = t && t.length===4*count
     for (let id=0; id<count; id++) {
       const i=3*id, k=refs[id]
-      const scale=1/length(sums[k],sums[k+1],sums[k+2],fast)
-      if (!(scale>0 && scale<Infinity)) throw Error('Undefined surface normal')
+      const norm=length(sums[k],sums[k+1],sums[k+2],fast), scale=1/norm
+      if (!(norm>relativeFloor*normalWeight[k/3] && scale>0 && scale<Infinity))
+        throw Error('Undefined surface normal')
       const x=sums[k]*scale, y=sums[k+1]*scale, z=sums[k+2]*scale
       n[i]=x; n[i+1]=y; n[i+2]=z
       if (along) {
         const dot=x*along[i]+y*along[i+1]+z*along[i+2]
         const tx=along[i]-dot*x, ty=along[i+1]-dot*y, tz=along[i+2]-dot*z
         const size=length(tx,ty,tz,fast)
-        if (!(size>Math.abs(dot)*1e-12 && size<Infinity) || Math.abs(tx*x+ty*y+tz*z)>size*1e-5)
+        if (!(size>relativeFloor*tangentWeight[id] && size<Infinity) || Math.abs(tx*x+ty*y+tz*z)>size*1e-5)
           throw Error('Undefined surface tangent')
         const d=1/size, j=signed ? id*4 : i
         if (!Number.isFinite(d)) throw Error('Undefined surface tangent')

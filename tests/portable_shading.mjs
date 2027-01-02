@@ -52,6 +52,23 @@ const skinny=new Float64Array([0,0,0, 0,1,0, 1e17,0,0])
 const nr=new F(9), tr=new F(12)
 // The angle at vertex 2 rounds to zero if evaluated as pi-A-B.
 const update=prepareSurface(flat,{fast:true})
+// Even when opposing contributions cancel exactly in geometry, changing
+// the face origin or edge length can leave a small floating point sum.
+for (const fast of [true,false]) {
+  const opposite=prepareSurface({indices:[0,1,2,1,0,2],weld:[0,1,2]},{fast})
+  const p=F.of(1,.1,2, 2,2,.1, 1,0,2)
+  assert.throws(()=>opposite(p,new F(9)),/normal/)
+  const turns=prepareSurface({
+    indices:[0,1,2,0,3,4], weld:[0,1,2,3,4],
+    uv:F.of(0,0,1,0,0,1,1,0,0,1)
+  },{fast})
+  const q=F.of(0,0,0, 1,1,0, -1,1,0, -3,-3,0, 3,-3,0)
+  assert.throws(()=>turns(q,new F(15),new F(20)),/tangent/)
+  const direct=prepareSurface(flat,{fast})
+  direct(skinny,nr,tr)
+  vector(nr,6,[0,0,-1])
+  vector(tr,8,[0,1,0,1])
+}
 update(skinny,nr,tr)
 vector(nr,6,[0,0,-1])
 vector(tr,8,[0,1,0,1])

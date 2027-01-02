@@ -165,9 +165,12 @@ update(positions, surfaceNormals, surfaceTangents)
 - `minDoubleArea` bounds the length of the edge cross product.
   `minUVDet` bounds the absolute UV determinant. Both quantities
   must exceed the specified thresholds, which default to zero.
+  A normal or projected tangent sum no longer than 2⁻²⁶ times its
+  total incident angle is treated as undefined. This rejects almost
+  exact cancellation while allowing a small angle on its own.
   Collapsed faces, undefined directions and incompatible streams
-  throw. Discard the outputs of a failed update and retry with a
-  valid pose. The topology stays unchanged.
+  throw. Discard the outputs of a failed update and retry with a valid
+  pose. The topology stays unchanged.
 
 Run `node tests/portable_shading.mjs --trace` to check the animated
 cat. Both views use the same pose at 0.725 seconds, tilted normal sample,
