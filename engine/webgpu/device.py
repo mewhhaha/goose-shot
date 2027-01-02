@@ -100,6 +100,17 @@ def _exact_int(x):
     return math.isfinite(x) and x == math.floor(x) and abs(x) <= 16777216.0
 
 
+def _validate_projections(view, start, materials, size):
+    counts = struct.unpack_from("<6f", view, start)
+    if not all(_exact_int(x) and x >= 0 for x in counts):
+        raise ValueError("invalid WebGPU projection counts")
+    mats, triplanar, objects, instances, decals, total = map(int, counts)
+    words = 2 + (mats+3)//4 + 2*triplanar + (objects+3)//4 + 3*instances + 9*decals
+    if not (triplanar <= mats <= materials and instances <= objects and decals <= 4096 and
+            total == size == (words+3)//4*4 and size <= 4*65536):
+        raise ValueError("inconsistent WebGPU projection table")
+
+
 def _validate_graphs(view, maps_offset, maps, mat_count, tex_count, graph_base):
     table_len = (mat_count + 3) // 4
     if graph_base + table_len + 2 > maps:
@@ -200,6 +211,14 @@ def _validate_settings(view, offset, sizes, maps_offset=None):
     graph_base = int(graph_base_f)
     tex_end = graph_base or maps
     mat_count = textures // 9
+    projection = struct.unpack_from("<f", view, offset + SETTINGS_FIXED - 4)[0]
+    if projection:
+        if not _exact_int(projection) or not (textures <= projection <= tex_end - 4 and tex_end <= maps):
+            raise ValueError("invalid WebGPU projection table offset")
+        start = int(projection)
+        if maps_offset is not None:
+            _validate_projections(view, maps_offset + 16 * start, mat_count, tex_end - start)
+        tex_end = start
     finish_base = struct.unpack_from("<f", view, offset + SETTINGS_FIXED + 72)[0]
     if finish_base:
         if not _exact_int(finish_base) or finish_base + 4 * mat_count != tex_end:

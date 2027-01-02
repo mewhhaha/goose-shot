@@ -82,6 +82,9 @@ driver cache. A read-only installation can still render.
   anisotropy accept textures, authored tangents and UV rotations.
 - Subsurface scattering spreads diffuse light across a surface, keeping
   the original light at silhouettes, material boundaries and gaps.
+- Triplanar textures can follow objects or stay fixed in world space.
+  A frame supports up to 4,096 projected decals with at most 256
+  per receiver. Extreme transforms use the CPU.
 - Material graphs of up to 96 operations with at most 16 simultaneously
   live values. Wear layers can use constant, vertex, image or procedural masks.
 - Up to 64 samples per pixel and 12 bounces. The [lighting preview](films.md#preview-indirect-lighting)
@@ -94,8 +97,7 @@ driver cache. A read-only installation can still render.
 [Check a validated pose](../src/gpu_wgpu.goose) with
 `gpu_preview::wgpu_limits(scene, settings, window)`. An empty result
 allows the upload checks to proceed. The CPU handles scenes with no
-visible geometry, transmission, alpha blending, projected decals, triplanar
-textures, graphs that exceed the limits, combined graph and wear materials,
+visible geometry, transmission, alpha blending, graphs that exceed the limits, combined graph and wear materials,
 filtered gloss and explicit shared shading. Multilayer EXR, inspection, lint and
 model export run directly in the film. The separate OpenGL renderer
 supports a smaller set, mainly one point light, one sample and beauty
@@ -151,6 +153,7 @@ build/wgpu-env/bin/python tests/wgpu_parity.py --require-gpu
 build/wgpu-env/bin/python tests/wgpu_screen.py --require-gpu
 build/wgpu-env/bin/python tests/wgpu_graph.py --require-gpu
 build/wgpu-env/bin/python tests/wgpu_fibers.py --require-gpu
+build/wgpu-env/bin/python tests/wgpu_projection.py --require-gpu
 python3 tests/wgpu_browser.py --require-hardware
 python3 tests/asset_render.py --require-gpu
 ```

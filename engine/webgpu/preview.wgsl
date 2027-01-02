@@ -29,9 +29,15 @@ struct Triangle { p: Triple, e1: Triple, e2: Triple, id: u32 }
 const NONE = 0xffffffffu;
 const FAR = 1e30;
 const INV_PI = 0.31830988618;
+const MAX_RECEIVER_DECALS = 256u;
 fn sq(x: f32) -> f32 { return x*x; }
 fn peak(v: vec3f) -> f32 { return max(v.x,max(v.y,v.z)); }
 fn unit(v: vec3f) -> vec3f { return v*inverseSqrt(max(1e-32,dot(v,v))); }
+fn qrot(q: vec4f, v: vec3f) -> vec3f {
+    let t = 2.0*cross(q.xyz,v);
+    return v+q.w*t+cross(q.xyz,t);
+}
+fn qinv(q: vec4f) -> vec4f { return vec4f(-q.xyz,q.w); }
 
 fn mixBits(key: u32) -> u32 {
     var x = (key^(key >> 16u))*0x7feb352du;
@@ -276,6 +282,7 @@ fn safePow(base: f32, exp0: f32) -> f32 {
 }
 fn textureEnd(count: u32) -> u32 {
     if cfg.data[4].z>0 { return u32(cfg.data[4].z); }
+    if cfg.panorama.w>0 { return u32(cfg.panorama.w); }
     return select(count,u32(cfg.panorama.z),cfg.panorama.z>0);
 }
 fn graphEntry(base: u32, matId: u32) -> i32 {
@@ -390,6 +397,269 @@ fn applyWear(at: u32, p: vec3f, raw: vec4f, tint: vec4f,
     *metal = mix(*metal,eem.w*emr.y,weight);
 }
 
+fn decalSample(slot: f32, uv: vec2f, alpha: bool) -> vec3f {
+    let i = imageIndex(slot);
+    if i+1u >= arrayLength(&maps) { return vec3f(0.0); }
+    var image = maps[i];
+    if image.w < 0.0 { return vec3f(0.0); }
+    if alpha {
+        if image.w <= 0.0 { return vec3f(0.0); }
+        image.x += image.y*image.z;
+    }
+    return filtered(image,vec3f(33071.0,33071.0,9729.0),uv);
+}
+
+// Optional projection block appended to maps at cfg.panorama.w (0 when absent).
+struct ProjHeader {
+    valid: bool,
+    matLimit: u32, matTable: u32, triBase: u32,
+    objLimit: u32, objTable: u32, instBase: u32,
+    decalCount: u32, decalBase: u32,
+}
+fn projHeader() -> ProjHeader {
+    if cfg.panorama.w <= 0.0 { return ProjHeader(); }
+    let base = u32(cfg.panorama.w);
+    let n = arrayLength(&maps);
+    if base+2u > n { return ProjHeader(); }
+    let h0 = maps[base];
+    let h1 = maps[base+1u];
+    let total = u32(max(0.0,h1.y));
+    if total < 4u || base+total > n { return ProjHeader(); }
+    let matLimit = u32(max(0.0,h0.x));
+    let triCount = u32(max(0.0,h0.y));
+    let objLimit = u32(max(0.0,h0.z));
+    let instCount = u32(max(0.0,h0.w));
+    let decalCount = u32(max(0.0,h1.x));
+    let matTable = base+2u;
+    let triBase = matTable+((matLimit+3u)>>2u);
+    let objTable = triBase+triCount*2u;
+    let instBase = objTable+((objLimit+3u)>>2u);
+    let decalBase = instBase+instCount*3u;
+    if decalBase+decalCount*9u > base+total { return ProjHeader(); }
+    return ProjHeader(true,matLimit,matTable,triBase,objLimit,objTable,instBase,decalCount,decalBase);
+}
+
+struct TriFrame {
+    p: vec3f, n: vec3f, weights: vec3f,
+    object: bool, rot: vec4f, scale: vec3f,
+}
+fn triplanarFrame(ph: ProjHeader, triIdx: u32, obj: u32, p: vec3f, n: vec3f) -> TriFrame {
+    let t0 = maps[triIdx];
+    let t1 = maps[triIdx+1u];
+    var fp = p;
+    var fn_ = n;
+    var isObj = false;
+    var rot = vec4f(0.0,0.0,0.0,1.0);
+    var scale = vec3f(1.0);
+    if t1.x < 0.0 && obj < ph.objLimit {
+        let slot = u32(maps[ph.objTable+(obj>>2u)][obj&3u]);
+        if slot > 0u && ph.instBase+slot*3u <= ph.decalBase {
+            let inst = ph.instBase+(slot-1u)*3u;
+            let pos = maps[inst].xyz;
+            rot = maps[inst+1u];
+            scale = maps[inst+2u].xyz;
+            isObj = true;
+            let inv = qinv(rot);
+            fp = qrot(inv,p-pos)/scale;
+            fn_ = direction(qrot(inv,n)*scale);
+        }
+    }
+    fp = fp*t0.w+t0.xyz;
+    let m = abs(fn_);
+    let top = peak(m);
+    if top == 0.0 { return TriFrame(fp,fn_,vec3f(0.0),isObj,rot,scale); }
+    let q = m/top;
+    let sharp = abs(t1.x);
+    let w = select(vec3f(0.0),pow(max(q,vec3f(1e-30)),vec3f(sharp)),q>vec3f(0.0));
+    let sum = w.x+w.y+w.z;
+    let weights = select(vec3f(0.0),w/max(sum,1e-30),sum>0.0);
+    return TriFrame(fp,fn_,weights,isObj,rot,scale);
+}
+
+struct TriPlane { u: vec3f, v: vec3f, axis: vec3f, colorSlot: f32, weight: f32 }
+fn triplanarPlane(f: TriFrame, t1: vec4f, i: u32) -> TriPlane {
+    if i == 0u {
+        let d = select(1.0,-1.0,f.n.x<0.0);
+        return TriPlane(vec3f(0.0,0.0,-d),vec3f(0.0,-1.0,0.0),vec3f(d,0.0,0.0),t1.y,f.weights.x);
+    }
+    if i == 1u {
+        let d = select(1.0,-1.0,f.n.y<0.0);
+        return TriPlane(vec3f(d,0.0,0.0),vec3f(0.0,0.0,1.0),vec3f(0.0,d,0.0),t1.z,f.weights.y);
+    }
+    let d = select(1.0,-1.0,f.n.z<0.0);
+    return TriPlane(vec3f(d,0.0,0.0),vec3f(0.0,-1.0,0.0),vec3f(0.0,0.0,d),t1.w,f.weights.z);
+}
+
+fn triplanarNormal(ph: ProjHeader, triIdx: u32, m: u32, obj: u32, p: vec3f, n: vec3f) -> vec3f {
+    let slot = maps[m+5u].w;
+    let scale = maps[m+7u].x;
+    if slot == 0.0 || scale == 0.0 { return n; }
+    let f = triplanarFrame(ph,triIdx,obj,p,n);
+    if all(f.weights == vec3f(0.0)) { return n; }
+    let t1 = maps[triIdx+1u];
+    let tr = maps[m+3u];
+    let rot = maps[m+4u];
+    let sx = select(1.0,-1.0,tr.x<0.0);
+    let sy = select(1.0,-1.0,tr.y<0.0);
+    var sum = vec3f(0.0);
+    for (var i = 0u; i < 3u; i++) {
+        let face = triplanarPlane(f,t1,i);
+        if face.weight == 0.0 { continue; }
+        let uv = vec2f(dot(f.p,face.u),dot(f.p,face.v));
+        let q = transformUV(m,vec4f(uv,uv));
+        let d = saturate(sampleMap(slot,q,f.p))*2.0-1.0;
+        let dx = (rot.x*d.x+rot.y*d.y)*sx;
+        let dy = (rot.x*d.y-rot.y*d.x)*sy;
+        let bump = face.u*dx+face.v*dy;
+        let rotated = bump-(face.axis+f.n)*(dot(bump,f.n)/(1.0+dot(face.axis,f.n)));
+        let v0 = direction(rotated*scale+f.n*d.z);
+        sum += select(f.n,v0,dot(v0,f.n)>0.0)*face.weight;
+    }
+    if f.object { sum = qrot(f.rot,sum/f.scale); }
+    let mapped = direction(sum);
+    return select(n,mapped,dot(mapped,n)>0.0);
+}
+
+struct TriPigment { color: vec3f, glow: vec3f, rough: f32, metal: f32, occlusion: f32 }
+fn triplanarPigment(ph: ProjHeader, triIdx: u32, m: u32, obj: u32, p: vec3f, n: vec3f) -> TriPigment {
+    let base = maps[m];
+    let emission = maps[m+1u];
+    let ids = maps[m+5u];
+    let extra = maps[m+6u];
+    let factors = maps[m+7u];
+    var out = TriPigment(base.rgb,emission.rgb,base.w,emission.w,1.0);
+    let f = triplanarFrame(ph,triIdx,obj,p,n);
+    if all(f.weights == vec3f(0.0)) { return out; }
+    let t1 = maps[triIdx+1u];
+    var total = 0.0;
+    for (var i = 0u; i < 3u; i++) {
+        let face = triplanarPlane(f,t1,i);
+        if face.weight == 0.0 { continue; }
+        let uv = vec2f(dot(f.p,face.u),dot(f.p,face.v));
+        let q = transformUV(m,vec4f(uv,uv));
+        let cslot = select(face.colorSlot,ids.x,face.colorSlot==0.0);
+        let col = base.rgb*sampleMap(cslot,q,f.p);
+        let glw = emission.rgb*sampleMap(ids.y,q,f.p);
+        let mr = saturate(sampleMap(ids.z,q,f.p).gb);
+        let rgh = base.w*mr.x;
+        let mtl = emission.w*mr.y;
+        let occ = 1.0+factors.y*(saturate(sampleMap(extra.x,q,f.p).r)-1.0);
+        total += face.weight;
+        if total == face.weight {
+            out = TriPigment(col,glw,rgh,mtl,occ);
+            continue;
+        }
+        let t = face.weight/total;
+        out.color = mix(out.color,col,t);
+        out.glow = mix(out.glow,glw,t);
+        out.rough = mix(out.rough,rgh,t);
+        out.metal = mix(out.metal,mtl,t);
+        out.occlusion = mix(out.occlusion,occ,t);
+    }
+    return out;
+}
+
+struct DecalState { color: vec3f, glow: vec3f, rough: f32, metal: f32, n: vec3f }
+fn applyDecals(ph: ProjHeader, obj: u32, p: vec3f, g: vec3f, wo: vec3f,
+               tint: vec3f, state: DecalState) -> DecalState {
+    var out = state;
+    if ph.decalCount == 0u || obj >= ph.objLimit { return out; }
+    let slot = u32(maps[ph.objTable+(obj>>2u)][obj&3u]);
+    if slot == 0u || ph.instBase+slot*3u > ph.decalBase { return out; }
+    let inst = ph.instBase+(slot-1u)*3u;
+    let rawCount = u32(max(0.0,maps[inst+2u].w));
+    if rawCount == 0u { return out; }
+    let first = u32(max(0.0,maps[inst].w));
+    if first >= ph.decalCount { return out; }
+    let count = min(min(rawCount,MAX_RECEIVER_DECALS),ph.decalCount-first);
+    let pos = maps[inst].xyz;
+    let rot = maps[inst+1u];
+    let scale = maps[inst+2u].xyz;
+    let inv = qinv(rot);
+    let qPoint = qrot(inv,p-pos)/scale;
+    let qNormal = direction(qrot(inv,g)*scale);
+    let parity = select(1.0,-1.0,(scale.x<0.0)!=((scale.y<0.0)!=(scale.z<0.0)));
+    for (var k = 0u; k < count; k++) {
+        let j = ph.decalBase+(first+k)*9u;
+        let d0 = maps[j];
+        let delta = qPoint-d0.xyz;
+        if dot(delta,delta) > d0.w { continue; }
+        let d1 = maps[j+1u];
+        let d = dot(delta,d1.xyz);
+        let d2 = maps[j+2u];
+        if d < d1.w || d > d2.w { continue; }
+        let d3 = maps[j+3u];
+        let cosine = dot(d1.xyz,qNormal);
+        if cosine <= 0.0 || cosine+1e-6 < d3.z { continue; }
+        let y = cross(d1.xyz,d2.xyz);
+        let raw = vec2f(0.5+dot(delta,d2.xyz)/d3.x,0.5-dot(delta,y)/d3.y);
+        if raw.x < -2e-6 || raw.y < -2e-6 || raw.x > 1.000002 || raw.y > 1.000002 { continue; }
+        let uv = saturate(raw);
+        let d4 = maps[j+4u];
+        var strength = d4.x;
+        if d3.w > 0.0 {
+            let edge = min(min(uv.x,1.0-uv.x),min(uv.y,1.0-uv.y));
+            let t = min(1.0,edge/d3.w);
+            strength *= t*t*(3.0-2.0*t);
+        }
+        let mc = u32(max(0.0,d4.y));
+        if mc != 0u {
+            let mslot = f32(mc>>2u);
+            let mch = mc&3u;
+            let mask = decalSample(mslot,uv,mch==3u);
+            let val = select(select(mask.x,mask.y,mch==1u),mask.z,mch==2u);
+            strength *= saturate(val);
+        }
+        if strength <= 0.0 { continue; }
+        let d5 = maps[j+5u];
+        if d5.w > 0.0 {
+            var c = d5.rgb;
+            if d4.z > 0.0 { c *= decalSample(d4.z,uv,false); }
+            out.color = mix(out.color,c*tint,strength*d5.w);
+        }
+        let d7 = maps[j+7u];
+        if d7.y > 0.0 { out.rough += (d7.x-out.rough)*(strength*d7.y); }
+        if d7.w > 0.0 { out.metal += (d7.z-out.metal)*(strength*d7.w); }
+        let d6 = maps[j+6u];
+        if d6.w > 0.0 { out.glow = mix(out.glow,d6.rgb,strength*d6.w); }
+        let d8 = maps[j+8u];
+        if d8.w > 0.0 {
+            var val = d8.xyz;
+            if d4.w > 0.0 { val = decalSample(d4.w,uv,false)*2.0-1.0; }
+            if val.z > 0.0 && (val.x != 0.0 || val.y != 0.0) {
+                let right = qrot(rot,d2.xyz*scale);
+                let tangent = unit(right-out.n*dot(right,out.n));
+                if dot(tangent,tangent) >= 0.5 {
+                    let bitangent = cross(tangent,out.n)*parity;
+                    let slope = mix(vec3f(0.0,0.0,1.0),direction(val),strength*d8.w);
+                    let mapped = unit(tangent*slope.x+bitangent*slope.y+out.n*slope.z);
+                    if dot(mapped,wo) > 0.0 { out.n = mapped; }
+                }
+            }
+        }
+    }
+    return out;
+}
+
+fn triplanarIndex(ph: ProjHeader, material: u32) -> u32 {
+    if !ph.valid || material>=ph.matLimit { return 0u; }
+    let slot = u32(maps[ph.matTable+(material>>2u)][material&3u]);
+    if slot==0u || slot>(ph.objTable-ph.triBase)/2u { return 0u; }
+    return ph.triBase+(slot-1u)*2u;
+}
+
+fn shadingNormal(hit: Hit, n: vec3f, wo: vec3f, tangent: vec4f, p: vec3f, uv: vec4f,
+                 ph: ProjHeader, triIdx: u32) -> vec3f {
+    if triIdx==0u { return mappedNormal(hit,n,wo,tangent,p,uv); }
+    let f = faces[hit.id];
+    let m = f.material*9u;
+    if maps[m+5u].w==0.0 || maps[m+7u].x==0.0 { return n; }
+    let back = dot(n,xyz(f.n))<0.0;
+    let mapped = triplanarNormal(ph,triIdx,m,f.object,p,select(n,-n,back));
+    let oriented = select(mapped,mapped-n*(2.0*dot(mapped,n)),back);
+    return select(n,oriented,dot(oriented,wo)>0.0);
+}
+
 fn surface(hit: Hit, p: vec3f, wo: vec3f) -> Surface {
     let f = faces[hit.id];
     let m = f.material*9u;
@@ -400,42 +670,71 @@ fn surface(hit: Hit, p: vec3f, wo: vec3f) -> Surface {
     let tint = a.tint+(b.tint-a.tint)*hit.u+(c.tint-a.tint)*hit.v;
     let tangent = a.tangent+(b.tangent-a.tangent)*hit.u+(c.tangent-a.tangent)*hit.v;
     let uv = transformUV(m,raw);
-    var g = xyz(f.n);
-    if dot(g,wo)<0 { g = -g; }
-    var authoredN = unit(a.n.xyz+(b.n.xyz-a.n.xyz)*hit.u+(c.n.xyz-a.n.xyz)*hit.v);
-    if dot(authoredN,authoredN)<0.5 { authoredN = xyz(f.n); }
-    var n = select(authoredN,-authoredN,dot(authoredN,g)<0);
-    n = mappedNormal(hit,n,wo,tangent,p,uv);
-    if cfg.passId==0u {
-        let away = dot(n,wo);
-        let facing = dot(g,wo);
-        if away<0.01 && facing>0 { n = unit(n+g*((0.01-away)/max(facing,0.01))); }
-    }
+    let fnGeom = xyz(f.n);
+    let front = dot(fnGeom,wo)>=0.0;
+    let g = select(-fnGeom,fnGeom,front);
+    var n = unit(a.n.xyz+(b.n.xyz-a.n.xyz)*hit.u+(c.n.xyz-a.n.xyz)*hit.v);
+    let fallback = dot(n,n)<0.5;
+    let flipped = select(dot(n,g)<0.0,!front,fallback);
+    if fallback { n = g; }
+    else if flipped { n = -n; }
+    let authoredN = select(n,-n,flipped);
     let base = maps[m];
     let emission = maps[m+1u];
     let layer = maps[m+2u];
     let ids = maps[m+5u];
     let extra = maps[m+6u];
     let factors = maps[m+7u];
-    var color = base.rgb*sampleMap(ids.x,uv,p);
-    var glow = emission.rgb*sampleMap(ids.y,uv,p);
-    let mr = saturate(sampleMap(ids.z,uv,p).gb);
-    var rough = base.w*mr.x;
-    var metal = emission.w*mr.y;
-    if cfg.panorama.z > 0.0 {
-        let graphBase = u32(cfg.panorama.z);
-        let entry = graphEntry(graphBase,f.material);
-        if entry > 0 {
-            evalGraph(graphBase+u32(entry),p,authoredN,wo,raw,&color,&rough,&metal,&glow);
-        } else if entry < 0 {
-            applyWear(graphBase+u32(-entry),p,raw,tint,&color,&rough,&metal);
+    var color = vec3f(0.0);
+    var glow = vec3f(0.0);
+    var rough = base.w;
+    var metal = emission.w;
+    var occlusion = 1.0;
+    var ph = ProjHeader();
+    if cfg.panorama.w > 0.0 { ph = projHeader(); }
+    let triIdx = triplanarIndex(ph,f.material);
+    if triIdx > 0u {
+        let tp = triplanarPigment(ph,triIdx,m,f.object,p,authoredN);
+        color = tp.color*tint.rgb;
+        glow = tp.glow;
+        rough = tp.rough;
+        metal = tp.metal;
+        occlusion = tp.occlusion;
+    } else {
+        color = base.rgb*sampleMap(ids.x,uv,p);
+        glow = emission.rgb*sampleMap(ids.y,uv,p);
+        let mr = saturate(sampleMap(ids.z,uv,p).gb);
+        rough = base.w*mr.x;
+        metal = emission.w*mr.y;
+        if cfg.panorama.z > 0.0 {
+            let graphBase = u32(cfg.panorama.z);
+            let entry = graphEntry(graphBase,f.material);
+            if entry > 0 {
+                evalGraph(graphBase+u32(entry),p,authoredN,wo,raw,&color,&rough,&metal,&glow);
+            } else if entry < 0 {
+                applyWear(graphBase+u32(-entry),p,raw,tint,&color,&rough,&metal);
+            }
         }
+        color *= tint.rgb;
+        if layer.w != 0 { glow *= tint.rgb; }
+        occlusion = 1+factors.y*(saturate(sampleMap(extra.x,uv,p).r)-1);
     }
-    color *= tint.rgb;
-    if layer.w != 0 { glow *= tint.rgb; }
+    n = shadingNormal(hit,n,wo,tangent,p,uv,ph,triIdx);
+    if ph.valid && ph.decalCount > 0u && front {
+        let ds = applyDecals(ph,f.object,p,g,wo,tint.rgb,DecalState(color,glow,rough,metal,n));
+        color = ds.color;
+        glow = ds.glow;
+        rough = ds.rough;
+        metal = ds.metal;
+        n = ds.n;
+    }
+    if cfg.passId==0u {
+        let away = dot(n,wo);
+        let facing = dot(g,wo);
+        if away<0.01 && facing>0 { n = unit(n+g*((0.01-away)/max(facing,0.01))); }
+    }
     let coat = layer.y*saturate(sampleMap(extra.y,uv,p).r);
     let coatRough = layer.z*saturate(sampleMap(extra.z,uv,p).g);
-    let occlusion = 1+factors.y*(saturate(sampleMap(extra.x,uv,p).r)-1);
     var d = layer.x;
     var tail = min(1.0,d*25);
     var f0 = mix(vec3f(d),color,metal);
@@ -808,7 +1107,13 @@ fn diffuseGather(s: Surface, v: View, id: u32, sample: u32, key: u32, paired: bo
             if dot(n,other.g)<0 { n = -n; }
             let tangent = a.tangent+(b.tangent-a.tangent)*h.u+(c.tangent-a.tangent)*h.v;
             let uv = transformUV(f.material*9u,a.uv+(b.uv-a.uv)*h.u+(c.uv-a.uv)*h.v);
-            other.n = mappedNormal(h,n,v.wo,tangent,other.p,uv);
+            let ph = projHeader();
+            other.n = shadingNormal(h,n,v.wo,tangent,other.p,uv,ph,triplanarIndex(ph,f.material));
+            if ph.valid && ph.decalCount>0u && front {
+                let tint = a.tint+(b.tint-a.tint)*h.u+(c.tint-a.tint)*h.v;
+                let paint = DecalState(vec3f(0),vec3f(0),0,0,other.n);
+                other.n = applyDecals(ph,f.object,other.p,other.g,v.wo,tint.rgb,paint).n;
+            }
             let donor = direct(other,v,h.id,sample,key,paired,true);
             difference += select(vec3f(0),donor-source,medium.xyz==vec3f(r));
         }

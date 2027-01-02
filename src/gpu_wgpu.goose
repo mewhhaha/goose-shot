@@ -4,6 +4,7 @@
 namespace gpu_preview;
 import .gpu_refit;
 import .gpu_graph;
+import .gpu_projection;
 
 fn wgpu_limits(s: const Scene&, cfg: Render, area: Window) -> const u8[:] {
     if area.width > 8192 || area.height > 8192 || area.width*area.height > 8388608 {
@@ -14,13 +15,13 @@ fn wgpu_limits(s: const Scene&, cfg: Render, area: Window) -> const u8[:] {
     // The preview preset keeps its camera samples and denoiser. On GPU
     // evaluate shading per hit rather than sharing it across a CPU tile.
     if shading_rate(cfg) != 1 && !cfg.balanced_preview { return "shared shading uses CPU"; }
-    if s.decals.len != 0 { return "projected decals use CPU"; }
     if s.materials.len > 65536 || s.textures.len > 65536 { return "too many WebGPU materials or textures"; }
     if s.lights.len + s.suns.len > 256 { return "WebGPU supports up to 256 lights"; }
     for &m in s.materials {
-        if m.projection.space != triplanar::Space.UV { return "triplanar textures use CPU"; }
         if m.alpha_blend || m.transmission != 0 || m.thickness >= 0 { return "blending and transmission use CPU"; }
     }
+    let projection = wgpu_projection_limits(s);
+    if projection.len > 0 { return projection; }
     let graph_issue = wgpu_graph_check(s);
     if graph_issue.len > 0 { return graph_issue; }
     var texels = 0;
@@ -198,6 +199,7 @@ fn wgpu_draw(state: WebCache&, tree: Tree&, s: const Scene&, var cfg: Render, fr
     var texels: float3[>..] = [];
     wgpu_maps(s,maps,texels);
     let finish_base = wgpu_finish(s,maps);
+    let projection_base = wgpu_pack_projections(s,maps);
     let graph_base = wgpu_graph_pack(s,maps);
     var lighting: u32 = 0;
     for &light in s.lights {
@@ -213,6 +215,7 @@ fn wgpu_draw(state: WebCache&, tree: Tree&, s: const Scene&, var cfg: Render, fr
         (s.materials.len*9) as u32,tree.nodes.len as u32,tree.triangles.len as u32,lighting];
     var settings: float4[>..] = [];
     wgpu_lights(s,cfg,graph_base,settings);
+    settings[1].w = projection_base;
     settings[6].z = finish_base;
     let buffers = [bytes_of(verts),bytes_of(w.facets),bytes_of(tree.nodes),
                    bytes_of(tree.triangles),bytes_of(maps),bytes_of(texels)];

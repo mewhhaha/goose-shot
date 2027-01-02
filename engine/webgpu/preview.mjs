@@ -35,6 +35,17 @@ function toBytes(data) {
 
 const exactInt = x => Number.isFinite(x) && Math.floor(x) === x && Math.abs(x) <= 16777216
 
+function validateProjections(view, start, materials, size) {
+  const counts = Array.from({ length: 6 }, (_, i) => view.getFloat32(start + 4*i, true))
+  if (!counts.every(x => exactInt(x) && x >= 0)) fail('invalid projection counts')
+  const [mats, triplanar, objects, instances, decals, total] = counts
+  const words = 2 + Math.ceil(mats/4) + 2*triplanar + Math.ceil(objects/4) + 3*instances + 9*decals
+  if (triplanar > mats || mats > materials || instances > objects || decals > 4096 ||
+      total !== size || size !== Math.ceil(words/4)*4 || size > 4*65536) {
+    fail('inconsistent projection table')
+  }
+}
+
 function validateGraphs(view, mapsOff, mapVec4s, matCount, texCount, graphBase) {
   const tableLen = (matCount + 3) >> 2
   if (graphBase + tableLen + 2 > mapVec4s) fail('graph table exceeds maps buffer')
@@ -164,6 +175,14 @@ export function parsePacket(data) {
   const graphBase = graphBaseF | 0
   let texEnd = graphBase || mapVec4s
   const matCount = texOff / 9
+  const projection = view.getFloat32(HEADER_BYTES + SETTINGS_BASE - 4, true)
+  if (projection !== 0) {
+    if (!exactInt(projection) || projection < texOff || projection > texEnd - 4 || texEnd > mapVec4s) {
+      fail('invalid projection table offset')
+    }
+    validateProjections(view, offsets[5] + projection * 16, matCount, texEnd - projection)
+    texEnd = projection
+  }
   const finishBase = view.getFloat32(HEADER_BYTES + SETTINGS_BASE + 72, true)
   if (finishBase !== 0) {
     if (!exactInt(finishBase) || finishBase + 4 * matCount !== texEnd) fail('invalid finish table offset')
