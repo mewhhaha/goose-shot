@@ -183,6 +183,11 @@ export function parsePacket(data) {
     validateProjections(view, offsets[5] + projection * 16, matCount, texEnd - projection)
     texEnd = projection
   }
+  const opticsBase = view.getFloat32(HEADER_BYTES + SETTINGS_BASE + 76, true)
+  if (opticsBase !== 0) {
+    if (!exactInt(opticsBase) || opticsBase + Math.ceil(matCount/4)*4 !== texEnd) fail('invalid optics table offset')
+    texEnd = opticsBase
+  }
   const finishBase = view.getFloat32(HEADER_BYTES + SETTINGS_BASE + 72, true)
   if (finishBase !== 0) {
     if (!exactInt(finishBase) || finishBase + 4 * matCount !== texEnd) fail('invalid finish table offset')

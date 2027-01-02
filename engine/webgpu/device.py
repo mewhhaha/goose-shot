@@ -219,6 +219,11 @@ def _validate_settings(view, offset, sizes, maps_offset=None):
         if maps_offset is not None:
             _validate_projections(view, maps_offset + 16 * start, mat_count, tex_end - start)
         tex_end = start
+    optics_base = struct.unpack_from("<f", view, offset + SETTINGS_FIXED + 76)[0]
+    if optics_base:
+        if not _exact_int(optics_base) or optics_base + (mat_count+3)//4*4 != tex_end:
+            raise ValueError("invalid WebGPU optics table offset")
+        tex_end = int(optics_base)
     finish_base = struct.unpack_from("<f", view, offset + SETTINGS_FIXED + 72)[0]
     if finish_base:
         if not _exact_int(finish_base) or finish_base + 4 * mat_count != tex_end:

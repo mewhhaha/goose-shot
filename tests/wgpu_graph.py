@@ -89,7 +89,7 @@ def check_sequence(tmp, env, label, film, frames_arg, frame_ids, expect_partial=
 def check_controls(tmp, env):
     controls = [
         (1, "shader graph exceeds 16 WebGPU registers"),
-        (2, "blending and transmission use CPU"),
+        (2, "alpha blending uses CPU"),
     ]
     for mode, reason in controls:
         auto_p, cpu_p, gpu_p = tmp / f"m{mode}_auto.pfm", tmp / f"m{mode}_cpu.pfm", tmp / f"m{mode}_gpu.pfm"
@@ -139,6 +139,9 @@ def build_bad_packets(graph_pkt, wear_pkt):
     finish = off_g[0] + SETTINGS_FIXED + 72
     for invalid in (float("nan"), -1.0, gb_g + 0.5, gb_g + 1):
         bad.append(("bad finish section", mutate_f32(graph_pkt, finish, invalid)))
+
+    for invalid in (float("nan"), -1.0, gb_g + 0.5, gb_g + 1):
+        bad.append(("bad optics section", mutate_f32(graph_pkt, finish+4, invalid)))
 
     # Find first positive (shader graph) entry in graph_pkt.
     g_entry_idx, g_rel = None, None
@@ -318,6 +321,8 @@ def run_all(tmp, env):
     for p in ("albedo", "roughness", "metallic", "emission", "normal"):
         check_pair(tmp, env, f"wgpu_graph {p}", "tests/wgpu_graph.goose", ["--at", "f0", "--pass", p])
 
+    check_pair(tmp, env, "all material sections", "tests/wgpu_graph.goose",
+               ["--at", "f0", "--set", "mode=3"], flags=MULTI, mae_limit=0.002)
     check_controls(tmp, env)
     check_protocol_and_validators(tmp, env)
 

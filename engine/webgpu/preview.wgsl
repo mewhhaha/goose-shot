@@ -282,6 +282,7 @@ fn safePow(base: f32, exp0: f32) -> f32 {
 }
 fn textureEnd(count: u32) -> u32 {
     if cfg.data[4].z>0 { return u32(cfg.data[4].z); }
+    if cfg.data[4].w>0 { return u32(cfg.data[4].w); }
     if cfg.panorama.w>0 { return u32(cfg.panorama.w); }
     return select(count,u32(cfg.panorama.z),cfg.panorama.z>0);
 }
@@ -901,7 +902,10 @@ fn evaluate(s: Surface, v: View, wi: vec3f, nl: f32, nh: f32, vh: f32, h: vec3f,
     let specCoat = v.a2.y*nl*INV_PI/max(d.y*d.y*v.gv.y*smith(nl,v.a2.y),1e-20);
     return color*(1-coat)+coat*specCoat;
 }
-fn heuristic(a: f32, b: f32) -> f32 { return 1/(1+sq(b/a)); }
+fn heuristic(a: f32, b: f32) -> f32 {
+    if a<=0.0 || b<=0.0 { return 1.0; }
+    return 1/(1+sq(b/a));
+}
 
 // Local emitters are points, spots, or rectangular panels. A panel
 // can block other lights while remaining invisible to the camera.
@@ -1055,12 +1059,129 @@ fn visibleNormal(wo: vec3f, alpha: vec2f, p: vec2f) -> vec3f {
     let m = t*p.x+cross(eye,t)*y+eye*z;
     return unit(vec3f(m.xy*alpha,max(0.0,m.z)));
 }
-fn scatter(s: Surface, v: View, state: ptr<function,u32>) -> vec3f {
-    let choice = next(state);
+// begin optics
+struct Optics {
+    front: bool,
+    transmission: f32,
+    ior: f32,
+    roughTail: f32,
+    roughGlass: bool,
+    thin: bool,
+}
+struct GlassPath {
+    wi: vec3f,
+    weight: vec3f,
+}
+fn opticsActive() -> bool {
+    return arrayLength(&cfg.data)>4u && cfg.data[4].w>0.0 && cfg.data[4].w<f32(arrayLength(&maps));
+}
+fn loadOptics(hit: Hit, s: Surface, wo: vec3f) -> Optics {
+    let base = u32(cfg.data[4].w);
+    let f = faces[hit.id];
+    let limit = arrayLength(&maps);
+    if base==0u || base>=limit || f.material>=limit-base {
+        return Optics(true,0.0,1.5,1.0,false,false);
+    }
+    let rec = maps[base+f.material];
+    var trans = rec.x;
+    if !(trans>0.0) { return Optics(true,0.0,1.5,1.0,false,false); }
+    let m = f.material*9u;
+    if rec.y!=0.0 {
+        let a = vertices[f.indices.x];
+        let b = vertices[f.indices.y];
+        let c = vertices[f.indices.z];
+        let raw = a.uv+(b.uv-a.uv)*hit.u+(c.uv-a.uv)*hit.v;
+        trans *= saturate(sampleMap(rec.y,transformUV(m,raw),s.p).r);
+    }
+    let ior = max(1.0,rec.z);
+    let flags = u32(max(0.0,rec.w));
+    let roughGlass = (flags&1u)!=0u && ior>1.0 && s.rough>0.0;
+    let thin = (flags&2u)!=0u;
+    let taper = min(1.0,maps[m+2u].x*25.0);
+    let roughTail = select(1.0,s.tail/taper,taper>0.0);
+    return Optics(dot(xyz(f.n),wo)>=0.0,trans,ior,roughTail,roughGlass,thin);
+}
+fn applyOptics(v: ptr<function,View>, s: Surface, o: Optics, terminal: bool) -> f32 {
+    (*v).kd *= 1.0-o.transmission;
+    let edge = fifth(1.0-saturate(dot(s.n,(*v).wo)));
+    let rough = clamp(s.rough,0.02,1.0);
+    let reflection = s.coat*(0.04+0.96*edge);
+    let tEdge = select(s.tail*edge,o.roughTail*edge*(1.0-rough),o.roughGlass);
+    let g = (1.0-s.metal)*o.transmission*(1.0-s.dielectric)*(1.0-tEdge)*(1.0-reflection);
+    let r = peak(s.f0);
+    let base = select(0.0,max(1e-7,r+(s.f90-r)*edge),s.glossy);
+    let coat = select(0.0,max(1e-7,reflection),s.coat>0.0);
+    if base+coat>0.0 {
+        let kd = peak((*v).kd)+peak(s.sheen);
+        (*v).weights = vec3f(base,coat,kd)*((1.0-g)/(base+coat+kd));
+    } else {
+        (*v).weights = vec3f(0.0,0.0,1.0-g);
+    }
+    let sharp = terminal && (cfg.lighting&1u)!=0u &&
+                (((*v).weights.x>0.0 && rough<0.35) || ((*v).weights.y>0.0 && s.coatRough<0.35));
+    (*v).sharp = sharp;
+    if sharp {
+        let part = (*v).weights.x/((*v).weights.x+(*v).weights.y);
+        (*v).weights = vec3f(part,1.0-part,0.0);
+        return 0.0;
+    }
+    return g;
+}
+fn roughGlass(s: Surface, o: Optics, v: View, nv: f32, rough: f32, p: vec2f) -> GlassPath {
+    var frame = basis(s.n);
+    if s.aniso>0 { frame = mat3x3f(s.t,s.b,s.n); }
+    let h = frame*visibleNormal(transpose(frame)*v.wo,v.width,p);
+    let vh = saturate(dot(v.wo,h));
+    if vh<=0.0 { return GlassPath(vec3f(0),vec3f(0)); }
+    let eta = select(select(o.ior,1.0/o.ior,o.front),1.0,o.thin);
+    let eta2 = eta*eta;
+    let k = 1.0-eta2*max(0.0,1.0-vh*vh);
+    let tir = !o.thin && !(k>0.0);
+    var wi = vec3f(0);
+    if o.thin {
+        let r = h*(2.0*vh)-v.wo;
+        wi = unit(r-s.n*(2.0*dot(s.n,r)));
+        if dot(h,wi)>=0.0 { return GlassPath(vec3f(0),vec3f(0)); }
+    } else if tir {
+        wi = unit(h*(2.0*vh)-v.wo);
+    } else {
+        wi = unit(h*(eta*vh-sqrt(k))-v.wo*eta);
+    }
+    let cosineI = dot(s.n,wi);
+    if select(cosineI>=0.0,cosineI<=0.0,tir) { return GlassPath(vec3f(0),vec3f(0)); }
+    let nl = abs(cosineI);
+    var mask = smith(nl,v.a2.x);
+    if s.aniso>0 { mask = brushedMask(s,v.width,wi,nl); }
+    let g1 = 2.0*nl/mask;
+    let macroT = 1.0-o.roughTail*fifth(1.0-nv)*(1.0-rough);
+    let travel = (1.0-o.roughTail*fifth(1.0-vh))/macroT;
+    let tint = select(vec3f(1.0),s.color,o.thin || (o.front && !tir));
+    let weight = tint*(travel*g1*select(eta2,1.0,tir));
+    if !(peak(weight)>0.0 && peak(weight)<=3.4e38) { return GlassPath(vec3f(0),vec3f(0)); }
+    return GlassPath(wi,weight);
+}
+fn scatterGlass(s: Surface, o: Optics, v: View, state: ptr<function,u32>) -> GlassPath {
+    let nv = clamp(dot(s.n,v.wo),0.00001,1.0);
+    if o.roughGlass {
+        return roughGlass(s,o,v,nv,clamp(s.rough,0.02,1.0),unitDisk(state));
+    }
+    if o.thin { return GlassPath(-v.wo,s.color); }
+    let eta = select(o.ior,1.0/o.ior,o.front);
+    let eta2 = eta*eta;
+    let k = 1.0-eta2*(1.0-nv*nv);
+    if !(k>0.0) { return GlassPath(s.n*(2.0*nv)-v.wo,vec3f(1.0)); }
+    let wi = unit(s.n*(eta*nv-sqrt(k))-v.wo*eta);
+    let tint = select(vec3f(1.0),s.color,o.front);
+    let weight = tint*eta2;
+    if !(peak(weight)>0.0 && peak(weight)<=3.4e38) { return GlassPath(vec3f(0),vec3f(0)); }
+    return GlassPath(wi,weight);
+}
+// end optics
+fn scatter(s: Surface, v: View, choice: f32, glass: f32, state: ptr<function,u32>) -> vec3f {
     let b = basis(s.n);
     let p = unitDisk(state);
-    if choice<v.weights.x+v.weights.y {
-        let base = choice<v.weights.x;
+    if choice<glass+v.weights.x+v.weights.y {
+        let base = choice<glass+v.weights.x;
         var frame = b;
         if base && s.aniso>0 { frame = mat3x3f(s.t,s.b,s.n); }
         let alpha = select(vec2f(sqrt(v.a2.y)),v.width,base);
@@ -1131,7 +1252,15 @@ fn radiance(first: Hit, pos: vec3f, eye: vec3f, key: u32, sample: u32) -> vec3f 
         let s = surface(hit,p,wo);
         if cfg.passId!=0u { return dataPass(s,hit.id); }
         let last = bounce+1u==cfg.bounces;
-        let v = viewTerms(s,wo,last);
+        var v = viewTerms(s,wo,last);
+        var glass = 0.0;
+// begin optics
+        var opt = Optics(true,0.0,1.5,1.0,false,false);
+        if opticsActive() {
+            opt = loadOptics(hit,s,wo);
+            if opt.transmission>0.0 { glass = applyOptics(&v,s,opt,last); }
+        }
+// end optics
         let lightKey = key+bounce*0x36ab29d7u;
         let paired = !last || v.sharp;
         let lights = direct(s,v,hit.id,sample,lightKey,paired,false);
@@ -1143,21 +1272,39 @@ fn radiance(first: Hit, pos: vec3f, eye: vec3f, key: u32, sample: u32) -> vec3f 
             }
         }
         if last && !v.sharp { break; }
-        let wi = scatter(s,v,&state);
-        let nl = dot(s.n,wi);
-        if nl<=0 || dot(s.g,wi)<=0 { break; }
-        let h = unit(wi+wo);
-        let nh = saturate(dot(s.n,h));
-        let pdf = density(s,v,nl,nh,h);
-        if pdf<=0 { break; }
-        throughput *= s.occlusion*evaluate(s,v,wi,nl,nh,dot(wo,h),h,false)/pdf;
-        if peak(throughput)<=0 { break; }
+        let choice = next(&state);
+        var wi = vec3f(0);
+        var weight = vec3f(0);
+        var pdf = 0.0;
+        var refracted = false;
+// begin optics
+        if choice<glass {
+            let path = scatterGlass(s,opt,v,&state);
+            wi = path.wi;
+            weight = path.weight;
+            refracted = true;
+        }
+// end optics
+        if !refracted {
+            wi = scatter(s,v,choice,glass,&state);
+            let nl = dot(s.n,wi);
+            if nl<=0 { break; }
+            let h = unit(wi+wo);
+            let nh = saturate(dot(s.n,h));
+            pdf = density(s,v,nl,nh,h);
+            if pdf<=0 { break; }
+            weight = evaluate(s,v,wi,nl,nh,dot(wo,h),h,false)/pdf;
+        }
+        throughput *= s.occlusion*weight;
+        if !(peak(throughput)>0.0 && peak(throughput)<=3.4e38) { break; }
         if !last && bounce>=3u {
             let survival = clamp(peak(throughput),0.05,0.95);
             if next(&state)>=survival { break; }
             throughput /= survival;
         }
-        let origin = p+s.g*0.00001;
+        let side = select(1.0,-1.0,dot(s.g,wi)<0.0);
+        if side*dot(s.n,wi)<0.0 || (last && dot(s.g,wi)<=0.0) { break; }
+        let origin = p+s.g*(side*0.00001);
         hit = trace(origin,wi,1e-6,FAR,hit.id,false);
         let limit = nearestPanel(p,wi,hit.t,NONE);
         let sky = hit.id==NONE && limit==FAR;

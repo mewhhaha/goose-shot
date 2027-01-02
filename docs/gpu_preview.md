@@ -78,6 +78,8 @@ driver cache. A read-only installation can still render.
 - Direct and indirect lighting, point, spot and area lights, suns,
   panoramas, shadows, GGX reflection, normal and material maps, vertex
   colours, UV sets, patterns, clearcoat and specular strength and colour maps.
+- Clear or rough glass, thin sheets, refraction, total internal reflection
+  and transmission maps. Use the CPU for materials with positive thickness.
 - Brushed highlights follow the grain of a surface. Cloth sheen and
   anisotropy accept textures, authored tangents and UV rotations.
 - Subsurface scattering spreads diffuse light across a surface, keeping
@@ -97,8 +99,9 @@ driver cache. A read-only installation can still render.
 [Check a validated pose](../src/gpu_wgpu.goose) with
 `gpu_preview::wgpu_limits(scene, settings, window)`. An empty result
 allows the upload checks to proceed. The CPU handles scenes with no
-visible geometry, transmission, alpha blending, graphs that exceed the limits, combined graph and wear materials,
-filtered gloss and explicit shared shading. Multilayer EXR, inspection, lint and
+visible geometry, material volumes, alpha blending, graphs that exceed the
+limits, combined graph and wear materials, filtered gloss and explicit shared
+shading. Multilayer EXR, inspection, lint and
 model export run directly in the film. The separate OpenGL renderer
 supports a smaller set, mainly one point light, one sample and beauty
 or depth. Check `gpu_preview::compatible(scene, settings)` for that path.
@@ -154,6 +157,7 @@ build/wgpu-env/bin/python tests/wgpu_screen.py --require-gpu
 build/wgpu-env/bin/python tests/wgpu_graph.py --require-gpu
 build/wgpu-env/bin/python tests/wgpu_fibers.py --require-gpu
 build/wgpu-env/bin/python tests/wgpu_projection.py --require-gpu
+build/wgpu-env/bin/python tests/wgpu_optics.py --require-gpu
 python3 tests/wgpu_browser.py --require-hardware
 python3 tests/asset_render.py --require-gpu
 ```
