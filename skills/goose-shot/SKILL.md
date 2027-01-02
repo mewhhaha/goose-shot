@@ -68,6 +68,10 @@ and read the closest working example.
 - For a softer [dielectric highlight](../../docs/textures.md#dielectric-reflection),
   lower `Material.specular`. Check `specular` and `specular_color` with
   `--pick X,Y --json` on a mapped surface and again after GLB export.
+- For [absorbing glass](../../docs/frost.md#absorption-through-glass),
+  use a closed, outward-wound mesh with positive `thickness`, a linear
+  `attenuation_color` and a world-space `attenuation_distance`.
+  Allow three or more CPU bounces. Scale the mesh to check absorption.
 - Search the [prop library](../../docs/library.md) with `recipes make-prop`
   for a seeded GLB workflow. For an [MCP client](../../docs/mcp.md), run
   `./goose-shot mcp --project DIR` on a trusted local project. Add

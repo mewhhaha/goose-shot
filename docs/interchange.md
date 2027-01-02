@@ -106,6 +106,7 @@ are rejected.
 - The importer supports `KHR_materials_ior`, `KHR_materials_emissive_strength`,
   [`KHR_materials_anisotropy` and `KHR_materials_sheen`](fibers.md),
   [`KHR_materials_specular`](textures.md#dielectric-reflection),
+  [`KHR_materials_volume`](frost.md#absorption-through-glass),
   `KHR_materials_unlit`, `KHR_materials_variants`, `KHR_texture_transform` and the factors and [scalar maps](#material-textures) of
   `KHR_materials_transmission` and `KHR_materials_clearcoat`. Other required
   extensions produce an error.
@@ -595,6 +596,7 @@ from buffer views, local files or base64 data URIs. Use `image/png` or
 | `specular_texture` | `specularTexture` | Linear alpha multiplied by `specular` |
 | `specular_color_texture` | `specularColorTexture` | sRGB multiplied by the linear `specular_color` |
 | `transmission_texture` | `transmissionTexture` | Linear red multiplied by `transmission` |
+| `thickness_texture` | `thicknessTexture` | Linear green multiplied by the mesh-space `thickness` estimate |
 
 Color maps are decoded to linear light before filtering. Data maps retain
 the normalized channel values. References to the same image share texels
@@ -648,8 +650,9 @@ streams are regenerated. Split hard edges and mirrored UV seams into
 separate vertices. Collapsed UV charts receive a perpendicular fallback
 tangent in the exported file.
 
-Unsupported image formats such as WebP on import and procedural textures
-on export leave the material's constant factors in place. An unreadable PNG
+Unsupported image formats such as WebP on import and most procedural textures
+on export leave the material's constant factors in place. The specular
+strength and thickness slots require images. An unreadable PNG
 or JPEG returns an error. To embed procedural base color,
 [bake it to an image](bake_texture.md) before saving.
 
