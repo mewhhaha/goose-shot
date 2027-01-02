@@ -223,6 +223,29 @@ struct Surface {
     color: vec3f, glow: vec3f, rough: f32, metal: f32, occlusion: f32,
     coat: f32, coatRough: f32, dielectric: f32, tail: f32,
     f0: vec3f, f90: f32, glossy: bool,
+    aniso: f32, t: vec3f, b: vec3f, sheen: vec3f, sheenRough: f32,
+}
+struct Axes { t: vec3f, b: vec3f, ok: bool }
+fn surfaceAxes(hit: Hit, n: vec3f, second: bool, authored: vec4f) -> Axes {
+    let f = faces[hit.id];
+    var side = sign(authored.w);
+    var d = authored.xyz;
+    if side == 0 {
+        let tri = triangles[hit.tri];
+        let a = vertices[f.indices.x].uv;
+        let duv1 = vertices[f.indices.y].uv-a;
+        let duv2 = vertices[f.indices.z].uv-a;
+        let u = select(duv1.xy,duv1.zw,second);
+        let v = select(duv2.xy,duv2.zw,second);
+        let det = u.x*v.y-u.y*v.x;
+        if abs(det)<1e-20 { return Axes(vec3f(0),vec3f(0),false); }
+        side = sign(det);
+        d = (xyz(tri.e1)*v.y-xyz(tri.e2)*u.y)*side;
+    }
+    let t = unit(d-n*dot(n,d));
+    if dot(t,t)<0.5 { return Axes(vec3f(0),vec3f(0),false); }
+    if dot(n,xyz(f.n)) < 0 { side = -side; }
+    return Axes(t,cross(n,t)*side,true);
 }
 fn mappedNormal(hit: Hit, n: vec3f, wo: vec3f, authored: vec4f, p: vec3f, uv: vec4f) -> vec3f {
     let f = faces[hit.id];
@@ -230,23 +253,10 @@ fn mappedNormal(hit: Hit, n: vec3f, wo: vec3f, authored: vec4f, p: vec3f, uv: ve
     let slot = maps[m+5u].w;
     let scale = maps[m+7u].x;
     if slot == 0 || scale == 0 { return n; }
-    var side = sign(authored.w);
-    var d = authored.xyz;
-    if side == 0 {
-        let tri = triangles[hit.tri];
-        let a = vertices[f.indices.x].uv;
-        let u = coords(slot,vertices[f.indices.y].uv-a);
-        let v = coords(slot,vertices[f.indices.z].uv-a);
-        let det = u.x*v.y-u.y*v.x;
-        if abs(det)<1e-20 { return n; }
-        side = sign(det);
-        d = (xyz(tri.e1)*v.y-xyz(tri.e2)*u.y)*side;
-    }
-    let tangent = unit(d-n*dot(n,d));
-    if dot(tangent,tangent)<0.5 { return n; }
-    if dot(n,xyz(f.n)) < 0 { side = -side; }
+    let ax = surfaceAxes(hit,n,slot<0,authored);
+    if !ax.ok { return n; }
     let local = sampleMap(slot,uv,p)*2-1;
-    let mapped = unit((tangent*local.x+cross(n,tangent)*(side*local.y))*scale+n*local.z);
+    let mapped = unit((ax.t*local.x+ax.b*local.y)*scale+n*local.z);
     return select(n,mapped,dot(mapped,n)>0 && dot(mapped,wo)>0);
 }
 
@@ -396,6 +406,11 @@ fn surface(hit: Hit, p: vec3f, wo: vec3f) -> Surface {
     if dot(authoredN,authoredN)<0.5 { authoredN = xyz(f.n); }
     var n = select(authoredN,-authoredN,dot(authoredN,g)<0);
     n = mappedNormal(hit,n,wo,tangent,p,uv);
+    if cfg.passId==0u {
+        let away = dot(n,wo);
+        let facing = dot(g,wo);
+        if away<0.01 && facing>0 { n = unit(n+g*((0.01-away)/max(facing,0.01))); }
+    }
     let base = maps[m];
     let emission = maps[m+1u];
     let layer = maps[m+2u];
@@ -438,7 +453,42 @@ fn surface(hit: Hit, p: vec3f, wo: vec3f) -> Surface {
         if d<1 && layer.x>0 { tail *= (strength-d)/(1-d); }
         else { tail = 0; }
     }
-    return Surface(p,g,n,raw.xy,tint.w,color,glow,rough,metal,occlusion,coat,coatRough,d,tail,f0,f90,glossy);
+    var aniso = 0.0;
+    var t = vec3f(0);
+    var bt = vec3f(0);
+    var sheen = vec3f(0);
+    var sheenRough = 0.0;
+    if cfg.passId==0u && cfg.data[4].z > 0 {
+        let fm = u32(cfg.data[4].z)+f.material*4u;
+        let f0m = maps[fm];
+        let f1m = maps[fm+1u];
+        let f2m = maps[fm+2u];
+        if glossy { aniso = f0m.x; }
+        var grain = vec2f(1,0);
+        if aniso > 0 && f0m.w != 0 {
+            let brush = saturate(sampleMap(f0m.w,uv,p));
+            let dir = brush.xy*2-1;
+            if dot(dir,dir) > 1e-12 { grain = normalize(dir); }
+            aniso *= brush.z;
+        }
+        if aniso > 0 {
+            let second = select(f0m.w < 0,ids.w < 0,ids.w != 0);
+            let ax = surfaceAxes(hit,n,second,tangent);
+            if ax.ok {
+                t = ax.t*(f0m.y*grain.x-f0m.z*grain.y)+ax.b*(f0m.z*grain.x+f0m.y*grain.y);
+                bt = cross(n,t);
+            } else {
+                aniso = 0.0;
+            }
+        }
+        sheen = f1m.rgb;
+        if any(sheen != vec3f(0)) {
+            sheen *= saturate(sampleMap(f2m.x,uv,p));
+            sheenRough = f1m.w*sampleAlpha(f2m.y,uv);
+        }
+    }
+    return Surface(p,g,n,raw.xy,tint.w,color,glow,rough,metal,occlusion,coat,coatRough,d,tail,f0,f90,glossy,
+                   aniso,t,bt,sheen,sheenRough);
 }
 
 fn dataPass(s: Surface, id: u32) -> vec3f {
@@ -470,15 +520,37 @@ fn energy(nv: f32, rough: f32) -> vec2f {
 }
 fn smith(mu: f32, a2: f32) -> f32 { return mu+sqrt(a2+(1-a2)*mu*mu); }
 fn fifth(x: f32) -> f32 { return sq(sq(x))*x; }
+fn brushedMask(s: Surface, w: vec2f, dir: vec3f, mu: f32) -> f32 {
+    let x = w.x*dot(dir,s.t);
+    let y = w.y*dot(dir,s.b);
+    return mu+sqrt(mu*mu+x*x+y*y);
+}
+fn brushedD(s: Surface, w: vec2f, h: vec3f, nh: f32) -> f32 {
+    let d = sq(dot(h,s.t)/w.x)+sq(dot(h,s.b)/w.y)+sq(nh);
+    return INV_PI/max(1e-20,w.x*w.y*sq(d));
+}
+fn clothSheen(base: vec3f, s: Surface, nv: f32, nl: f32, nh: f32) -> vec3f {
+    let power = 1.0/max(0.001,sq(s.sheenRough));
+    let sin2 = 1.0-nh*nh;
+    var d = 0.0;
+    if sin2 > 0.0 { d = (2.0+power)*(0.5*INV_PI)*pow(sin2,0.5*power); }
+    let response = d*nl/max(1e-10,4.0*(nl+nv-nl*nv));
+    let attenuate = 1.0-0.5*peak(s.sheen)*max(fifth(1.0-nl),fifth(1.0-nv));
+    return base*attenuate+s.sheen*response;
+}
 struct View {
-    wo: vec3f, kd: vec3f, comp: f32, substrate: f32, a2: vec2f, gv: vec2f,
-    weights: vec3f, sharp: bool,
+    wo: vec3f, nv: f32, kd: vec3f, comp: f32, substrate: f32,
+    a2: vec2f, width: vec2f, gv: vec2f, weights: vec3f, sharp: bool,
 }
 fn viewTerms(s: Surface, wo: vec3f, terminal: bool) -> View {
     let nv = clamp(dot(s.n,wo),0.00001,1.0);
     let rough = clamp(s.rough,0.02,1.0);
-    let a2 = vec2f(sq(sq(rough)),sq(sq(max(0.02,s.coatRough))));
-    let gv = vec2f(smith(nv,a2.x),smith(nv,a2.y));
+    let ay = sq(rough);
+    let width = vec2f(ay+(1.0-ay)*sq(s.aniso),ay);
+    let a2 = vec2f(sq(ay),sq(sq(max(0.02,s.coatRough))));
+    var baseGv = smith(nv,a2.x);
+    if s.aniso > 0 { baseGv = brushedMask(s,width,wo,nv); }
+    let gv = vec2f(baseGv,smith(nv,a2.y));
     let e = energy(nv,rough);
     let comp = (1-e.x)/max(0.0001,e.x);
     let d = s.dielectric;
@@ -494,27 +566,41 @@ fn viewTerms(s: Surface, wo: vec3f, terminal: bool) -> View {
         let part = base/(base+coat);
         weights = vec3f(part,1-part,0);
     } else if base+coat>0 {
-        weights = vec3f(base,coat,peak(kd))/(base+coat+peak(kd));
+        let diff = peak(kd)+peak(s.sheen);
+        weights = vec3f(base,coat,diff)/(base+coat+diff);
     }
-    return View(wo,kd,comp,substrate,a2,gv,weights,sharp);
+    return View(wo,nv,kd,comp,substrate,a2,width,gv,weights,sharp);
 }
-fn density(v: View, nl: f32, nh: f32) -> f32 {
+fn density(s: Surface, v: View, nl: f32, nh: f32, h: vec3f) -> f32 {
     let d = 1+(v.a2-1)*nh*nh;
-    let pdf = v.a2*(0.5*INV_PI)/max(d*d*v.gv,vec2f(1e-20));
+    var pdf = v.a2*(0.5*INV_PI)/max(d*d*v.gv,vec2f(1e-20));
+    if s.aniso > 0 { pdf.x = 0.5*brushedD(s,v.width,h,nh)/max(1e-20,v.gv.x); }
     return dot(v.weights,vec3f(pdf,nl*INV_PI));
 }
-fn evaluate(s: Surface, v: View, nl: f32, nh: f32, vh: f32, diffuseOnly: bool) -> vec3f {
-    if !s.glossy && s.coat == 0 { return v.kd*(nl*INV_PI); }
+fn evaluate(s: Surface, v: View, wi: vec3f, nl: f32, nh: f32, vh: f32, h: vec3f, diffuseOnly: bool) -> vec3f {
+    if !s.glossy && s.coat == 0 && all(s.sheen == vec3f(0)) { return v.kd*(nl*INV_PI); }
     let p5 = fifth(1-saturate(vh));
     let diffuse = max(0.0,min((1-s.dielectric)*(1-s.tail*p5),v.substrate));
     var color = v.kd*(diffuse*nl*INV_PI);
     let coat = s.coat*(0.04+0.96*p5);
-    if diffuseOnly { return color*(1-coat); }
+    if diffuseOnly {
+        let sheen = 1-0.5*peak(s.sheen)*max(fifth(1-nl),fifth(1-v.nv));
+        return color*(sheen*(1-coat));
+    }
     let d = sq(nh)*(v.a2-1)+1;
-    let gl = vec2f(smith(nl,v.a2.x),smith(nl,v.a2.y));
-    let spec = v.a2*nl*INV_PI/max(d*d*v.gv*gl,vec2f(1e-20));
-    if s.glossy { color += (1+s.f0*v.comp)*(s.f0+(s.f90-s.f0)*p5)*spec.x; }
-    return color*(1-coat)+coat*spec.y;
+    if s.glossy {
+        var spec = 0.0;
+        if s.aniso > 0 {
+            spec = nl*brushedD(s,v.width,h,nh)/max(1e-20,v.gv.x*brushedMask(s,v.width,wi,nl));
+        } else {
+            spec = v.a2.x*nl*INV_PI/max(d.x*d.x*v.gv.x*smith(nl,v.a2.x),1e-20);
+        }
+        color += (1+s.f0*v.comp)*(s.f0+(s.f90-s.f0)*p5)*spec;
+    }
+    if any(s.sheen != vec3f(0)) { color = clothSheen(color,s,v.nv,nl,nh); }
+    if s.coat <= 0 { return color; }
+    let specCoat = v.a2.y*nl*INV_PI/max(d.y*d.y*v.gv.y*smith(nl,v.a2.y),1e-20);
+    return color*(1-coat)+coat*specCoat;
 }
 fn heuristic(a: f32, b: f32) -> f32 { return 1/(1+sq(b/a)); }
 
@@ -607,9 +693,9 @@ fn direct(s: Surface, v: View, id: u32, sample: u32, key: u32, paired: bool, dif
         let nh = saturate(dot(s.n,h));
         var weight = 1.0;
         if paired && l.pdf>0 && dot(s.g,l.wi)>0 {
-            weight = heuristic(l.pdf,density(v,nl,nh));
+            weight = heuristic(l.pdf,density(s,v,nl,nh,h));
         }
-        sum += evaluate(s,v,nl,nh,dot(v.wo,h),diffuseOnly)*l.power*weight;
+        sum += evaluate(s,v,l.wi,nl,nh,dot(v.wo,h),h,diffuseOnly)*l.power*weight;
     }
     return sum;
 }
@@ -661,7 +747,7 @@ fn basis(n: vec3f) -> mat3x3f {
     let b = n.x*n.y*a;
     return mat3x3f(vec3f(1+s*n.x*n.x*a,s*b,-s*n.x),vec3f(b,s+n.y*n.y*a,-n.y),n);
 }
-fn visibleNormal(wo: vec3f, alpha: f32, p: vec2f) -> vec3f {
+fn visibleNormal(wo: vec3f, alpha: vec2f, p: vec2f) -> vec3f {
     let eye = unit(vec3f(wo.xy*alpha,max(0.00001,wo.z)));
     var t = vec3f(1,0,0);
     if eye.z<0.999999 { t = unit(vec3f(-eye.y,eye.x,0)); }
@@ -670,13 +756,16 @@ fn visibleNormal(wo: vec3f, alpha: f32, p: vec2f) -> vec3f {
     let m = t*p.x+cross(eye,t)*y+eye*z;
     return unit(vec3f(m.xy*alpha,max(0.0,m.z)));
 }
-fn scatter(n: vec3f, v: View, state: ptr<function,u32>) -> vec3f {
+fn scatter(s: Surface, v: View, state: ptr<function,u32>) -> vec3f {
     let choice = next(state);
-    let b = basis(n);
+    let b = basis(s.n);
     let p = unitDisk(state);
     if choice<v.weights.x+v.weights.y {
-        let alpha = sqrt(select(v.a2.y,v.a2.x,choice<v.weights.x));
-        let h = b*visibleNormal(transpose(b)*v.wo,alpha,p);
+        let base = choice<v.weights.x;
+        var frame = b;
+        if base && s.aniso>0 { frame = mat3x3f(s.t,s.b,s.n); }
+        let alpha = select(vec2f(sqrt(v.a2.y)),v.width,base);
+        let h = frame*visibleNormal(transpose(frame)*v.wo,alpha,p);
         return h*(2*dot(h,v.wo))-v.wo;
     }
     return b*vec3f(p,sqrt(max(0.0,1-dot(p,p))));
@@ -734,11 +823,8 @@ fn radiance(first: Hit, pos: vec3f, eye: vec3f, key: u32, sample: u32) -> vec3f 
     var p = pos;
     var wo = eye;
     for (var bounce=0u; bounce<cfg.bounces; bounce++) {
-        var s = surface(hit,p,wo);
+        let s = surface(hit,p,wo);
         if cfg.passId!=0u { return dataPass(s,hit.id); }
-        let away = dot(s.n,wo);
-        let facing = dot(s.g,wo);
-        if away<0.01 && facing>0 { s.n = unit(s.n+s.g*((0.01-away)/max(facing,0.01))); }
         let last = bounce+1u==cfg.bounces;
         let v = viewTerms(s,wo,last);
         let lightKey = key+bounce*0x36ab29d7u;
@@ -752,14 +838,14 @@ fn radiance(first: Hit, pos: vec3f, eye: vec3f, key: u32, sample: u32) -> vec3f 
             }
         }
         if last && !v.sharp { break; }
-        let wi = scatter(s.n,v,&state);
+        let wi = scatter(s,v,&state);
         let nl = dot(s.n,wi);
         if nl<=0 || dot(s.g,wi)<=0 { break; }
         let h = unit(wi+wo);
         let nh = saturate(dot(s.n,h));
-        let pdf = density(v,nl,nh);
+        let pdf = density(s,v,nl,nh,h);
         if pdf<=0 { break; }
-        throughput *= s.occlusion*evaluate(s,v,nl,nh,dot(wo,h),false)/pdf;
+        throughput *= s.occlusion*evaluate(s,v,wi,nl,nh,dot(wo,h),h,false)/pdf;
         if peak(throughput)<=0 { break; }
         if !last && bounce>=3u {
             let survival = clamp(peak(throughput),0.05,0.95);

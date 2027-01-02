@@ -20,9 +20,6 @@ fn wgpu_limits(s: const Scene&, cfg: Render, area: Window) -> const u8[:] {
     for &m in s.materials {
         if m.projection.space != triplanar::Space.UV { return "triplanar textures use CPU"; }
         if m.alpha_blend || m.transmission != 0 || m.thickness >= 0 { return "blending and transmission use CPU"; }
-        if m.anisotropy > 0 || m.sheen_color != float3_0 {
-            return "anisotropy and sheen use CPU";
-        }
     }
     let graph_issue = wgpu_graph_check(s);
     if graph_issue.len > 0 { return graph_issue; }
@@ -94,19 +91,26 @@ fn wgpu_maps(s: const Scene&, maps: float4[>..]&, texels: float3[>..]&) {
     }
 }
 
-// Four optional words of material data after the textures. The last
-// carries the three scattering radii in world units and the blend weight.
+// Append four vectors per material only when needed. The first three
+// describe the grain direction and cloth sheen. The fourth carries
+// three scattering radii in world units and the blend weight.
 fn wgpu_finish(s: const Scene&, maps: float4[>..]&) -> u32 {
     var used = false;
     for &m in s.materials {
-        if diffusion_enabled(m) { used = true; break; }
+        if m.anisotropy > 0 || m.sheen_color != float3_0 || diffusion_enabled(m) {
+            used = true;
+            break;
+        }
     }
     if !used { return 0; }
     let base = maps.len as u32;
     for &m in s.materials {
-        maps.push(float4_0);
-        maps.push(float4_0);
-        maps.push(float4_0);
+        let uv = m.uv_sets;
+        maps.push(float4 { m.anisotropy,trig::cos(m.anisotropy_rotation),trig::sin(m.anisotropy_rotation),
+                           map_slot(m.anisotropy_texture,uv.anisotropy) });
+        maps.push(lane(m.sheen_color,m.sheen_roughness));
+        maps.push(float4 { map_slot(m.sheen_color_texture,uv.sheen_color),
+                           map_slot(m.sheen_roughness_texture,uv.sheen_roughness),0,0 });
         maps.push(lane(m.subsurface_radius,m.subsurface));
     }
     base
