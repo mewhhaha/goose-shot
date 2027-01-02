@@ -194,3 +194,132 @@ export function prepareSurface({indices, weld, uv}, {
     }
   }
 }
+
+// Refresh normals in triangle order. For this one-shot path the
+// destination precision also determines the precision of the running
+// sum. A shared weld ID joins copies along a chart edge. Keep hard
+// edges separate even if their positions happen to coincide.
+export function updateNormals({positions:p, indices:f, weld}, out, {
+  weight='area', faces, scratch, fast=false
+}={}) {
+  const count=p?.length/3, corners=f == null ? count : f.length
+  const areaWeight=weight==='area', angles=weight==='angle'
+  if (!floats(p) || !Number.isInteger(count) || !floats(out) || out.length!==p.length ||
+      (f!=null && !ids(f)) || corners%3 || (weld!=null && (!ids(weld) || weld.length!==count)) ||
+      (faces!=null && (!floats(faces) || faces.length<corners)) ||
+      (scratch!=null && (!(scratch instanceof Float64Array) || scratch.length<count)) ||
+      typeof fast!=='boolean' || (fast && !angles) || (!areaWeight && !angles && weight!=='uniform'))
+    throw Error('Invalid normal streams or weighting')
+  const inputs=[p,f,weld].filter(Boolean)
+  for (const target of [out,faces,scratch]) if (target) {
+    if (inputs.some(input=>overlaps(input,target))) throw Error('Overlapping normal streams')
+    inputs.push(target)
+  }
+  for (let i=0;i<p.length;i++)
+    if (!Number.isFinite(p[i])) throw Error('Invalid normal position')
+  for (const ids of [f,weld]) if (ids) for (let i=0;i<ids.length;i++)
+    if (!Number.isInteger(ids[i]) || ids[i]<0 || ids[i]>=count) throw Error('Invalid normal index')
+
+  const sums=weld ? new out.constructor(out.length) : out
+  const mass=scratch ?? new Float64Array(count)
+  sums.fill(0)
+  mass.fill(0,0,count)
+  let skipped=0, zero=0
+  for (let h=0;h<corners;h+=3) {
+    // At B the oriented edges are C-B and A-B. Area and uniform
+    // weighting share the same face direction at all three vertices.
+    const A=f ? f[h] : h, B=f ? f[h+1] : h+1, C=f ? f[h+2] : h+2
+    const a=weld ? weld[A] : A, b=weld ? weld[B] : B, c=weld ? weld[C] : C
+    let i=3*B, j=3*C, k=3*A
+    for (let side=0;side<(angles && !fast ? 3 : 1);side++) {
+      const x=p[j]-p[i], y=p[j+1]-p[i+1], z=p[j+2]-p[i+2]
+      const u=p[k]-p[i], v=p[k+1]-p[i+1], w=p[k+2]-p[i+2]
+      let nx=y*w-z*v, ny=z*u-x*w, nz=x*v-y*u
+      const dot=x*u+y*v+z*w
+      let area=length(nx,ny,nz,true)
+      if (area<1e-8*Math.abs(dot) || !Number.isFinite(area)) {
+        nx=signedArea2(p[i+1],p[i+2],p[j+1],p[j+2],p[k+1],p[k+2])
+        ny=signedArea2(p[i+2],p[i],p[j+2],p[j],p[k+2],p[k])
+        nz=signedArea2(p[i],p[i+1],p[j],p[j+1],p[k],p[k+1])
+        area=length(nx,ny,nz,true)
+      }
+      if (area===0) {
+        if (faces) faces.fill(0,h,h+3)
+        skipped++
+        break
+      }
+      const inv=1/area
+      if (!(inv>0 && inv<Infinity)) throw Error('Normal face outside numeric range')
+      if (faces && side===0) {
+        faces[h]=nx*inv
+        faces[h+1]=ny*inv
+        faces[h+2]=nz*inv
+      }
+      if (!areaWeight) {
+        nx*=inv
+        ny*=inv
+        nz*=inv
+      }
+      if (fast) {
+        // The same face area gives all three sines. Form the third
+        // edge from the original points to keep a short side intact.
+        const r=p[k]-p[j], s=p[k+1]-p[j+1], t=p[k+2]-p[j+2]
+        const wa=Math.atan2(area,r*u+s*v+t*w)
+        const wb=Math.atan2(area,dot)
+        const wc=Math.atan2(area,-(x*r+y*s+z*t))
+        add(sums,3*a,nx,ny,nz,wa)
+        add(sums,3*b,nx,ny,nz,wb)
+        add(sums,3*c,nx,ny,nz,wc)
+        mass[a]+=wa
+        mass[b]+=wb
+        mass[c]+=wc
+      } else if (angles) {
+        // Use the two local edges at each corner. A cosine close to
+        // either endpoint can erase a small angle. Keep the sine too.
+        const product=(x*x+y*y+z*z)*(u*u+v*v+w*w)
+        const cosine=product>=1e-280 && product<Infinity ? dot/Math.sqrt(product) : NaN
+        const scale=Math.abs(cosine)<1-1e-8 ? Math.acos(cosine) : Math.atan2(area,dot)
+        const id=side===0 ? b : side===1 ? c : a
+        add(sums,3*id,nx,ny,nz,scale)
+        mass[id]+=scale
+        const first=i
+        i=j; j=k; k=first
+      } else {
+        const scale=areaWeight ? area : 1
+        mass[a]+=scale
+        mass[b]+=scale
+        mass[c]+=scale
+        if (!f && !weld) {
+          for (let m=3*h;m<3*h+9;m+=3) {
+            sums[m]=nx
+            sums[m+1]=ny
+            sums[m+2]=nz
+          }
+        } else {
+          add(sums,3*a,nx,ny,nz,1)
+          add(sums,3*b,nx,ny,nz,1)
+          add(sums,3*c,nx,ny,nz,1)
+        }
+      }
+    }
+  }
+  // An isolated vertex and two opposing faces both have no direction.
+  // Leave them zero and report them so the caller can repair the mesh.
+  const floor=out instanceof Float32Array ? 2**-21 : relativeFloor
+  for (let row=0;row<count;row++) {
+    const id=weld ? weld[row] : row, i=3*id, j=3*row
+    const x=sums[i], y=sums[i+1], z=sums[i+2], d=length(x,y,z,true)
+    if (!Number.isFinite(d) || !Number.isFinite(mass[id])) throw Error('Normal sum outside numeric range')
+    if (d<=floor*mass[id]) {
+      out[j]=out[j+1]=out[j+2]=0
+      zero++
+    } else {
+      const inv=1/d
+      if (!Number.isFinite(inv)) throw Error('Normal sum outside numeric range')
+      out[j]=x*inv
+      out[j+1]=y*inv
+      out[j+2]=z*inv
+    }
+  }
+  return {skipped, zero}
+}
