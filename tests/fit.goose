@@ -148,7 +148,74 @@ fn indexed_bounds() {
     assert(!audit.history[0].visible && audit.history[1].visible && !audit.history[2].visible);
 }
 
+// A world-space skin can reappear as an extra root after static export.
+// Model that exact hierarchy change with a second unbound instance.
+fn extra_root() {
+    var s = Scene {};
+    var post = Mesh {};
+    box(post,v(0.1,2.4,0.1));
+    instance(s,add_mesh(s,post),at(v(0,1.2,0)),Material {});
+    let parent = add_node(s,-1,Transform {},"Stand");
+    add_node(s,parent,s.instances[0].transform,"Post",0);
+    var sign = Mesh {};
+    panel(sign);
+    instance(s,add_mesh(s,sign),at(v(0.73,1.95,0)),Material {});
+    assert(evaluate_nodes(s) == "");
+    assert(save_scene(s,"build/fit-roots.glb") == "");
+    var reload = Scene {};
+    assert(load_scene(reload,"build/fit-roots.glb") == "");
+    assert(reload.instances.len == 2 && s.positions == reload.positions);
+    for f,i in reload.instances {
+        let before = s.instances[1-i];
+        assert(f.mesh == before.mesh && f.material == before.material && f.transform == before.transform);
+    }
+    s.camera = orbit(v(0,0.82,0),3.6,1.08,0.47,33);
+    let start = s.camera;
+    reload.camera = start;
+    assert(fit_camera(s,384,480) == "" && fit_camera(reload,384,480) == "");
+    assert(s.camera == reload.camera);
+    // Previewing a different material should not shift the framing.
+    let alt = add_material(s,Material { roughness: 0.19 });
+    assert(add_variant(s,"Polished") == "");
+    assert(bind_variant(s,0,"Polished",alt) == "");
+    assert(select_variant(s,"Polished") == "" && s.instances[0].material == alt);
+    s.camera = start;
+    assert(fit_camera(s,384,480) == "" && s.camera == reload.camera);
+}
+
+// Two instances can also share the same visible mesh.
+fn reordered() {
+    var s = Scene {};
+    var m = Mesh {};
+    box(m,v(0.9,0.3,1.3));
+    let id = add_mesh(s,m);
+    instance(s,id,Transform { v(0.24,2.1,1.7), spin(v(1,2,-1.0),0.7), v(-2.0,1.3,0.6) },Material {});
+    instance(s,id,Transform { v(1.7,1.6,0.25), spin(v(0,1,1),2.1), v(1.7,2.1,0.5) },s.instances[0].material);
+    let a = s.instances[0];
+    let b = s.instances[1];
+    let cam = orbit(v(0,0.82,0),3.6,1.08,0.47,33);
+    for parallel in [false,true] {
+        s.camera = cam;
+        if parallel { s.camera.ortho_height = 2.0; }
+        else { s.camera.aperture = 0.035; }
+        let start = s.camera;
+        s.instances[0] = a;
+        s.instances[1] = b;
+        assert(fit_camera(s,384,480) == "");
+        let before = s.camera;
+        s.camera = start;
+        s.instances[0] = b;
+        s.instances[1] = a;
+        assert(fit_camera(s,384,480) == "");
+        assert(s.instances[0] == b && s.instances[1] == a);
+        assert(s.camera == before);
+        margin(s,384,480);
+    }
+}
+
 fn main() {
+    extra_root();
+    reordered();
     indexed_bounds();
     translated();
     depth_and_lens();

@@ -11,6 +11,42 @@ fn fit_camera(s: Scene&, width: i64, height: i64) -> const u8[:] {
     return fit_validated(s,width,height);
 }
 
+// A world-space skin can reappear as an extra root on static export.
+// Even mesh IDs can change when a morph becomes an ordinary mesh.
+// Use the lowest visible default material slot, stable across those
+// changes and material previews. Break ties in world space.
+fn fit_origin(s: const Scene&) -> float3, bool {
+    var slot: i32 = -1;
+    var origin = float3_0;
+    var mesh: i32 = -1;
+    var corner = float3_0;
+    for item in s.instances {
+        if !s.materials[item.material].camera_visible { continue; }
+        let id = looks::original(item);
+        if slot >= 0 && id > slot { continue; }
+        if item.mesh != mesh {
+            // Use an actual indexed vertex, since the support bounds
+            // start at zero. Most meshes reference vertex zero early.
+            mesh = item.mesh;
+            let r = s.meshes[mesh];
+            var first = s.faces[r.first_face].x;
+            for f in s.faces[r.first_face..r.first_face+r.face_count] {
+                first = min(first,min(f.x,min(f.y,f.z)));
+                if first == r.first_vertex { break; }
+            }
+            corner = s.positions[first];
+        }
+        let xf = item.transform;
+        let p = rotate(normalize(xf.rotation),corner*xf.scale) + xf.translation;
+        if slot < 0 || id < slot || p.x < origin.x || (p.x == origin.x &&
+           (p.y < origin.y || (p.y == origin.y && p.z < origin.z))) {
+            origin = p;
+            slot = id;
+        }
+    }
+    return origin,slot >= 0;
+}
+
 fn fit_validated(s: Scene&, width: i64, height: i64) -> const u8[:] {
     let cam = view(s.camera,width,height);
     if !is_finite(cam.focal) || cam.focal <= 0.0 || !(length_sq(cam.right) > 0.5) ||
@@ -34,8 +70,8 @@ fn fit_validated(s: Scene&, width: i64, height: i64) -> const u8[:] {
     var top = 0.0;
     var front = 0.0;
     var back = 0.0;
-    var origin = float3_0;
-    var first = true;
+    let origin, found = fit_origin(s);
+    if !found { return "camera fit needs a camera-visible subject"; }
     var refs = FaceReferences {};
     for item in s.instances {
         if !s.materials[item.material].camera_visible { continue; }
@@ -48,7 +84,6 @@ fn fit_validated(s: Scene&, width: i64, height: i64) -> const u8[:] {
             let world = rotate(rot,p*xf.scale) + xf.translation;
             // Relative coordinates keep small subjects far from the
             // origin from losing precision in the support calculations.
-            if first { first = false; origin = world; }
             let delta = world-origin;
             if !finite3(delta) { return "non-finite vertex during camera fit"; }
             let x = sx*dot(cam.right,delta);
@@ -64,7 +99,6 @@ fn fit_validated(s: Scene&, width: i64, height: i64) -> const u8[:] {
         }
     }
 
-    if first { return "camera fit needs a camera-visible subject"; }
     let x = (right-left)*0.5/sx;
     let y = (top-bottom)*0.5/sy;
     let mid = (front+back)*0.5;
