@@ -16,7 +16,7 @@ const format = {
 
 export async function loadRig() {
   const [archive, wasm] = await Promise.all([
-    asset("../gallery/footfall-godot.zip?v=21"), asset("./footfall.wasm?v=21"),
+    asset("../gallery/footfall-godot.zip?v=22"), asset("./footfall.wasm?v=22"),
   ]);
   const files = await Promise.all(animals.map(name => modelFile(archive, name + ".glb")));
   const rig = await bindRig(files, wasm);
@@ -34,6 +34,12 @@ export async function loadRig() {
 export async function bindRig(files, wasm) {
   const models = files.map((file, i) => character(file, i === 2 ?
     {...format, sockets: [...format.sockets, "Forelock", "ManePoll", "Mane", "ManeWithers"]} : format));
+  // A foot's inverse bind maps the flat trail (y=0) into its local
+  // coordinates. This works even when the opening key is airborne.
+  for (const model of models) {
+    const inverse = model.accessor(model.doc.skins[0].inverseBindMatrices);
+    model.soles = [12, 16, 20, 24].map(i => inverse[16*i + 13]);
+  }
   let model, reading;
   const pose = await startSolver(wasm, {
     bone(id, tx, ty, tz, x, y, z, w) {

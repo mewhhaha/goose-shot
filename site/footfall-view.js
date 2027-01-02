@@ -4,7 +4,6 @@ import {stage} from "./postmark-view.js?v=3";
 const size = .41;
 const feet = [12, 16, 20, 24];
 const heights = [.55, .25, 1.4];
-const soles = [[.036, .075], [.06, .08], [.085, .085]];
 const meadow = `
   uniform vec3 feet[4];
   out vec4 result;
@@ -126,9 +125,8 @@ export function viewport(canvas, overlay, models, landscape) {
       // Fade the shadow with the height of the same point during swing.
       // Switching to ankle height at release makes the shadow jump.
       const m = model.bones[feet[leg]].world;
-      const sole = soles[animal][leg >> 1];
       const toe = running && animal === 2 ? (leg < 2 ? .05730 : .05168) : 0;
-      const y = m[13] + h*(toe*m[9] - sole*m[5]);
+      const y = m[13] + h*toe*m[9] + model.soles[leg]*m[5];
       return [x*units, y*units, z*units];
     });
     const tall = animal === 1;
