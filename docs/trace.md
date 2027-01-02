@@ -103,6 +103,141 @@ for general forms, `--mask` with a white foreground on black, or
 `--joints` for a JSON array of hand-picked points. See `trace --help`.
 Existing output files are preserved unless you pass `--force`.
 
+## Reuse the canvas rasterizer
+
+[The portable rasterizers](site/goose-raster.mjs) take already projected
+positions. They run in Node and browsers without a GPU. The caller
+chooses the camera and shading. Use `rasterOrtho` for Trace’s
+orthographic canvas, and [`projectedRaster`](#projected-triangles)
+for a depth buffer in normalized device coordinates. The native
+renderer handles camera-space clipping, path tracing and materials.
+
+```js
+import {rasterOrtho} from './docs/site/goose-raster.mjs'
+const width = 64, height = 48
+const depth = new Float32Array(width * height).fill(-Infinity)
+const ids = new Uint16Array(depth.length)
+const mesh = {positions:[0,0,1, 64,0,2, 0,48,1], indices:[0,1,2]}
+rasterOrtho(mesh, {width, height, depth, ids}, {id:7, budget:width*height})
+```
+
+- Pixel centres have integer coordinates. The first row is at y = 0.
+  Larger z wins. Keep depth across submissions to compose surfaces.
+  The default follows the native half-open scanlines, including top
+  and left edges and excluding bottom and right edges. Equal depths
+  keep the earlier surface at the precision of the destination.
+- Trace sets `inclusive:true` for closed triangles. It compares
+  unrounded depth against the stored value. Its default barycentric
+  tolerance is zero. Set `epsilon` for a tolerance within the triangle’s
+  integer bounding box. The two modes can differ on shared edges.
+- `cull` defaults to `'none'`. Choose `'back'` to keep positive signed
+  areas or `'front'` for negative ones. `minArea` drops triangles whose
+  absolute cross product is at most that value. `clip` is a half-open
+  rectangle `[left, top, right, bottom]` in the same coordinates.
+- Optional mesh `normals`, `uv` and `tangents` are packed xyz, xy and xyz
+  per vertex. Request matching `normals`, `coords` and `tangents` in the
+  target, using 32 or 64 bit float arrays as for depth. Normals are
+  normalized unless they cancel exactly, in which case they remain
+  zero. Tangents are interpolated as supplied. Keep handedness and any
+  re-orthogonalization in the shader. An unsigned integer `ids` plane
+  records a constant `id` or the per-face values in `labels`.
+- `accept(x,y,z,pixel,face,a,b,c,cross)` runs before depth testing.
+  Return false to discard a sample. `write(pixel,face,a,b,c,cross)`
+  runs on each successful depth write. Face indices start at zero,
+  weights are in submitted vertex order and `cross` is signed. Both
+  callbacks can observe several surfaces at the same pixel.
+- Use finite screen-space data and disjoint buffers. The optional
+  `budget` bounds the sum of clipped triangle bounding-box areas.
+  Subtract the returned count when sharing a budget between calls.
+  Treat the outputs as scratch if a call throws.
+
+Run `node tests/portable_raster.mjs --native` after building
+`scripts/build examples/orbit.goose build/tests/orbit`. The two depth
+views use the same unrigged cat, 480 × 320 gate, camera at (0, 0, 2),
+512 pixels per metre, single sample and display scale. The canvas
+comparison also covers clay and textured wireframes at the same orbit.
+
+| Native depth | Portable depth |
+| --- | --- |
+| ![Native](gallery/raster-native.png) | ![JS](gallery/raster-portable.png) |
+
+| Original Trace canvas | Shared rasterizer |
+| --- | --- |
+| ![Before](gallery/raster-trace-reference.png) | ![After](gallery/raster-trace.png) |
+
+### Depth-only passes
+
+For closed shadow maps, pass just `{width, height, depth}` and
+`{inclusive:true}`. Leave out `write` and `accept` to skip attribute
+handling. The box budget, clipping, tolerance and tie rule are unchanged.
+
+Run `node bench/ortho_depth.mjs` for 16 orthographic views of the
+unrigged cat at 1024 × 1024. Pass the path to another local copy of
+`goose-raster.mjs` to compare builds. The benchmark checks the total
+budget and a hash of every float in the depth maps, then alternates
+the builds for eight measured pairs after two warm-ups. It reports
+wall and process CPU times in milliseconds per set of views. Both
+include clearing the depth buffer. Projection, hashing and PNG encoding
+run outside the measurements.
+
+| Reference depth | Depth-only pass |
+| --- | --- |
+| ![Reference](gallery/shadow-reference.png) | ![Depth only](gallery/shadow-current.png) |
+
+### Projected triangles
+
+For a pinhole camera, project to screen coordinates and supply the
+reciprocal of positive axial depth as the third component. This is
+`-1 / view.z` in Three.js, where the camera looks down negative z. As in
+the native renderer, the rasterizer interpolates this reciprocal in
+screen space. It computes normalized depth as `scale / axialDepth + bias`
+and corrects the attribute weights before calling the shader.
+
+```js
+import {projectedRaster} from './docs/site/goose-raster.mjs'
+const width = 64, height = 48, near = .1, far = 5
+const depth = new Float64Array(width * height).fill(Infinity)
+const u = new Float32Array(depth.length)
+const draw = projectedRaster({width, height, depth}, {
+  perspective: {scale: -2*far*near/(far-near), bias: (far+near)/(far-near)},
+  budget: width*height,
+  write(pixel, face, a, b, c) { u[pixel] = b } // corner values [0,1,0]
+})
+draw({positions:[0,0,1, 64,0,1/2, 0,48,1/3]})
+```
+
+- Omit `perspective` for linear depth. Supply normalized z directly
+  for that case. Samples outside [-1, 1] are discarded. For perspective
+  a rounding allowance on the two projection terms keeps exact near and
+  far endpoints on the clip boundary. It includes reciprocal rounding
+  for a Float32Array. Clip triangles
+  crossing the eye plane **before** projecting. A pinhole triangle with
+  any nonpositive reciprocal distance is skipped.
+- Pixel centres start at (0.5, 0.5), increasing down the canvas.
+  Edges are inclusive. Smaller depth wins. Unrounded samples are
+  compared against stored depth. Use a Float64Array for exact ties
+  between repeated submissions. Float32Array rounds on each write.
+- Provide optional triangle `indices` and an interleaved `stride` in
+  **elements**. Each record starts with the three projected components.
+  Without indices, groups of three records form consecutive triangles.
+  `write(pixel,face,a,b,c)` sees each winning sample. Face numbering
+  restarts at zero on each draw. Weights follow the supplied order.
+- `winding` keeps `'cw'`, `'ccw'` or `'both'` (default) as seen on
+  the canvas. `minArea` uses the absolute cross product. The function
+  returned by `projectedRaster` counts clipped bounding-box pixels
+  **across** draws. It returns the running count and throws on budget
+  overflow. Discard the frame after an exception.
+
+Run `node tests/portable_projection.mjs --native` with the Orbit build
+above. It intersects rays against a tilted surface and compares Trace’s
+cat with a native pinhole depth pass. Both views use a 480 × 320 gate,
+1,024 pixel focal length, camera at (0, 0, 2), 0.52 radian turn and
+the same distance scale.
+
+| Native pinhole | Canvas pinhole |
+| --- | --- |
+| ![Native](gallery/pinhole-native.png) | ![Canvas](gallery/pinhole-canvas.png) |
+
 ## Data and import
 
 A project has `version: 1`. Its binary mask is stored as alternating
