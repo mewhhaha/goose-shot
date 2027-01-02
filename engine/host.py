@@ -207,7 +207,12 @@ def frames(args, film, device, name, backend, reason, start):
 def serve(args, flags):
     start = perf_counter_ns()
     name, device, reason = open_device(args)
-    cmd = [args.film, "--allow-files", ".", "--allow-fork", "--"]
+    cmd = [args.film, "--allow-files", ".", "--allow-fork"]
+    # A local sequence can exceed wtime's 256 MiB after a few seconds.
+    # Require a directory here: a literal clip name can itself be "--stills".
+    if any(key == "--stills" and not value.startswith("--") for key, value in zip(flags, flags[1:])):
+        cmd.extend(["--output-limit", str(16 << 30)])
+    cmd.append("--")
     if not device:
         if args.gpu:
             raise ValueError(f"GPU required. {reason}. Run engine/webgpu/setup and check your graphics driver")

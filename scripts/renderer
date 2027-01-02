@@ -14,7 +14,7 @@ select_renderer() {
 render_command() {
     local exe=$1 action=$2
     shift 2
-    film=("$exe" --allow-files . --allow-fork --)
+    film=("$exe" --allow-files . --allow-fork)
     # Keep metadata, inspection, export and CPU-only paths independent of
     # Python and graphics drivers. Only image commands need a render host.
     args=()
@@ -25,6 +25,11 @@ render_command() {
         shift
         case "$arg" in
             --gpu|--cpu) select_renderer "$arg" ;;
+            --stills)
+                # wtime charges all frames against one output budget. Match
+                # engine/host.py when running the film without Python.
+                if [[ -n ${1:-} && $1 != --* ]]; then film+=(--output-limit "$((16 << 30))"); fi
+                args+=("$arg") ;;
             --device|--backend|--save-packet)
                 (( $# )) || fail "Missing value for $arg."
                 if [[ $arg == --device ]]; then device=$1; fi
@@ -38,6 +43,7 @@ render_command() {
             *) args+=("$arg") ;;
         esac
     done
+    film+=(--)
     draw=("${film[@]}")
     if [[ $action == gpu && $renderer == auto && $device != cpu && $device != software ]]; then
         renderer=--gpu

@@ -117,6 +117,23 @@ def check(tmp):
             assert result.returncode == 0 and out.read_bytes() == original, result.stderr
             out.unlink()
 
+    # wtime counts writes across the whole sequence. Inspect the live film's
+    # flags instead of writing over 256 MiB just to cross its default limit.
+    orbit = tmp / "build/orbit"
+    orbit.rename(orbit.with_suffix(".bin"))
+    orbit.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > flags\nexec "$0.bin" "$@"\n')
+    orbit.chmod(0o755)
+
+    def output_limit():
+        args = (tmp / "flags").read_text().splitlines()
+        host = args[:args.index("--")]
+        if "--output-limit" in host:
+            return int(host[host.index("--output-limit") + 1])
+
+    for options in (["--cpu"], ["--preview-json"]):
+        launch("orbit", *options, "--clip-name", "--stills", "--still", image, fail=True)
+        assert output_limit() is None
+
     # Supply a device that loses its context after exactly one good draw.
     # This exercises the wire protocol independent of any installed driver.
     (tmp / "webgpu").mkdir()
@@ -138,10 +155,12 @@ class Device:
     json.loads(launch("orbit", "--readers").stdout)
     report = launch("orbit", "--range", "0:2", "--stills", "mixed", "--resume", "--preview-json")
     setup, first, second, third = map(json.loads, report.stdout.splitlines())
+    assert output_limit() == 16 << 30
     assert setup["backend"] == first["backend"] == "wgpu-hardware"
     assert second["backend"] == third["backend"] == "cpu"
     assert "test device lost" in second["reason"]
     launch("--cpu", "orbit", "--range", "1:2", "--stills", "reference")
+    assert output_limit() == 16 << 30
     for name in ("f000001.png", "f000002.png"):
         assert (tmp / "mixed" / name).read_bytes() == (tmp / "reference" / name).read_bytes()
     # The first frame used hardware. Neither software nor the CPU may
@@ -154,6 +173,7 @@ class Device:
     launch("orbit", "--device", "software", "--range", "0:1", *resume, fail=True)
     result = launch("orbit", "--temporal", "2", "--shutter", "90", "--preview-json", "--still", "blur.png")
     frame = json.loads(result.stdout.splitlines()[-1])
+    assert output_limit() is None
     assert frame["backend"] == "mixed" and frame["gpu_draws"] == 1
     report = launch("orbit", "--range", "0:2", "--gpu", "--stills", "strict", fail=True)
     assert b"test device lost" in report.stderr

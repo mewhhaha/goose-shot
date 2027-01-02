@@ -563,6 +563,11 @@ still follow film time. To change the input path on every frame, call
 
 ## Resume an interrupted sequence
 
+The local launcher allows up to 16 GiB of file writes per `--stills`
+invocation across all frames. For larger jobs, use successive `--range`
+values with the same directory and `--resume`. Single images keep the
+runtime default of 256 MiB. The sandbox has its own output limit.
+
 Start with a fresh directory and include `--resume` on the first run.
 Repeat the same command after an interruption. You can also extend the
 range or change the worker count.
