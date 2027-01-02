@@ -126,7 +126,9 @@ struct View { bytes: const u8[:], offset: i64, stride: i64 }
 
 fn load_buffers(root: json::Node&, path: const u8[:], bin: const u8[:],
               storage: u8[>..]&, buffers: Buffer[>..]&) -> const u8[:] {
-    var buffer = array_first(json::member(root, "buffers"));
+    let source = json::member(root, "buffers");
+    var buffer = array_first(source);
+    if source && !buffer { return "invalid glTF buffers"; }
     while buffer {
         let size = integer(json::member(buffer, "byteLength"));
         if size <= 0 { return "invalid glTF buffer length"; }
@@ -150,7 +152,11 @@ fn load_buffers(root: json::Node&, path: const u8[:], bin: const u8[:],
 
 fn load_views(root: json::Node&, buffers: const Buffer[:], bin: const u8[:],
               storage: const u8[:], views: View[>..]&) -> const u8[:] {
-    var item = array_first(json::member(root, "bufferViews"));
+    // A wholly implicit mesh may omit both arrays. A present one must
+    // be a nonempty array. A bad view index will still fail in stream().
+    let source = json::member(root, "bufferViews");
+    var item = array_first(source);
+    if source && !item { return "invalid glTF buffer views"; }
     while item {
         let id = integer(json::member(item, "buffer"));
         let start = integer(json::member(item, "byteOffset"), 0);
@@ -165,7 +171,6 @@ fn load_views(root: json::Node&, buffers: const Buffer[:], bin: const u8[:],
         else { views.push(View { storage[base + start..base + start + len], start, stride }); }
         item .= item.next;
     }
-    if views.len == 0 { return "glTF has no buffer views"; }
     return "";
 }
 

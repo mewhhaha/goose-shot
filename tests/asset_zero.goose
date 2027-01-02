@@ -38,7 +38,24 @@ fn check_budget(count: i64, valid: bool) {
     } else { assert(value.count == 0 && scratch.len == 0); }
 }
 
+fn no_payload() {
+    var s = Scene {};
+    for extra in ["","\"bufferViews\":[],","\"bufferViews\":1,","\"buffers\":{},","\"buffers\":[],"] {
+        var doc: u8[>..] = [];
+        format(doc,"{\"asset\":{\"version\":\"2.0\"},",extra);
+        doc.append("\"accessors\":[{\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]}],");
+        doc.append("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],");
+        doc.append("\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}");
+        assert(write_file("build/empty-base.gltf",doc));
+        let err = load_scene(s,"build/empty-base.gltf");
+        assert((err == "") == (extra == ""));
+        assert(s.positions.len == 3);
+        for p in s.positions { assert(p == float3_0); }
+    }
+}
+
 fn main() {
+    no_payload();
     check_budget(134217728,true);
     check_budget(134217729,false);
     var bytes: u8[>..] = [];
