@@ -107,6 +107,35 @@ on their respective platforms. That portability applies to the GPU
 layer. Other native systems still need a working compiler, runtime and
 host. Use the [sandbox](sandbox.md) for unfamiliar Goose sources.
 
+## Large image maps
+
+Three 2048 × 2048 RGB images occupy 144 MiB as decoded floats. When
+the images together exceed 128 MiB, the uploader tries a separate
+lookup table of up to 256 distinct float values per plane. This fits
+ordinary 8-bit channels even after conversion to linear light. Both
+colour and opacity must fit their tables. Otherwise the image stays
+in its original form. The shader looks up the original values before
+filtering. No image is resized or quantized.
+
+Packing stops when the remaining images fit. The existing binding and
+total upload limits still apply. If the result is too large, the film
+reports a CPU fallback. Check the frame event in `--preview-json` for
+the backend that drew the image. Existing packets work unchanged.
+For a packet with packed images, use the browser module and shader
+from the same checkout as the film.
+
+Try the [three-map tile](../tests/wgpu_texels.goose) on a software
+adapter after `./goose-shot gpu --setup`.
+
+```sh
+./goose-shot tests/wgpu_texels.goose --at f0 --size 384x288 --spp 8 --bounces 1 --exact \
+  --backend wgpu --device software --preview-json --still build/tile.png
+```
+
+| CPU | Software WebGPU |
+| --- | --- |
+| ![Reference inlaid tile](gallery/maps-cpu.png) | ![Tile with a packed colour map and two raw maps](gallery/maps-software.png) |
+
 ## Replay a draw in a browser
 
 Save the first WebGPU draw of a trusted film. Choose a new filename.
