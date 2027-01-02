@@ -135,7 +135,7 @@ fn dog_shape(pos: float3, a: const Anatomy&) -> f32 {
 }
 
 const dog_black = float3 { 0.008,0.008,0.012 };
-const dog_pale = float3 { 0.840,0.822,0.785 };
+const dog_pale = float3 { 0.69,0.733,0.837 };
 
 // The white socks on the filmed dog start just below the wrist and
 // hock. Paint them in bind space so the edge follows the swinging paw.
@@ -144,17 +144,17 @@ fn dog_coat(pos: float3, a: const Anatomy&) -> float3 {
     let hair = 0.008*trig::sin(35*p.z+19*pos.x)+0.006*trig::sin(47*pos.x-22*p.y);
     let fleck = texture::cloud(pos*v(13,17,26),657)-0.5;
     let ridge = fade(p.y+hair-0.078*trig::cos(5*p.z),0.735,1.235);
-    var c = lerp(v(0.022,0.015,0.013),dog_black,ridge)*(1+0.38*fleck);
-    // Warm highlights show the muscles under the short, black hair.
+    var c = lerp(v(0.0092,0.0083,0.0114),dog_black,ridge)*(1+0.38*fleck);
+    // The short black hair darkens in the grooves between muscles.
     if p.y > 0.5 && p.x > 0.12 {
         let limb = a.ids.legs[if p.z > 0 { 0 } else { 2 }];
         let top = a.point[limb.root]-v(0.023,0,0);
         let m = if p.z > 0 { dog_arm(p,top,a.point[limb.bend]) } else { dog_thigh(p,top,a.point[limb.bend]) };
         c *= 1-0.367*dog_groove(m);
     }
-    let bib = fade(p.z-1.11*(p.y-0.84)+hair,0.381,0.426)*(1-fade(p.x,0.066,0.111));
-    let belly = fade(0.768-p.y-0.12*trig::sin(p.z*4)-p.x*1.1+hair,0.014,0.049);
-    let white = max(bib,belly*fade(p.z,-0.23,-0.08))*fade(p.y,0.56,0.69);
+    let bib = fade(p.z-1.11*(p.y-0.84)+hair,0.293,0.372)*(1-fade(p.x,0.099,0.133));
+    let belly = fade(0.785-p.y-0.060*trig::sin(p.z*4)-p.x*0.60+hair,0.014,0.049);
+    let white = max(bib,belly*fade(p.z,-0.254,-0.09))*fade(p.y,0.56,0.69);
     c = lerp(c,dog_pale*(0.93+0.1*fleck),white);
     if p.y < 0.39 {
         let front = p.z > 0;
@@ -169,10 +169,10 @@ fn dog_coat(pos: float3, a: const Anatomy&) -> float3 {
     }
     let q = p-a.point[a.ids.head];
     if q.z > -0.071 {
-        let grey = fade(q.z+hair+0.06*fleck-0.3*q.y,0.19,0.385);
-        let blaze = fade(abs(pos.x+hair*0.49),0.022,0.006)*fade(q.z,0.136,0.354);
+        let grey = fade(q.z+hair+0.06*fleck-0.3*q.y,0.236,0.385);
+        let blaze = fade(abs(pos.x+hair*0.49),0.017,0.004)*fade(q.z,0.258,0.363);
         let muzzle = max(blaze,fade(q.y+0.161*q.z+hair,-0.093,-0.131));
-        let nose = lerp(dog_black,v(0.226,0.229,0.244),grey*(0.67+0.58*fleck));
+        let nose = lerp(dog_black,v(0.121,0.146,0.189),grey*(0.64+0.81*fleck));
         c = lerp(c,lerp(nose,dog_pale,muzzle),fade(q.z,-0.052,0.103));
     }
     c
@@ -209,6 +209,10 @@ fn dog_stand(m: Mesh&, binding: const weights::Binding&, model: const rig::Skele
         assert(volume > 0.01);
         p = v(dot(n,q),dot(cross(t[2],t[0]),q),dot(cross(t[0],t[1]),q))/volume;
     }
+}
+
+fn muscle_falloff(distance: f32, radius: f32) -> f32 {
+    sq(max(0,1-sq(distance/radius)))
 }
 
 // The elbow moves away from the keel on the forward swing. Its outside
@@ -252,9 +256,9 @@ fn dog_forearm(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&
         let low = fade(p.y,0.23,0.49);
         let mid = fade(p.y,0.34,0.61);
         let high = fade(p.y,0.49,0.79);
-        let reach = gate*(0.695+0.394*low-1.012*mid-0.468*high-0.151*(1-mid)*front);
-        let extend = gate*(0.435+0.70*low+0.34*mid-0.694*high+0.886*outside);
-        let carry = gate*(0.608+0.683*low+0.996*mid-1.229*high+0.536*outside);
+        let reach = gate*(0.9779+0.1343*low-1.5288*mid-0.4989*high+0.0597*(1-mid)*front);
+        let extend = gate*(0.4886+1.0409*low+0.8790*mid-0.4942*high+0.6757*outside);
+        let carry = gate*(0.8417+1.0647*low+1.0101*mid-1.9070*high+0.4890*outside);
         for &l in w.links {
             if l.joint < ids.legs[0].root { l.weight *= 1-reach*shaft-carry*arm; }
             if l.joint == leg.root { l.weight *= 1+carry*chest-extend*shaft; }
@@ -272,7 +276,14 @@ fn dog_forearm(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&
         let rise = dot(p-elbow,upper)/length(shoulder-elbow);
         let prominence = fade(p.x,0.11,0.149)*(1-fade(p.x,0.185,0.233))
             *fade(back,0.001,0.053)*(1-fade(back,0.075,0.184));
-        shift += (rear*0.030-upper*0.007)*(prominence*sq(max(0,1-sq((rise-0.01)/0.36))));
+        shift += (rear*0.04882-upper*0.02026)*(prominence*muscle_falloff(rise-0.006,0.33));
+        // Taper the outer triceps into the point of the elbow. Keep
+        // some width below the joint where the forearm turns forward.
+        let outer = fade(p.x,0.061,0.19);
+        let taper = outer*muscle_falloff(back-0.039,0.159)*muscle_falloff(rise-0.041,0.59);
+        shift += (v(-0.0198,0,0)-rear*0.0499+upper*0.0455)*taper;
+        let ridge = outer*muscle_falloff(back+0.096,0.152)*muscle_falloff(rise+0.17,0.43);
+        shift += (v(0.0163,0,0)+rear*0.0121-upper*0.0004)*ridge;
         if pos.x < shape.origin.x { shift.x = -shift.x; }
         pos += shift*(h*base);
     }
@@ -359,16 +370,16 @@ fn dog_eyes(s: Scene&, head: i64, c: Palette, blink: f32) {
         let y: f32 = -0.003;
         let z: f32 = 0.243;
         let q = mul(yaw(0.885*side),roll(0.237*side));
-        let p = v((dog_width(y,z)-0.0097)*side,y,z);
+        let p = v((dog_width(y,z)-0.0027)*side,y,z);
         let socket = add_node(s,head,Transform { p,q },str("Orbit",label));
         let size = v(1,1-0.892*blink,1-0.622*blink);
-        mount(s,socket,str("Rim",label),lid_mesh,dark,float3_0,floatq_identity,v(0.031,0.0173,0.0091)*size);
+        mount(s,socket,str("Rim",label),lid_mesh,dark,float3_0,floatq_identity,v(0.033,0.021,0.0105)*size);
         let center = v(-0.0026*side,-0.0004,0.0048)*size;
-        spot(s,c,socket,str("Iris",label),light,center,v(0.017,0.013,0.0064)*size);
+        spot(s,c,socket,str("Iris",label),light,center,v(0.0191,0.015,0.0071)*size);
         spot(s,c,socket,str("Eye",label),c.eye,center+v(-0.0016*side,0.0015,0.0042)*size,
              v(0.0112,0.0105,0.0031)*size);
-        spot(s,c,socket,str("Catchlight",label),c.glint,center+v(-0.004,0.006,0.0069)*size,
-             v(0.0021,0.0019,0.0013)*(1-0.92*blink));
+        spot(s,c,socket,str("Catchlight",label),c.glint,center+v(-0.004,0.005,0.0076)*size,
+             v(0.00315,0.0031,0.0022)*(1-0.92*blink));
     }
 }
 

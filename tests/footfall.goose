@@ -144,7 +144,7 @@ fn forearm_line(points: const float3[:], w: const weights::Binding&, actor: cons
             let centre = 0.5*(low[i]+high[i]);
             assert(high[i]-low[i] > 0.050);
             assert(abs(centre) < 0.028);
-            assert(abs(centre-lerp(start,end,(i as f32)/9)) < 0.014);
+            assert(abs(centre-lerp(start,end,(i as f32)/9)) < 0.011);
         }
     }
 }

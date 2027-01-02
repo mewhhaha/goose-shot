@@ -44,6 +44,8 @@ fn show(s: Scene&, m: const Mesh&, binding: const weights::Binding&, actor: cons
     }
     let fur = finish(s,"Markings",float3_1,if shape.hoof { 0.539 } else { 0.724 });
     s.materials[fur].texture = image;
+    // A broad white reflection can wash out the greyhound's black legs.
+    if !shape.hoof && !quad::feline(shape) { s.materials[fur].specular = 0.39; }
     if fill {
         // Soft light reflected from the dry grass, tinted by the coat.
         s.materials[fur].emission = v(0.149,0.122,0.097);

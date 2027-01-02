@@ -62,7 +62,7 @@ models, after the feet are placed.
 | Horse walk, plate 576 | 7.6° | 2.1 m/s |
 | Horse trot, plate 601 | 10.9° | 4.0 m/s |
 | Horse gallop, plate 626 | 8.4° | 13.3 m/s |
-| Dog gallop, [plate 707](https://wellcomecollection.org/works/x353z8n2) | 12.7° | 5.8 m/s |
+| Dog gallop, [plate 707](https://wellcomecollection.org/works/x353z8n2) | 12.8° | 5.8 m/s |
 
 The speeds are for a horse 1.41 m and a dog 0.55 m tall at the withers. That
 dog also walks at 1.3 m/s and trots at 2.2 m/s. Plate 707 shows another

@@ -409,8 +409,8 @@ fn crouch() {
     }
 }
 
-// A dog's weight sinks onto its toes: the wrist stays well behind the paw
-// until the leg passes over it, as in the photos of Muybridge's plate 707.
+// The wrist sinks behind the planted paw until the leg passes over it,
+// as in the photos of Muybridge's plate 707.
 fn sunk_wrist() {
     let shape = quad::dog();
     var actor = rig::Skeleton {};
@@ -473,9 +473,18 @@ fn staggered_reach(left: bool) {
             } else if i == lead && image == 161 { assert(slope > 0.3 && slope < 0.65); }
             else if i == lead && image == 168 { assert(slope > 0.8 && slope < 1.1); }
             else { assert(slope > 1.15 && slope < 1.5); }
-            if i != lead && image == 168 {
+            if image == 168 {
+                // In side view the first wrist has opened. The other
+                // elbow is down but its paw is still folded at the wrist.
                 let arm = wrist-actor.joints[leg.bend].world.translation;
-                assert(slope-trig::atan2(arm.z,-arm.y) > 0.15);
+                let forearm = trig::atan2(arm.z,-arm.y);
+                if i == lead {
+                    assert(forearm > 1.38 && forearm < 1.60);
+                    assert(forearm-slope > 0.39);
+                } else {
+                    assert(forearm > 1.15 && forearm < 1.27);
+                    assert(slope-forearm > 0.15);
+                }
             }
         }
     }

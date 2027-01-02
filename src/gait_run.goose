@@ -79,10 +79,10 @@ fn stroke(fore: bool, hoof: bool, u: f32, half: f32, speed: f32, cat: bool = fal
     } else if fore && leading {
         // The second paw comes through low, toes down, under the first.
         [start,v(0.95,0.32,-0.992),v(1.65,0.29,-0.94),v(1.28,0.27,0.12),
-         v(1.11,0.192,0.45),v(0.91,0.17,0.59),v(0.33,0.15,0.785),v(0.03,0.10,0.78),end]
+         v(1.11,0.198,0.45),v(0.91,0.225,0.62),v(0.33,0.302,0.885),v(0.03,0.167,0.876),end]
     } else if fore {
         [start,v(0.95,0.32,-0.992),v(1.75,0.406,-1.12),v(1.81,0.345,-0.683),
-         v(1.22,0.26,0.10),v(1.13,0.262,0.56),v(0.23,0.35,0.88),v(0.12,0.26,0.91),end]
+         v(1.22,0.26,0.10),v(1.13,0.262,0.56),v(0.23,0.393,0.889),v(0.055,0.35,0.99),end]
     } else if hoof {
         [start,v(0.58,0.169,-0.646),v(0.80,0.270,-0.613),v(0.72,0.270,-0.345),
          v(0.52,0.245,0.016),v(0.274,0.244,0.313),v(0.02,0.269,0.499),v(-0.109,0.163,0.575),end]
@@ -142,7 +142,8 @@ fn dog_wrist(shape: quad::Shape, i: i64, foot: Foot, r: Run, goal: float3) -> f3
     if u > 0.40 {
         let leading = r.phases[i] > r.phases[1-i];
         let open = if leading { hoof_ease((u-0.56)/0.25) } else { hoof_ease((u-0.62)/0.12) };
-        let slope = lerp(0.46 as f32,RUN_SLOPE[0],open);
+        let extension = if leading { 0.0 } else { 0.114*hoof_ease((u-0.7)/0.139)*hoof_ease((1-u)/0.095) };
+        let slope = lerp(0.46 as f32,RUN_SLOPE[0]+extension,open);
         let reach = slope_coupling(shape.fore,true,goal,slope);
         return lerp(loose,reach,hoof_ease((u-0.40)/0.15));
     }
@@ -339,14 +340,19 @@ fn sprint_body(s: rig::Skeleton&, ids: quad::Ids, shape: quad::Shape, r: Run, re
             let glide = 0.026+0.083*trig::cos(TAU*(f.phase-0.845));
             blade = v(0,h*glide,h*cat_blade(f.phase));
         }
-        // The trailing blade keeps retracting while the first forepaw
-        // sweeps back under the body. Ease in and out during recovery so
-        // the elbow stays soft at full reach without moving the paw.
-        if !hoof && !cat && !f.planted && r.phases[i] < r.phases[1-i] {
+        if !hoof && !cat && !f.planted {
             let u = (f.phase-r.duty[i])/(1-r.duty[i]);
-            let t = 4*u-1;
-            let sweep = max(0 as f32,1-t*t);
-            blade.z -= h*0.104*sweep*sweep*sweep;
+            if r.phases[i] < r.phases[1-i] {
+                // Retract the trailing blade as the first paw sweeps back.
+                let t = 4*u-1;
+                let sweep = max(0 as f32,1-t*t);
+                blade.z -= h*0.104*sweep*sweep*sweep;
+            } else if r.phases[i] > r.phases[1-i] {
+                // The second blade slides down and forward. Its elbow
+                // drops before the paw opens, then recovers for contact.
+                let lower = hoof_ease((u-0.51)/0.17)*hoof_ease((0.86-u)/0.14);
+                blade += v(0,-0.071,0.076)*(h*lower);
+            }
         }
         s.joints[root].delta.translation = rotate(conjugate(s.joints[root].bind.rotation),blade);
     }
