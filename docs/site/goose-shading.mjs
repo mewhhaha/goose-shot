@@ -46,7 +46,7 @@ export function prepareSurface({indices, weld, uv}, {
   positions='vertices', fast=false, minDoubleArea=0, minUVDet=0, invertV=false
 }={}) {
   if (!ids(indices) || !indices.length || indices.length%3 || !ids(weld) ||
-      !weld.length || weld.length>0x55555555 ||
+      !weld.length || weld.length>0xffffffff ||
       (uv!=null && (!floats(uv) || uv.length!==2*weld.length)))
     throw Error('Invalid surface topology')
   if ((positions!=='vertices' && positions!=='controls') ||
@@ -54,13 +54,14 @@ export function prepareSurface({indices, weld, uv}, {
       !Number.isFinite(minDoubleArea) || minDoubleArea<0 || !Number.isFinite(minUVDet) || minUVDet<0)
     throw Error('Invalid surface options')
   const count=weld.length, width=3*count
-  const refs = new Uint32Array(count), faces = new Uint32Array(indices.length)
+  const Index = count<=65536 ? Uint16Array : Uint32Array
+  const refs = new Index(count), faces = new Index(indices.length)
   let controls = 0
   for (let i=0; i<count; i++) {
     const g=weld[i]
     if (!Number.isInteger(g) || g<0 || g>=count) throw Error('Invalid surface weld')
     controls = Math.max(controls,g+1)
-    refs[i] = 3*g
+    refs[i] = g
   }
   for (let i=0; i<faces.length; i++) {
     const id=indices[i]
@@ -69,13 +70,13 @@ export function prepareSurface({indices, weld, uv}, {
   }
   const compact = positions==='controls'
   const input = compact ? 3*controls : width
-  const at = compact ? refs : Uint32Array.from(refs,(_,i)=>i*3)
   const sums = new Float64Array(3*controls)
   const normalWeight = new Float64Array(controls)
   const along = uv && new Float64Array(width)
   const tangentWeight = uv && new Float64Array(count)
   const signs = uv && new Int8Array(count)
-  const vCoord = uv && Float64Array.from(refs,(_,i)=>uv[2*i+1])
+  const Lane = uv instanceof Float32Array ? Float32Array : Float64Array
+  const vCoord = uv && Lane.from(refs,(_,i)=>uv[2*i+1])
   const coeff = uv && new Float64Array(2*(faces.length/3))
   if (uv) for (let f=0,h=0; f<faces.length; f+=3,h+=2) {
     const a=2*faces[f], b=2*faces[f+1], c=2*faces[f+2]
@@ -106,7 +107,9 @@ export function prepareSurface({indices, weld, uv}, {
       tangentWeight.fill(0)
     }
     for (let f=0,h=0; f<faces.length; f+=3,h+=2) {
-      const a=faces[f], b=faces[f+1], c=faces[f+2], i=at[a], j=at[b], k=at[c]
+      const a=faces[f], b=faces[f+1], c=faces[f+2]
+      const ga=refs[a], gb=refs[b], gc=refs[c]
+      const i=3*(compact ? ga:a), j=3*(compact ? gb:b), k=3*(compact ? gc:c)
       const x=p[j]-p[i], y=p[j+1]-p[i+1], z=p[j+2]-p[i+2]
       const u=p[k]-p[i], v=p[k+1]-p[i+1], w=p[k+2]-p[i+2]
       const dot=x*u+y*v+z*w
@@ -133,18 +136,18 @@ export function prepareSurface({indices, weld, uv}, {
         B=corner(p,j,k,i,area)
         C=corner(p,k,i,j,area)
       }
-      normalWeight[refs[a]/3]+=A
-      normalWeight[refs[b]/3]+=B
-      normalWeight[refs[c]/3]+=C
+      normalWeight[ga]+=A
+      normalWeight[gb]+=B
+      normalWeight[gc]+=C
       if (fast) {
-        add(sums,refs[a],nx,ny,nz,A/area)
-        add(sums,refs[b],nx,ny,nz,B/area)
-        add(sums,refs[c],nx,ny,nz,C/area)
+        add(sums,3*ga,nx,ny,nz,A/area)
+        add(sums,3*gb,nx,ny,nz,B/area)
+        add(sums,3*gc,nx,ny,nz,C/area)
       } else {
         const d=1/area, dx=nx*d, dy=ny*d, dz=nz*d
-        add(sums,refs[a],dx,dy,dz,A)
-        add(sums,refs[b],dx,dy,dz,B)
-        add(sums,refs[c],dx,dy,dz,C)
+        add(sums,3*ga,dx,dy,dz,A)
+        add(sums,3*gb,dx,dy,dz,B)
+        add(sums,3*gc,dx,dy,dz,C)
       }
       if (along) {
         const l=coeff[h], r=coeff[h+1]
@@ -171,9 +174,9 @@ export function prepareSurface({indices, weld, uv}, {
     }
     const signed = t && t.length===4*count
     for (let id=0; id<count; id++) {
-      const i=3*id, k=refs[id]
+      const i=3*id, k=3*refs[id]
       const norm=length(sums[k],sums[k+1],sums[k+2],fast), scale=1/norm
-      if (!(norm>relativeFloor*normalWeight[k/3] && scale>0 && scale<Infinity))
+      if (!(norm>relativeFloor*normalWeight[refs[id]] && scale>0 && scale<Infinity))
         throw Error('Undefined surface normal')
       const x=sums[k]*scale, y=sums[k+1]*scale, z=sums[k+2]*scale
       n[i]=x; n[i+1]=y; n[i+2]=z

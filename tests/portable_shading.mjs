@@ -117,6 +117,19 @@ const joined=new F(30)
 joined.set(skinny)
 update(joined.subarray(0,9),joined.subarray(9,18),joined.subarray(18))
 vector(joined,15,[0,0,-1])
+// Both the chart and its control can occupy the last 16-bit slot or
+// the first slot requiring a wider snapshot.
+for (const last of [65535,65536]) {
+  const weld=new Uint32Array(last+1), p=new F(weld.length*3)
+  weld.set([0,1,2])
+  weld[last]=last
+  p.set([0,0,0, 1,0,0, 0,1,0])
+  p[3*last+2]=1
+  const n=new F(p.length), expected=1/Math.sqrt(3)
+  prepareSurface({weld,indices:[0,1,2,last,1,2]},{positions:'controls'})(p,n)
+  vector(n,0,[0,0,1])
+  vector(n,3*last,[expected,expected,expected])
+}
 console.log('Welded angles, signed seams, normal-only and morph streams, snapshots and invalid surfaces passed')
 
 // A direct geometric reference for an independent posed frame. Derive

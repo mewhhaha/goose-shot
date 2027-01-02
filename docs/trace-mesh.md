@@ -155,7 +155,9 @@ update(positions, surfaceNormals, surfaceTangents)
   `positions:'controls'`, use one per control through the largest
   weld ID. Both return the result through the caller's packed arrays,
   one normal and one tangent per chart vertex. Use disjoint float32
-  or float64 streams. The update reuses its internal scratch.
+  or float64 streams. Callers using shared memory must also keep
+  disjoint regions across separately cloned wrappers. The update
+  reuses its internal scratch.
 - Omit both UV pairs and tangent output to generate normals alone.
   Otherwise provide packed UV pairs, split mirrored charts first,
   and use four tangent lanes for glTF base geometry. The sign follows
