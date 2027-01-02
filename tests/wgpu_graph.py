@@ -136,6 +136,10 @@ def build_bad_packets(graph_pkt, wear_pkt):
     bad.append(("misaligned graph_base", mutate_f32(graph_pkt, pan_z, float(tex_off_g + 1))))
     bad.append(("oob graph_base", mutate_f32(graph_pkt, pan_z, float(maps_g + 4))))
 
+    finish = off_g[0] + SETTINGS_FIXED + 72
+    for invalid in (float("nan"), -1.0, gb_g + 0.5, gb_g + 1):
+        bad.append(("bad finish section", mutate_f32(graph_pkt, finish, invalid)))
+
     # Find first positive (shader graph) entry in graph_pkt.
     g_entry_idx, g_rel = None, None
     for mi in range(mat_c_g):

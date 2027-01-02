@@ -162,8 +162,13 @@ export function parsePacket(data) {
   const graphBaseF = view.getFloat32(HEADER_BYTES + SETTINGS_BASE - 8, true)
   if (!exactInt(graphBaseF) || graphBaseF < 0) fail('invalid graph table offset')
   const graphBase = graphBaseF | 0
-  const texEnd = graphBase > 0 ? graphBase : mapVec4s
+  let texEnd = graphBase || mapVec4s
   const matCount = texOff / 9
+  const finishBase = view.getFloat32(HEADER_BYTES + SETTINGS_BASE + 72, true)
+  if (finishBase !== 0) {
+    if (!exactInt(finishBase) || finishBase + 4 * matCount !== texEnd) fail('invalid finish table offset')
+    texEnd = finishBase
+  }
   const texCount = (texEnd - texOff) / 4
   if (texOff < 9 || texOff % 9 || texOff > texEnd || texEnd > mapVec4s || (texEnd - texOff) % 4 ||
       matCount > LIMITS.maxMaterials || texCount > LIMITS.maxTextures) {

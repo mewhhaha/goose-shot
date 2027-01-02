@@ -105,6 +105,18 @@ def check(device, tmp):
     compare_rgba(*pair("crop", moving+" --crop 16,8,56,44", "png")[0], 2.5)
     for paths in pair("sequence", moving, "png", frames=(0, 1, 2)):
         compare_rgba(*paths, 3.5)
+    # Diffuse light crosses a blind's shadow on the candle but cannot
+    # jump across an air gap. Exercise the four-, two- and one-tap kernels.
+    wax = "examples/game/wax"
+    solid = pair("opaque", DIRECT+" --set scatter=0", film=wax)[0]
+    compare_linear(*solid)
+    for n in (1, 2, 4):
+        soft = pair(f"wax{n}", f"--spp {n} --bounces 1 --exact", film=wax)[0]
+        compare_linear(*soft)
+        if n == 1:
+            hard = linear(solid[1])[1]
+            scattered = linear(soft[1])[1]
+            assert sum(abs(a-b) > 0.01 for a, b in zip(hard, scattered)) > 50
     for paths in pair("uv", DIRECT, film="gpu_preview", frames=(0, 5, 14)):
         compare_linear(*paths)
 

@@ -264,6 +264,10 @@ fn safePow(base: f32, exp0: f32) -> f32 {
     if base <= 0.0 { return 0.0; }
     return pow(base,clamp(exp0,0.0001,128.0));
 }
+fn textureEnd(count: u32) -> u32 {
+    if cfg.data[4].z>0 { return u32(cfg.data[4].z); }
+    return select(count,u32(cfg.panorama.z),cfg.panorama.z>0);
+}
 fn graphEntry(base: u32, matId: u32) -> i32 {
     let idx = base+(matId >> 2u);
     if idx >= arrayLength(&maps) { return 0; }
@@ -277,7 +281,7 @@ fn evalGraph(at: u32, p: vec3f, authoredN: vec3f, wo: vec3f, raw: vec4f,
     if at+2u > mapLen { return; }
     let count = min(u32(maps[at].x),96u);
     if at+2u+count > mapLen { return; }
-    let texEnd = select(mapLen,u32(cfg.panorama.z),cfg.panorama.z > 0.0);
+    let texEnd = textureEnd(mapLen);
     var reg = array<vec3f,16>();
     for (var i = 0u; i < count; i++) {
         let inst = maps[at+2u+i];
@@ -341,7 +345,7 @@ fn applyWear(at: u32, p: vec3f, raw: vec4f, tint: vec4f,
     if (flags & 8u) != 0u {
         val = tint[ch];
     } else if w0.y != 0.0 {
-        let texEnd = select(mapLen,u32(cfg.panorama.z),cfg.panorama.z > 0.0);
+        let texEnd = textureEnd(mapLen);
         let texId = u32(abs(w0.y))-1u;
         if cfg.textures+4u*texId+4u <= texEnd {
             let q = coords(w0.y,raw)+w1.xy;
@@ -499,16 +503,17 @@ fn density(v: View, nl: f32, nh: f32) -> f32 {
     let pdf = v.a2*(0.5*INV_PI)/max(d*d*v.gv,vec2f(1e-20));
     return dot(v.weights,vec3f(pdf,nl*INV_PI));
 }
-fn evaluate(s: Surface, v: View, nl: f32, nh: f32, vh: f32) -> vec3f {
+fn evaluate(s: Surface, v: View, nl: f32, nh: f32, vh: f32, diffuseOnly: bool) -> vec3f {
     if !s.glossy && s.coat == 0 { return v.kd*(nl*INV_PI); }
     let p5 = fifth(1-saturate(vh));
     let diffuse = max(0.0,min((1-s.dielectric)*(1-s.tail*p5),v.substrate));
     var color = v.kd*(diffuse*nl*INV_PI);
+    let coat = s.coat*(0.04+0.96*p5);
+    if diffuseOnly { return color*(1-coat); }
     let d = sq(nh)*(v.a2-1)+1;
     let gl = vec2f(smith(nl,v.a2.x),smith(nl,v.a2.y));
     let spec = v.a2*nl*INV_PI/max(d*d*v.gv*gl,vec2f(1e-20));
     if s.glossy { color += (1+s.f0*v.comp)*(s.f0+(s.f90-s.f0)*p5)*spec.x; }
-    let coat = s.coat*(0.04+0.96*p5);
     return color*(1-coat)+coat*spec.y;
 }
 fn heuristic(a: f32, b: f32) -> f32 { return 1/(1+sq(b/a)); }
@@ -587,7 +592,7 @@ fn sampleSun(i: u32, sample: u32, key: u32) -> Light {
     }
     return Light(wi,cfg.data[j+3u].xyz,FAR,y.w);
 }
-fn direct(s: Surface, v: View, id: u32, sample: u32, key: u32, paired: bool) -> vec3f {
+fn direct(s: Surface, v: View, id: u32, sample: u32, key: u32, paired: bool, diffuseOnly: bool) -> vec3f {
     var sum = vec3f(0);
     for (var i=0u; i<cfg.lights+cfg.suns; i++) {
         var l: Light;
@@ -604,7 +609,7 @@ fn direct(s: Surface, v: View, id: u32, sample: u32, key: u32, paired: bool) -> 
         if paired && l.pdf>0 && dot(s.g,l.wi)>0 {
             weight = heuristic(l.pdf,density(v,nl,nh));
         }
-        sum += evaluate(s,v,nl,nh,dot(v.wo,h))*l.power*weight;
+        sum += evaluate(s,v,nl,nh,dot(v.wo,h),diffuseOnly)*l.power*weight;
     }
     return sum;
 }
@@ -676,6 +681,51 @@ fn scatter(n: vec3f, v: View, state: ptr<function,u32>) -> vec3f {
     }
     return b*vec3f(p,sqrt(max(0.0,1-dot(p,p))));
 }
+// Gather only diffuse light. Reproject a disk onto the actual surface
+// and retain the original light at silhouettes, seams and open edges.
+fn diffuseGather(s: Surface, v: View, id: u32, sample: u32, key: u32, paired: bool, medium: vec4f) -> vec3f {
+    let source = direct(s,v,id,sample,key,paired,true);
+    let frame = basis(s.g);
+    let taps = select(select(1u,2u,cfg.spp<4u),4u,cfg.spp==1u);
+    let f = faces[id];
+    let front = dot(xyz(f.n),s.g)>=0;
+    var difference = vec3f(0);
+    for (var i=0u; i<taps; i++) {
+        let j = f32(sample*taps+i);
+        let u = (j+random(key+0xa1229dd3u))/f32(cfg.spp*taps);
+        let radius = sqrt(1-sqrt(max(0.0,1-u)));
+        let angle = 6.28318530718*fract(random(key+0x7d1548b9u)+j*0.381966011);
+        let offset = frame[0]*(radius*cos(angle))+frame[1]*(radius*sin(angle));
+        for (var k=0u; k<3u; k++) {
+            let r = medium[k];
+            if r<=0 || (k>=1u && r==medium.x) || (k==2u && r==medium.y) { continue; }
+            let lift = max(0.00001,r*0.5);
+            let start = s.p+offset*r+s.g*lift;
+            let h = trace(start,-s.g,1e-6,lift*2,NONE,false);
+            if h.id==NONE { continue; }
+            let face = faces[h.id];
+            if face.object!=f.object || face.material!=f.material { continue; }
+            let g = xyz(face.n);
+            if (dot(g,s.g)>=0)!=front || abs(dot(g,s.g))<0.5 { continue; }
+            var other = s;
+            other.p = start-s.g*h.t;
+            if dot(other.p-s.p,other.p-s.p)>r*r { continue; }
+            other.g = select(-g,g,front);
+            let a = vertices[face.indices.x];
+            let b = vertices[face.indices.y];
+            let c = vertices[face.indices.z];
+            var n = unit(a.n.xyz+(b.n.xyz-a.n.xyz)*h.u+(c.n.xyz-a.n.xyz)*h.v);
+            if dot(n,n)<0.5 { n = other.g; }
+            if dot(n,other.g)<0 { n = -n; }
+            let tangent = a.tangent+(b.tangent-a.tangent)*h.u+(c.tangent-a.tangent)*h.v;
+            let uv = transformUV(f.material*9u,a.uv+(b.uv-a.uv)*h.u+(c.uv-a.uv)*h.v);
+            other.n = mappedNormal(h,n,v.wo,tangent,other.p,uv);
+            let donor = direct(other,v,h.id,sample,key,paired,true);
+            difference += select(vec3f(0),donor-source,medium.xyz==vec3f(r));
+        }
+    }
+    return difference*(medium.w/f32(taps));
+}
 fn radiance(first: Hit, pos: vec3f, eye: vec3f, key: u32, sample: u32) -> vec3f {
     var state = mixBits(key)^mixBits(sample+0x8efd1463u);
     var throughput = vec3f(1);
@@ -691,8 +741,16 @@ fn radiance(first: Hit, pos: vec3f, eye: vec3f, key: u32, sample: u32) -> vec3f 
         if away<0.01 && facing>0 { s.n = unit(s.n+s.g*((0.01-away)/max(facing,0.01))); }
         let last = bounce+1u==cfg.bounces;
         let v = viewTerms(s,wo,last);
-        let lights = direct(s,v,hit.id,sample,key+bounce*0x36ab29d7u,!last || v.sharp);
+        let lightKey = key+bounce*0x36ab29d7u;
+        let paired = !last || v.sharp;
+        let lights = direct(s,v,hit.id,sample,lightKey,paired,false);
         result += throughput*(s.glow+lights);
+        if cfg.data[4].z>0 && peak(v.kd)>0 && cfg.lights+cfg.suns>0u {
+            let medium = maps[u32(cfg.data[4].z)+4u*faces[hit.id].material+3u];
+            if medium.w>0 && peak(medium.xyz)>0 {
+                result = max(vec3f(0),result+throughput*diffuseGather(s,v,hit.id,sample,lightKey,paired,medium));
+            }
+        }
         if last && !v.sharp { break; }
         let wi = scatter(s.n,v,&state);
         let nl = dot(s.n,wi);
@@ -701,7 +759,7 @@ fn radiance(first: Hit, pos: vec3f, eye: vec3f, key: u32, sample: u32) -> vec3f 
         let nh = saturate(dot(s.n,h));
         let pdf = density(v,nl,nh);
         if pdf<=0 { break; }
-        throughput *= s.occlusion*evaluate(s,v,nl,nh,dot(wo,h))/pdf;
+        throughput *= s.occlusion*evaluate(s,v,nl,nh,dot(wo,h),false)/pdf;
         if peak(throughput)<=0 { break; }
         if !last && bounce>=3u {
             let survival = clamp(peak(throughput),0.05,0.95);

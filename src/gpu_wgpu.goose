@@ -20,8 +20,8 @@ fn wgpu_limits(s: const Scene&, cfg: Render, area: Window) -> const u8[:] {
     for &m in s.materials {
         if m.projection.space != triplanar::Space.UV { return "triplanar textures use CPU"; }
         if m.alpha_blend || m.transmission != 0 || m.thickness >= 0 { return "blending and transmission use CPU"; }
-        if diffusion_enabled(m) || m.anisotropy > 0 || m.sheen_color != float3_0 {
-            return "subsurface, anisotropy and sheen use CPU";
+        if m.anisotropy > 0 || m.sheen_color != float3_0 {
+            return "anisotropy and sheen use CPU";
         }
     }
     let graph_issue = wgpu_graph_check(s);
@@ -57,8 +57,6 @@ fn flag(value: bool) -> f32 { if value { 1 } else { 0 } }
 
 // Every material takes nine float4s, every texture four. Optional packed
 // shader graphs and wear layers follow textures starting at panorama.z.
-fn slot(index: i32, uv: u8) -> f32 { map_slot(index, uv) }
-
 fn wgpu_maps(s: const Scene&, maps: float4[>..]&, texels: float3[>..]&) {
     for &m in s.materials {
         let uv = m.uv_sets;
@@ -67,12 +65,12 @@ fn wgpu_maps(s: const Scene&, maps: float4[>..]&, texels: float3[>..]&) {
         maps.push(float4 { normal_f0(m.ior),m.clearcoat,m.coat_roughness,flag(m.unlit_base) });
         maps.push(float4 { m.uv_scale.x,m.uv_scale.y,m.uv_offset.x,m.uv_offset.y });
         maps.push(float4 { trig::cos(m.uv_rotation),trig::sin(m.uv_rotation),m.alpha,if m.alpha_mask { m.alpha_cutoff } else { -1 } });
-        maps.push(float4 { slot(m.texture,uv.base_color),slot(m.emission_texture,uv.emission),
-                           slot(m.metallic_roughness_texture,uv.metallic_roughness),slot(m.normal_texture,uv.normal) });
-        maps.push(float4 { slot(m.occlusion_texture,uv.occlusion),slot(m.clearcoat_texture,uv.clearcoat),
-                           slot(m.coat_roughness_texture,uv.coat_roughness),flag(m.camera_visible) });
-        maps.push(float4 { m.normal_scale,m.occlusion_strength,m.specular,slot(m.specular_texture,uv.specular) });
-        maps.push(lane(m.specular_color,slot(m.specular_color_texture,uv.specular_color)));
+        maps.push(float4 { map_slot(m.texture,uv.base_color),map_slot(m.emission_texture,uv.emission),
+                           map_slot(m.metallic_roughness_texture,uv.metallic_roughness),map_slot(m.normal_texture,uv.normal) });
+        maps.push(float4 { map_slot(m.occlusion_texture,uv.occlusion),map_slot(m.clearcoat_texture,uv.clearcoat),
+                           map_slot(m.coat_roughness_texture,uv.coat_roughness),flag(m.camera_visible) });
+        maps.push(float4 { m.normal_scale,m.occlusion_strength,m.specular,map_slot(m.specular_texture,uv.specular) });
+        maps.push(lane(m.specular_color,map_slot(m.specular_color_texture,uv.specular_color)));
     }
     for texture,i in s.textures {
         match texture {
@@ -94,6 +92,24 @@ fn wgpu_maps(s: const Scene&, maps: float4[>..]&, texels: float3[>..]&) {
             },
         }
     }
+}
+
+// Four optional words of material data after the textures. The last
+// carries the three scattering radii in world units and the blend weight.
+fn wgpu_finish(s: const Scene&, maps: float4[>..]&) -> u32 {
+    var used = false;
+    for &m in s.materials {
+        if diffusion_enabled(m) { used = true; break; }
+    }
+    if !used { return 0; }
+    let base = maps.len as u32;
+    for &m in s.materials {
+        maps.push(float4_0);
+        maps.push(float4_0);
+        maps.push(float4_0);
+        maps.push(lane(m.subsurface_radius,m.subsurface));
+    }
+    base
 }
 
 fn wgpu_lights(s: const Scene&, cfg: Render, graph_base: u32, settings: float4[>..]&) {
@@ -177,6 +193,7 @@ fn wgpu_draw(state: WebCache&, tree: Tree&, s: const Scene&, var cfg: Render, fr
     var maps: float4[>..] = [];
     var texels: float3[>..] = [];
     wgpu_maps(s,maps,texels);
+    let finish_base = wgpu_finish(s,maps);
     let graph_base = wgpu_graph_pack(s,maps);
     var lighting: u32 = 0;
     for &light in s.lights {
@@ -192,6 +209,7 @@ fn wgpu_draw(state: WebCache&, tree: Tree&, s: const Scene&, var cfg: Render, fr
         (s.materials.len*9) as u32,tree.nodes.len as u32,tree.triangles.len as u32,lighting];
     var settings: float4[>..] = [];
     wgpu_lights(s,cfg,graph_base,settings);
+    settings[6].z = finish_base;
     let buffers = [bytes_of(verts),bytes_of(w.facets),bytes_of(tree.nodes),
                    bytes_of(tree.triangles),bytes_of(maps),bytes_of(texels)];
     var lengths: u32[7] = [0; 7];

@@ -198,8 +198,13 @@ def _validate_settings(view, offset, sizes, maps_offset=None):
     if not _exact_int(graph_base_f) or graph_base_f < 0:
         raise ValueError("invalid WebGPU graph table offset")
     graph_base = int(graph_base_f)
-    tex_end = graph_base if graph_base > 0 else maps
+    tex_end = graph_base or maps
     mat_count = textures // 9
+    finish_base = struct.unpack_from("<f", view, offset + SETTINGS_FIXED + 72)[0]
+    if finish_base:
+        if not _exact_int(finish_base) or finish_base + 4 * mat_count != tex_end:
+            raise ValueError("invalid WebGPU finish table offset")
+        tex_end = int(finish_base)
     if (textures < 9 or textures > tex_end or tex_end > maps or textures % 9 or
             (tex_end - textures) % 4 or mat_count > 65536 or (tex_end - textures) // 4 > 65536 or
             (graph_base > 0 and graph_base + (mat_count + 3) // 4 + 2 > maps) or

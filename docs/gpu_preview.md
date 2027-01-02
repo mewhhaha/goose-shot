@@ -78,6 +78,8 @@ driver cache. A read-only installation can still render.
 - Direct and indirect lighting, point, spot and area lights, suns,
   panoramas, shadows, GGX reflection, normal and material maps, vertex
   colours, UV sets, patterns, clearcoat and specular strength and colour maps.
+- Subsurface scattering spreads diffuse light across a surface, keeping
+  the original light at silhouettes, material boundaries and gaps.
 - Material graphs of up to 96 operations with at most 16 simultaneously
   live values. Wear layers can use constant, vertex, image or procedural masks.
 - Up to 64 samples per pixel and 12 bounces. The [lighting preview](films.md#preview-indirect-lighting)
@@ -92,8 +94,7 @@ driver cache. A read-only installation can still render.
 allows the upload checks to proceed. The CPU handles scenes with no
 visible geometry, transmission, alpha blending, projected decals, triplanar
 textures, graphs that exceed the limits, combined graph and wear materials,
-subsurface scattering, anisotropy, sheen, filtered
-gloss and explicit shared shading. Multilayer EXR, inspection, lint and
+anisotropy, sheen, filtered gloss and explicit shared shading. Multilayer EXR, inspection, lint and
 model export run directly in the film. The separate OpenGL renderer
 supports a smaller set, mainly one point light, one sample and beauty
 or depth. Check `gpu_preview::compatible(scene, settings)` for that path.
