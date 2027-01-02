@@ -128,6 +128,69 @@ camera and lighting show a single tilted normal sample in both frames.
 | --- | --- |
 | ![Native](gallery/tangents-native.png) | ![Portable](gallery/tangents-portable.png) |
 
+## Refresh vertex normals
+
+Use [`updateNormals`](site/goose-shading.mjs) when the topology can
+change, or to match the weighting of a source mesh. For example, on a
+rolled edge, a broad panel next to a short lip receives most of the
+weight under area weighting. Equal face weights keep the lip visible.
+Choose the weighting that the original artist used.
+
+```js
+import {updateNormals} from './docs/site/goose-shading.mjs'
+
+const directions = new Float32Array(positions.length)
+const faces = new Float64Array(indices.length)
+const result = updateNormals({positions, indices}, directions, {
+  weight:'uniform', faces
+})
+if (result.skipped || result.zero) throw Error('Check collapsed faces and vertex fans')
+```
+
+- Supply packed float32 or float64 XYZ triples. Use three indices per
+  triangle, or omit `indices` for consecutive triples of vertices.
+  Use the integer array types accepted by `prepareSurface`. Optional
+  `weld` IDs group chart copies in the sum. Give hard edges distinct
+  IDs. Each ID must be smaller than the vertex count.
+- `area` (default) sums oriented edge cross products. `uniform` gives
+  each face one vote. `angle` measures each incident corner on its own
+  pair of edges and weights the unit face direction by that angle.
+  With `weight:'angle', fast:true`, use one face direction for all
+  three corners and compute their angles from the shared area and
+  each pair's dot product. This can change the last bits.
+  All three normalize the final sum. Supply an optional `faces` array
+  for the oriented unit XYZ of each triangle, including zeros for
+  collapsed triangles. These faces can guide crease corrections.
+- Use disjoint input and output buffers. Sums round into the output
+  precision at each addition, in triangle order. Use float32 to match
+  a packed vertex buffer and float64 for a high precision fit. An
+  optional float64 `scratch` with at least one entry per vertex stores
+  the incident weight. Grouping by weld ID needs a second XYZ buffer.
+- `skipped` counts collapsed faces. `zero` counts output vertices with
+  no resolvable normal, including unused vertices and nearly cancelling
+  fans. Those rows are zero. The cutoff applies to the **rounded** sum,
+  at 2⁻²¹ of the incident weight for float32 and 2⁻²⁶ for float64.
+  Repeated small contributions can disappear in float32 even when the
+  exact sum would cancel. Use float64 for cancellation-sensitive meshes
+  and check both counts before export.
+  Rescale extreme coordinates if the area or the running sum is outside
+  the numeric range. Discard output after a failed call.
+- For a fixed topology with animated tangent frames use
+  [the prepared surface](#rebuild-a-frame-as-the-surface-changes).
+  That routine always accumulates in double precision and rejects
+  collapsed faces.
+
+Run `node tests/portable_normals.mjs --trace` to compare nine poses
+against a separate corner loop. Both rows show the same cat, at
+0.41 seconds, through the same camera and light with the original
+projected texture. Each left and right pair matches exactly. Switching
+weights changes 6,277 pixels.
+
+| Weight | Independent reference | Portable normals |
+| --- | --- | --- |
+| Area | ![Reference with area weights](gallery/normals-area-reference.png) | ![Area weighted normals](gallery/normals-area.png) |
+| Uniform | ![Reference with equal weights](gallery/normals-uniform-reference.png) | ![Equal face weights](gallery/normals-uniform.png) |
+
 ## Rebuild a frame as the surface changes
 
 When a deformation changes the shape between vertices, the old normals

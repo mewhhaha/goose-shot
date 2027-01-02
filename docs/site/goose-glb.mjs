@@ -5,6 +5,7 @@ const formats = new Map([
   [Int8Array, 5120], [Uint8Array, 5121], [Int16Array, 5122],
   [Uint16Array, 5123], [Uint32Array, 5125], [Float32Array, 5126]
 ])
+const natural = n => Number.isSafeInteger(n) && n >= 0
 const aligned = n => Math.ceil(n / 4) * 4
 const little = new Uint8Array(Uint16Array.of(1).buffer)[0] === 1
 const check = (ok, message) => { if (!ok) throw Error('GLB: ' + message) }
@@ -233,22 +234,27 @@ export function createGLB(doc, prefix = new Uint8Array()) {
   function finish(graph = doc) {
     check(size, 'expected a nonempty buffer')
     setBuffer(graph)
-    const json = new TextEncoder().encode(JSON.stringify(graph))
-    const header = aligned(json.length), total = header + 28 + size
-    check(total <= 0xffffffff, 'exceeds GLB 2.0 size limit')
-    const out = new Uint8Array(total)
-    const words = new DataView(out.buffer)
-    for (const [i, v] of [0x46546c67, 2, total, header, 0x4e4f534a].entries())
-      words.setUint32(i * 4, v, true)
-    out.set(json, 20)
-    out.fill(32, 20 + json.length, header + 20)
-    words.setUint32(header + 20, size, true)
-    words.setUint32(header + 24, 0x004e4942, true)
-    return copy(out, 28 + header)
+    return container(graph, size, copy)
   }
 
   return {view, accessor, primitive, morph, image, node, skin, times, channel, binary, finish,
           get size() { return size }}
+}
+
+function container(graph, size, copy) {
+  const json = new TextEncoder().encode(JSON.stringify(graph))
+  const header = aligned(json.length), total = header + 28 + size
+  check(total <= 0xffffffff, 'exceeds GLB 2.0 size limit')
+  const out = new Uint8Array(total)
+  const words = new DataView(out.buffer)
+  for (const [i, v] of [0x46546c67, 2, total, header, 0x4e4f534a].entries())
+    words.setUint32(i * 4, v, true)
+  out.set(json, 20)
+  out.fill(32, 20 + json.length, header + 20)
+  words.setUint32(header + 20, size, true)
+  words.setUint32(header + 24, 0x004e4942, true)
+  copy(out, 28 + header)
+  return out
 }
 
 // Read the single-buffer profile produced by Goose Shot. Numeric values
@@ -256,7 +262,6 @@ export function createGLB(doc, prefix = new Uint8Array()) {
 // input, graph, and returned views stable for the lifetime of the reader.
 export function openGLB(input, {maxBytes = 512 * 1024 ** 2, maxJSONBytes = 16 * 1024 ** 2,
                                 maxDecodedBytes = 512 * 1024 ** 2} = {}) {
-  const natural = n => Number.isSafeInteger(n) && n >= 0
   check([maxBytes, maxJSONBytes, maxDecodedBytes].every(natural), 'invalid reader limits')
   check(input instanceof ArrayBuffer || input instanceof Uint8Array, 'expected GLB bytes')
   // Rewrap Node buffers as Uint8Array so slice() always makes a copy.
@@ -273,21 +278,59 @@ export function openGLB(input, {maxBytes = 512 * 1024 ** 2, maxJSONBytes = 16 * 
         'expected JSON and BIN chunks')
   const text = new TextDecoder('utf-8', {fatal:true}).decode(bytes.subarray(20, start - 8))
   const json = JSON.parse(text)
+  const buffer = json?.buffers?.[0]
+  check(natural(buffer?.byteLength) && aligned(buffer.byteLength) === size - start, 'invalid BIN length')
+  const end = start + buffer.byteLength
+  check(bytes.subarray(end).every(v => v === 0), 'invalid BIN padding')
+  const bin = bytes.subarray(start, end)
+  const {view, layout, accessor} = embedded(json, bin, maxDecodedBytes)
+  return {json, bin, view, layout, accessor}
+}
+
+// Edit explicitly owned, packed storage. Unlike accessor(), these views
+// must alias the supplied payload, never deinterleave or expand a sparse
+// target. The caller chooses when to clone and maintains semantic bounds.
+export function editGLB(json, bin) {
+  check(bin instanceof Uint8Array, 'expected a writable BIN')
+  const {packed, overrides, view} = embedded(json, bin, 0)
+  const touched = new Map()
+  function edit(id, get) {
+    const result = get(id)
+    touched.set(id, get)
+    return result
+  }
+
+  function finish() {
+    checkEmbedded(json, bin)
+    for (let i = 0; i < json.bufferViews?.length; i++) view(i)
+    for (const [id, get] of touched) {
+      const storage = get(id)
+      const values = get === packed ? storage : storage.values
+      if (values instanceof Float32Array) for (let i = 0; i < values.length; i++)
+        check(Number.isFinite(values[i]), 'nonfinite edit')
+    }
+    return container(json, aligned(bin.length), (out, start) => out.set(bin, start))
+  }
+  return {packed:id => edit(id, packed), overrides:id => edit(id, overrides), finish}
+}
+
+function checkEmbedded(json, bin) {
   check(json?.asset?.version === '2.0' && (json.asset.minVersion === undefined ||
         json.asset.minVersion === '2.0'), 'expected a glTF 2.0 document')
   const buffer = json.buffers?.[0]
   check(Array.isArray(json.buffers) && json.buffers.length === 1 && buffer && buffer.uri === undefined &&
-        natural(buffer.byteLength) && buffer.byteLength > 0 && aligned(buffer.byteLength) === size - start,
+        natural(buffer.byteLength) && buffer.byteLength > 0 && buffer.byteLength === bin.length,
         'expected one embedded buffer')
-  const end = start + buffer.byteLength
-  check(bytes.subarray(end).every(v => v === 0), 'invalid BIN padding')
-  const bin = bytes.subarray(start, end)
   check(json.images === undefined || (Array.isArray(json.images) &&
         json.images.every(i => i && i.uri === undefined)), 'expected embedded images')
   const compression = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_meshopt_compression']
   check(json.extensionsRequired === undefined || (Array.isArray(json.extensionsRequired) &&
         !json.extensionsRequired.some(e => compression.includes(e))), 'unsupported compression')
+  check(json.bufferViews === undefined || Array.isArray(json.bufferViews), 'invalid buffer views')
+}
 
+function embedded(json, bin, maxDecodedBytes) {
+  checkEmbedded(json, bin)
   function item(list, id) {
     check(natural(id) && Array.isArray(list) && list[id], 'unknown index')
     return list[id]
@@ -362,6 +405,38 @@ export function openGLB(input, {maxBytes = 512 * 1024 ** 2, maxJSONBytes = 16 * 
             byteOffset:offset, byteStride:stride, columnStride:column}
   }
 
+  function replacements(sparse, Type, count, rows, columns) {
+    check(sparse && natural(sparse.count) && sparse.count > 0 && sparse.count <= count &&
+          [5121, 5123, 5125].includes(sparse.indices?.componentType) &&
+          sparse.values, 'invalid sparse accessor')
+    const indices = stream(sparse.indices, types.get(sparse.indices.componentType), sparse.count, 1, 1, true)
+    const values = stream(sparse.values, Type, sparse.count, rows, columns, true)
+    let previous = -1
+    for (let i = 0; i < sparse.count; i++) {
+      const k = indices.get(i, 0)
+      check(k > previous && k < count, 'unordered or out-of-range sparse index')
+      previous = k
+    }
+    return {indices, values}
+  }
+
+  function packed(id) {
+    const {a, Type, count, rows, columns} = shape(id)
+    check(a.bufferView !== undefined && a.sparse === undefined, 'expected a dense accessor')
+    const {dense} = stream(a, Type, count, rows, columns, false)
+    check(dense, 'editing requires packed aligned little-endian storage')
+    return dense
+  }
+
+  function overrides(id) {
+    const {a, Type, count, rows, columns} = shape(id)
+    check(a.bufferView !== undefined || a.byteOffset === undefined, 'offset without view')
+    if (a.bufferView !== undefined) span(a, Type, count, rows, columns, false)
+    const {indices, values} = replacements(a.sparse, Type, count, rows, columns)
+    check(indices.dense && values.dense, 'editing requires packed aligned little-endian storage')
+    return {indices:indices.dense, values:values.dense}
+  }
+
   function accessor(id) {
     if (cache.has(id)) return cache.get(id)
     const {a, Type, rows, columns, count, width} = shape(id)
@@ -370,20 +445,7 @@ export function openGLB(input, {maxBytes = 512 * 1024 ** 2, maxJSONBytes = 16 * 
     check(Number.isSafeInteger(size) && size <= remaining, 'decoded byte limit')
     check(a.bufferView !== undefined || a.byteOffset === undefined, 'offset without view')
     const base = a.bufferView === undefined ? null : stream(a, Type, count, rows, columns, false)
-    let indices, values
-    if (sparse !== undefined) {
-      check(sparse && natural(sparse.count) && sparse.count > 0 && sparse.count <= count &&
-            [5121, 5123, 5125].includes(sparse.indices?.componentType) &&
-            sparse.values, 'invalid sparse accessor')
-      indices = stream(sparse.indices, types.get(sparse.indices.componentType), sparse.count, 1, 1, true)
-      values = stream(sparse.values, Type, sparse.count, rows, columns, true)
-      let previous = -1
-      for (let i = 0; i < sparse.count; i++) {
-        const k = indices.get(i, 0)
-        check(k > previous && k < count, 'unordered or out-of-range sparse index')
-        previous = k
-      }
-    }
+    const {indices, values} = sparse === undefined ? {} : replacements(sparse, Type, count, rows, columns)
 
     // Only borrow a dense array if no overrides will write into it.
     const out = base?.dense && !sparse ? base.dense : new Type(count * width)
@@ -401,5 +463,5 @@ export function openGLB(input, {maxBytes = 512 * 1024 ** 2, maxJSONBytes = 16 * 
     return out
   }
 
-  return {json, bin, view, layout, accessor}
+  return {view, layout, accessor, packed, overrides}
 }

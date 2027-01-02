@@ -1,4 +1,4 @@
-import {feet, fps, last, samples} from "./footfall-model.js?v=18";
+import {feet, fps, last, samples} from "./footfall-model.js?v=19";
 
 const el = id => document.getElementById(id);
 const studies = [

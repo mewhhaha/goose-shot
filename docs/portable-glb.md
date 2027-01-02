@@ -142,6 +142,58 @@ Both rows have identical canvas pixels and download bytes.
 | Postmark | ![Original courier](gallery/glb-reader-main-compact-yield.png) | ![Replayed courier](gallery/glb-reader-new-compact-yield.png) |
 | Footfall | ![Original cat](gallery/glb-reader-main-cat.png) | ![Replayed cat](gallery/glb-reader-new-cat.png) |
 
+## Edit packed streams
+
+For a fixed-layout edit, work on your own copies of the graph and BIN.
+The editor hands out **writable storage**, including shared clocks.
+Here is the animation from the sail example at half speed.
+
+```js
+import {editGLB} from './docs/site/goose-glb.mjs'
+
+const graphCopy = structuredClone(source.json)
+const working = source.bin.slice()
+const edits = editGLB(graphCopy, working)
+const id = graphCopy.animations[0].samplers[0].input
+const seconds = edits.packed(id)
+for (let i = 0; i < seconds.length; ++i) seconds[i] *= 2
+graphCopy.accessors[id].max = [seconds.at(-1)]
+const slower = edits.finish()
+```
+
+- `editGLB(json, bin)` borrows a glTF 2.0 graph and an owned
+  `Uint8Array` of the exact logical buffer length. Both remain live.
+  If a view is shared, a write changes **all** its uses. Update each
+  shared clock once and maintain the bounds on every affected accessor.
+- `packed(id)` returns a dense typed array over the supplied BIN.
+  It requires native alignment and little-endian storage. It rejects
+  sparse accessors, implicit zeros, strides with gaps and padded matrices.
+  No copies are made to satisfy a write. Use the reader to inspect more
+  general layouts, or the writer to build a new layout.
+- `overrides(id)` returns the packed `indices` and `values` of a sparse
+  accessor. It leaves the base untouched. This lets a caller remap a
+  handful of changed vertices without expanding every zero. Keep the
+  indices strictly increasing and in range. Maintain the sparse count,
+  view lengths and bounds when shortening the table.
+- `finish()` takes an independent snapshot. It checks view extents and
+  revisits the edited streams for invalid spans, sparse indices or
+  nonfinite values. Keep other graph data consistent. Validate the
+  saved GLB and play it in the intended consumer.
+
+[The executable fixture](../tests/portable_edit.mjs) edits a shared
+clock, drops one triangle and compacts just the surviving sparse deltas.
+The [two studios](site/postmark-model.js) use the same path for animation
+keys, including the 480 Hz clock after expanding the key block.
+
+| Download | Before editing API | Packed writes |
+| --- | --- | --- |
+| Tall courier, upward hit at frame 77 | ![Original courier](gallery/glb-edit-main-tall-lift.png) | ![Edited courier](gallery/glb-edit-new-tall-lift.png) |
+| Horse, gallop frame 11 at 480 Hz | ![Original horse](gallery/glb-edit-main-horse.png) | ![Edited horse](gallery/glb-edit-new-horse.png) |
+
+These captures used a 1120 × 840 Chromium viewport with software
+WebGL and the opening camera in both cases. Both canvas captures and
+both downloaded GLBs match the original implementation at `783fa16`.
+
 ## Trace comparison
 
 ![Three sampled poses from the existing Trace cat project](gallery/trace-writer.png)
