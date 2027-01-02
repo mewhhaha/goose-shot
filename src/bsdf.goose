@@ -38,17 +38,47 @@ struct Finish {
     tangent: float3 = float3_0, bitangent: float3 = float3_0, anisotropy: f32 = 0,
     sheen: float3 = float3_0, sheen_roughness: f32 = 0,
     glass_roughness: f32 = -1, // negative selects the legacy smooth interface
+    ior_f0: f32 = 0, f90: f32 = 1, rough_tail: f32 = 1,
+}
+
+// Clamp the tinted dielectric F0 before applying the reflection weight.
+// The metal branch keeps its own albedo and a unit grazing term. The
+// diffuse and transmitted substrates give up the largest RGB reflection.
+inline fn reflectance(f: Finish&, base: float3, metal: f32, weight: f32, tint: float3) {
+    let d = f.ior_f0;
+    if weight == 1 && tint == float3_1 || metal == 1 {
+        f.dielectric = d;
+        f.f0 = lerp(rgb(d),base,metal);
+        f.glossy = d > 0 || metal > 0;
+        f.tail = min(1.0,d*25.0);
+        f.rough_tail = 1;
+        f.f90 = 1;
+        return;
+    }
+    let color = v(min(1.0,d*tint.x),min(1.0,d*tint.y),min(1.0,d*tint.z));
+    let reflected = color*weight;
+    f.dielectric = peak(reflected);
+    f.f0 = lerp(reflected,base,metal);
+    f.f90 = weight+(1.0-weight)*metal;
+    f.glossy = (d > 0 && weight > 0) || metal > 0;
+    // (1-D)*(1-T*p) = 1 - (D + (weight-D)*p). The rough
+    // interface needs the full complementary Schlick term. Apply
+    // the same low-IOR taper as at unit strength to diffuse and
+    // smooth transmission, including across 254/255 alpha edges.
+    f.rough_tail = if f.dielectric < 1 && d > 0 { (weight-f.dielectric)/(1.0-f.dielectric) } else { 0 };
+    f.tail = f.rough_tail*min(1.0,d*25.0);
 }
 
 fn finish(m: const Material&) -> Finish {
     let d = normal_f0(m.ior);
     let rough = clamp(m.roughness, 0.02, 1.0);
-    let f0 = lerp(rgb(d), m.albedo, m.metallic);
     let kd = m.albedo * ((1.0 - m.metallic) * (1.0 - m.transmission));
-    return Finish { f0, kd, sq(sq(rough)), d, min(1.0, d * 25.0), rough,
-                    m.clearcoat, sq(sq(max(0.02, m.coat_roughness))), d > 0.0 || m.metallic > 0.0,
-                    float3_0,float3_0,m.anisotropy,m.sheen_color,m.sheen_roughness,
-                    if m.rough_transmission && m.ior > 1 { m.roughness } else { -1 } };
+    var f = Finish { float3_0,kd,sq(sq(rough)),d,0,rough,
+                     m.clearcoat,sq(sq(max(0.02,m.coat_roughness))),false,
+                     float3_0,float3_0,m.anisotropy,m.sheen_color,m.sheen_roughness,
+                     if m.rough_transmission && m.ior > 1 { m.roughness } else { -1 },d };
+    reflectance(f,m.albedo,m.metallic,m.specular,m.specular_color);
+    return f;
 }
 
 // The directional albedo integral depends only on roughness and elevation.
@@ -165,14 +195,14 @@ fn evaluate_view(f: const Finish&, view: const ViewTerms&, nl: f32, vh: f32, nh:
         let r = f.f0.x;
         let g = f.f0.y;
         let b = f.f0.z;
-        let shine = (1.0 + r*c)*(r + (1.0-r)*p5)*spec;
+        let shine = (1.0 + r*c)*(r + (f.f90-r)*p5)*spec;
         red += shine;
         if r == g && g == b {
             green += shine;
             blue += shine;
         } else {
-            green += (1.0 + g*c)*(g + (1.0-g)*p5)*spec;
-            blue += (1.0 + b*c)*(b + (1.0-b)*p5)*spec;
+            green += (1.0 + g*c)*(g + (f.f90-g)*p5)*spec;
+            blue += (1.0 + b*c)*(b + (f.f90-b)*p5)*spec;
         }
     }
     if f.sheen != float3_0 {
@@ -186,24 +216,12 @@ fn evaluate_view(f: const Finish&, view: const ViewTerms&, nl: f32, vh: f32, nh:
     v(red*k + highlight, green*k + highlight, blue*k + highlight)
 }
 
-// Material direction is defined in the same tangent frame as a normal
-// map. The sign of UV area reverses the second axis on mirrored islands.
-fn brush_frame(f: Finish&, m: const Material&, w: const World&, id: i32, n: float3, grain: float2) {
-    let face = w.facets[id];
-    let a .= w.vertices[face.idx.x];
-    let b .= w.vertices[face.idx.y];
-    let c .= w.vertices[face.idx.z];
+fn brush_frame(f: Finish&, m: const Material&, w: const World&, id: i32, n: float3, grain: float2,
+               authored: float4 = float4_0) {
     let second = if m.normal_texture >= 0 { m.uv_sets.normal == 1 }
                  else { m.anisotropy_texture >= 0 && m.uv_sets.anisotropy == 1 };
-    let u = if second { w.uvs1[face.idx.y]-w.uvs1[face.idx.x] } else { b.uv-a.uv };
-    let v0 = if second { w.uvs1[face.idx.z]-w.uvs1[face.idx.x] } else { c.uv-a.uv };
-    let det = u.x*v0.y-u.y*v0.x;
-    if abs(det) < 1e-20 || !is_finite(det) { return; }
-    let t = (b.p-a.p)*v0.y-(c.p-a.p)*u.y;
-    let side: f32 = if det < 0 { -1 } else { 1 };
-    let tangent = unit(t-n*dot(t,n))*side;
-    if !finite3(tangent) || length_sq(tangent) < 0.5 { return; }
-    let bitangent = cross(n,tangent)*(if dot(n,face.normal) < 0 { -side } else { side });
+    let tangent,bitangent,ok = surface_axes(w,id,n,second,authored);
+    if !ok { return; }
     let x = trig::cos(m.anisotropy_rotation);
     let y = trig::sin(m.anisotropy_rotation);
     f.tangent = tangent*(x*grain.x-y*grain.y)+bitangent*(y*grain.x+x*grain.y);

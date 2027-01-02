@@ -60,6 +60,30 @@ for path in [glb, gltf]:
         assert rim["material"] == 3, rim
     run("--input", path, "--variant", "Missing", "--lint", error="unknown variant name Missing")
 
+# A single chart can generate a tangent for the brushed default. A
+# different chart on Ember needs an explicit common frame.
+brush = copy.deepcopy(doc)
+brush["extensionsUsed"].append("KHR_materials_anisotropy")
+brush["materials"][0]["extensions"]["KHR_materials_anisotropy"] = {
+    "anisotropyStrength": 0.8, "anisotropyTexture": {"index": 0}}
+brush["materials"][1]["normalTexture"] = {"index": 0}
+attrs = brush["meshes"][0]["primitives"][0]["attributes"]
+attrs["TEXCOORD_1"] = attrs["TEXCOORD_0"]
+source = out / "brush.gltf"
+target = out / "shared-chart.gltf"
+source.write_text(json.dumps(brush))
+run("--input", source, "--export", target)
+shared = json.loads(target.read_text())
+assert "TANGENT" in shared["meshes"][0]["primitives"][0]["attributes"]
+brush["materials"][1]["normalTexture"]["texCoord"] = 1
+source.write_text(json.dumps(brush))
+run("--input", source, "--variant", "Ember", "--export", target,
+    error="anisotropy texture requires authored tangents")
+assert json.loads(target.read_text()) == shared
+shared["materials"][1]["normalTexture"]["texCoord"] = 1
+source.write_text(json.dumps(shared))
+run("--input", source, "--variant", "Ember", "--export", out / "authored.glb")
+
 # A required extension should also load. Test mappings on a single mesh with
 # two primitives and two placements, each overriding the first primitive only.
 src = out / "group.gltf"

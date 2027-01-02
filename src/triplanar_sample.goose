@@ -14,7 +14,7 @@ fn check(m: const Material&, count: i64) -> const u8[:] {
     for id in [a.x_color,a.y_color,a.z_color] {
         if id < -1 || id >= count { return "invalid triplanar color image"; }
     }
-    if m.alpha_mask || m.unlit_base || m.wear_layer >= 0 || m.shader_id >= 0 ||
+    if m.alpha_mask || m.alpha_blend || m.unlit_base || m.wear_layer >= 0 || m.shader_id >= 0 ||
        m.anisotropy > 0 || has_layer_maps(m) {
         return "use triplanar mapping on opaque PBR inputs without layered maps or a tangent grain";
     }

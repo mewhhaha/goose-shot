@@ -53,13 +53,29 @@ fn validate_pose_textures(s: const Scene&) -> const u8[:] {
     for &m in s.materials {
         for id in [m.texture, m.normal_texture, m.metallic_roughness_texture, m.emission_texture,
                    m.clearcoat_texture, m.coat_roughness_texture, m.transmission_texture, m.occlusion_texture,
-                   m.anisotropy_texture, m.sheen_color_texture, m.sheen_roughness_texture] {
+                   m.anisotropy_texture, m.sheen_color_texture, m.sheen_roughness_texture,
+                   m.specular_texture, m.specular_color_texture, m.thickness_texture] {
             if id < -1 || id >= s.textures.len { return "invalid material texture index"; }
         }
         let projection = triplanar::check(m,s.textures.len);
         if projection.len > 0 { return projection; }
         if !valid_fibers(m) { return "invalid material anisotropy or sheen"; }
+        if !valid_specular(m) { return "invalid dielectric reflection factors"; }
+        if !valid_volume(m) { return "invalid material volume"; }
+        if m.thickness_texture >= 0 {
+            match s.textures[m.thickness_texture] {
+                Image _ => {},
+                Procedural _ => { return "volume thickness requires an image"; },
+            }
+        }
+        if m.specular_texture >= 0 {
+            match s.textures[m.specular_texture] {
+                Image _ => {},
+                Procedural _ => { return "specular strength requires an image alpha channel"; },
+            }
+        }
         if !is_finite(m.occlusion_strength) || m.occlusion_strength < 0 || m.occlusion_strength > 1 { return "invalid occlusion strength"; }
+        if m.alpha_mask && m.alpha_blend { return "choose either alpha mask or blend"; }
         if !is_finite(m.alpha) || m.alpha < 0 || m.alpha > 1 || !is_finite(m.alpha_cutoff) ||
            m.alpha_cutoff < 0 { return "invalid material alpha or cutoff"; }
         if !is_finite(m.normal_scale) { return "invalid normal map scale"; }
@@ -69,6 +85,7 @@ fn validate_pose_textures(s: const Scene&) -> const u8[:] {
     for tex,i in s.textures {
         match tex {
             Image img => {
+                if !valid_sampler(img.sampler) { return "invalid texture sampler"; }
                 if !file_format::texture_size(img.width, img.height) || img.first < 0
                     || img.first > image_pixels(s,i).len - img.width * img.height * (if img.alpha { 2 } else { 1 }) {
                     return "image texture points outside its pixel buffer";
@@ -90,9 +107,9 @@ fn pattern_texture(s: Scene&, pigment: Pattern) -> i32 {
     return id;
 }
 
-fn texture::image(s: Scene&, width: i64, height: i64) -> i32 {
+fn texture::image(s: Scene&, width: i64, height: i64, mode: TextureSampler = TextureSampler {}) -> i32 {
     let id = s.textures.len as i32;
-    s.textures.push(Texture.Image { s.texels.len, width, height });
+    s.textures.push(Texture.Image { s.texels.len, width, height, false,mode });
     return id;
 }
 
@@ -187,24 +204,47 @@ fn load_environment(s: Scene&, path: const u8[:], rotation: f32 = 0.0,
     return "";
 }
 
-// A texel center is at ((x + 0.5)/width, (y + 0.5)/height). Wrap both axes
-// on objects. In a panorama, longitude wraps and latitude stops at the poles.
-fn texture::bilinear(pixels: const float3[:], first: i64, width: i64, height: i64,
-                     uv: float2, panorama: bool) -> float3 {
-    let x = fract(uv.x) * width - 0.5;
-    let y = if panorama { clamp(uv.y * height - 0.5, 0.0, height - 1.0) }
-            else { fract(uv.y) * height - 0.5 };
+// Fold before scaling. At a mirror seam the reflected neighbour is the
+// edge texel itself, just as at a clamped edge. Only repeat crosses it.
+fn texture::coordinate(t: f32, wrap: i32) -> f32 {
+    if wrap == 10497 { return fract(t); }
+    if wrap == 33071 { return clamp(t,0.0,1.0); }
+    // Avoid subtracting from one twice. That can round the last
+    // representable value below a nearest-texel boundary up to it.
+    let x = abs(t);
+    let p = x-2.0*floor(0.5*x);
+    if p <= 1.0 { p } else { 2.0-p }
+}
+
+fn texture::filtered(pixels: const float3[:], first: i64, width: i64, height: i64,
+                     uv: float2, sampler: TextureSampler, minifying: bool = false) -> float3 {
+    let u = coordinate(uv.x,sampler.wrap_s)*width;
+    let v0 = coordinate(uv.y,sampler.wrap_t)*height;
+    let mode = if minifying { sampler.minify } else { sampler.mag };
+    if mode == 9728 || mode == 9984 || mode == 9986 {
+        let i = min(floor(u) as i64,width-1);
+        let j = min(floor(v0) as i64,height-1);
+        return pixels[first+j*width+i];
+    }
+    let x = if sampler.wrap_s == 10497 { u-0.5 } else { clamp(u-0.5,0.0,width-1.0) };
+    let y = if sampler.wrap_t == 10497 { v0-0.5 } else { clamp(v0-0.5,0.0,height-1.0) };
     let ix = floor(x) as i64;
     let iy = floor(y) as i64;
-    let u0 = if ix < 0 { width - 1 } else { ix };
-    let v0 = if iy < 0 { height - 1 } else { iy };
-    let u1 = if u0 + 1 == width { 0 } else { u0 + 1 };
-    let v1 = if v0 + 1 < height { v0 + 1 } else if panorama { v0 } else { 0 };
-    let row0 = first + v0 * width;
-    let row1 = first + v1 * width;
-    let top = lerp(pixels[row0 + u0], pixels[row0 + u1], x - ix);
-    let bottom = lerp(pixels[row1 + u0], pixels[row1 + u1], x - ix);
-    return lerp(top, bottom, y - iy);
+    let left = if ix < 0 { width-1 } else { ix };
+    let top = if iy < 0 { height-1 } else { iy };
+    let right = if left+1 < width { left+1 } else if sampler.wrap_s == 10497 { 0 } else { left };
+    let bottom = if top+1 < height { top+1 } else if sampler.wrap_t == 10497 { 0 } else { top };
+    let row0 = first + top * width;
+    let row1 = first + bottom * width;
+    let a = lerp(pixels[row0+left],pixels[row0+right],x-ix);
+    let b = lerp(pixels[row1+left],pixels[row1+right],x-ix);
+    lerp(a,b,y-iy)
+}
+
+// Panorama longitude wraps and latitude stops at the poles.
+fn texture::bilinear(pixels: const float3[:], first: i64, width: i64, height: i64,
+                     uv: float2, panorama: bool) -> float3 {
+    filtered(pixels,first,width,height,uv,TextureSampler { wrap_t: if panorama { 33071 } else { 10497 } })
 }
 
 fn environment_color(s: const Scene&, dir: float3) -> float3 {
@@ -308,7 +348,7 @@ fn texture::transform_uv(m: const Material&, uv: float2) -> float2 {
 
 fn texture::sample(s: const Scene&, index: i32, uv: float2, p: float3) -> float3 {
     match s.textures[index] {
-        Image img => bilinear(image_pixels(s,index), img.first, img.width, img.height, uv, false),
+        Image img => filtered(image_pixels(s,index),img.first,img.width,img.height,uv,img.sampler),
         Procedural proc => pattern(proc.pattern, uv, p),
     }
 }
@@ -320,16 +360,27 @@ fn material_color(s: const Scene&, m: const Material&, uv: float2, p: float3) ->
     m.albedo * texture::sample(s,m.texture,q,p)
 }
 
+// Mesh-space estimate for interchange and picking. The ray tracer
+// measures the path through the mesh, even at a zero-valued texel.
+fn material_thickness(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> f32 {
+    if m.thickness_texture < 0 { return m.thickness; }
+    let uv = if m.uv_sets.thickness == 1 { pt.uv1 } else { pt.uv };
+    let q = texture::transform_uv(m,uv)+m.uv_offset;
+    if !texture::finite2(q) { return m.thickness; }
+    m.thickness*clamp(texture::sample(s,m.thickness_texture,q,pt.p).y,0,1)
+}
+
 struct Pigment {
     albedo: float3, emission: float3, roughness: f32, metallic: f32,
     clearcoat: f32, coat_roughness: f32, transmission: f32, alpha: f32 = 1.0, occlusion: f32 = 1.0,
     anisotropy: f32 = 0, direction: float2 = float2 { 1,0 },
     sheen_color: float3 = float3_0, sheen_roughness: f32 = 0,
+    specular: f32 = 1, specular_color: float3 = float3_1,
 }
 
 inline fn texture::factors(m: const Material&) -> Pigment {
     Pigment { m.albedo, m.emission, m.roughness, m.metallic, m.clearcoat, m.coat_roughness, m.transmission, m.alpha,
-              1.0,m.anisotropy,float2 { 1,0 },m.sheen_color,m.sheen_roughness }
+              1.0,m.anisotropy,float2 { 1,0 },m.sheen_color,m.sheen_roughness,m.specular,m.specular_color }
 }
 
 fn sample_material(s: const Scene&, m: const Material&, pt: const SamplePoint&,
@@ -364,6 +415,20 @@ fn sample_material(s: const Scene&, m: const Material&, uv: float2, p: float3, u
     return texture::from_maps(s,m,uv,p,uv1);
 }
 
+fn texture::alpha_factor(s: const Scene&, id: i32, uv: float2) -> f32 {
+    match s.textures[id] {
+        Image img => {
+            if img.alpha {
+                let start = img.first+img.width*img.height;
+                let a = texture::filtered(image_pixels(s,id),start,img.width,img.height,uv,img.sampler).x;
+                return clamp(a,0.0,1.0);
+            }
+        },
+        Procedural _ => {},
+    }
+    return 1;
+}
+
 fn texture::from_maps(s: const Scene&, m: const Material&, uv: float2, p: float3, uv1: float2) -> Pigment {
     var sample = texture::factors(m);
     if m.emission_texture < 0 && !has_fixed_maps(m) { return sample; }
@@ -376,8 +441,8 @@ fn texture::from_maps(s: const Scene&, m: const Material&, uv: float2, p: float3
         match s.textures[m.texture] {
             Image img => {
                 if img.alpha {
-                    sample.alpha *= texture::bilinear(image_pixels(s,m.texture),img.first+img.width*img.height,
-                                                      img.width,img.height,q,false).x;
+                    sample.alpha *= texture::filtered(image_pixels(s,m.texture),img.first+img.width*img.height,
+                                                      img.width,img.height,q,img.sampler).x;
                 }
             },
             Procedural _ => {},
@@ -423,27 +488,24 @@ fn texture::from_maps(s: const Scene&, m: const Material&, uv: float2, p: float3
         sample.sheen_color *= shader::limit(texture::sample(s,m.sheen_color_texture,coords,p));
     }
     if m.sheen_roughness_texture >= 0 {
-        let id = m.sheen_roughness_texture;
         let coords = if m.uv_sets.sheen_roughness == 0 { first } else { second };
-        match s.textures[id] {
-            Image img => {
-                if img.alpha {
-                    let start = img.first+img.width*img.height;
-                    let alpha = texture::bilinear(image_pixels(s,id),start,img.width,img.height,coords,false).x;
-                    sample.sheen_roughness *= clamp(alpha,0.0,1.0);
-                }
-            },
-            Procedural _ => {},
-        }
+        sample.sheen_roughness *= texture::alpha_factor(s,m.sheen_roughness_texture,coords);
+    }
+    if m.specular_texture >= 0 {
+        let coords = if m.uv_sets.specular == 0 { first } else { second };
+        sample.specular *= texture::alpha_factor(s,m.specular_texture,coords);
+    }
+    if m.specular_color_texture >= 0 {
+        let coords = if m.uv_sets.specular_color == 0 { first } else { second };
+        sample.specular_color *= shader::limit(texture::sample(s,m.specular_color_texture,coords,p));
     }
     sample
 }
 
-// Construct a tangent frame from the mesh's UV gradients. The
-// determinant's sign preserves handedness on mirrored UV islands. At a
-// pole or collapsed chart fall back to the original shading normal.
+// Triplanar projection ignores UV and tangent streams. UV normal
+// mapping uses the same surface frame as anisotropy.
 fn mapped_normal(s: const Scene&, m: const Material&, w: const World&, id: i32, uv: float2,
-                 p: float3, n: float3, wo: float3) -> float3 {
+                 p: float3, n: float3, wo: float3, authored: float4 = float4_0) -> float3 {
     if m.normal_texture < 0 || m.normal_scale == 0.0 { return n; }
     if m.projection.space != triplanar::Space.UV {
         let face .= w.facets[id];
@@ -458,28 +520,16 @@ fn mapped_normal(s: const Scene&, m: const Material&, w: const World&, id: i32, 
     let q = texture::transform_uv(m,uv) + m.uv_offset;
     if !texture::finite2(q) { return n; }
     let local = texture::sample(s,m.normal_texture,q,p)*2.0 - float3_1;
-    let result,valid = texture::apply_normal(m,w,id,n,wo,local);
+    let result,valid = texture::apply_normal(m,w,id,n,wo,local,authored);
     result
 }
 
 // Report whether the tangent frame exists. A perfectly valid UV
 // gradient can still be parallel to an authored vertex normal.
 fn texture::apply_normal(m: const Material&, w: const World&, id: i32, n: float3,
-                         wo: float3, local: float3) -> float3,bool {
-    let f = w.facets[id].idx;
-    let a .= w.vertices[f.x];
-    let b .= w.vertices[f.y];
-    let c .= w.vertices[f.z];
-    let second = m.uv_sets.normal == 1;
-    let u = if second { w.uvs1[f.y]-w.uvs1[f.x] } else { b.uv-a.uv };
-    let v0 = if second { w.uvs1[f.z]-w.uvs1[f.x] } else { c.uv-a.uv };
-    let det = u.x*v0.y - u.y*v0.x;
-    if abs(det) < 1.0e-20 || !is_finite(det) { return n,false; }
-    let side: f32 = if det < 0.0 { -1.0 } else { 1.0 };
-    let t = (b.p-a.p)*v0.y - (c.p-a.p)*u.y;
-    let tangent = unit(t - n*dot(t,n))*side;
-    if !finite3(tangent) || length_sq(tangent) < 0.5 { return n,false; }
-    let bitangent = cross(n,tangent) * (if dot(n,w.facets[id].normal) < 0.0 { -side } else { side });
+                         wo: float3, local: float3, authored: float4 = float4_0) -> float3,bool {
+    let tangent,bitangent,ok = surface_axes(w,id,n,m.uv_sets.normal == 1,authored);
+    if !ok { return n,false; }
     let mapped = unit((tangent*local.x + bitangent*local.y)*m.normal_scale + n*local.z);
     if !finite3(mapped) || dot(mapped,n) <= 0.0 || dot(mapped,wo) <= 0.0 { return n,true; }
     return mapped,true;
@@ -500,10 +550,10 @@ fn wear::weight(s: const Scene&, layer: const wear::Layer&, pt: const SamplePoin
                 let pixels = image_pixels(s,id);
                 if mask.channel == ScalarChannel.Alpha {
                     if img.alpha {
-                        c.w = texture::bilinear(pixels,img.first+img.width*img.height,img.width,img.height,q,false).x;
+                        c.w = texture::filtered(pixels,img.first+img.width*img.height,img.width,img.height,q,img.sampler).x;
                     }
                 } else {
-                    let rgb0 = texture::bilinear(pixels,img.first,img.width,img.height,q,false);
+                    let rgb0 = texture::filtered(pixels,img.first,img.width,img.height,q,img.sampler);
                     c = float4 { rgb0.x,rgb0.y,rgb0.z,1 };
                 }
             },

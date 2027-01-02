@@ -267,7 +267,8 @@ fn read_overrides(images: Scene&, opt: const Options&, model: const Scene&) {
                 let first = if packed.len == source.pixels.len { img.first } else { images.texels.len };
                 if first == images.texels.len { images.texels.append(packed); }
                 else { for c,j in packed { images.texels[first+j] = c; } }
-                images.textures[i] = Texture.Image { first,w,h };
+                let mode = if old.width > 0 { old.sampler } else { source.sampler };
+                images.textures[i] = Texture.Image { first,w,h,false,mode };
             },
             Procedural _ => { fail("expected a roughness image"); },
         }
@@ -412,14 +413,19 @@ fn check_animation_pose(base: const Scene&, s: const Scene&, factors: const Mate
         before.local = node.local;
         if before != node { return "animation changed a node binding"; }
     }
+    // frame_mesh tracks the importer's local source for a generated
+    // preview. The node, mesh and actual tangent bindings are exported.
     for &item,i in s.instances {
         if item.mesh != base.instances[i].mesh || looks::original(item) != looks::original(base.instances[i]) ||
-           item.mapping != base.instances[i].mapping {
+           item.mapping != base.instances[i].mapping || item.tangent != base.instances[i].tangent {
             return "animation changed an instance's mesh or material binding";
         }
     }
     let geometry = asset::check_animation_geometry(base,s);
     if geometry != "" { return geometry; }
+    if s.map_labels != base.map_labels || s.texture_labels != base.texture_labels {
+        return "animation changed image, texture or sampler metadata";
+    }
     if s.look_text != base.look_text || s.material_names != base.material_names ||
        s.variant_names != base.variant_names || s.variant_maps != base.variant_maps {
         return "animation changed material names or variants";

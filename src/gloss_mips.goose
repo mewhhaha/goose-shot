@@ -1,7 +1,8 @@
 // CPU-side mip chains for scalar data and tangent normals. All materials
-// using the same texture index share one chain per interpretation.
+// sampling the same image span share one chain per interpretation.
 namespace gloss;
 import .render;
+import dictionary;
 
 let MAX_TEXELS = (256*1024*1024)/12;
 struct Level { first: i64, width: i64, height: i64, count: i64 = 0 }
@@ -114,10 +115,26 @@ fn prepare(store: Shading&, s: const Scene&) -> Report {
         }
     }
     var stamp = hash(bytes_of(wanted[..]));
-    for item,i in wanted {
+    // Combine all uses of each backing image before generating levels.
+    // Sampler changes alone can reuse the levels. Changing the alias
+    // relationship must invalidate the link table, even for equal bytes.
+    var seen = dictionary<ImageSpan,i64> {};
+    var aliases: i64[>..] = [];
+    aliases.resize(wanted.len,-1);
+    for i in wanted.len {
+        let item = wanted[i];
         if item.data < 0 && item.normal < 0 { continue; }
         match s.textures[i] {
             Image img => {
+                let span = image_span(s,i,img.first,img.width,img.height);
+                let prior = seen.get(span);
+                if prior {
+                    aliases[i] = prior;
+                    if item.data >= 0 { wanted[prior].data = 0; }
+                    if item.normal >= 0 { wanted[prior].normal = 0; }
+                    continue;
+                }
+                seen.insert(span,i);
                 let pixels = image_pixels(s,i);
                 if !file_format::texture_size(img.width,img.height) || img.first < 0 ||
                    img.first > pixels.len-img.width*img.height {
@@ -131,6 +148,7 @@ fn prepare(store: Shading&, s: const Scene&) -> Report {
             Procedural _ => { stamp = hash_combine(stamp,0); },
         }
     }
+    stamp = hash_combine(stamp,hash(bytes_of(aliases[..])));
     if store.mip_ready && store.mip_stamp == stamp {
         store.mip_report.reused = true;
         return store.mip_report;
@@ -144,6 +162,10 @@ fn prepare(store: Shading&, s: const Scene&) -> Report {
     store.mip_links.resize(s.textures.len,Link {});
     for item,i in wanted {
         if item.data < 0 && item.normal < 0 { continue; }
+        if aliases[i] >= 0 {
+            store.mip_links[i] = store.mip_links[aliases[i]];
+            continue;
+        }
         match s.textures[i] {
             Image img => {
                 let pixels = image_pixels(s,i);

@@ -49,16 +49,41 @@ struct Pattern {
     use_uv: bool = false,
 }
 
+// glTF / WebGL codes. Scene-created images retain bilinear repeat.
+struct TextureSampler {
+    wrap_s: i32 = 10497, wrap_t: i32 = 10497,
+    mag: i32 = 9729, minify: i32 = 9729,
+}
+fn hash(s: TextureSampler) -> u64 {
+    hash_combine(hash_combine(::hash(s.wrap_s),::hash(s.wrap_t)),
+                 hash_combine(::hash(s.mag),::hash(s.minify)))
+}
+
+fn valid_sampler(s: TextureSampler) -> bool {
+    for mode in [s.wrap_s,s.wrap_t] {
+        if mode != 10497 && mode != 33071 && mode != 33648 { return false; }
+    }
+    (s.mag == 9728 || s.mag == 9729) &&
+    (s.minify == 9728 || s.minify == 9729 || (s.minify >= 9984 && s.minify <= 9987))
+}
+
 enum Texture {
-    Image { first: i64, width: i64, height: i64, alpha: bool = false },
+    Image { first: i64, width: i64, height: i64, alpha: bool = false,
+            sampler: TextureSampler = TextureSampler {} },
     Procedural { pattern: Pattern },
 }
+
+// Name bytes followed by a raw JSON value in look_text. A name of
+// length -1 is absent. An empty string is distinct from an absent name.
+struct MapLabel { start: i64, name_len: i64, extras_len: i64 }
+struct TextureLabels { image: i32 = -1, texture: i32 = -1, sampler: i32 = -1 }
 
 // Zero selects TEXCOORD_0. One selects the optional second layout.
 struct UVSets {
     base_color: u8 = 0, normal: u8 = 0, metallic_roughness: u8 = 0, emission: u8 = 0,
     clearcoat: u8 = 0, coat_roughness: u8 = 0, transmission: u8 = 0, occlusion: u8 = 0,
     anisotropy: u8 = 0, sheen_color: u8 = 0, sheen_roughness: u8 = 0,
+    specular: u8 = 0, specular_color: u8 = 0, thickness: u8 = 0,
 }
 
 enum ScalarChannel { Red, Green, Blue, Alpha }
@@ -83,8 +108,8 @@ struct Material {
     uv_scale: float2 = float2_1,
     uv_offset: float2 = float2_0,
     uv_rotation: f32 = 0.0, // radians around the UV origin
-    // All slots share a UV transform. Only color, sheen color and emission
-    // use an sRGB transfer curve. Scalar factors multiply linear channels.
+    // All slots share a UV transform. Base color, sheen color, specular
+    // color and emission use sRGB. Scalar factors multiply linear channels.
     normal_texture: i32 = -1,
     normal_scale: f32 = 1.0,
     metallic_roughness_texture: i32 = -1,
@@ -94,7 +119,7 @@ struct Material {
     coat_roughness_texture: i32 = -1,  // G
     transmission_texture: i32 = -1,    // R
     alpha: f32 = 1.0,                 // linear baseColorFactor.a
-    alpha_mask: bool = false,          // opaque unless MASK is requested
+    alpha_mask: bool = false,          // use alpha_cutoff for binary visibility
     alpha_cutoff: f32 = 0.5,
     occlusion_texture: i32 = -1,
     occlusion_strength: f32 = 1.0,
@@ -110,6 +135,40 @@ struct Material {
     subsurface_radius: float3 = float3_0, // maximum RGB travel in scene units
     projection: triplanar::Mapping = triplanar::Mapping {},
     rough_transmission: bool = false, // use visible GGX microfacets for refraction
+    alpha_blend: bool = false, // sample linear opacity for glTF BLEND
+    double_sided: bool = false, // glTF flag, also controls back faces on blended layers
+    specular: f32 = 1, specular_color: float3 = float3_1, // dielectric weight and linear F0 tint
+    specular_texture: i32 = -1, specular_color_texture: i32 = -1, // linear alpha, sRGB
+    // KHR_materials_volume. Negative one keeps the original Goose
+    // interface. Zero selects a thin sheet. Positive denotes a closed
+    // medium. Its actual path length is measured in world space.
+    thickness: f32 = -1, thickness_texture: i32 = -1, // mesh units, linear green
+    attenuation_color: float3 = float3_1,
+    attenuation_distance: f32 = 0, // world units, zero omits the field (infinite)
+}
+
+fn valid_volume(m: const Material&) -> bool {
+    let c = m.attenuation_color;
+    if m.thickness == -1 {
+        return m.thickness_texture == -1 && m.attenuation_distance == 0 && c == float3_1;
+    }
+    !m.unlit_base && m.thickness >= 0 && is_finite(m.thickness) &&
+    m.attenuation_distance >= 0 && is_finite(m.attenuation_distance) &&
+    c.x >= 0 && c.x <= 1 && c.y >= 0 && c.y <= 1 && c.z >= 0 && c.z <= 1
+}
+
+inline fn absorbs(m: const Material&) -> bool {
+    m.thickness > 0 && m.attenuation_distance > 0 && m.attenuation_color != float3_1
+}
+
+inline fn custom_specular(m: const Material&) -> bool {
+    m.specular != 1 || m.specular_color != float3_1 || m.specular_texture >= 0 || m.specular_color_texture >= 0
+}
+
+fn valid_specular(m: const Material&) -> bool {
+    let c = m.specular_color;
+    m.specular >= 0 && m.specular <= 1 && c.x >= 0 && c.y >= 0 && c.z >= 0 &&
+    is_finite(c.x) && is_finite(c.y) && is_finite(c.z) && (!m.unlit_base || !custom_specular(m))
 }
 
 inline fn diffusion_enabled(m: const Material&) -> bool {
@@ -125,7 +184,8 @@ fn valid_fibers(m: const Material&) -> bool {
 
 inline fn has_layer_maps(m: const Material&) -> bool {
     m.clearcoat_texture >= 0 || m.coat_roughness_texture >= 0 || m.transmission_texture >= 0 ||
-    m.anisotropy_texture >= 0 || m.sheen_color_texture >= 0 || m.sheen_roughness_texture >= 0
+    m.anisotropy_texture >= 0 || m.sheen_color_texture >= 0 || m.sheen_roughness_texture >= 0 ||
+    m.specular_texture >= 0 || m.specular_color_texture >= 0 || m.thickness_texture >= 0
 }
 
 inline fn has_finish_maps(m: const Material&) -> bool {
@@ -139,12 +199,18 @@ inline fn has_fixed_maps(m: const Material&) -> bool {
 struct LookName { offset: i64 = 0, size: i64 = 0 }
 struct VariantMap { variant: i32, material: i32, next: i32 = -1 }
 
+// One mesh can have different authored UV frames in different materials.
+// A generated stream may be reused only for the same chart and geometry.
+struct TangentStream { mesh: i64, first: i64, generated_uv: i64 = -1, geometry: u64 = 0 }
+
 struct Instance {
     mesh: i32,
     material: i32,
     transform: Transform = Transform {},
     mapping: i32 = -1,
     original: i32 = -1, // default material during a variant preview
+    tangent: i32 = -1, // optional index into Scene.tangent_streams
+    frame_mesh: i32 = -1, // imported local mesh, including before a shear
 }
 
 struct Camera {
@@ -211,6 +277,9 @@ struct SceneNode {
     physics_root: bool = false, // derived from extras when validating an export
     camera: i64 = -1,
     light: i64 = -1,
+    source_tangent: i32 = -1,
+    // Number of synthetic identity children for an imported glTF mesh.
+    primitive_count: i32 = 0,
 }
 
 root struct Scene {
@@ -225,6 +294,8 @@ root struct Scene {
     uvs: float2[>..] = [],
     uvs1: float2[>..] = [],
     colors: float4[>..] = [], // linear RGBA, absent means opaque white
+    tangent_streams: TangentStream[>..] = [],
+    tangents: float4[>..] = [],
     faces: int3[>..] = [], // global indices, even for the second mesh
     meshes: MeshRange[>..] = [],
     materials: Material[>..] = [],
@@ -238,6 +309,8 @@ root struct Scene {
     shader_values: float3[>..] = [],
     look_text: u8[>..] = [],
     material_names: LookName[>..] = [],
+    map_labels: MapLabel[>..] = [],
+    texture_labels: TextureLabels[>..] = [], // sparse tail, indexed by texture
     variant_names: LookName[>..] = [],
     variant_maps: VariantMap[>..] = [],
     instances: Instance[>..] = [],
@@ -257,6 +330,24 @@ root struct Scene {
     attachments: rig::Attachment[>..] = [],
     bind_vertices: rig::BindVertex[>..] = [],
     bind_faces: int3[>..] = [],
+}
+
+// A sampler changes addressing, never the underlying storage. Offset
+// zero can independently name an authored, imported or override image.
+struct ImageSpan { storage: i32, first: i64, width: i64, height: i64 }
+fn hash(k: ImageSpan) -> u64 {
+    hash_combine(hash_combine(::hash(k.storage),::hash(k.first)),
+                 hash_combine(::hash(k.width),::hash(k.height)))
+}
+fn image_span(s: const Scene&, index: i64, first: i64, width: i64, height: i64) -> ImageSpan {
+    var storage: i32 = 0;
+    match s.file_images {
+        None => {},
+        Shared b => {
+            if index >= b.first && index < b.end { storage = if index < b.split { 1 } else { 2 }; }
+        },
+    }
+    ImageSpan { storage,first,width,height }
 }
 
 fn image_pixels(s: const Scene&, index: i64) -> const float3[:] {
@@ -363,6 +454,8 @@ fn clear_scene(s: Scene&) {
     s.uvs.clear();
     s.uvs1.clear();
     s.colors.clear();
+    s.tangents.clear();
+    s.tangent_streams.clear();
     s.faces.clear();
     s.meshes.clear();
     s.materials.clear();
@@ -375,6 +468,8 @@ fn clear_scene(s: Scene&) {
     s.shader_bindings.clear();
     s.shader_values.clear();
     s.look_text.clear();
+    s.map_labels.clear();
+    s.texture_labels.clear();
     s.material_names.clear();
     s.variant_names.clear();
     s.variant_maps.clear();

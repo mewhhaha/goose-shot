@@ -61,6 +61,8 @@ fn asset::node_table(s: const Scene&, nodes: SceneNode[>..]&) -> const u8[:] {
         if !valid_transform(n.local) { return "invalid local transform"; }
         if n.instance_id < -1 || n.instance_id >= s.instances.len ||
            n.source_mesh < -1 || n.source_mesh >= s.meshes.len { return "invalid node mesh binding"; }
+        if n.source_tangent != -1 && (n.source_tangent < 0 || n.source_tangent >= s.tangent_streams.len ||
+           s.tangent_streams[n.source_tangent].mesh != n.source_mesh) { return "invalid node tangent binding"; }
         if n.instance_id >= 0 {
             if bound[n.instance_id] { return "duplicate node instance binding"; }
             bound[n.instance_id] = true;

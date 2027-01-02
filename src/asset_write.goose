@@ -72,7 +72,7 @@ fn geometry(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&) -> b
 
 fn fraction(x: f32) -> bool { finite(x) && x >= 0.0 && x <= 1.0 }
 fn valid_material(m: Material) -> bool {
-    valid_fibers(m) && fraction(m.subsurface) && finite(m.subsurface_radius) &&
+    !(m.alpha_mask && m.alpha_blend) && valid_volume(m) && valid_specular(m) && valid_fibers(m) && fraction(m.subsurface) && finite(m.subsurface_radius) &&
     m.subsurface_radius.x >= 0 && m.subsurface_radius.y >= 0 && m.subsurface_radius.z >= 0 &&
     fraction(m.occlusion_strength) && fraction(m.alpha) && finite(m.alpha_cutoff) && m.alpha_cutoff >= 0.0 &&
     fraction(m.albedo.x) && fraction(m.albedo.y) && fraction(m.albedo.z) &&
@@ -88,6 +88,8 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
     var lit = false;
     var brushed = false;
     var velvet = false;
+    var reflectance = false;
+    var volume = false;
     out.append(",\"materials\":[");
     for m, i in s.materials {
         if !valid_material(m) { return false; }
@@ -113,6 +115,8 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
             }
             out.append("},");
         }
+        if m.double_sided { out.append("\"doubleSided\":true,"); }
+        if m.alpha_blend { out.append("\"alphaMode\":\"BLEND\","); }
         if m.unlit_base {
             // COLOR_0 multiplies base color in glTF, never emissiveFactor.
             // Restore the original slot, including UV selection and coverage.
@@ -153,6 +157,24 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
         if !write_map(out, m, MapSlot.Clearcoat, indices, transformed) ||
            !write_map(out, m, MapSlot.CoatRoughness, indices, transformed) { return false; }
         format(out, "},\"KHR_materials_emissive_strength\":{\"emissiveStrength\":", strength, "}");
+        if m.thickness >= 0 {
+            volume = true;
+            let tint = m.attenuation_color;
+            format(out,",\"KHR_materials_volume\":{\"thicknessFactor\":",m.thickness,
+                   ",\"attenuationColor\":[",tint.x,",",tint.y,",",tint.z,"]");
+            if m.attenuation_distance > 0 { format(out,",\"attenuationDistance\":",m.attenuation_distance); }
+            if !write_map(out,m,MapSlot.Thickness,indices,transformed) { return false; }
+            out.push('}');
+        }
+        if custom_specular(m) {
+            reflectance = true;
+            let tint = m.specular_color;
+            format(out,",\"KHR_materials_specular\":{\"specularFactor\":",m.specular,
+                   ",\"specularColorFactor\":[",tint.x,",",tint.y,",",tint.z,"]");
+            if !write_map(out,m,MapSlot.Specular,indices,transformed) ||
+               !write_map(out,m,MapSlot.SpecularColor,indices,transformed) { return false; }
+            out.push('}');
+        }
         if m.anisotropy > 0 || m.anisotropy_rotation != 0 || m.anisotropy_texture >= 0 {
             brushed = true;
             format(out,",\"KHR_materials_anisotropy\":{\"anisotropyStrength\":",m.anisotropy,
@@ -180,6 +202,8 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
         if lit { out.push(','); }
         out.append("\"KHR_materials_unlit\"");
     }
+    if reflectance { out.append(",\"KHR_materials_specular\""); }
+    if volume { out.append(",\"KHR_materials_volume\""); }
     if brushed { out.append(",\"KHR_materials_anisotropy\""); }
     if velvet { out.append(",\"KHR_materials_sheen\""); }
     if strengths.len > 0 { out.append(",\"KHR_animation_pointer\""); }
@@ -190,9 +214,26 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
     return true;
 }
 
+// The importer gives each primitive a pickable instance. A static export
+// can put them back on the owning node while all those synthetic leaves
+// still have identity poses. Preserve edits to any one leaf as a node.
+fn group_length(nodes: const SceneNode[:], first: const i64[:], owner: i64) -> i64 {
+    let node .= nodes[owner];
+    let length = node.primitive_count as i64;
+    if length < 2 || length >= nodes.len-owner || node.instance_id >= 0 ||
+       node.physics_root || node.camera >= 0 || node.light >= 0 || first[owner] != owner+1 { return 0; }
+    for i in owner+1..owner+1+length {
+        let part .= nodes[i];
+        if part.parent != owner || part.instance_id < 0 || part.local != (Transform {}) ||
+           part.name_len != 0 || part.extras_len != 0 || part.camera >= 0 ||
+           part.light >= 0 || first[i] >= 0 { return 0; }
+    }
+    length
+}
+
 fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets: const i32[:], nodes: const SceneNode[:],
                    first_pair: i64, pairs: i64, shapes: Shapes, first_shape: i64, lightmap: const i64[:], colors: const i64[:], costs: ExportCosts&,
-                   skins: const SceneSkins&) {
+                   skins: const SceneSkins&, compact: bool) {
     // Link siblings in reverse order for a linear-time walk in scene order.
     var first: i64[>..] = [];
     var sibling: i64[>..] = [];
@@ -204,6 +245,19 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
         if parent >= 0 {
             sibling[i] = first[parent];
             first[parent] = i;
+        }
+    }
+    var remap: i64[>..] = [];
+    var hidden = 0;
+    var index = 0;
+    for &node,i in nodes {
+        if i < hidden { remap.push(-1); continue; }
+        let count = if compact { group_length(nodes,first,i) } else { 0 };
+        remap.push(index);
+        index++;
+        if count > 0 {
+            first[i] = sibling[i+count];
+            hidden = i+count+1;
         }
     }
     var override: i64[>..] = [];
@@ -220,18 +274,20 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
         heads.push(maps.get_or_insert(VariantMap { entry.variant,entry.material,next },i as i32));
     }
     var variants = dictionary<LookKey,i64> {};
+    var tails = dictionary<LookKey,i64> {};
     var meshes: u8[>..] = [];
     out.append(",\"scene\":0,\"scenes\":[{\"nodes\":[");
     var comma = false;
     for &n,i in nodes {
         if n.parent >= 0 { continue; }
         if comma { out.push(','); }
-        format(out,i);
+        format(out,remap[i]);
         comma = true;
     }
     out.append("]}],\"nodes\":[");
     for &n,i in nodes {
-        if i != 0 { out.push(','); }
+        if remap[i] < 0 { continue; }
+        if remap[i] != 0 { out.push(','); }
         out.push('{');
         if n.name_len > 0 {
             out.append("\"name\":");
@@ -252,17 +308,20 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
             out.append("\"children\":[");
             var child = first[i];
             while child >= 0 {
-                format(out,child);
+                format(out,remap[child]);
                 child = sibling[child];
                 if child >= 0 { out.push(','); }
             }
             out.append("],");
         }
-        if n.instance_id >= 0 {
+        let grouped = i+1 < remap.len && remap[i+1] == -1;
+        if n.instance_id >= 0 || grouped {
+            let start = if grouped { i+1 } else { i };
+            let count = if grouped { n.primitive_count as i64 } else { 1 };
             if pairs > 0 { out.append("\"skin\":0,"); }
-            let item = export_instance(s,n);
-            if skins.palette.len > 0 && skins.palette[item.mesh] >= 0 {
-                format(out,"\"skin\":",skins.palette[item.mesh],",");
+            if skins.palette.len > 0 {
+                let mesh = export_instance(s,n).mesh;
+                if skins.palette[mesh] >= 0 { format(out,"\"skin\":",skins.palette[mesh],","); }
             }
             if override.len > 0 && override[i] >= 0 {
                 out.append("\"weights\":[");
@@ -272,19 +331,32 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
                 }
                 out.append("],");
             }
-            let mapping = if item.mapping < 0 { -1 } else { heads[item.mapping] };
-            let key = LookKey { item.mesh,item.material,mapping };
+            // Intern ordered suffixes, so e.g. [A,B] and [A,C] stay
+            // distinct while two placements of [A,B] still share a mesh.
+            var tail = -1;
+            var id = -1;
             let next = variants.count;
-            let id = variants.get_or_insert(key, next);
-            if i < costs.node_meshes.len { costs.node_meshes[i] = id; }
-            if costs.enabled {
-                costs.meshes[item.mesh].placements += 1;
-                if id == next { costs.meshes[item.mesh].primitives += 1; }
+            for j in count {
+                let item = export_instance(s,nodes[start+count-j-1]);
+                let mapping = if item.mapping < 0 { -1 } else { heads[item.mapping] };
+                let key = LookKey { item.mesh,item.material,mapping,item.tangent,tail };
+                if j+1 == count { id = variants.get_or_insert(key,next); }
+                else { tail = tails.get_or_insert(key,tails.count); }
             }
-            if id == next {
-                if id != 0 { meshes.push(','); }
+            if i < costs.node_meshes.len { costs.node_meshes[i] = id; }
+            for j in count {
+                let item = export_instance(s,nodes[start+j]);
+                if costs.enabled {
+                    costs.meshes[item.mesh].placements += 1;
+                    if id == next { costs.meshes[item.mesh].primitives += 1; }
+                }
+                if id != next { continue; }
+                if j == 0 {
+                    if id != 0 { meshes.push(','); }
+                    meshes.append("{\"primitives\":[");
+                } else { meshes.push(','); }
                 let a = (item.mesh as i64) * 4;
-                format(meshes, "{\"primitives\":[{\"attributes\":{\"POSITION\":", a, ",\"NORMAL\":", a + 1,
+                format(meshes, "{\"attributes\":{\"POSITION\":", a, ",\"NORMAL\":", a + 1,
                        ",\"TEXCOORD_0\":", a + 2);
                 if colors[item.mesh] >= 0 { format(meshes,",\"COLOR_0\":",colors[item.mesh]); }
                 if lightmap[item.mesh] >= 0 { format(meshes,",\"TEXCOORD_1\":",lightmap[item.mesh]); }
@@ -292,9 +364,9 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
                     let joints = skins.attributes[item.mesh];
                     format(meshes,",\"JOINTS_0\":",joints,",\"WEIGHTS_0\":",joints+1);
                 }
-                for group in pairs {
-                    format(meshes,",\"JOINTS_",group,"\":",first_pair+2*group,
-                           ",\"WEIGHTS_",group,"\":",first_pair+2*group+1);
+                for lane in pairs {
+                    format(meshes,",\"JOINTS_",lane,"\":",first_pair+2*lane,
+                           ",\"WEIGHTS_",lane,"\":",first_pair+2*lane+1);
                 }
                 let tangent = tangent_key(s,item,sets);
                 if tangent >= 0 {
@@ -304,7 +376,8 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
                 write_mappings(meshes,s,item.mapping);
                 if item.mesh == shapes.mesh && shapes.targets.len > 0 {
                     shape_keys(meshes,first_shape,shapes);
-                } else { meshes.append("}]}"); }
+                } else if j+1 == count { meshes.append("}]}"); }
+                else { meshes.push('}'); }
             }
             format(out,"\"mesh\":",id,",");
         }
@@ -378,14 +451,11 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
     var text: u8[>..] = [];
     text.append("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Goose Shot\"}");
     var tangents: i64[>..] = [];
-    tangents.resize(s.meshes.len*2, -1);
+    tangents.resize(s.meshes.len*2+s.tangent_streams.len, -1);
     var sets: i32[>..] = [];
-    for entry in s.variant_maps {
-        let mask = normal_set(s,entry.material);
-        sets.push(if entry.next >= 0 { mask | sets[entry.next] } else { mask });
-    }
-    var first_view = write_tangents(s,bind,bin,views,acc,tangents,nodes,sets);
-    if first_view < 0 { return "glTF tangent stream exceeds the buffer limit"; }
+    tangent_sets(s,sets);
+    var first_view,tangent_issue = write_tangents(s,bind,bin,views,acc,tangents,nodes,sets);
+    if tangent_issue != "" { return tangent_issue; }
     var lightmap: i64[>..] = [];
     lightmap.resize(s.meshes.len,-1);
     var colors: i64[>..] = [];
@@ -416,6 +486,9 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
                 let item = export_instance(s,node);
                 if item.mesh != shapes.mesh { continue; }
                 let key = tangent_key(s,item,sets);
+                if key >= 2*s.meshes.len {
+                    return "automatic morph tangent deltas require generated base tangents";
+                }
                 if key < 0 || (tangent >= 0 && key != tangent) {
                     return "morph tangents need one shared tangent UV set on all mesh placements";
                 }
@@ -434,9 +507,17 @@ fn encode_document(out: u8[>..]&, s: const Scene&, glb: bool, clip: TransformCli
             let bytes = stride*r.vertex_count + r.face_count*(if r.vertex_count <= 65535 { 6 } else { 12 });
             costs.meshes.push(MeshCost { bytes: bytes });
         }
+        for stream,i in s.tangent_streams {
+            if tangents[2*s.meshes.len+i] >= 0 {
+                costs.meshes[stream.mesh].bytes += 16*s.meshes[stream.mesh].vertex_count;
+            }
+        }
     }
     write_cameras(text,s);
-    write_instances(text,s,tangents,sets,nodes,first_pair,pairs,shapes,first_shape,lightmap,colors,costs,skins);
+    // Skin joints, tracks and engine binding sidecars can refer to node IDs.
+    let compact = clip.times.len == 0 && curves.len == 0 && actions.len == 0 && pairs == 0 &&
+                  shapes.targets.len == 0 && costs.node_meshes.len == 0;
+    write_instances(text,s,tangents,sets,nodes,first_pair,pairs,shapes,first_shape,lightmap,colors,costs,skins,compact);
     if curves.len != 0 {
         if !write_curves(text,bin,views,acc,curves,clip.name,s.meshes.len,first_view,shapes.targets.len,skins.mirror) {
             return "glTF curves exceed the buffer limit";

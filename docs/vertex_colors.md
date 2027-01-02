@@ -36,9 +36,10 @@ linear RGB by the material's `albedo` and the decoded base-color
 `vertex_rgba` with the combined `albedo` and `alpha`. An unpainted
 triangle returns [1,1,1,1] for the vertex sample.
 
-* For opacity, enable `Material.alpha_mask`. The cutoff compares against
+* For cutouts, enable `Material.alpha_mask`. The cutoff compares against
   vertex alpha times material alpha times texture alpha. Cutouts work on
-  primary, shadow and reflected rays.
+  primary, shadow and reflected rays. For [gradual coverage](textures.md#blended-coverage),
+  use `Material.alpha_blend` and increase the samples per pixel.
 * For a custom mask, leave the material opaque. The shader can read
   `COLOR_0.a` directly. Use `--pass vertex-alpha` to inspect the raw
   channel on visible surfaces. The kite's bend mask is for inspection and

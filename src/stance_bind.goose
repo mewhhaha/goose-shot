@@ -21,6 +21,11 @@ fn bind(s: Scene&, actor: rig::Skeleton&, fit: Fit&, like: Like = Like.Auto, tur
     var parts = Scene {};
     var text: u8[>..] = [];
     var names: int2[>..] = [];
+    var sets: i32[>..] = [];
+    let variants = looks::validate(s);
+    if variants != "" { return variants; }
+    asset::tangent_sets(s,sets);
+    var frames = asset::FrameCache {};
     for item,i in s.instances {
         var mesh = Mesh {};
         let issue = extract_mesh(mesh,s,item);
@@ -29,6 +34,29 @@ fn bind(s: Scene&, actor: rig::Skeleton&, fit: Fit&, like: Like = Like.Auto, tur
         if turn != 0 {
             for &p in mesh.positions { p = rotate(q,p); }
             for &n in mesh.normals { n = rotate(q,n); }
+        }
+        // The new skin owns one rest mesh per visible placement. Carry
+        // only its own frame into model space, including the requested turn.
+        if item.tangent != -1 {
+            if item.tangent < 0 || item.tangent >= s.tangent_streams.len { return "invalid bind tangent"; }
+            let frame = s.tangent_streams[item.tangent];
+            let count = mesh.positions.len;
+            if frame.mesh != item.mesh || !asset::check_range(frame.first,count,s.tangents.len) {
+                return "invalid bind tangent stream";
+            }
+        }
+        let current,frame_error = asset::current_frame(s,i,sets,frames);
+        if frame_error != "" { return frame_error; }
+        if current.len > 0 {
+            if current.len > 536870912/16-parts.tangents.len { return "bind tangent storage exceeds 512 MiB"; }
+            let linear = to3x3(asset::matrix(item.transform));
+            let flip = determinant(linear) < 0;
+            parts.tangent_streams.push(TangentStream { i,parts.tangents.len });
+            for t,j in current {
+                let d = rotate(q,mul(linear,xyz(t)));
+                if !asset::finite(length_sq(d)) || abs(t.w) != 1 { return "invalid transformed bind tangent"; }
+                parts.tangents.push(asset::orthogonal_tangent(d,mesh.normals[j],if flip { -t.w } else { t.w }));
+            }
         }
         add_mesh(parts,mesh);
         let from = text.len;
@@ -104,6 +132,8 @@ fn bind(s: Scene&, actor: rig::Skeleton&, fit: Fit&, like: Like = Like.Auto, tur
     s.uvs.clear();
     s.uvs1.clear();
     s.colors.clear();
+    s.tangents.clear();
+    s.tangent_streams.clear();
     s.faces.clear();
     s.meshes.clear();
     s.instances.clear();
@@ -122,6 +152,11 @@ fn bind(s: Scene&, actor: rig::Skeleton&, fit: Fit&, like: Like = Like.Auto, tur
             issue = rig::attach(s,next,mesh,weights[r.first_vertex..r.first_vertex+r.vertex_count],looks[i],text[names[i].x..names[i].y]);
         }
         if issue != "" { return issue; }
+    }
+    s.tangents.append(parts.tangents);
+    for frame,i in parts.tangent_streams {
+        s.instances[frame.mesh].tangent = i as i32;
+        s.tangent_streams.push(frame);
     }
     actor.joints.clear();
     actor.joints.append(next.joints);

@@ -3,6 +3,7 @@ import .asset_common;
 import .format_path;
 import .image_png;
 import .grade;
+import dictionary;
 
 // Optional per-export facts, collected where geometry variants are interned
 // and where compressed PNG spans are still known without a second encode.
@@ -17,6 +18,48 @@ root struct ExportCosts {
 
 struct ImageUse { id: i32, srgb: bool }
 struct ImageIndices { color: i32 = -1, data: i32 = -1 }
+
+// Keep PNG and sampler identities separate. File-backed images can
+// address different pixel arrays at the same offset.
+struct ImageKey { span: ImageSpan, alpha: bool, srgb: bool, label: i32 }
+fn hash(k: ImageKey) -> u64 {
+    let flags = (k.alpha as i32)*2+(k.srgb as i32);
+    hash_combine(::hash(k.span),hash_combine(::hash(flags),::hash(k.label)))
+}
+
+struct TextureUse { source: i32, sampler: i32, label: i32 }
+
+fn map_labels(s: const Scene&, id: i32) -> TextureLabels {
+    if id < s.texture_labels.len { return s.texture_labels[id]; }
+    TextureLabels {}
+}
+
+fn write_map_label(out: u8[>..]&, s: const Scene&, label: i32) -> bool {
+    if label == -1 { return true; }
+    if label < 0 || label >= s.map_labels.len { return false; }
+    let text = s.map_labels[label];
+    let len = max(0,text.name_len);
+    if text.start < 0 || text.start > s.look_text.len || text.name_len < -1 ||
+       len > s.look_text.len-text.start || text.extras_len < 0 ||
+       text.extras_len > s.look_text.len-text.start-len { return false; }
+    if text.name_len >= 0 {
+        let name = s.look_text[text.start..text.start+len];
+        if !events::valid_text(name) { return false; }
+        out.append(",\"name\":");
+        json::format_string(out,name);
+    }
+    if text.extras_len > 0 {
+        let at = text.start+len;
+        let value = s.look_text[at..at+text.extras_len];
+        if !events::valid_text(value) { return false; }
+        var r = json::reader(value);
+        json::skip(r);
+        if !json::finish(r) { return false; }
+        out.append(",\"extras\":");
+        out.append(value);
+    }
+    true
+}
 
 fn write_image(bin: u8[>..]&, s: const Scene&, use: ImageUse,
                table: const GradeStep[:]) -> const u8[:] {
@@ -58,6 +101,10 @@ fn write_image(bin: u8[>..]&, s: const Scene&, use: ImageUse,
 fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
                 indices: ImageIndices[:], first_view: i64, costs: ExportCosts&) -> const u8[:] {
     var ids: ImageUse[>..] = [];
+    var textures: TextureUse[>..] = [];
+    var samplers: FileSampler[>..] = [];
+    var images = dictionary<ImageKey,i32> {};
+    var modes = dictionary<FileSampler,i32> {};
     for &m in s.materials {
         for slot in MAP_SLOTS {
             let id = map_texture(m, slot);
@@ -67,12 +114,31 @@ fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
             let existing = if srgb { indices[id].color } else { indices[id].data };
             if existing >= 0 { continue; }
             match s.textures[id] {
-                Image _ => {
-                    let mapped = ids.len as i32;
+                Image img => {
+                    if !valid_sampler(img.sampler) { return "invalid texture sampler"; }
+                    let labels = map_labels(s,id);
+                    let key = ImageKey { image_span(s,id,img.first,img.width,img.height),img.alpha,srgb,labels.image };
+                    let found = images.get(key);
+                    let source = if found { found } else { ids.len as i32 };
+                    if !found {
+                        images.insert(key,source);
+                        ids.push(ImageUse { id,srgb });
+                    }
+                    let state = FileSampler { img.sampler,labels.sampler };
+                    let mode = modes.get(state);
+                    let sampler = if mode { mode } else { samplers.len as i32 };
+                    if !mode {
+                        modes.insert(state,sampler);
+                        samplers.push(state);
+                    }
+                    let mapped = textures.len as i32;
                     if srgb { indices[id].color = mapped; } else { indices[id].data = mapped; }
-                    ids.push(ImageUse { id, srgb });
+                    textures.push(TextureUse { source,sampler,labels.texture });
                 },
-                Procedural _ => {},
+                Procedural _ => {
+                    if slot == MapSlot.Specular { return "specular strength requires an image alpha channel"; }
+                    if slot == MapSlot.Thickness { return "volume thickness requires an image"; }
+                },
             }
         }
     }
@@ -97,12 +163,26 @@ fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
         format(views, ",{\"buffer\":0,\"byteOffset\":", start, ",\"byteLength\":", bin.len - start, "}");
         while bin.len % 4 != 0 { bin.push(0); }
         if i != 0 { out.push(','); }
-        format(out, "{\"bufferView\":", first_view + i, ",\"mimeType\":\"image/png\"}");
+        format(out, "{\"bufferView\":", first_view + i, ",\"mimeType\":\"image/png\"");
+        if !write_map_label(out,s,map_labels(s,use.id).image) { return "invalid glTF image metadata"; }
+        out.push('}');
     }
-    out.append("],\"samplers\":[{\"magFilter\":9729,\"minFilter\":9729}],\"textures\":[");
-    for i in ids.len {
+    out.append("],\"samplers\":[");
+    for state,i in samplers {
+        let mode = state.mode;
         if i != 0 { out.push(','); }
-        format(out, "{\"source\":", i, ",\"sampler\":0}");
+        format(out,"{\"magFilter\":",mode.mag,",\"minFilter\":",mode.minify);
+        if mode.wrap_s != 10497 { format(out,",\"wrapS\":",mode.wrap_s); }
+        if mode.wrap_t != 10497 { format(out,",\"wrapT\":",mode.wrap_t); }
+        if !write_map_label(out,s,state.label) { return "invalid glTF sampler metadata"; }
+        out.push('}');
+    }
+    out.append("],\"textures\":[");
+    for tex,i in textures {
+        if i != 0 { out.push(','); }
+        format(out,"{\"source\":",tex.source,",\"sampler\":",tex.sampler);
+        if !write_map_label(out,s,tex.label) { return "invalid glTF texture metadata"; }
+        out.push('}');
     }
     out.push(']');
     return "";

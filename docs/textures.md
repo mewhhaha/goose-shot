@@ -6,6 +6,8 @@ Use [triplanar projection](triplanar.md) to tile images across rocks and cliffs 
 
 Set [the grain of brushed metal or the sheen of cloth](fibers.md) with image maps or constant factors.
 
+Use [dielectric reflection](#dielectric-reflection) to soften a fabric highlight or tint a ceramic glaze.
+
 Try [subsurface scattering](subsurface.md) to soften shadows on wax, skin or jade.
 
 Project [decals](decals.md) across UV seams or polish just the roughness of a prop.
@@ -81,7 +83,7 @@ instance(s, add_mesh(s, rug), Transform {}, Material {
 The image has its origin at the top left. U increases rightward and V
 downward. Material UVs are scaled per axis, rotated around the origin in
 radians and then translated. These transforms also apply to UV patterns.
-Image maps repeat across both axes, including negative UVs. Bilinear
+By default, image maps repeat across both axes, including negative UVs. Bilinear
 filtering blends the four nearest texel centers in linear light. The first
 center is at `(0.5 / width, 0.5 / height)`.
 
@@ -138,6 +140,9 @@ use its index for both coat slots. Set `clearcoat: 1.0, coat_roughness: 1.0`
 to use the channels directly. The default `clearcoat` and `transmission`
 are zero, so assigning a map alone leaves those effects off. Transmission
 controls the refracted fraction. See [rough transmission](frost.md) for etched masks. Give the path enough bounces to leave the object.
+For [absorbing glass](frost.md#absorption-through-glass), `material_thickness(s,m,pt)`
+reads the green channel of `thickness_texture` for the mesh-space
+estimate. CPU rendering uses the distance traveled inside the glass.
 
 The tangent frame uses the triangle's UV derivatives, orthogonalized
 against the interpolated normal. It preserves mirrored UV handedness.
@@ -152,6 +157,33 @@ Transfer raised edges or sculpted detail onto a simpler mesh with a
 Inspect the result with `--pass normal`, compare it with `--pass geometric`
 or use `--pick X,Y --json` to read sampled factors. See [baking](bake_texture.md)
 to turn procedural color into an image for a GLB.
+
+## Dielectric reflection
+
+`Material.specular` controls the strength of the dielectric reflection
+from zero to one. Lower values let more light reach the diffuse or
+transmitting layer. The metallic response and separate clearcoat stay
+unchanged. Set `specular_color` to a nonnegative linear RGB tint.
+Values above one are allowed. The renderer clamps the tinted normal
+incidence reflectance before applying the strength. Both controls
+default to one. See the [Khronos material definition](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_specular).
+
+Use the alpha channel of `specular_texture` as a linear multiplier.
+An RGB-only image supplies a strength of one. The RGB of
+`specular_color_texture` uses sRGB. Both can sample the same RGBA
+image. Choose `uv_sets.specular` and `uv_sets.specular_color` separately.
+`--pick X,Y --json` reports both sampled factors on a custom material.
+Use CPU rendering. The GPU preview and the Godot shader and decal
+bundles cannot reproduce this response. The regular glTF writer
+records it as `KHR_materials_specular`.
+
+The four spheres share the same shape, roughness and base color.
+Their strengths are 0, 0.38, 1 and 1. The last uses a warm tint.
+Both frames use the Bonbon lighting setup at frame zero.
+
+| Without the extension | With the extension |
+| --- | --- |
+| ![Four similar blue highlights](gallery/reflection-previous.png) | ![Matte, reduced, full and tinted highlights](gallery/reflection-fixed.png) |
 
 ## Latitude and longitude panoramas
 
@@ -182,15 +214,72 @@ picking and shadow rays discard the surface when the base color's
 linear alpha multiplied by `Material.alpha` falls below `alpha_cutoff`.
 Equality is visible. The defaults are factor 1 and cutoff 0.5. RGB maps
 and procedural pigments contribute alpha 1. Alpha uses the color map's
-UVs and bilinear repeat filtering. `sample_material` returns the product
+UVs and sampler. `sample_material` returns the product
 and `--pick --json` reports it for the first visible surface.
 
 Default glTF `OPAQUE` keeps every surface visible regardless of alpha.
-`MASK` round-trips the threshold and alpha factor. `BLEND` returns an
-unsupported-mode error. This binary test does not simulate translucency.
-The point-light path uses ray visibility for scenes with cutouts.
+`MASK` round-trips the threshold and alpha factor. The point-light path
+uses ray visibility for scenes with cutouts or blended surfaces.
 [The checkerboard test](../tests/cutouts.goose) places a green object
 behind a red fence. After [engine setup](interchange.md#test-cascade-in-a-game-engine)
 run `python3 tests/engine/cutouts.py` to verify the imported Godot material.
 
+## Blended coverage
+
+Use `Material { alpha:0.5, alpha_blend:true }` for a partially transparent
+card. As in glTF `BLEND`, set `double_sided:true` to see both faces.
+`alpha_mask` and `alpha_blend` are mutually exclusive. Both GLB and glTF
+preserve the mode, material factor, base map alpha, vertex alpha and sidedness.
+
+The CPU renderer samples the product of those three alpha values independently
+at each crossing. Two half-opaque cards transmit one quarter of the background
+on average. This works for overlapping layers, shadows and reflections. A
+single sample is noisy. Increase `--spp` for smooth coverage. A single depth
+or pick uses the 50% contour. Use transmission for refractive glass.
+
+![Three overlapping inks rendered opaque, masked and blended](blend.png)
+
+Reproduce the three modes from left to right with the same camera and colours.
+
+```sh
+./goose-shot bench/blend.goose --size 240x240 --spp 256 --jobs 2 \
+  --at f0,f1,f2 --columns 3 --atlas build/blend.png
+```
+
 Use [surface shaders](shader.md) to mix textures with typed parameters, time or the viewing angle.
+
+
+## Image samplers
+
+A glTF image can supply several independently sampled textures. Each
+[glTF sampler](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#samplers)
+selects repeat, mirrored repeat or clamp to edge for S and T. The
+decoder shares pixels between samplers. Color and linear data roles
+still decode separately. The exporter keeps distinct sampler records
+without duplicating the embedded PNG.
+
+Ordinary CPU shading, alpha masks, blended coverage and pick rays use
+the base level with nearest or linear magnification. This path has no
+minification footprint. Both filter fields survive export. The optional
+[gloss filter](gloss.md) uses the minification selection on its supported
+maps. A sampler with custom wrapping or nearest magnification makes the
+OpenGL preview use its CPU fallback. A panorama still wraps longitude and
+clamps latitude.
+
+The panels below use one two-by-two image. From left to right they repeat,
+clamp both axes, then mirror S and clamp T with nearest magnification.
+The orthographic camera and UVs are the same in each render.
+
+| Previous reader | Per-texture sampling |
+| --- | --- |
+| ![One repeating image on three panels](gallery/sampler-before.png) | ![Repeat, clamp and mirror panels](gallery/sampler-after.png) |
+
+Run `python3 tests/texture_samplers.py` after building the Orbit example as
+`build/tests/orbit`. Supply `--before PATH` with an original Orbit executable
+to produce both comparison images.
+
+Run `python3 tests/texture_metadata.py` with the same executable to check
+the [image, texture and sampler labels](interchange.md) at every binding.
+It renders the three panels again before and after the GLB round trip.
+The images should match even when the labels differ. An image comparison
+alone cannot detect a missing label.

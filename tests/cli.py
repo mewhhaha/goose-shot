@@ -344,9 +344,20 @@ def check_cutout(tmp):
     assert material["alphaCutoff"] == 0.7 and material["alphaMode"] == "MASK"
     assert material["pbrMetallicRoughness"]["baseColorFactor"] == [0.4, 0.2, 0.6, 0.35]
     fence["alphaMode"] = "BLEND"
+    fence["doubleSided"] = True
     source.write_text(json.dumps(doc))
-    run(*args, "--export", out, ok=False)
-    assert out.read_bytes() == before
+    run(*args, "--export", out)
+    material = json.loads(out.read_bytes())["materials"][0]
+    assert material["alphaMode"] == "BLEND" and material["doubleSided"] is True
+    assert "alphaCutoff" not in material
+    assert material["pbrMetallicRoughness"]["baseColorFactor"] == [0.4, 0.2, 0.6, 0.35]
+    before = out.read_bytes()
+    for mode, sides in [("MIX", True), ("BLEND", 1)]:
+        fence.update(alphaMode=mode, doubleSided=sides)
+        source.write_text(json.dumps(doc))
+        run(*args, "--export", out, ok=False)
+        assert out.read_bytes() == before
+    del fence["doubleSided"]
 
     # Unlit puts RGB in emission, but alpha still belongs to the base map.
     # OPAQUE ignores it for coverage while retaining it through export.
