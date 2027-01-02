@@ -163,10 +163,13 @@ fn tangent_stream(s: const Scene&, r: MeshRange, bin: u8[>..]&, second: bool = f
     }
 }
 
-fn needs_tangents(s: const Scene&, material: i32) -> bool {
-    let id = s.materials[material].normal_texture;
+fn exports_image(s: const Scene&, id: i32) -> bool {
     if id < 0 || id >= s.textures.len { return false; }
     match s.textures[id] { Image _ => true, Procedural _ => false }
+}
+
+fn needs_tangents(s: const Scene&, material: i32) -> bool {
+    exports_image(s,s.materials[material].normal_texture)
 }
 
 // Match the mesh that will be written, even if a composed shear needs a
@@ -182,12 +185,19 @@ fn export_instance(s: const Scene&, node: const SceneNode&) -> Instance {
 // Append only the necessary views after the four regular mesh accessors.
 // Return the first free view index for the images.
 fn write_tangents(s: const Scene&, bind: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&,
-                  indices: i64[:], nodes: const SceneNode[:], sets: const i32[:]) -> i64 {
+                  indices: i64[:], nodes: const SceneNode[:], sets: const i32[:]) -> i64,const u8[:] {
     for &node in nodes {
         if node.instance_id < 0 { continue; }
         let item = export_instance(s,node);
         let key = tangent_key(s,item,sets);
-        if key >= 0 { indices[key] = 0; }
+        if key >= 0 { indices[key] = 0; continue; }
+        // Mixed UV charts prevent generating one frame for all looks.
+        // A consumer can derive a frame from the default normal map,
+        // but glTF requires TANGENT for a lone anisotropy texture.
+        let m .= s.materials[item.material];
+        if exports_image(s,m.anisotropy_texture) && !exports_image(s,m.normal_texture) {
+            return 0,"anisotropy texture requires authored tangents or one shared UV chart across variants";
+        }
     }
     var view = s.meshes.len * 2;
     var accessor = s.meshes.len * 4;
@@ -197,7 +207,7 @@ fn write_tangents(s: const Scene&, bind: const Scene&, bin: u8[>..]&, views: u8[
         let r = s.meshes[if stream >= 0 { s.tangent_streams[stream].mesh } else { k/2 }];
         let start = bin.len;
         let size = r.vertex_count * 16;
-        if start + size > 1500000000 { return -1; }
+        if start + size > 1500000000 { return 0,"glTF tangent stream exceeds the buffer limit"; }
         if stream >= 0 {
             let at = s.tangent_streams[stream].first;
             bin.append(bytes_of(s.tangents[at..at+r.vertex_count]));
@@ -211,7 +221,7 @@ fn write_tangents(s: const Scene&, bind: const Scene&, bin: u8[>..]&, views: u8[
         accessor++;
         view++;
     }
-    return view;
+    return view,"";
 }
 
 // A primitive has one TANGENT stream. A normal map on an override
