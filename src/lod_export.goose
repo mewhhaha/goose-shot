@@ -67,6 +67,8 @@ fn save(folder: const u8[:], source: Source, chain: const Chain&, palette: const
         scene.materials.append(palette.materials);
         scene.material_names.append(palette.material_names);
         scene.look_text.append(palette.look_text);
+        scene.map_labels.append(palette.map_labels);
+        scene.texture_labels.append(palette.texture_labels);
         scene.file_images = palette.file_images;
         scene.textures.append(palette.textures);
         scene.texels.append(palette.texels);

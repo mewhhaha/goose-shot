@@ -7,31 +7,52 @@ import dictionary;
 
 struct ImageSource {
     node: json::Node?,
+    label: i32 = -1,
     color: i32 = -2, // -2 unread, -1 unsupported format
     data: i32 = -2,
 }
 
 // A glTF texture selects both an image and a sampler. Different
 // samplers can share the same decoded pixels and alpha plane.
-struct TextureSource { source: i64, sampler: TextureSampler }
-struct MapKey { image: i32, sampler: TextureSampler }
-fn hash(k: MapKey) -> u64 { hash_combine(::hash(k.image),::hash(k.sampler)) }
+struct TextureSource { source: i64, sampler: FileSampler, label: i32 }
+struct MapKey { image: i32, sampler: FileSampler, label: i32 }
+fn hash(k: MapKey) -> u64 {
+    hash_combine(hash_combine(::hash(k.image),::hash(k.label)),hash(k.sampler))
+}
 root struct MapSources {
     images: ImageSource[>..] = [],
     textures: TextureSource[>..] = [],
     maps: dictionary<MapKey,i32> = dictionary<MapKey,i32> {},
 }
 
-fn read_sources(refs: MapSources&, root: json::Node&) -> const u8[:] {
+// Read each source's metadata once. Keep references on aliases rather
+// than multiplying a large image label by the number of its samplers.
+fn read_map_label(s: Scene&, node: json::Node&) -> i32 {
+    let field = json::member(node,"name");
+    let opaque = json::member(node,"extras");
+    if !field && !opaque { return -1; }
+    let name,ok = json::as_string(field);
+    let extras,raw = json::as_string(opaque);
+    if (field && !ok) || (opaque && !raw) || !events::valid_text(name) || !events::valid_text(extras) { return -2; }
+    let label = s.map_labels.len as i32;
+    s.map_labels.push(MapLabel { s.look_text.len,if field { name.len } else { -1 },extras.len });
+    s.look_text.append(name);
+    s.look_text.append(extras);
+    label
+}
+
+fn read_sources(refs: MapSources&, root: json::Node&, s: Scene&) -> const u8[:] {
     var image = array_first(json::member(root,"images"));
     while image {
-        refs.images.push(ImageSource { node: image });
+        let label = read_map_label(s,image);
+        if label < -1 { return "invalid glTF map metadata"; }
+        refs.images.push(ImageSource { node: image,label:label });
         image .= image.next;
     }
     let list = json::member(root,"samplers");
     if list && array_len(list) < 0 { return "invalid glTF sampler array"; }
     var item = array_first(list);
-    var samplers: TextureSampler[>..] = [];
+    var samplers: FileSampler[>..] = [];
     while item {
         let sampler = TextureSampler {
             integer(json::member(item,"wrapS"),10497) as! i32,
@@ -40,7 +61,9 @@ fn read_sources(refs: MapSources&, root: json::Node&) -> const u8[:] {
             integer(json::member(item,"minFilter"),9729) as! i32,
         };
         if !object(item) || !valid_sampler(sampler) { return "invalid glTF sampler"; }
-        samplers.push(sampler);
+        let label = read_map_label(s,item);
+        if label < -1 { return "invalid glTF map metadata"; }
+        samplers.push(FileSampler { sampler,label });
         item .= item.next;
     }
     var texture = array_first(json::member(root,"textures"));
@@ -48,8 +71,10 @@ fn read_sources(refs: MapSources&, root: json::Node&) -> const u8[:] {
         let fallback = if object(json::member(texture,"extensions")) { -1 } else { -2 };
         let index = integer(json::member(texture,"sampler"));
         if index < -1 || index >= samplers.len { return "invalid glTF texture sampler index"; }
-        let sampler = if index == -1 { TextureSampler {} } else { samplers[index] };
-        refs.textures.push(TextureSource { integer(json::member(texture,"source"),fallback),sampler });
+        let sampler = if index == -1 { FileSampler { TextureSampler {} } } else { samplers[index] };
+        let label = read_map_label(s,texture);
+        if label < -1 { return "invalid glTF map metadata"; }
+        refs.textures.push(TextureSource { integer(json::member(texture,"source"),fallback),sampler,label });
         texture .= texture.next;
     }
     ""
@@ -133,16 +158,21 @@ fn read_map(s: Scene&, info: json::Node?, path: const u8[:], views: const View[:
         if image < 0 { return -1,""; }
         decoded = image;
     }
-    let key = MapKey { decoded,ref.sampler };
+    let key = MapKey { decoded,ref.sampler,ref.label };
     let used = refs.maps.get(key);
     if used { return used,""; }
     let index = if cached == -2 { decoded } else { s.textures.len as i32 };
     match s.textures[decoded] {
         Image img => {
-            let map = Texture.Image { img.first,img.width,img.height,img.alpha,ref.sampler };
+            let map = Texture.Image { img.first,img.width,img.height,img.alpha,ref.sampler.mode };
             if cached == -2 { s.textures[index] = map; } else { s.textures.push(map); }
         },
         Procedural _ => { return -1,"expected decoded glTF image"; },
+    }
+    let labels = TextureLabels { refs.images[source].label,ref.label,ref.sampler.label };
+    if labels != (TextureLabels {}) {
+        s.texture_labels.resize(index+1,TextureLabels {});
+        s.texture_labels[index] = labels;
     }
     refs.maps.insert(key,index);
     return index,"";
@@ -271,6 +301,11 @@ fn replace_model_maps(scene: Scene&, model: const Scene&, shared: bool = false) 
         }
     }
     let base = append_images(scene,model,shared);
+    scene.texture_labels.clear();
+    if model.texture_labels.len > 0 {
+        scene.texture_labels.resize(base,TextureLabels {});
+        scene.texture_labels.append(model.texture_labels);
+    }
     shader::copy(scene,model,base);
     scene.decals.clear();
     scene.decals.append(model.decals);

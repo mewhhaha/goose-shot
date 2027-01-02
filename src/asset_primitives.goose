@@ -12,7 +12,7 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
                   with_maps: bool, required_coat: bool) -> const u8[:] {
     var refs = MapSources {};
     if with_maps {
-        let issue = read_sources(refs,root);
+        let issue = read_sources(refs,root,s);
         if issue.len != 0 { return issue; }
     }
     var item = array_first(json::member(root, "materials"));
