@@ -34,12 +34,29 @@ function add(s,i,x,y,z,w) {
   s[i+2] += z*w
 }
 
+// A narrow triangle can have a finite cross product while its dot
+// product overflows. Divide both arguments of atan2 by the same
+// positive factor without forming the product of the edge scales.
+function edgeAngle(area,dot,x,y,z,u,v,w) {
+  if (!Number.isFinite(dot)) {
+    const a=Math.max(Math.abs(x),Math.abs(y),Math.abs(z))
+    const b=Math.max(Math.abs(u),Math.abs(v),Math.abs(w))
+    if (!(a>0 && a<Infinity && b>0 && b<Infinity)) throw Error('Angle outside numeric range')
+    dot=(x/a)*(u/b)+(y/a)*(v/b)+(z/a)*(w/b)
+    area=area/a/b
+  }
+  const angle=Math.atan2(area,dot)
+  if (!(angle>0)) throw Error('Angle outside numeric range')
+  return angle
+}
+
 function corner(p,a,b,c,area) {
   const x=p[b]-p[a], y=p[b+1]-p[a+1], z=p[b+2]-p[a+2]
   const u=p[c]-p[a], v=p[c+1]-p[a+1], w=p[c+2]-p[a+2]
   const dot=x*u+y*v+z*w
   const local=Math.hypot(y*w-z*v,z*u-x*w,x*v-y*u)
-  return Math.atan2(local<1e-8*Math.abs(dot) ? area : local,dot)
+  const size=local<1e-8*Math.abs(dot) || !Number.isFinite(local) ? area : local
+  return edgeAngle(size,dot,x,y,z,u,v,w)
 }
 
 export function prepareSurface({indices, weld, uv}, {
@@ -115,7 +132,7 @@ export function prepareSurface({indices, weld, uv}, {
       const dot=x*u+y*v+z*w
       let nx=y*w-z*v, ny=z*u-x*w, nz=x*v-y*u
       let area=length(nx,ny,nz,fast)
-      if (area<1e-8*Math.abs(dot)) {
+      if (area<1e-8*Math.abs(dot) || !Number.isFinite(area)) {
         // Two long edges can round to the same vector at a distant
         // corner. Recover the cross product from the original points.
         nx=signedArea2(p[i+1],p[i+2],p[j+1],p[j+2],p[k+1],p[k+2])
@@ -124,7 +141,7 @@ export function prepareSurface({indices, weld, uv}, {
         area=length(nx,ny,nz,fast)
       }
       if (!(area>minDoubleArea) || !Number.isFinite(area)) throw Error('Collapsed or invalid surface face')
-      const A=Math.atan2(area,dot)
+      const A=edgeAngle(area,dot,x,y,z,u,v,w)
       // Moving surfaces can save one atan2 per triangle. At a small
       // angle the subtraction loses precision, so use local edges again.
       let B=0, C=0
@@ -264,9 +281,9 @@ export function updateNormals({positions:p, indices:f, weld}, out, {
         // The same face area gives all three sines. Form the third
         // edge from the original points to keep a short side intact.
         const r=p[k]-p[j], s=p[k+1]-p[j+1], t=p[k+2]-p[j+2]
-        const wa=Math.atan2(area,r*u+s*v+t*w)
-        const wb=Math.atan2(area,dot)
-        const wc=Math.atan2(area,-(x*r+y*s+z*t))
+        const wa=edgeAngle(area,r*u+s*v+t*w,r,s,t,u,v,w)
+        const wb=edgeAngle(area,dot,x,y,z,u,v,w)
+        const wc=edgeAngle(area,-(x*r+y*s+z*t),-x,-y,-z,r,s,t)
         add(sums,3*a,nx,ny,nz,wa)
         add(sums,3*b,nx,ny,nz,wb)
         add(sums,3*c,nx,ny,nz,wc)
@@ -278,7 +295,7 @@ export function updateNormals({positions:p, indices:f, weld}, out, {
         // either endpoint can erase a small angle. Keep the sine too.
         const product=(x*x+y*y+z*z)*(u*u+v*v+w*w)
         const cosine=product>=1e-280 && product<Infinity ? dot/Math.sqrt(product) : NaN
-        const scale=Math.abs(cosine)<1-1e-8 ? Math.acos(cosine) : Math.atan2(area,dot)
+        const scale=Math.abs(cosine)<1-1e-8 ? Math.acos(cosine) : edgeAngle(area,dot,x,y,z,u,v,w)
         const id=side===0 ? b : side===1 ? c : a
         add(sums,3*id,nx,ny,nz,scale)
         mass[id]+=scale

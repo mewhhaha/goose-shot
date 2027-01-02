@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs'
-import {updateNormals} from '../docs/site/goose-shading.mjs'
+import {prepareSurface, updateNormals} from '../docs/site/goose-shading.mjs'
 import {buildModel, initTrace, parseProject, poseModel} from '../docs/site/trace-core.mjs'
 import {texturePNG} from '../docs/site/trace-colors.mjs'
 import {paint} from '../docs/site/trace-ui-paint.mjs'
@@ -60,6 +60,21 @@ for (const fast of [true,false]) for (const scale of [1e-90,1e90]) {
   const out=new D(12)
   updateNormals({positions,indices:[0,1,2,0,3,1]},out,{weight:'angle',fast})
   xyz(out,0,0,2/Math.sqrt(5),1/Math.sqrt(5))
+}
+// Both faces meet the origin at the same small angle. Their areas
+// fit in a double, but one dot product goes beyond the largest double.
+// Check every placement of the overflowing corner in a triangle.
+for (const fast of [true,false]) for (const scale of [1,1e155]) {
+  const positions=D.of(0,0,0, 1,0,0, 1,.001,0, .001,0,1e-6).map(x=>scale*x)
+  for (const indices of [[0,1,2,0,3,1],[2,0,1,1,0,3],[1,2,0,3,1,0]]) {
+    const out=new D(12), scratch=new D(4)
+    const stats=updateNormals({positions,indices},out,{weight:'angle',fast,scratch})
+    assert.deepEqual(stats,{skipped:0,zero:0})
+    xyz(out,0,0,Math.SQRT1_2,Math.SQRT1_2)
+    close(scratch[0],2*Math.atan(.001))
+    prepareSurface({indices,weld:[0,1,2,3]},{fast})(positions,out)
+    xyz(out,0,0,Math.SQRT1_2,Math.SQRT1_2)
+  }
 }
 // A real-time path stores each intermediate result in the target
 // precision. This asymmetric fan distinguishes it from a double sum.
