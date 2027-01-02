@@ -37,6 +37,7 @@ if command -v node > /dev/null; then
     node tests/trace_quadruped.mjs
     node tests/trace_core.mjs
     node tests/trace_cli.mjs
+    node tests/portable_raster.mjs --native
 else
     echo "Skipping Trace editor and CLI tests (Node.js unavailable)"
 fi

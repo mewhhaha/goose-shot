@@ -14,6 +14,8 @@ or run `./goose-shot recipes trace-video --json` from the checkout.
 Read the [guide](../../docs/trace.md). Save an editable project alongside the GLB.
 Check visible paw contacts and occluded joints against the original before
 accepting the track. Only project source colours into a shared model when intended.
+For offline orthographic visibility and IDs, reuse the
+[canvas rasterizer](../../docs/trace.md#reuse-the-canvas-rasterizer).
 
 For a model from a concept picture, run `./goose-shot carve --prompt "SUBJECT"`
 and give the text with the picture to an image maker. Carve its eight-view
