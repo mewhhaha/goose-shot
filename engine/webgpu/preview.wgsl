@@ -116,12 +116,14 @@ fn filtered(image: vec4f, mode: vec3f, uv: vec2f) -> vec3f {
 }
 fn imageIndex(slot: f32) -> u32 { return cfg.textures+4u*(u32(abs(slot))-1u); }
 fn coords(slot: f32, uv: vec4f) -> vec2f { return select(uv.xy,uv.zw,slot<0); }
-fn sampleMap(slot: f32, uv: vec4f, p: vec3f) -> vec3f {
-    if slot == 0 { return vec3f(1); }
-    let i = imageIndex(slot);
-    let q = coords(slot,uv);
+fn sampleTex(texId: u32, q: vec2f, p: vec3f) -> vec3f {
+    let i = cfg.textures+4u*texId;
     if maps[i].w < 0 { return pattern(i,q,p); }
     return filtered(maps[i],maps[i+1u].xyz,q);
+}
+fn sampleMap(slot: f32, uv: vec4f, p: vec3f) -> vec3f {
+    if slot == 0 { return vec3f(1); }
+    return sampleTex(u32(abs(slot))-1u,coords(slot,uv),p);
 }
 // RGBA images store a second plane for opacity and specular strength.
 fn sampleAlpha(slot: f32, uv: vec4f) -> f32 {
@@ -248,6 +250,132 @@ fn mappedNormal(hit: Hit, n: vec3f, wo: vec3f, authored: vec4f, p: vec3f, uv: ve
     return select(n,mapped,dot(mapped,n)>0 && dot(mapped,wo)>0);
 }
 
+fn isFinite3(v: vec3f) -> bool {
+    let e = bitcast<vec3u>(v) & vec3u(0x7f800000u);
+    return all(e != vec3u(0x7f800000u));
+}
+fn direction(a: vec3f) -> vec3f {
+    let scale = peak(abs(a));
+    if scale == 0.0 { return vec3f(0.0); }
+    let s = a/scale;
+    return s*inverseSqrt(dot(s,s));
+}
+fn safePow(base: f32, exp0: f32) -> f32 {
+    if base <= 0.0 { return 0.0; }
+    return pow(base,clamp(exp0,0.0001,128.0));
+}
+fn graphEntry(base: u32, matId: u32) -> i32 {
+    let idx = base+(matId >> 2u);
+    if idx >= arrayLength(&maps) { return 0; }
+    let word = maps[idx];
+    return i32(word[matId & 3u]);
+}
+fn evalGraph(at: u32, p: vec3f, authoredN: vec3f, wo: vec3f, raw: vec4f,
+             color: ptr<function,vec3f>, rough: ptr<function,f32>,
+             metal: ptr<function,f32>, glow: ptr<function,vec3f>) {
+    let mapLen = arrayLength(&maps);
+    if at+2u > mapLen { return; }
+    let count = min(u32(maps[at].x),96u);
+    if at+2u+count > mapLen { return; }
+    let texEnd = select(mapLen,u32(cfg.panorama.z),cfg.panorama.z > 0.0);
+    var reg = array<vec3f,16>();
+    for (var i = 0u; i < count; i++) {
+        let inst = maps[at+2u+i];
+        let code = u32(inst.w);
+        let op = code & 31u;
+        let dst = (code >> 5u) & 15u;
+        if op == 0u {
+            reg[dst] = select(vec3f(0.0),inst.xyz,isFinite3(inst.xyz));
+            continue;
+        }
+        let a = u32(inst.x) & 15u;
+        let b = u32(inst.y) & 15u;
+        let c = u32(inst.z) & 15u;
+        var q = vec3f(0.0);
+        switch op {
+            case 1u: { q = vec3f(raw.xy,0.0); }
+            case 2u: { q = vec3f(raw.zw,0.0); }
+            case 3u: { q = p; }
+            case 4u: { q = authoredN; }
+            case 5u: { q = wo; }
+            case 6u: {
+                let texId = u32(inst.y);
+                if cfg.textures+4u*texId+4u <= texEnd { q = sampleTex(texId,reg[a].xy,p); }
+            }
+            case 7u: { q = reg[a]+reg[b]; }
+            case 8u: { q = reg[a]*reg[b]; }
+            case 9u: { q = vec3f(dot(reg[a],reg[b])); }
+            case 10u: { q = direction(reg[a]); }
+            case 11u: { q = vec3f(1.0)-reg[a]; }
+            case 12u: { q = saturate(reg[a]); }
+            case 13u: { q = mix(reg[a],reg[b],reg[c].x); }
+            case 14u: { q = vec3f(safePow(reg[a].x,reg[b].x)); }
+            case 15u: {
+                let angle = reg[a].x;
+                if abs(angle) <= 1.0e12 { q = vec3f(sin(angle)); }
+            }
+            case 16u: { q = vec3f(reg[a].x); }
+            case 17u: { q = vec3f(reg[a].y); }
+            case 18u: { q = vec3f(reg[a].z); }
+            default: {}
+        }
+        reg[dst] = select(vec3f(0.0),q,isFinite3(q));
+    }
+    let outs = maps[at+1u];
+    if outs.x >= 0.0 { *color = saturate(reg[u32(outs.x) & 15u]); }
+    if outs.y >= 0.0 { *rough = saturate(reg[u32(outs.y) & 15u].x); }
+    if outs.z >= 0.0 { *metal = saturate(reg[u32(outs.z) & 15u].x); }
+    if outs.w >= 0.0 { *glow = max(vec3f(0.0),reg[u32(outs.w) & 15u]); }
+}
+fn applyWear(at: u32, p: vec3f, raw: vec4f, tint: vec4f,
+             color: ptr<function,vec3f>, rough: ptr<function,f32>, metal: ptr<function,f32>) {
+    let mapLen = arrayLength(&maps);
+    if at+2u > mapLen { return; }
+    let w0 = maps[at];
+    let w1 = maps[at+1u];
+    let e = u32(w0.x)*9u;
+    if e+9u > cfg.textures { return; }
+    let flags = u32(w0.z);
+    let ch = flags & 3u;
+    var val = 1.0;
+    if (flags & 8u) != 0u {
+        val = tint[ch];
+    } else if w0.y != 0.0 {
+        let texEnd = select(mapLen,u32(cfg.panorama.z),cfg.panorama.z > 0.0);
+        let texId = u32(abs(w0.y))-1u;
+        if cfg.textures+4u*texId+4u <= texEnd {
+            let q = coords(w0.y,raw)+w1.xy;
+            let isLocal = (flags & 16u) != 0u;
+            var samplePos = p;
+            if isLocal && at+5u <= mapLen {
+                let r0 = maps[at+2u];
+                let r1 = maps[at+3u];
+                let r2 = maps[at+4u];
+                let d = p-vec3f(r0.w,r1.w,r2.w);
+                samplePos = vec3f(dot(r0.xyz,d),dot(r1.xyz,d),dot(r2.xyz,d))+w1.xyz;
+            }
+            if ch == 3u {
+                if !isLocal { val = sampleAlpha(w0.y,vec4f(q,q)); }
+            } else if !isLocal || at+5u <= mapLen {
+                let sample = sampleTex(texId,q,samplePos);
+                val = sample[ch];
+            }
+        }
+    }
+    val = saturate(val);
+    let weight = w0.w*select(val,1.0-val,(flags & 4u) != 0u);
+    if weight <= 0.0 { return; }
+    let euv = transformUV(e,raw);
+    let ebase = maps[e];
+    let eem = maps[e+1u];
+    let eids = maps[e+5u];
+    let ecolor = ebase.rgb*sampleMap(eids.x,euv,p);
+    let emr = saturate(sampleMap(eids.z,euv,p).gb);
+    *color = mix(*color,ecolor,weight);
+    *rough = mix(*rough,ebase.w*emr.x,weight);
+    *metal = mix(*metal,eem.w*emr.y,weight);
+}
+
 fn surface(hit: Hit, p: vec3f, wo: vec3f) -> Surface {
     let f = faces[hit.id];
     let m = f.material*9u;
@@ -260,9 +388,9 @@ fn surface(hit: Hit, p: vec3f, wo: vec3f) -> Surface {
     let uv = transformUV(m,raw);
     var g = xyz(f.n);
     if dot(g,wo)<0 { g = -g; }
-    var n = unit(a.n.xyz+(b.n.xyz-a.n.xyz)*hit.u+(c.n.xyz-a.n.xyz)*hit.v);
-    if dot(n,n)<0.5 { n = g; }
-    if dot(n,g)<0 { n = -n; }
+    var authoredN = unit(a.n.xyz+(b.n.xyz-a.n.xyz)*hit.u+(c.n.xyz-a.n.xyz)*hit.v);
+    if dot(authoredN,authoredN)<0.5 { authoredN = xyz(f.n); }
+    var n = select(authoredN,-authoredN,dot(authoredN,g)<0);
     n = mappedNormal(hit,n,wo,tangent,p,uv);
     let base = maps[m];
     let emission = maps[m+1u];
@@ -270,12 +398,22 @@ fn surface(hit: Hit, p: vec3f, wo: vec3f) -> Surface {
     let ids = maps[m+5u];
     let extra = maps[m+6u];
     let factors = maps[m+7u];
-    let color = base.rgb*sampleMap(ids.x,uv,p)*tint.rgb;
+    var color = base.rgb*sampleMap(ids.x,uv,p);
     var glow = emission.rgb*sampleMap(ids.y,uv,p);
-    if layer.w != 0 { glow *= tint.rgb; }
     let mr = saturate(sampleMap(ids.z,uv,p).gb);
-    let rough = base.w*mr.x;
-    let metal = emission.w*mr.y;
+    var rough = base.w*mr.x;
+    var metal = emission.w*mr.y;
+    if cfg.panorama.z > 0.0 {
+        let graphBase = u32(cfg.panorama.z);
+        let entry = graphEntry(graphBase,f.material);
+        if entry > 0 {
+            evalGraph(graphBase+u32(entry),p,authoredN,wo,raw,&color,&rough,&metal,&glow);
+        } else if entry < 0 {
+            applyWear(graphBase+u32(-entry),p,raw,tint,&color,&rough,&metal);
+        }
+    }
+    color *= tint.rgb;
+    if layer.w != 0 { glow *= tint.rgb; }
     let coat = layer.y*saturate(sampleMap(extra.y,uv,p).r);
     let coatRough = layer.z*saturate(sampleMap(extra.z,uv,p).g);
     let occlusion = 1+factors.y*(saturate(sampleMap(extra.x,uv,p).r)-1);
@@ -547,6 +685,7 @@ fn radiance(first: Hit, pos: vec3f, eye: vec3f, key: u32, sample: u32) -> vec3f 
     var wo = eye;
     for (var bounce=0u; bounce<cfg.bounces; bounce++) {
         var s = surface(hit,p,wo);
+        if cfg.passId!=0u { return dataPass(s,hit.id); }
         let away = dot(s.n,wo);
         let facing = dot(s.g,wo);
         if away<0.01 && facing>0 { s.n = unit(s.n+s.g*((0.01-away)/max(facing,0.01))); }
@@ -613,7 +752,6 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
         hits += 1;
         let p = origin+dir*hit.t;
         if cfg.passId==3u { sum += vec3f(hit.t); }
-        else if cfg.passId!=0u { sum += dataPass(surface(hit,p,wo),hit.id); }
         else { sum += radiance(hit,p,wo,key,sample); }
     }
     pixels[id.y*cfg.size.x+id.x] = vec4f(sum/f32(cfg.spp),hits);

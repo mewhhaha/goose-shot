@@ -3,6 +3,7 @@
 // with engine/webgpu/preview.wgsl and inside WebGPU's base limits.
 namespace gpu_preview;
 import .gpu_refit;
+import .gpu_graph;
 
 fn wgpu_limits(s: const Scene&, cfg: Render, area: Window) -> const u8[:] {
     if area.width > 8192 || area.height > 8192 || area.width*area.height > 8388608 {
@@ -18,12 +19,13 @@ fn wgpu_limits(s: const Scene&, cfg: Render, area: Window) -> const u8[:] {
     if s.lights.len + s.suns.len > 256 { return "WebGPU supports up to 256 lights"; }
     for &m in s.materials {
         if m.projection.space != triplanar::Space.UV { return "triplanar textures use CPU"; }
-        if m.shader_id >= 0 || m.wear_layer >= 0 { return "shader graphs and wear use CPU"; }
         if m.alpha_blend || m.transmission != 0 || m.thickness >= 0 { return "blending and transmission use CPU"; }
         if diffusion_enabled(m) || m.anisotropy > 0 || m.sheen_color != float3_0 {
             return "subsurface, anisotropy and sheen use CPU";
         }
     }
+    let graph_issue = wgpu_graph_check(s);
+    if graph_issue.len > 0 { return graph_issue; }
     var texels = 0;
     for texture in s.textures {
         match texture {
@@ -53,12 +55,9 @@ fn channel(pass: Pass) -> u32 {
 fn lane(v0: float3, w: f32) -> float4 { float4 { v0.x,v0.y,v0.z,w } }
 fn flag(value: bool) -> f32 { if value { 1 } else { 0 } }
 
-// Encode a UV set in the sign of a one-based image index. Zero has
-// no texture. Every material takes nine float4s, every texture four.
-fn slot(index: i32, uv: u8) -> f32 {
-    if uv == 1 { return -1-index; }
-    index+1
-}
+// Every material takes nine float4s, every texture four. Optional packed
+// shader graphs and wear layers follow textures starting at panorama.z.
+fn slot(index: i32, uv: u8) -> f32 { map_slot(index, uv) }
 
 fn wgpu_maps(s: const Scene&, maps: float4[>..]&, texels: float3[>..]&) {
     for &m in s.materials {
@@ -97,9 +96,9 @@ fn wgpu_maps(s: const Scene&, maps: float4[>..]&, texels: float3[>..]&) {
     }
 }
 
-fn wgpu_lights(s: const Scene&, cfg: Render, settings: float4[>..]&) {
+fn wgpu_lights(s: const Scene&, cfg: Render, graph_base: u32, settings: float4[>..]&) {
     settings.push(lane(s.environment,s.environment_texture+1));
-    settings.push(float4 { s.environment_rotation,s.environment_strength,0,0 });
+    settings.push(float4 { s.environment_rotation,s.environment_strength,graph_base,0 });
     for i in cfg.spp {
         let pixel = pixel_sample(i,cfg.spp,cfg.seed);
         let lens = lens_sample(i,cfg.spp,cfg.seed,balanced_samples(cfg));
@@ -178,6 +177,7 @@ fn wgpu_draw(state: WebCache&, tree: Tree&, s: const Scene&, var cfg: Render, fr
     var maps: float4[>..] = [];
     var texels: float3[>..] = [];
     wgpu_maps(s,maps,texels);
+    let graph_base = wgpu_graph_pack(s,maps);
     var lighting: u32 = 0;
     for &light in s.lights {
         if emitter(light).area > 0 {
@@ -191,7 +191,7 @@ fn wgpu_draw(state: WebCache&, tree: Tree&, s: const Scene&, var cfg: Render, fr
         channel(cfg.pass),if cfg.transparent { 1 } else { 0 },s.lights.len as u32,s.suns.len as u32,
         (s.materials.len*9) as u32,tree.nodes.len as u32,tree.triangles.len as u32,lighting];
     var settings: float4[>..] = [];
-    wgpu_lights(s,cfg,settings);
+    wgpu_lights(s,cfg,graph_base,settings);
     let buffers = [bytes_of(verts),bytes_of(w.facets),bytes_of(tree.nodes),
                    bytes_of(tree.triangles),bytes_of(maps),bytes_of(texels)];
     var lengths: u32[7] = [0; 7];

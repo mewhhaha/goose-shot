@@ -2,6 +2,7 @@
 
 from contextlib import suppress
 import logging
+import math
 from pathlib import Path
 import struct
 import threading
@@ -11,7 +12,9 @@ import wgpu
 
 SHADER = Path(__file__).resolve().with_name("preview.wgsl")
 LENGTHS, UPDATES, PARAMS = struct.Struct("<7I"), struct.Struct("<14I"), struct.Struct("<16I")
+VEC4 = struct.Struct("<4f")
 SETTINGS_FIXED = PARAMS.size + 28 * 28 * 8 + 32
+MAX_GRAPH_OPS, MAX_GRAPH_REGS = 96, 16
 EMPTY_TEXEL = b"\x00" * 12
 MAX_DIM, MAX_PIXELS, MAX_SPP, MAX_BOUNCES, MAX_LIGHTS, MAX_PASS = 8192, 8388608, 64, 12, 256, 11
 MAX_SECTION, MAX_TOTAL = 128 << 20, 384 << 20
@@ -93,7 +96,91 @@ def _as_bytes(data, header_size):
     return view
 
 
-def _validate_settings(view, offset, sizes):
+def _exact_int(x):
+    return math.isfinite(x) and x == math.floor(x) and abs(x) <= 16777216.0
+
+
+def _validate_graphs(view, maps_offset, maps, mat_count, tex_count, graph_base):
+    table_len = (mat_count + 3) // 4
+    if graph_base + table_len + 2 > maps:
+        raise ValueError("WebGPU graph table exceeds maps buffer")
+    seen = set()
+    for mi in range(mat_count):
+        entry_f = struct.unpack_from("<f", view, maps_offset + graph_base * 16 + mi * 4)[0]
+        if not _exact_int(entry_f):
+            raise ValueError("invalid WebGPU graph table entry")
+        entry = int(entry_f)
+        if entry == 0 or entry in seen:
+            continue
+        seen.add(entry)
+        if entry > 0:
+            at = graph_base + entry
+            if entry < table_len or at + 2 > maps:
+                raise ValueError("WebGPU shader graph offset out of range")
+            h0 = VEC4.unpack_from(view, maps_offset + at * 16)
+            outs = VEC4.unpack_from(view, maps_offset + (at + 1) * 16)
+            if not _exact_int(h0[0]) or not (1 <= int(h0[0]) <= MAX_GRAPH_OPS):
+                raise ValueError("invalid WebGPU shader graph instruction count")
+            count = int(h0[0])
+            if at + 2 + count > maps:
+                raise ValueError("WebGPU shader graph exceeds maps buffer")
+            if any(not _exact_int(o) or not (-1 <= int(o) < MAX_GRAPH_REGS) for o in outs):
+                raise ValueError("invalid WebGPU shader graph output register")
+            for k in range(count):
+                x, y, z, w = VEC4.unpack_from(view, maps_offset + (at + 2 + k) * 16)
+                if not _exact_int(w) or w < 0:
+                    raise ValueError("invalid WebGPU shader graph opcode")
+                code = int(w)
+                op, dst = code & 31, code >> 5
+                if op > 18 or dst >= MAX_GRAPH_REGS:
+                    raise ValueError("WebGPU shader graph opcode or register out of range")
+                if op == 0:
+                    if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
+                        raise ValueError("non-finite WebGPU shader graph constant")
+                    continue
+                if not (_exact_int(x) and _exact_int(y) and _exact_int(z) and x >= 0 and y >= 0 and z >= 0):
+                    raise ValueError("invalid WebGPU shader graph operands")
+                ix, iy, iz = int(x), int(y), int(z)
+                if op == 6:
+                    if ix >= MAX_GRAPH_REGS or iy >= tex_count:
+                        raise ValueError("WebGPU shader graph image operand out of range")
+                elif op in (7, 8, 9, 14):
+                    if ix >= MAX_GRAPH_REGS or iy >= MAX_GRAPH_REGS:
+                        raise ValueError("WebGPU shader graph binary operand out of range")
+                elif op == 13:
+                    if ix >= MAX_GRAPH_REGS or iy >= MAX_GRAPH_REGS or iz >= MAX_GRAPH_REGS:
+                        raise ValueError("WebGPU shader graph mix operand out of range")
+                elif op >= 10 and ix >= MAX_GRAPH_REGS:
+                    raise ValueError("WebGPU shader graph unary operand out of range")
+        else:
+            rel = -entry
+            at = graph_base + rel
+            if rel < table_len or at + 2 > maps:
+                raise ValueError("WebGPU wear record offset out of range")
+            w0 = VEC4.unpack_from(view, maps_offset + at * 16)
+            w1 = VEC4.unpack_from(view, maps_offset + (at + 1) * 16)
+            if (not _exact_int(w0[0]) or not (0 <= int(w0[0]) < mat_count) or
+                    not _exact_int(w0[2]) or not (0 <= int(w0[2]) <= 31) or
+                    not math.isfinite(w0[3]) or not (0.0 <= w0[3] <= 1.0) or
+                    not all(math.isfinite(c) for c in w1[:3])):
+                raise ValueError("invalid WebGPU wear record header")
+            flags = int(w0[2])
+            vertex, local = bool(flags & 8), bool(flags & 16)
+            if vertex:
+                if w0[1] != 0.0 or local:
+                    raise ValueError("invalid WebGPU vertex wear mask")
+            else:
+                if not _exact_int(w0[1]) or abs(int(w0[1])) > tex_count:
+                    raise ValueError("WebGPU wear texture index out of range")
+                if local:
+                    if w0[1] == 0.0 or at + 5 > maps:
+                        raise ValueError("WebGPU local wear transform exceeds maps buffer")
+                    for row in range(3):
+                        if not all(math.isfinite(c) for c in VEC4.unpack_from(view, maps_offset + (at + 2 + row) * 16)):
+                            raise ValueError("non-finite WebGPU local wear transform")
+
+
+def _validate_settings(view, offset, sizes, maps_offset=None):
     s0, _, _, s3, s4, s5, _ = sizes
     if s0 < SETTINGS_FIXED or s0 % 16:
         raise ValueError("invalid WebGPU settings buffer size")
@@ -107,9 +194,19 @@ def _validate_settings(view, offset, sizes):
     if lights + suns > MAX_LIGHTS or s0 < SETTINGS_FIXED + 16 * (5 * spp + 7 * lights + 4 * suns):
         raise ValueError("WebGPU settings buffer too small for samples and lights")
     maps = s5 // 16
-    if (textures > maps or textures % 9 or (maps - textures) % 4 or textures // 9 > 65536 or
-            (maps - textures) // 4 > 65536 or not (1 <= nodes <= s3 // 32) or not (1 <= triangles <= s4 // 40)):
+    graph_base_f = struct.unpack_from("<f", view, offset + SETTINGS_FIXED - 8)[0]
+    if not _exact_int(graph_base_f) or graph_base_f < 0:
+        raise ValueError("invalid WebGPU graph table offset")
+    graph_base = int(graph_base_f)
+    tex_end = graph_base if graph_base > 0 else maps
+    mat_count = textures // 9
+    if (textures < 9 or textures > tex_end or tex_end > maps or textures % 9 or
+            (tex_end - textures) % 4 or mat_count > 65536 or (tex_end - textures) // 4 > 65536 or
+            (graph_base > 0 and graph_base + (mat_count + 3) // 4 + 2 > maps) or
+            not (1 <= nodes <= s3 // 32) or not (1 <= triangles <= s4 // 40)):
         raise ValueError("WebGPU settings counts exceed buffer sizes")
+    if graph_base > 0 and maps_offset is not None:
+        _validate_graphs(view, maps_offset, maps, mat_count, (tex_end - textures) // 4, graph_base)
     return w, h
 
 
@@ -122,7 +219,8 @@ def _parse_draw(data):
     if (s0 < SETTINGS_FIXED or s0 % 16 or not s1 or s1 % 64 or not s2 or s2 % 32 or not s3 or s3 % 32 or
             not s4 or s4 % 40 or s4 // 40 != s2 // 32 or not s5 or s5 % 16 or s6 % 12):
         raise ValueError("invalid WebGPU preview buffer sizes")
-    return view, sizes, *_validate_settings(view, LENGTHS.size, sizes)
+    maps_offset = LENGTHS.size + s0 + s1 + s2 + s3 + s4
+    return view, sizes, *_validate_settings(view, LENGTHS.size, sizes, maps_offset)
 
 
 def _parse_update(data, orig):

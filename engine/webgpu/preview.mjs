@@ -5,6 +5,8 @@
 const SHADER_URL = new URL('./preview.wgsl', import.meta.url)
 const HEADER_BYTES = 28 // 7 little-endian u32 section byte lengths
 const SETTINGS_BASE = 6368 // 64B header + 6272B GGX LUT + 32B sky/panorama
+const MAX_GRAPH_OPS = 96
+const MAX_GRAPH_REGS = 16
 const ZERO_TEXEL = new Uint8Array(12)
 const ERROR_SCOPES = ['out-of-memory', 'validation', 'internal']
 const MODES = new Set(['auto', 'gpu', 'hardware', 'cpu', 'software'])
@@ -29,6 +31,79 @@ function toBytes(data) {
   if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
   if (isBufferSource(data)) return new Uint8Array(data)
   throw new TypeError('WebGPU preview: expected ArrayBuffer or TypedArray')
+}
+
+const exactInt = x => Number.isFinite(x) && Math.floor(x) === x && Math.abs(x) <= 16777216
+
+function validateGraphs(view, mapsOff, mapVec4s, matCount, texCount, graphBase) {
+  const tableLen = (matCount + 3) >> 2
+  if (graphBase + tableLen + 2 > mapVec4s) fail('graph table exceeds maps buffer')
+  const f32 = idx => view.getFloat32(mapsOff + idx * 4, true)
+  const seen = new Set()
+  for (let mi = 0; mi < matCount; mi++) {
+    const entryF = f32(graphBase * 4 + mi)
+    if (!exactInt(entryF)) fail('invalid graph table entry')
+    const entry = entryF | 0
+    if (entry === 0 || seen.has(entry)) continue
+    seen.add(entry)
+    if (entry > 0) {
+      const at = graphBase + entry
+      if (entry < tableLen || at + 2 > mapVec4s) fail('shader graph offset out of range')
+      const countF = f32(at * 4)
+      if (!exactInt(countF) || countF < 1 || countF > MAX_GRAPH_OPS) fail('invalid shader graph instruction count')
+      const count = countF | 0
+      if (at + 2 + count > mapVec4s) fail('shader graph exceeds maps buffer')
+      for (let o = 0; o < 4; o++) {
+        const reg = f32((at + 1) * 4 + o)
+        if (!exactInt(reg) || reg < -1 || reg >= MAX_GRAPH_REGS) fail('invalid shader graph output register')
+      }
+      for (let k = 0; k < count; k++) {
+        const base = (at + 2 + k) * 4
+        const x = f32(base), y = f32(base + 1), z = f32(base + 2), w = f32(base + 3)
+        if (!exactInt(w) || w < 0) fail('invalid shader graph opcode')
+        const op = w & 31, dst = w >> 5
+        if (op > 18 || dst >= MAX_GRAPH_REGS) fail('shader graph opcode or register out of range')
+        if (op === 0) {
+          if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) fail('non-finite shader graph constant')
+          continue
+        }
+        if (!exactInt(x) || !exactInt(y) || !exactInt(z) || x < 0 || y < 0 || z < 0) fail('invalid shader graph operands')
+        if (op === 6) {
+          if (x >= MAX_GRAPH_REGS || y >= texCount) fail('shader graph image operand out of range')
+        } else if (op === 7 || op === 8 || op === 9 || op === 14) {
+          if (x >= MAX_GRAPH_REGS || y >= MAX_GRAPH_REGS) fail('shader graph binary operand out of range')
+        } else if (op === 13) {
+          if (x >= MAX_GRAPH_REGS || y >= MAX_GRAPH_REGS || z >= MAX_GRAPH_REGS) fail('shader graph mix operand out of range')
+        } else if (op >= 10 && x >= MAX_GRAPH_REGS) {
+          fail('shader graph unary operand out of range')
+        }
+      }
+    } else {
+      const rel = -entry
+      const at = graphBase + rel
+      if (rel < tableLen || at + 2 > mapVec4s) fail('wear record offset out of range')
+      const exposed = f32(at * 4), slotF = f32(at * 4 + 1), flagsF = f32(at * 4 + 2), amount = f32(at * 4 + 3)
+      if (!exactInt(exposed) || exposed < 0 || exposed >= matCount ||
+          !exactInt(flagsF) || flagsF < 0 || flagsF > 31 ||
+          !Number.isFinite(amount) || amount < 0 || amount > 1 ||
+          !Number.isFinite(f32((at + 1) * 4)) || !Number.isFinite(f32((at + 1) * 4 + 1)) || !Number.isFinite(f32((at + 1) * 4 + 2))) {
+        fail('invalid wear record header')
+      }
+      const flags = flagsF | 0
+      const vertex = (flags & 8) !== 0, local = (flags & 16) !== 0
+      if (vertex) {
+        if (slotF !== 0 || local) fail('invalid vertex wear mask')
+      } else {
+        if (!exactInt(slotF) || Math.abs(slotF) > texCount) fail('wear texture index out of range')
+        if (local) {
+          if (slotF === 0 || at + 5 > mapVec4s) fail('local wear transform exceeds maps buffer')
+          for (let j = 0; j < 12; j++) {
+            if (!Number.isFinite(f32((at + 2) * 4 + j))) fail('non-finite local wear transform')
+          }
+        }
+      }
+    }
+  }
 }
 
 export function parsePacket(data) {
@@ -84,10 +159,17 @@ export function parsePacket(data) {
   if (nodes !== sizes[3] / 32 || triangles !== facets || triangles !== sizes[4] / 40) {
     fail('header node/triangle counts mismatch buffers')
   }
-  if (texOff < 9 || texOff % 9 || texOff > mapVec4s || (mapVec4s - texOff) % 4 ||
-      texOff / 9 > LIMITS.maxMaterials || (mapVec4s - texOff) / 4 > LIMITS.maxTextures) {
+  const graphBaseF = view.getFloat32(HEADER_BYTES + SETTINGS_BASE - 8, true)
+  if (!exactInt(graphBaseF) || graphBaseF < 0) fail('invalid graph table offset')
+  const graphBase = graphBaseF | 0
+  const texEnd = graphBase > 0 ? graphBase : mapVec4s
+  const matCount = texOff / 9
+  const texCount = (texEnd - texOff) / 4
+  if (texOff < 9 || texOff % 9 || texOff > texEnd || texEnd > mapVec4s || (texEnd - texOff) % 4 ||
+      matCount > LIMITS.maxMaterials || texCount > LIMITS.maxTextures) {
     fail('invalid material/texture metadata layout')
   }
+  if (graphBase > 0) validateGraphs(view, offsets[5], mapVec4s, matCount, texCount, graphBase)
 
   return {
     width, height, samples, bounces, sizes, offsets, bytes,
