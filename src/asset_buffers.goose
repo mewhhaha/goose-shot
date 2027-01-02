@@ -240,7 +240,7 @@ fn stream(views: const View[:], accessors: json::Node?[:], id: i64, components: 
     let normalized, is_bool = json::as_bool(normalized_field);
     let sparse = json::member(a, "sparse");
     if !ok || view < -1 || view >= views.len || count <= 0 || offset < 0 ||
-       (normalized_field && !is_bool) || (view == -1 && (!sparse || offset != 0)) { return Stream {}; }
+       (normalized_field && !is_bool) || (view == -1 && json::member(a, "byteOffset")) { return Stream {}; }
     let source = if view >= 0 { views[view] } else { View { "", 0, 0 } };
     let packed = component >= 5120 && component <= 5123;
     let narrow = component == 5121 || component == 5123;
@@ -286,6 +286,14 @@ fn stream(views: const View[:], accessors: json::Node?[:], id: i64, components: 
     }
     let base = Stream { source.bytes[offset..], count, stride, component };
     if sparse { return sparse_stream(views, sparse, base, width, scratch); }
+    // glTF initializes accessors with no bufferView to zero. Retain the
+    // sparse expansion budget but reuse one row, even for long channels.
+    if view == -1 {
+        if count * width > 536870912 { return Stream {}; }
+        let start = scratch.len;
+        for i in width { scratch.push(0); }
+        return Stream { scratch[start..], count, 0, component };
+    }
     return base;
 }
 
