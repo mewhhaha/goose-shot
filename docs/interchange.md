@@ -369,6 +369,22 @@ target adds 12 bytes per vertex. Engines interpolate those deltas
 between poses, which approximates recomputing the frame at every weight.
 See [Pinna](pinna.md) for an example.
 
+On a skewed UV chart, independently averaging both texture directions
+can reverse a bitangent at the shared centre. Generated tangents use
+the sign of the individual triangles when they agree. Split mirrored
+seams first. If opposite signs meet on the same vertex, a single VEC4
+cannot represent both sides. A morph that flips a triangle relative to
+its normals can still change handedness and prevent export.
+
+The four triangles in `tests/asset_tangents.goose` have positive UV
+determinants. These are the same `build/tangent-skew.glb` fixture in
+Three r187 with the same normal map and lighting. Only the centre
+vertex's sign differs.
+
+| Averaged sign | Consistent chart sign |
+| --- | --- |
+| ![Dark wedge near the shared vertex](gallery/tangent-skew-before.png) | ![Consistent normal lighting](gallery/tangent-skew-after.png) |
+
 ```goose
 import shot from "../src";
 

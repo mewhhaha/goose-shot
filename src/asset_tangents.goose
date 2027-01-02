@@ -4,7 +4,7 @@
 namespace asset;
 import .asset_common;
 
-struct TangentSum { u: float3 = float3_0, v: float3 = float3_0 }
+struct TangentSum { u: float3 = float3_0, v: float3 = float3_0, signs: u8 = 0 }
 
 fn tangent_frame(n: float3, sum: TangentSum) -> float4 {
     var t = sum.u - n * dot(n, sum.u);
@@ -16,13 +16,19 @@ fn tangent_frame(n: float3, sum: TangentSum) -> float4 {
         t = axis - n * dot(n, axis);
     }
     t = normalize(t);
-    let sign: f32 = if dot(cross(n, t), sum.v) < 0.0 { -1.0 } else { 1.0 };
+    // Strongly skewed charts can reverse cross(sumU,sumV) even when
+    // all triangles agree. Only use the average at an ambiguous vertex.
+    let sign: f32 = if sum.signs == 1 { 1.0 } else if sum.signs == 2 { -1.0 }
+                    else if dot(cross(n, t), sum.v) < 0.0 { -1.0 } else { 1.0 };
     return float4 { t.x, t.y, t.z, sign };
 }
 
 // Shared by the high-to-low normal baker and the glTF tangent stream.
-fn tangent_sums<Source>(s: const Source&, r: MeshRange, sums: TangentSum[>..]&, second: bool) {
+// When given the bind pose, return false on a changed corner sign.
+fn tangent_sums<Source>(s: const Source&, r: MeshRange, sums: TangentSum[>..]&, second: bool,
+                        rest: const float3[:] = [], normals: const float3[:] = []) -> bool {
     sums.clear();
+    if rest.len != normals.len || (rest.len > 0 && rest.len != s.positions.len) { return false; }
     sums.resize(r.vertex_count, TangentSum {});
     let positions = s.positions[..];
     let uvs = if second { s.uvs1[..] } else { s.uvs[..] };
@@ -37,19 +43,35 @@ fn tangent_sums<Source>(s: const Source&, r: MeshRange, sums: TangentSum[>..]&, 
         let v0 = ac*p.x - ab*q.x;
         let su = length_sq(u);
         let sv = length_sq(v0);
-        let area = length(cross(ab, ac));
+        let face = cross(ab, ac);
+        let area = length(face);
         if su <= 1e-30 || sv <= 1e-30 || !finite(su) || !finite(sv) || !finite(area) { continue; }
         // Weight unit directions by geometric area. A duplicated vertex
         // at a hard edge or UV seam accumulates its own frame.
         let signed_area = if det < 0.0 { -area } else { area };
         let du = u * (signed_area / sqrt(su));
         let dv = v0 * (signed_area / sqrt(sv));
+        var original = float3_0;
+        if rest.len > 0 { original = cross(rest[f.y]-rest[f.x],rest[f.z]-rest[f.x]); }
         for index in [f.x, f.y, f.z] {
             let sum .= sums[index - r.first_vertex];
             sum.u += du;
             sum.v += dv;
+            // Comparing the face to the normal also detects a morph
+            // that turns the geometry over without changing its UVs.
+            let facing = dot(face,s.normals[index]);
+            if facing != 0 && finite(facing) {
+                sum.signs |= if (facing < 0) == (det < 0) { 1 } else { 2 };
+                // Inverting one triangle can leave an average unchanged
+                // when its neighbours dominate all three shared vertices.
+                if rest.len > 0 {
+                    let before = dot(original,normals[index]);
+                    if before != 0 && finite(before) && (before < 0) != (facing < 0) { return false; }
+                }
+            }
         }
     }
+    true
 }
 
 fn frame_geometry(s: const Scene&, id: i64, uv: i64) -> u64 {
