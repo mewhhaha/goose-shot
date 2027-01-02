@@ -153,17 +153,24 @@ fn center(s: const Scene&, bounces: i64) -> float3 {
     pixels[pixels.len/2]
 }
 
-fn paths() {
+fn paths(oblique: bool) {
     var s = Scene {};
-    s.camera = Camera { eye:v(0,0,2),aim:float3_0,ortho_height:1 };
+    s.camera = if oblique { Camera { eye:v(3,0,1),aim:float3_0 } }
+               else { Camera { eye:v(0,0,2),aim:float3_0,ortho_height:1 } };
     s.environment = float3_0;
     var wall = Mesh {};
     panel(wall);
     let m = Material { albedo:float3_0,roughness:0.4,specular:0.4,specular_color:v(3,1,0) };
     instance(s,add_mesh(s,wall),Transform {},m);
-    point_light(s,v(0,0,2),rgb(2));
+    point_light(s,if oblique { v(-3,0,1) } else { v(0,0,2) },rgb(2));
+    // The perspective, untextured, one-bounce case takes the fast
+    // point-light path. An oblique half-angle exercises F90 in blue.
     let direct = center(s,1);
-    assert(direct.x > 2.9*direct.y && direct.y > 0.01 && direct.z < 0.00001);
+    if oblique {
+        assert(direct.x > direct.y && direct.y > direct.z && direct.z > 0.00001);
+    } else {
+        assert(direct.x > 2.9*direct.y && direct.y > 0.01 && direct.z < 0.00001);
+    }
     triplet(direct,center(s,2));
     let data,err = texture_rgba(s,1,1,[0,0,0,102],false);
     assert(err == "");
@@ -173,18 +180,6 @@ fn paths() {
     triplet(direct,center(s,2));
     s.materials[0].specular = 0;
     assert(center(s,1) == float3_0 && center(s,2) == float3_0);
-    // The perspective, untextured, one-bounce case takes the fast
-    // point-light path. An oblique half-angle exercises F90 in blue.
-    s.camera = Camera { eye:v(3,0,1),aim:float3_0 };
-    s.materials[0] = m;
-    s.lights[0].center = v(-3,0,1);
-    let glint = center(s,1);
-    assert(glint.x > glint.y && glint.y > glint.z && glint.z > 0.00001);
-    triplet(glint,center(s,2));
-    s.materials[0].specular = 1;
-    s.materials[0].specular_texture = data;
-    triplet(glint,center(s,1));
-    triplet(glint,center(s,2));
 }
 
 fn fixture() {
@@ -208,7 +203,8 @@ fn main() {
     check_lobes();
     grazing();
     maps();
-    paths();
+    paths(false);
+    paths(true);
     fixture();
     print("dielectric reflection factors, color, alpha, dual UVs, lobes and GLB reload passed");
 }
