@@ -159,9 +159,9 @@ resamples the animation at 60 Hz can lose the extra detail.
 ./goose-shot rig/footfall --set animal=0 --set gait=3 --set stage=0 --animation-substeps 8 --export-animation build/dog-dense.glb
 ```
 
-For the right-lead dog this increases the GLB from 5.16 MB to 6.24 MB.
+For the right-lead dog this increases the GLB from 4.90 MB to 5.98 MB.
 At 32 samples per frame in Blender 5.3.1, the deepest dip fell from
-11.84 mm to 0.25 mm. On the left-lead cat it fell from 4.43 mm to 0.13 mm.
+11.25 mm to 0.24 mm. On the left-lead cat it fell from 4.43 mm to 0.13 mm.
 For exact contact at an arbitrary seek, call the
 [solver](gallop.md) at that time.
 

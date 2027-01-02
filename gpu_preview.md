@@ -148,5 +148,7 @@ python3 tests/asset_render.py --require-gpu
 When comparing frames, check both linear colour and coverage at edges.
 The CPU rasterizer and GPU ray intersections can differ at shared
 triangle boundaries. Use a fixed `--cpu` run for byte-exact CPU fixtures.
+For timings including startup, image errors and commands, see
+[CPU and WebGPU on the same films](../bench/results/webgpu/README.md).
 The [OpenGL benchmark](../bench/results/gpu-preview/README.md)
 covers the earlier raster path.
