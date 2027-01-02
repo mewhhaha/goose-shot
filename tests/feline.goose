@@ -148,6 +148,24 @@ fn check_leap(rise: f32) {
     say(f.message);
     assert(!t.looped && t.miss < 0.001*h && f.start < f.off && f.off < f.fore && f.fore < f.hind && f.hind < f.done);
     assert(abs(f.edge.y-shape.origin.y-rise*h) < 1e-5);
+    // On a high jump the leading elbow opens through the reach.
+    // Over half the extension must happen before the last two film frames.
+    if rise >= 2 {
+        say(feline::play(actor,t,f.fore-4.0/60));
+        let folded = feline::angles(actor,0).y;
+        say(feline::play(actor,t,f.fore-2.0/60));
+        let reaching = feline::angles(actor,0).y;
+        say(feline::play(actor,t,f.fore));
+        let landed = feline::angles(actor,0).y;
+        assert(landed > folded && reaching > 0.5*(folded+landed));
+    } else {
+        // On a low hop the body is dropping. Keep some bend in the
+        // elbow while reaching down so it needn't snap back on impact.
+        for k in 5 {
+            say(feline::play(actor,t,f.fore-k/60.0));
+            assert(feline::angles(actor,0).y < 155);
+        }
+    }
     // The ground pushes, it never pulls. Nothing pushes in the air.
     var peak: f32 = 0;
     for force,k in t.force {

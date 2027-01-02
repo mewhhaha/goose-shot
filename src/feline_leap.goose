@@ -216,6 +216,13 @@ fn folding(p: const Plan&, free: float3, u: f32, span: f32) -> float3 {
     p.held*(w*w*(1+2*u))+p.drawn*(span*u*w*w)+free*(u*u*(3-2*u))
 }
 
+// Give up the excess smoothly. A small overreach loses almost nothing.
+// A large one keeps at most the available slack.
+fn soft_excess(excess: f32, slack: f32) -> f32 {
+    if excess <= 0 { return 0; }
+    excess*excess/(excess+slack)
+}
+
 fn leaping(actor: rig::Skeleton&, shape: const quad::Shape&, p: const Plan&, t: f32) -> Stance {
     let f = p.flight;
     let h = shape.fore.height;
@@ -296,12 +303,15 @@ fn leaping(actor: rig::Skeleton&, shape: const quad::Shape&, p: const Plan&, t: 
             let root = place_of(actor,quad::Ids {}.legs[i].root);
             let tucked = (root+folding(p,free.at-root,leave,span))*v(0,1,1)+v(x,0,0);
             paw.at = lerp(tucked,to,arrive);
-            // Reaching for a shelf still far off, the elbow stays bent.
+            // Open the elbow through the last four film frames. On a
+            // low hop the body is still falling, so limit the reach to
+            // just short of a straight arm even as the tuck releases.
             let line = paw.at-root;
             let arm = length(line);
-            let spare = 0.06*(leg.upper+leg.lower+leg.distal);
-            let over = arm-14*spare;
-            if over > 0 { paw.at = paw.at-line*((over-spare*over/(over+spare))/arm*soft((touch-t)/0.045)); }
+            let full = leg.upper+leg.lower+leg.distal;
+            let folded = soft_excess(arm-0.84*full,0.06*full)*soft((touch-t)/0.065);
+            let limit = soft_excess(arm-folded-0.92*full,0.07*full);
+            if arm > 0 { paw.at = paw.at-line*((folded+limit)/arm); }
             let fold = softer(leave)*(1-arrive);
             paw.pitch = free.pitch*softer((t-begin)/0.20)*(1-softer((t-touch+0.24)/0.21));
             paw.tilt = mix(-0.42,free.tilt,fold);
@@ -343,7 +353,7 @@ fn leaping(actor: rig::Skeleton&, shape: const quad::Shape&, p: const Plan&, t: 
         // Lift before the toes reach the edge. A late correction snaps the stifle.
         let over = soft((paw.at.z+0.12*h-f.edge.z+0.40*h)/(0.40*h));
         let short = shelf_y+0.05*h*soft((touch-t)/0.10)-paw.at.y+0.03*h;
-        if short > 0 { paw.at.y += over*short*short/(short+0.03*h)*soft((touch-t)/0.03); }
+        paw.at.y += over*soft_excess(short,0.03*h)*soft((touch-t)/0.03);
         paw.pitch = mix(mix(1.10,free.pitch,go),0,land);
         paw.tilt = mix(mix(0.25,free.tilt,go),-0.75,land);
     }
