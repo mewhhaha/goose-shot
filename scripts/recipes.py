@@ -101,8 +101,9 @@ RECIPES = [
     recipe("pose-biped", "Pose and reload a biped with adjustable leg lengths",
            "build body skeleton adult character humanoid joints measurements shoulder arm spread "
            "ik inverse kinematics hand foot lock planted pole limits automatic skin weights rig mesh sleeve animation gltf "
-           "character::load_affine animated joint scale", [
+           "character::load_affine animated joint scale signed tangent frames", [
                "catalog character::load_affine --limit 1 --json",
+               "catalog character::bind_tangents --limit 1 --json",
                "catalog body::adult --limit 1 --json",
                "catalog body::build --limit 1 --json",
                "catalog body::reach --limit 1 --json",
