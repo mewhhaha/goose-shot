@@ -89,8 +89,16 @@ export function rasterOrtho(mesh, target, {
       const s = (y - py) * vX, r = (y - py) * uX
       for (let x = start; x < stop; x++) {
         const u = ((x - px) * vY - s) / cross, v = (r - (x - px) * uY) / cross
-        const w = 1 - u - v
-        if (inclusive && (u < -epsilon || v < -epsilon || w < -epsilon)) continue
+        let w = 1 - u - v
+        if (inclusive) {
+          if (u < -epsilon || v < -epsilon) continue
+          // 1-u-v can round below zero on both copies of a shared edge.
+          // Evaluate that edge directly when it could reject the pixel.
+          if (w < -epsilon) {
+            w = ((qx - x) * (ry - y) - (rx - x) * (qy - y)) / cross
+            if (w < -epsilon) continue
+          }
+        }
         const at = y * width + x
         const z = w * z0 + u * z1 + v * z2
         const sample = compact ? Math.fround(z) : z
@@ -108,11 +116,18 @@ export function rasterOrtho(mesh, target, {
             throw Error('Invalid orthographic UV')
         }
         if (normals) {
-          const nx = w * n[a] + u * n[b] + v * n[c]
-          const ny = w * n[a + 1] + u * n[b + 1] + v * n[c + 1]
-          const nz = w * n[a + 2] + u * n[b + 2] + v * n[c + 2]
-          const len = Math.sqrt(nx * nx + ny * ny + nz * nz)
-          if (!Number.isFinite(len)) throw Error('Invalid orthographic normal')
+          let nx = w * n[a] + u * n[b] + v * n[c]
+          let ny = w * n[a + 1] + u * n[b + 1] + v * n[c + 1]
+          let nz = w * n[a + 2] + u * n[b + 2] + v * n[c + 2]
+          let len = Math.sqrt(nx * nx + ny * ny + nz * nz)
+          if (len < 1e-150 || !Number.isFinite(len)) {
+            const scale = Math.max(Math.abs(nx), Math.abs(ny), Math.abs(nz))
+            if (!Number.isFinite(scale)) throw Error('Invalid orthographic normal')
+            if (scale) {
+              nx /= scale; ny /= scale; nz /= scale
+              len = Math.hypot(nx,ny,nz)
+            }
+          }
           const inv = len ? 1 / len : 0
           normals[at * 3] = nx * inv
           normals[at * 3 + 1] = ny * inv

@@ -57,6 +57,21 @@ assert.throws(()=>rasterOrtho({...rect,uv:[]},buffers),/streams/)
 assert.throws(()=>rasterOrtho({...rect,positions:[NaN,...rect.positions.slice(1)]},buffers),/projection/)
 assert.throws(()=>rasterOrtho(rect,{...buffers,depth:new Float64Array(26)}),/target/)
 
+// Neither copy of the hypotenuse may drop (2,9) when 1-u-v rounds down.
+for (const indices of [[0,1,3,2,3,1],[0,3,1,2,1,3]]) {
+  const mesh = {positions:[0,0,1, 11,0,1, 11,11,1, 0,11,1],indices}
+  const seen = new Uint8Array(144)
+  const target = {width:12,height:12,depth:new Float32Array(144),ids:new Uint8Array(144)}
+  rasterOrtho(mesh,target,{inclusive:true,labels:[4,7],accept(x,y,z,at) { seen[at]++; return true }})
+  assert.equal(target.ids[9*12+2],4)
+  for (let i=0;i<144;i++) assert.equal(seen[i], i%12+Math.floor(i/12)===11 ? 2 : 1)
+}
+for (const m of [1e-200,1e200,0]) {
+  buffers.depth.fill(-Infinity)
+  rasterOrtho({...rect,normals:Array(4).fill([m,0,0]).flat()},buffers)
+  assert.deepEqual([...buffers.normals.subarray(0,3)],[m ? 1 : 0,0,0])
+}
+
 // Compare inclusive spans to independent edge functions over every pixel,
 // including slivers, horizontal edges, reflected triangles and clipped tips.
 let seed = 121
