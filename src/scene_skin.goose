@@ -20,8 +20,14 @@ fn append_bind(j: const Joint&, world: Pose[>..]&, inverse: float4x4[>..]&) -> c
         return "inverse bind does not match joint rest pose";
     }
     world.push(rest);
-    inverse.push(asset::matrix(back));
+    inverse.push(inverse_bind_matrix(back));
     ""
+}
+
+// The rig computed this translation with the stored rotation.
+// Keep that exact pair when serializing the inverse bind matrix.
+fn inverse_bind_matrix(back: Transform) -> float4x4 {
+    compose(back.translation,back.rotation,back.scale)
 }
 
 fn skin_matrices(s: const Scene&, first: i64, inverse: const float4x4[:],

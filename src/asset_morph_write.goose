@@ -47,7 +47,7 @@ fn asset::check_shapes(s: const Scene&, nodes: const SceneNode[:], shapes: Shape
             if v < 0 || v >= vertices || marks[v] == i { return "invalid or repeated morph vertex",i; }
             if !finite(change.position) || !finite(change.normal) { return "nonfinite morph delta",i; }
             if change.normal != float3_0 {
-                let size = length(s.normals[s.meshes[shapes.mesh].first_vertex+v]);
+                let size = normal_divisor(s.normals[s.meshes[shapes.mesh].first_vertex+v]);
                 if size <= 0 || !finite(size) || !finite(change.normal/size) {
                     return "invalid base normal for morph delta",i;
                 }
@@ -131,7 +131,7 @@ fn asset::write_shapes(bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&, view: i64&
                     // each contributing delta before glTF blends the shapes.
                     data[d.vertex] = if stream == 0 { d.position }
                                      else if d.normal == float3_0 { float3_0 }
-                                     else { d.normal/length(normals[d.vertex]) };
+                                     else { d.normal/normal_divisor(normals[d.vertex]) };
                 }
             }
             format(views,",{\"buffer\":0,\"byteOffset\":",bin.len,",\"byteLength\":",12*count,",\"target\":34962}");

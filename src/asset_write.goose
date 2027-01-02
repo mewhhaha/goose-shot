@@ -39,7 +39,7 @@ fn geometry(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&) -> b
             lo = v(min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z));
             hi = v(max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z));
             write3(bin, p);
-            write3(bin, unit_normal(s.normals[i]));
+            write3(bin, file_normal(s.normals[i]));
             binary::write_f32le(bin, s.uvs[i].x);
             binary::write_f32le(bin, s.uvs[i].y);
         }
@@ -382,14 +382,24 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
             format(out,"\"mesh\":",id,",");
         }
         let t = n.local.translation;
-        let q = normalize(n.local.rotation);
         let k = n.local.scale;
-        format(out, "\"translation\":[", t.x, ",", t.y, ",", t.z, "],\"rotation\":[",
-               q.x, ",", q.y, ",", q.z, ",", q.w, "],\"scale\":[", k.x, ",", k.y, ",", k.z, "]}");
+        format(out, "\"translation\":[", t.x, ",", t.y, ",", t.z, "],\"rotation\":[");
+        write_rotation(out,n.local.rotation,first[i] >= 0);
+        format(out, "],\"scale\":[", k.x, ",", k.y, ",", k.z, "]}");
     }
     out.append("],\"meshes\":[");
     out.append(meshes);
     out.push(']');
+}
+
+fn write_rotation(out: u8[>..]&, rotation: floatq, parent: bool) {
+    let q = file_rotation(rotation);
+    if !parent {
+        format(out,q.x,",",q.y,",",q.z,",",q.w);
+        return;
+    }
+    let a = parent_rotation(q);
+    format(out,a[0],",",a[1],",",a[2],",",a[3]);
 }
 
 fn write_gltf(out: u8[>..]&, s: const Scene&, glb: bool) -> const u8[:] {
