@@ -98,10 +98,12 @@ are rejected.
   of vertex data per import. Supply `NORMAL` to preserve smooth shading.
 - Static float32 normals keep their components on glTF import and export
   when each lies in [-1, 1] and their squared lengths differ from one by
-  less than a millionth. Local rotations use a tighter squared-length bound
+  less than a millionth. Leaf rotations use a tighter squared-length bound
   of less than four float32 epsilons. Rotations with just one contributing
   component are normalized exactly. Repeated normalization can otherwise
   shift a reflection by a pixel. Hierarchy composition uses unit rotations.
+  Parent rotations are written at double precision to avoid accumulating
+  scale in readers that directly compose the serialized components.
   Morph normal deltas follow the same rescaling as their base normal.
 - The default scene supplies the hierarchy. Mesh primitives become individual
   instances. Repeated geometry shares storage across material variants.

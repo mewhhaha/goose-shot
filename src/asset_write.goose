@@ -309,14 +309,30 @@ fn write_instances(out: u8[>..]&, s: const Scene&, tangents: const i64[:], sets:
             format(out,"\"mesh\":",id,",");
         }
         let t = n.local.translation;
-        let q = file_rotation(n.local.rotation);
         let k = n.local.scale;
-        format(out, "\"translation\":[", t.x, ",", t.y, ",", t.z, "],\"rotation\":[",
-               q.x, ",", q.y, ",", q.z, ",", q.w, "],\"scale\":[", k.x, ",", k.y, ",", k.z, "]}");
+        format(out, "\"translation\":[", t.x, ",", t.y, ",", t.z, "],\"rotation\":[");
+        write_rotation(out,n.local.rotation,first[i] >= 0);
+        format(out, "],\"scale\":[", k.x, ",", k.y, ",", k.z, "]}");
     }
     out.append("],\"meshes\":[");
     out.append(meshes);
     out.push(']');
+}
+
+fn write_rotation(out: u8[>..]&, rotation: floatq, parent: bool) {
+    let q = file_rotation(rotation);
+    if !parent {
+        format(out,q.x,",",q.y,",",q.z,",",q.w);
+        return;
+    }
+    // Some readers multiply the JSON components directly. Prevent a
+    // small residual scale from propagating into every descendant.
+    let x: f64 = q.x;
+    let y: f64 = q.y;
+    let z: f64 = q.z;
+    let w: f64 = q.w;
+    let n = sqrt(x*x+y*y+z*z+w*w);
+    format(out,x/n,",",y/n,",",z/n,",",w/n);
 }
 
 fn write_gltf(out: u8[>..]&, s: const Scene&, glb: bool) -> const u8[:] {

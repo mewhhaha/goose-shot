@@ -54,7 +54,7 @@ fn morph_scale() {
 }
 
 // Check the serialized values before our own reader can correct them.
-fn check_hinges(path: const u8[:]) {
+fn check_hinges(path: const u8[:], diagonal: bool = false) {
     var data: u8[>..] = [];
     assert(read_file(path,data));
     let text,_,ok = asset::glb_chunks(data);
@@ -67,9 +67,23 @@ fn check_hinges(path: const u8[:]) {
     assert(asset::array_len(nodes) == 64);
     var node = asset::array_first(nodes);
     while node {
+        let rotation = json::member(node,"rotation");
         var q: f32[4] = [0;4];
-        assert(asset::numbers(json::member(node,"rotation"),q));
-        assert(q[0] == 1.0 && q[1] == 0.0 && q[2] == 0.0 && q[3] == 0.0);
+        assert(asset::numbers(rotation,q));
+        if diagonal && json::member(node,"children") {
+            assert(abs(q[0]-0.6) < 1e-6 && abs(q[1]-0.8) < 1e-6);
+            var component = asset::array_first(rotation);
+            var length2: f64 = 0;
+            while component {
+                let value,number = json::as_f64(component);
+                assert(number);
+                length2 += value*value;
+                component .= component.next;
+            }
+            assert(abs(length2-1.0) < 1e-14);
+        } else {
+            assert(q[0] == 1.0 && q[1] == 0.0 && q[2] == 0.0 && q[3] == 0.0);
+        }
         node .= node.next;
     }
 }
@@ -118,6 +132,17 @@ fn hierarchy() {
     s.nodes[0].local.rotation = q;
     assert(save_scene(s,path) == "");
     check_hinges(path);
+    for direction in [-1,1] {
+        let diff = direction*1e-7;
+        let turn = floatq { 0.6+diff,0.8+diff,0,0 };
+        for &node,i in s.nodes { node.local.rotation = if i == 63 { half_turn } else { turn }; }
+        let chain = if direction < 0 { "build/turns-short.glb" } else { "build/turns-long.glb" };
+        assert(save_scene(s,chain) == "");
+        check_hinges(chain,true);
+        assert(load_scene(copy,chain) == "");
+        assert(save_scene(copy,chain) == "");
+        check_hinges(chain,true);
+    }
 }
 
 fn inverse_binds() {
