@@ -100,7 +100,9 @@ RECIPES = [
            ["docs/motion.md", "docs/poses.md", "docs/qa.md", "examples/rig/playbow.goose"]),
     recipe("pose-biped", "Pose and reload a biped with adjustable leg lengths",
            "build body skeleton adult character humanoid joints measurements shoulder arm spread "
-           "ik inverse kinematics hand foot lock planted pole limits automatic skin weights rig mesh sleeve animation gltf", [
+           "ik inverse kinematics hand foot lock planted pole limits automatic skin weights rig mesh sleeve animation gltf "
+           "character::load_affine animated joint scale", [
+               "catalog character::load_affine --limit 1 --json",
                "catalog body::adult --limit 1 --json",
                "catalog body::build --limit 1 --json",
                "catalog body::reach --limit 1 --json",
@@ -117,7 +119,7 @@ RECIPES = [
            "Inspect the reloaded clip in build/stride.png.",
            "Use logical joint names and local translations. Keep stage off for both clips. "
            "For a missed foot goal inspect body::reach residual and shorten the stride.",
-           ["docs/body.md", "docs/body_weights.md", "docs/rigging.md", "docs/postmark.md", "examples/rig/postmark.goose"]),
+           ["docs/body.md", "docs/body_weights.md", "docs/characters.md", "docs/rigging.md", "docs/postmark.md", "examples/rig/postmark.goose"]),
     recipe("catch-impact", "Measure elbow strength and a timed impact",
            "joint motor biceps triceps muscle effort activation torque load lift arm weight "
            "impulse reaction hit recovery velocity gravity physics negative control", [

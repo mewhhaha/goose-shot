@@ -10,6 +10,7 @@ fn store(model: Model&, value: const u8[:]) -> Text {
 fn read_track(model: Model&, doc: const asset::Document&, sampler: json::Node?, node: i64,
               joint: i32, path: const u8[:], morphs: Span) -> const u8[:] {
     let shape = path == "weights";
+    let folded = path == "scale" && !model.affine;
     let lanes = if shape { morphs.count } else { 1 };
     let components = if shape { 1 } else if path == "rotation" { 4 } else { 3 };
     if lanes <= 0 { return "missing morph targets for animated weights"; }
@@ -43,15 +44,15 @@ fn read_track(model: Model&, doc: const asset::Document&, sampler: json::Node?, 
                 key.incoming = asset::animation_value(values,at-lanes,components);
                 key.outgoing = asset::animation_value(values,at+lanes,components);
             }
-            if path == "scale" {
+            if folded {
                 if xyz(key.value) != model.nodes[joint].local.scale || key.incoming != float4_0 ||
-                   key.outgoing != float4_0 { return "animated joint scale requires load_scene_at"; }
+                   key.outgoing != float4_0 { return "animated joint scale needs character::load_affine"; }
             } else { model.samples.push(key); }
         }
     }
-    if path == "scale" { return ""; }
-    let property = if shape { Property.Weights } else if components == 4 { Property.Rotation }
-                   else { Property.Translation };
+    if folded { return ""; }
+    let property = if shape { Property.Weights } else if path == "scale" { Property.Scale }
+                   else if components == 4 { Property.Rotation } else { Property.Translation };
     model.tracks.push(Track { node,joint,property,mode,start,count,morphs.first,lanes });
     ""
 }
@@ -99,7 +100,7 @@ fn read_tracks(model: Model&, doc: const asset::Document&, nodes: json::Node?[:]
             seen[4*id+field] = index;
             let err = read_track(model,doc,samplers[sampler],id,ids[id],path,morphs[id]);
             if err.len > 0 { return Diagnostic { message:err,joint:id,clip:index }; }
-            if path != "scale" { duration = max(duration,model.samples[model.samples.len-1].time); }
+            if path != "scale" || model.affine { duration = max(duration,model.samples[model.samples.len-1].time); }
         }
         let label = store(model,name);
         model.clips.push(Clip { label,Span { start,model.tracks.len-start },duration });
@@ -131,13 +132,15 @@ fn read_value(model: const Model&, track: Track, lane: i64, time: f32) -> float4
 // A seek starts at the shared authored local transforms. Materialize
 // bind-relative joint deltas so IK, prop placement and manual edits work.
 fn sample(actor: rig::Skeleton&, model: const Model&, clip: i64, time: f32,
-          weights: f32[:] = []) -> Diagnostic {
+          weights: f32[:] = [], scales: float3[:] = []) -> Diagnostic {
+    if !valid_scales(model,scales) { return Diagnostic { "invalid actor scale count" }; }
     if clip < 0 || clip >= model.clips.len || !is_finite(time) ||
        actor.joints.len != model.joints.len || (weights.len != 0 && weights.len != model.defaults.len) {
         return Diagnostic { message:"invalid clip, time or instance size",clip:clip };
     }
     var deltas: rig::Pose[>..] = [];
     deltas.resize(actor.joints.len,rig::Pose {});
+    var lengths = rest_scales(model);
     var expressions: f32[>..] = [];
     expressions.append(model.defaults);
     let range = model.clips[clip].tracks;
@@ -152,6 +155,10 @@ fn sample(actor: rig::Skeleton&, model: const Model&, clip: i64, time: f32,
             }
             if track.property == Property.Weights {
                 expressions[track.lane+lane] = value.x;
+                continue;
+            }
+            if track.property == Property.Scale {
+                lengths[track.joint] = xyz(value);
                 continue;
             }
             let joint .= model.joints[track.joint];
@@ -174,6 +181,7 @@ fn sample(actor: rig::Skeleton&, model: const Model&, clip: i64, time: f32,
     }
     for value,i in deltas { actor.joints[i].delta = value; }
     for &w,i in weights { w = expressions[i]; }
+    for &s,i in scales { s = lengths[i]; }
     rig::evaluate(actor);
     Diagnostic {}
 }

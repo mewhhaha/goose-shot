@@ -1,7 +1,8 @@
 import shot from "../src";
 
 let path = "build/character.gltf";
-fn fixture(scale: const u8[:] = "1,1,1", mixed: bool = false, extra_parent: bool = false) {
+fn fixture(scale: const u8[:] = "1,1,1", mixed: bool = false, extra_parent: bool = false,
+           stretch: bool = false) {
     var data: u8[>..] = [];
     for p in [v(2.25,1,0),v(3.25,1,0),v(2.25,2,0)] { asset::write3(data,p); }
     for i in 3 { asset::write3(data,v(0,0,1)); }
@@ -24,13 +25,16 @@ fn fixture(scale: const u8[:] = "1,1,1", mixed: bool = false, extra_parent: bool
         binary::write_f32le(data,0.125);
         binary::write_f32le(data,0.0625);
     }
-    assert(data.len == 640 && write_file_atomic("build/character.bin",data));
+    // A helper between the nonuniform parent and the turning wrist.
+    for p in [v(1,1,1),v(-1,0.5,2)] { asset::write3(data,p); }
+    for p in [float3_0,v(1,1,1),v(0,2,0),float3_0,v(1,2,1),float3_0] { asset::write3(data,p); }
+    assert(data.len == 736 && write_file_atomic("build/character.bin",data));
     var text: u8[>..] = [];
-    text.append("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":640,\"uri\":\"character.bin\"}],");
-    let offset = [0,36,72,84,132,388,396,468,500,536,544,568,592,616,640];
-    let components = [5126,5126,5121,5126,5126,5126,5126,5126,5126,5126,5126,5126,5126,5126];
-    let types = ["VEC3","VEC3","VEC4","VEC4","MAT4","SCALAR","VEC3","VEC4","VEC3","SCALAR","VEC3","VEC2","VEC2","VEC2"];
-    let counts = [3,3,3,3,4,2,6,2,3,2,2,3,3,3];
+    text.append("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":736,\"uri\":\"character.bin\"}],");
+    let offset = [0,36,72,84,132,388,396,468,500,536,544,568,592,616,640,664,736];
+    let components = [5126,5126,5121,5126,5126,5126,5126,5126,5126,5126,5126,5126,5126,5126,5126,5126];
+    let types = ["VEC3","VEC3","VEC4","VEC4","MAT4","SCALAR","VEC3","VEC4","VEC3","SCALAR","VEC3","VEC2","VEC2","VEC2","VEC3","VEC3"];
+    let counts = [3,3,3,3,4,2,6,2,3,2,2,3,3,3,2,6];
     text.append("\"bufferViews\":[");
     for i in offset.len-1 {
         if i > 0 { text.push(','); }
@@ -70,7 +74,15 @@ fn fixture(scale: const u8[:] = "1,1,1", mixed: bool = false, extra_parent: bool
     text.append("{\"sampler\":0,\"target\":{\"node\":0,\"path\":\"translation\"}},");
     text.append("{\"sampler\":1,\"target\":{\"node\":1,\"path\":\"rotation\"}},");
     text.append("{\"sampler\":2,\"target\":{\"node\":6,\"path\":\"weights\"}},");
-    text.append("{\"sampler\":3,\"target\":{\"node\":4,\"path\":\"translation\"}}]}]}");
+    text.append("{\"sampler\":3,\"target\":{\"node\":4,\"path\":\"translation\"}}]}");
+    if stretch {
+        for mode in ["LINEAR","STEP","CUBICSPLINE"] {
+            let out = if mode == "CUBICSPLINE" { 15 } else { 14 };
+            format(text,",{\"samplers\":[{\"input\":5,\"output\":",out,",\"interpolation\":\"",mode,"\"}],");
+            text.append("\"channels\":[{\"sampler\":0,\"target\":{\"node\":4,\"path\":\"scale\"}}]}");
+        }
+    }
+    text.append("]}");
     assert(write_file_atomic(path,text));
 }
 
@@ -215,6 +227,67 @@ fn check_selection() {
     fixture();
 }
 
+fn check_affine() {
+    var model = character::Model {};
+    fixture("1,1,1",false,false,true);
+    let problem = character::load(model,path);
+    assert(problem.message.len > 0 && problem.joint == 4 && problem.clip == 1);
+    fixture("1,2,1",false,false,true);
+    ok(character::load_affine(model,path));
+    assert(model.affine && model.clips.len == 4 && model.clips[3].duration == 1);
+    let wrist = model.palette[0];
+    let helper = model.joints[wrist].parent;
+    var actor = rig::Skeleton {};
+    character::instantiate(actor,model);
+    var scales = character::rest_scales(model);
+    var weights: f32[1] = [0];
+    var mesh = Mesh {};
+    var world: float4x4[>..] = [];
+    var native: rig::Weights[>..] = [];
+    assert(character::native(native,model).message.len > 0);
+    assert(character::sample(actor,model,1,0.5).message.len > 0);
+    assert(character::deform(mesh,model,actor).message.len > 0);
+    assert(character::world_matrices(world,model,actor,scales[..1]).message.len > 0);
+
+    var reference = Scene {};
+    for c in [1,3,2,0] {
+        for t in [1.0,0.25,0.0,0.75] {
+            ok(character::sample(actor,model,c,t as f32,weights,scales[..]));
+            ok(character::deform(mesh,model,actor,0,weights,scales[..]));
+            assert(load_scene_at(reference,path,c,t as f32).len == 0);
+            compare(mesh,reference,0);
+        }
+    }
+    // A flattened axis is valid for a joint. It has no inverse to take.
+    ok(character::sample(actor,model,1,0.5,weights,scales[..]));
+    near(scales[helper],v(0,0.75,1.5));
+    ok(character::deform(mesh,model,actor,0,weights,scales[..]));
+    near(mesh.positions[1],mesh.positions[0]);
+    ok(character::sample(actor,model,3,0.5,weights,scales[..]));
+    near(scales[helper],v(1,1.75,1));
+    ok(character::sample(actor,model,2,0.5,weights,scales[..]));
+    near(scales[helper],v(1,1,1));
+
+    // Edit the helper scale and turn its child. Check world-space prop
+    // placement independently of the single-pose importer.
+    scales[helper] = v(2,1.5,1);
+    actor.joints[wrist].delta.rotation = spin(v(0,0,1),1.57079633);
+    rig::evaluate(actor);
+    ok(character::world_matrices(world,model,actor,scales[..]));
+    near(xyz(world[wrist][3]),v(3.25,2,0));
+    near(xyz(world[wrist][0]),v(0,3,0));
+    ok(character::deform(mesh,model,actor,0,weights,scales[..]));
+    near(mesh.positions[1],v(3.25,5,0.1));
+    assert(character::sample(actor,model,0,0.5,[],scales[..]).message.len > 0);
+    near(scales[helper],v(2,1.5,1));
+    ok(character::sample(actor,model,0,0,weights,scales[..]));
+    near(scales[helper],v(1,1,1));
+    assert(character::load(model,path).message.len > 0 && model.affine);
+    fixture();
+    ok(character::load(model,path));
+    assert(!model.affine && character::rest_scales(model).len == 0);
+}
+
 fn check_glb() {
     var s = rig::Skeleton {};
     var panel0 = Mesh {};
@@ -255,6 +328,7 @@ fn check_glb() {
 
 fn main() {
     check_selection();
+    check_affine();
     check_glb();
     check_edit();
     print("editable character tests passed");

@@ -4,6 +4,16 @@ import .character_tracks;
 import .character_read;
 
 fn load(model: Model&, path: const u8[:], skin: i64 = 0, node: i64 = -1) -> Diagnostic {
+    load_file(model,path,skin,node,false)
+}
+
+// Keep scales on their original axes for matrix skinning. The default
+// loader instead folds uniform scales into lengths for rigid IK.
+fn load_affine(model: Model&, path: const u8[:], skin: i64 = 0, node: i64 = -1) -> Diagnostic {
+    load_file(model,path,skin,node,true)
+}
+
+fn load_file(model: Model&, path: const u8[:], skin: i64, node: i64, affine: bool) -> Diagnostic {
     let glb = file_format::has_suffix(path,".glb");
     if !glb && !file_format::has_suffix(path,".gltf") {
         return Diagnostic { "expected a .glb or .gltf character" };
@@ -19,7 +29,7 @@ fn load(model: Model&, path: const u8[:], skin: i64 = 0, node: i64 = -1) -> Diag
         bin = body;
     }
     var scratch = Scene {};
-    var next = Model {};
+    var next = Model { affine:affine };
     var diagnostic = Diagnostic {};
     let err = asset::with_document(scratch,path,text,bin,false) { source =>
         diagnostic = read_document(next,scratch,source,skin,node);
@@ -27,6 +37,7 @@ fn load(model: Model&, path: const u8[:], skin: i64 = 0, node: i64 = -1) -> Diag
     };
     if diagnostic.message.len > 0 { return diagnostic; }
     if err.len > 0 { return Diagnostic { err }; }
+    model.affine = next.affine;
     model.skin = next.skin;
     model.text.clear();
     model.text.append(next.text);

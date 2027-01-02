@@ -9,7 +9,8 @@ import .asset_tangents;
 
 fn column(a: f32[:], i: i64) -> float4 { float4 { a[i], a[i + 1], a[i + 2], a[i + 3] } }
 
-fn node_matrix(node: json::Node?, trs: Transform&, poses: const NodePose[:], id: i64) -> float4x4, bool {
+fn node_matrix(node: json::Node?, trs: Transform&, poses: const NodePose[:], id: i64,
+               affine_joint: bool = false) -> float4x4, bool {
     let m = json::member(node, "matrix");
     let translate_key = json::member(node, "translation");
     let rotate_key = json::member(node, "rotation");
@@ -48,7 +49,7 @@ fn node_matrix(node: json::Node?, trs: Transform&, poses: const NodePose[:], id:
     }
     // Both authored and keyed zero scale hide ordinary descendants. Keep
     // the matrix for any joints and always traverse the subtree.
-    if trs.scale == float3_0 { return matrix(trs), true; }
+    if affine_joint || trs.scale == float3_0 { return matrix(trs), true; }
     // No inverse mesh transform is needed to bake a skinned primitive.
     if json::member(node,"skin") { return matrix(trs), true; }
     return matrix(trs), valid_transform(trs);

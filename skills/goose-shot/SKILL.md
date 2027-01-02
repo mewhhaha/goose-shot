@@ -103,6 +103,10 @@ and read the closest working example.
   editable `body::Shape`. Use the IDs returned by `body::build`. Apply
   root motion before `body::reach` and check its residual in metres.
   A nonzero residual can indicate an unreachable hand or foot.
+- For a [skinned GLB](../../docs/characters.md) with stretching or shrinking
+  parts, use `character::load_affine`. Give each actor its own
+  `character::rest_scales(model)` array and pass it to `sample` and `deform`.
+  Check a prop with `character::world_matrices` at a key and between keys.
 - [Generate starting weights](../../docs/body_weights.md) with
   `weights::biped(binding,actor,ids,mesh)`. Fit the mesh to the bind pose.
   Correct `binding.unmapped` vertices and inspect the pose at full bend.

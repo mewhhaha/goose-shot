@@ -146,7 +146,7 @@ fn hierarchy(model: Model&, nodes: json::Node?[:], parent: const i64[:], order: 
         if !needed[id] { continue; }
         let n = nodes[id];
         var local = Transform {};
-        let m,ok = asset::node_matrix(n,local,[],id);
+        let m,ok = asset::node_matrix(n,local,[],id,model.affine);
         if !ok { return Diagnostic { "invalid local joint transform",mesh,id }; }
         if json::member(n,"matrix") {
             let pose,valid = asset::decompose(m);
@@ -154,8 +154,12 @@ fn hierarchy(model: Model&, nodes: json::Node?[:], parent: const i64[:], order: 
             local = pose;
         }
         let k = local.scale;
-        if !(k.x > 0 && abs(k.y-k.x) <= 1e-6*k.x && abs(k.z-k.x) <= 1e-6*k.x) {
-            return Diagnostic { "editable joints need uniform positive scale",mesh,id };
+        var scale: f32 = 1;
+        if !model.affine {
+            if !(k.x > 0 && abs(k.y-k.x) <= 1e-6*k.x && abs(k.z-k.x) <= 1e-6*k.x) {
+                return Diagnostic { "nonuniform or nonpositive joint scale needs character::load_affine",mesh,id };
+            }
+            scale = k.x;
         }
         var ancestor: i32 = -1;
         var factor: f32 = 1;
@@ -164,7 +168,7 @@ fn hierarchy(model: Model&, nodes: json::Node?[:], parent: const i64[:], order: 
             factor = model.nodes[ancestor].world_scale;
         }
         let scaled = local.translation*factor;
-        if !mesh_finite(scaled) || !mesh_positive(factor*k.x) {
+        if !mesh_finite(scaled) || !mesh_positive(factor*scale) {
             return Diagnostic { "joint hierarchy scale out of range",mesh,id };
         }
         let j = rig::joint(skeleton,ancestor,scaled,local.rotation);
@@ -181,7 +185,7 @@ fn hierarchy(model: Model&, nodes: json::Node?[:], parent: const i64[:], order: 
         }
         ids[id] = j;
         if slots[id] >= 0 { model.palette[slots[id]] = j; }
-        model.nodes.push(Node { id,text,local,factor*k.x,slots[id] });
+        model.nodes.push(Node { id,text,local,factor*scale,slots[id] });
     }
     model.joints.append(skeleton.joints);
     Diagnostic {}

@@ -19,6 +19,9 @@ fn native(out: rig::Weights[>..]&, model: const Model&, part: i64 = 0) -> Diagno
     if part < 0 || part >= model.parts.len { return Diagnostic { "invalid skin part" }; }
     let item .= model.parts[part];
     let range = item.range;
+    if model.affine {
+        return Diagnostic { "affine joints need matrix skinning",item.mesh };
+    }
     var checked: bool[>..] = [];
     checked.resize(model.nodes.len,false);
     for i in range.vertex_count {
@@ -61,10 +64,46 @@ fn matrix_blend(model: const Model&, palette: const float4x4[:], index: i64) -> 
     return result/total,true;
 }
 
+// Anisotropic scale followed by a rotation can introduce shear. Keep the
+// complete parent product, including helpers outside the skin palette.
+// These are world matrices for attachments, before inverse binds.
+fn world_matrices(out: float4x4[>..]&, model: const Model&, actor: const rig::Skeleton&,
+                  scales: const float3[:] = []) -> Diagnostic {
+    if !valid_scales(model,scales) || actor.joints.len != model.nodes.len {
+        return Diagnostic { "invalid actor joint or scale count" };
+    }
+    var world: float4x4[>..] = [];
+    for &j,i in actor.joints {
+        let node .= model.nodes[i];
+        if j.parent != model.joints[i].parent {
+            return Diagnostic { message:"actor hierarchy differs from model",joint:node.source };
+        }
+        var matrix: float4x4 = float4x4_identity;
+        if model.affine {
+            let pose = rig::combine(j.bind,j.delta);
+            matrix = asset::matrix(Transform { pose.translation,pose.rotation,scales[i] });
+            if j.parent >= 0 { matrix = mul(world[j.parent],matrix); }
+        } else {
+            let k = node.world_scale;
+            matrix = asset::matrix(Transform { j.world.translation,j.world.rotation,v(k,k,k) });
+        }
+        for column in matrix {
+            if !mesh_finite(xyz(column)) {
+                return Diagnostic { message:"non-finite joint transform",joint:node.source };
+            }
+        }
+        world.push(matrix);
+    }
+    out.clear();
+    out.append(world);
+    Diagnostic {}
+}
+
 // Exact glTF linear blend with up to 16 influences per vertex. Apply
 // authored or sampled morph weights before joint matrices.
 fn deform(out: Mesh&, model: const Model&, actor: const rig::Skeleton&, part: i64 = 0,
-          weights: const f32[:] = []) -> Diagnostic {
+          weights: const f32[:] = [], scales: const float3[:] = []) -> Diagnostic {
+    if !valid_scales(model,scales) { return Diagnostic { "invalid actor scale count" }; }
     if part < 0 || part >= model.parts.len || actor.joints.len != model.joints.len ||
        (weights.len != 0 && weights.len != model.defaults.len) {
         return Diagnostic { "invalid part, joint count or morph weight count" };
@@ -109,8 +148,15 @@ fn deform(out: Mesh&, model: const Model&, actor: const rig::Skeleton&, part: i6
         }
     }
     var palette: float4x4[>..] = [];
-    for id,i in model.palette {
-        palette.push(skin_matrix(actor.joints[id],model.nodes[id].world_scale,model.inverse_binds[i]));
+    if model.affine {
+        var world: float4x4[>..] = [];
+        let issue = world_matrices(world,model,actor,scales);
+        if issue.message.len > 0 { return issue; }
+        for id,i in model.palette { palette.push(mul(world[id],model.inverse_binds[i])); }
+    } else {
+        for id,i in model.palette {
+            palette.push(skin_matrix(actor.joints[id],model.nodes[id].world_scale,model.inverse_binds[i]));
+        }
     }
     let err = asset::pose_geometry(geometry,local,item.normals) { i =>
         matrix_blend(model,palette[..],range.first_vertex+i)

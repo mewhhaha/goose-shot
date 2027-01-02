@@ -1,5 +1,5 @@
-// An editable skin owns its decoded data. Only the small mutable joint
-// table and current expression weights belong to a character instance.
+// An editable skin owns its decoded data. Each actor has its own joints,
+// expression weights and, for an affine rig, local scales.
 namespace character;
 import .joint_path;
 import .interchange;
@@ -31,7 +31,7 @@ struct Part {
     defaults: i64,
 }
 struct Change { vertex: i64, position: float3, normal: float3, uv: float2, uv1: float2 = float2_0 }
-enum Property { Translation, Rotation, Weights }
+enum Property { Translation, Rotation, Weights, Scale }
 struct Track {
     node: i64,
     joint: i32,
@@ -51,6 +51,7 @@ struct Sample {
 struct Clip { name: Text, tracks: Span, duration: f32 }
 root struct Model {
     skin: i64 = -1,
+    affine: bool = false, // keep local TRS, including scale, in file units
     text: u8[>..] = [],
     nodes: Node[>..] = [],
     joints: rig::Joint[>..] = [],
@@ -96,6 +97,21 @@ fn target_names(model: const Model&, part: i64 = 0) -> const u8[:][>..] {
 fn find(model: const Model&, path: const u8[:]) -> i32 {
     let labels = names(model);
     joint_path::find(model,labels[..],path)
+}
+
+fn valid_scales(model: const Model&, scales: const float3[:]) -> bool {
+    if model.affine { return scales.len == model.nodes.len; }
+    scales.len == 0
+}
+
+// Allocate this once per actor, like the morph weights. A rigid actor
+// already has its scale baked into the joint offsets and needs no array.
+fn rest_scales(model: const Model&) -> float3[>..] {
+    var values: float3[>..] = [];
+    if model.affine {
+        for &node in model.nodes { values.push(node.local.scale); }
+    }
+    values
 }
 
 fn instantiate(actor: rig::Skeleton&, model: const Model&) {

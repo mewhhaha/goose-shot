@@ -547,7 +547,9 @@ a skinned hip.
 ### Skinned meshes
 
 For named joints, reusable bind geometry and per-instance posing, see
-[Edit a skinned glTF character](characters.md).
+[Edit a skinned glTF character](characters.md). With animated joint scales
+use [the affine loader](characters.md#edit-a-rig-with-stretch) to keep
+each axis and sample the hierarchy without reloading the file.
 
 Use the same `--input` and `--clip` flags for a rigged GLB. The importer
 computes the joint hierarchy at each requested time. It applies local
