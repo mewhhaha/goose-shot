@@ -343,8 +343,7 @@ fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGr
         if grid.size > 0 {
             if !grid.unoccluded[id] && blocked(grid, pt.p, id) { continue; }
         } else {
-            let ray = trace(tree, origin, wi, dist - 0.00002, id, true,1.0e-6,
-                            mix_bits(key+0x795ca193+(i as u32))+(sample as u32));
+            let ray = trace(tree,origin,wi,dist-0.00002,id,true,1.0e-6,mix_bits(key+0x795ca193+(i as u32))+(sample as u32));
             if ray.id >= 0 { continue; }
         }
         let h = light_half(wi,wo);
