@@ -1,14 +1,31 @@
 // Four-influence linear blend skinning for real-time previews. Palette
 // entries already include the inverse bind. Each entry is either three
 // affine rows, or Trace's compact in-plane [cos, sin, x, y] transform.
+function weightScale(weights) {
+  if (weights instanceof Uint16Array) return 65535
+  if (weights instanceof Uint8Array) return 255
+  if (weights instanceof Float32Array || weights instanceof Float64Array || Array.isArray(weights)) return 1
+  throw Error('Expected floating or unsigned normalized weights')
+}
+
 export function blendTransform(out, palette, joints, weights, vertex) {
-  const scale = weights instanceof Uint16Array ? 65535 : weights instanceof Uint8Array ? 255 : 1
   const first = vertex * 4
-  if (out.length !== 12 || !Number.isInteger(vertex) || first < 0 ||
-      first + 4 > joints.length || first + 4 > weights.length) throw Error('Invalid skin range')
+  if (out.length !== 12 || !(out instanceof Float64Array || out instanceof Float32Array || Array.isArray(out)) ||
+      !Number.isInteger(vertex) || first < 0 || first + 4 > joints.length || first + 4 > weights.length)
+    throw Error('Invalid skin range')
   const planar = palette[0]?.length === 4
-  out.fill(0)
-  let sum = 0
+  if (planar) out.fill(0)
+  blend(out, palette, joints, weights, first, weightScale(weights), planar)
+  for (let i = 0; i < 12; i++)
+    if (!Number.isFinite(out[i])) throw Error('Invalid skin transform')
+  return out
+}
+
+// The pose loop knows the ranges, row width and weight storage for the
+// whole mesh. Keep its temporary 3x4 matrix and reuse the planar zeros.
+function blend(out, palette, joints, weights, first, scale, planar) {
+  if (!planar) out.fill(0)
+  let sum = 0, c = 0, s = 0, x = 0, y = 0
   for (let k = first; k < first + 4; k++) {
     const id = joints[k], weight = weights[k] / scale
     if (!Number.isInteger(id) || id < 0 || id >= palette.length || !(weight >= 0 && weight <= 1))
@@ -18,23 +35,25 @@ export function blendTransform(out, palette, joints, weights, vertex) {
       if (joints[j] === id && weights[j]) throw Error('Repeated skin influence')
     sum += weight
     const m = palette[id]
-    if (m.length !== (planar ? 4 : 12)) throw Error('Inconsistent palette')
+    if (m?.length !== (planar ? 4 : 12)) throw Error('Inconsistent palette')
     if (planar) {
-      out[0] += weight*m[0]
-      out[4] += weight*m[1]
-      out[3] += weight*m[2]
-      out[7] += weight*m[3]
+      c += weight*m[0]
+      s += weight*m[1]
+      x += weight*m[2]
+      y += weight*m[3]
     } else {
       for (let i = 0; i < 12; i++) out[i] += weight*m[i]
     }
   }
   if (Math.abs(sum-1) > 1e-6) throw Error('Skin weights must sum to one')
   if (planar) {
-    out[1] = -out[4]
-    out[5] = out[0]
+    out[0] = out[5] = c
+    out[1] = -s
+    out[4] = s
+    out[3] = x
+    out[7] = y
     out[10] = 1
   }
-  return out
 }
 
 function rigidPalette(rows) {
@@ -53,7 +72,7 @@ function rigidPalette(rows) {
   return planar
 }
 
-// Match the renderer's joint-blended directions for a rigid palette.
+// Use Trace's joint-blended directions for a rigid palette.
 // This is the linear blend used in Trace, not inverse-transpose skinning
 // with arbitrary joint scale. Report collapsed directions to the caller.
 export function poseRigid({positions:p, normals:n, tangents:t}, palette, {joints, weights},
@@ -63,13 +82,13 @@ export function poseRigid({positions:p, normals:n, tangents:t}, palette, {joints
       joints.length !== weights.length || n.length !== p.length ||
       (t && t.length !== 4*vertices) || !palette.length ||
       origin.length !== 3 || !origin.every(Number.isFinite)) throw Error('Invalid skin streams')
-  const planar = rigidPalette(palette)
+  const planar = rigidPalette(palette), scale = weightScale(weights)
   const positions = new Float32Array(p.length), normals = new Float32Array(p.length)
   const tangents = t && new Float32Array(t.length)
   const m = new Float64Array(12), [ox,oy,oz] = origin
   let collapsed = 0
   for (let k = 0, i = 0, j = 0; k < vertices; k++, i += 3, j += 4) {
-    blendTransform(m,palette,joints,weights,k)
+    blend(m,palette,joints,weights,j,scale,planar)
     const x = p[i]+ox, y = p[i+1]+oy, z = p[i+2]+oz
     positions[i] = m[0]*x + m[1]*y + m[2]*z + m[3] - ox
     positions[i+1] = m[4]*x + m[5]*y + m[6]*z + m[7] - oy
@@ -79,6 +98,8 @@ export function poseRigid({positions:p, normals:n, tangents:t}, palette, {joints
     let v = m[4]*a + m[5]*b + m[6]*c + 0
     let w = m[8]*a + m[9]*b + m[10]*c + 0
     const length = planar ? Math.hypot(u,v,w) : Math.sqrt(u*u+v*v+w*w)
+    if (!Number.isFinite(positions[i]) || !Number.isFinite(positions[i+1]) ||
+        !Number.isFinite(positions[i+2]) || !Number.isFinite(length)) throw Error('Non-finite skinned vertex')
     if (!length) collapsed++
     const inv = 1/(length || 1)
     normals[i] = u *= inv
@@ -94,6 +115,7 @@ export function poseRigid({positions:p, normals:n, tangents:t}, palette, {joints
       ty -= v*dot
       tz -= w*dot
       const len = Math.sqrt(tx*tx+ty*ty+tz*tz)
+      if (!Number.isFinite(len)) throw Error('Non-finite skinned tangent')
       if (!len) collapsed++
       const f = 1/(len || 1)
       if (Math.abs(t[j+3]) !== 1) throw Error('Invalid tangent sign')
@@ -103,7 +125,5 @@ export function poseRigid({positions:p, normals:n, tangents:t}, palette, {joints
       tangents[j+3] = t[j+3]
     }
   }
-  if (!positions.every(Number.isFinite) || !normals.every(Number.isFinite) ||
-      (tangents && !tangents.every(Number.isFinite))) throw Error('Non-finite skinned vertex')
   return {positions, normals, tangents, collapsed}
 }

@@ -146,3 +146,46 @@ Wasm build and limits. Run the core and CLI checks with
 `node tests/trace_core.mjs` and `node tests/trace_cli.mjs`. Serve
 `docs/` over HTTP for the editor and run
 `python3 tests/trace_browser.py http://127.0.0.1:4587/` against that server.
+
+## Portable skinning
+
+Trace evaluates joint positions with the local [skinning module](site/goose-skin.mjs).
+Use it with a mesh in memory in Node or the browser. Joint matrices already
+include the inverse bind. Each palette entry holds three affine rows of
+four numbers. A planar palette can instead use `[cos, sin, x, y]` for a
+rotation about Z followed by a translation in the XY plane.
+
+```js
+import {poseRigid} from './site/goose-skin.mjs'
+const frame = poseRigid(
+  {positions:[1,0,0], normals:[0,0,1], tangents:[1,0,0,-1]},
+  [[0,1,2,3]],
+  {joints:[0,0,0,0], weights:new Uint16Array([65535,0,0,0])}
+)
+// Position [2,4,0], normal [0,0,1], tangent [0,1,0,-1].
+```
+
+Supply four joint IDs and weights per vertex. Positive influences must
+have distinct joint IDs. Floating weights sum to one within 1e-6.
+Unsigned 8- and 16-bit streams sum to 255 and 65535 respectively. The
+optional fourth argument is the mesh origin, added before posing and
+subtracted after. The result has fresh Float32 streams. Tangents are
+optional. Inspect `frame.collapsed` for the count of zero-length normals
+or tangents, e.g. when opposite rotations cancel.
+
+This preview assumes rotation and translation joints. It blends the rotated
+directions, normalizes normals and orthogonalizes tangents while preserving
+their signs. For a control point or a scaled affine palette, use
+`blendTransform(out, palette, joints, weights, vertex)` to get only the
+blended matrix. Supply a separate 12-number scratch array as `out`.
+A mesh with scaled joints needs its own normal handling.
+
+Run `node tests/portable_skin.mjs` to check both palette forms. For the
+before/after comparison, build the Orbit example and point the optional
+check at a trusted checkout of the original editor. It needs FFmpeg.
+
+```sh
+git worktree add --detach ../trace-reference 7f75bd4996fe797ee841cdec1d871fafedbf037d
+scripts/build examples/orbit.goose build/tests/orbit
+node tests/portable_skin.mjs --cat ../trace-reference
+```
