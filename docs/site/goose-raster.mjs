@@ -8,7 +8,7 @@ const limit = a => a instanceof Uint8Array ? 255 : a instanceof Uint16Array ? 65
 // pixel centres. Larger Z wins, so clear depth to -Infinity.
 export function rasterOrtho(mesh, target, {
   id = 0, labels, cull = 'none', minArea = 0, inclusive = false, epsilon = 0,
-  clip, accept, write, budget = Infinity
+  clip, accept, write, budget = Infinity, depthWrite = true, earlyDepth = false
 } = {}) {
   const {positions: p, indices, normals: n, uv, tangents: t} = mesh
   const {width, height, depth, normals, coords, tangents, ids} = target
@@ -26,7 +26,8 @@ export function rasterOrtho(mesh, target, {
       (labels && (!ids || labels.length !== indices.length / 3)) ||
       (ids && (ids.length !== pixels || maxID < 0 || !Number.isSafeInteger(id) || id < 0 || id > maxID)))
     throw Error('Invalid orthographic streams')
-  if (typeof inclusive !== 'boolean' || !['none', 'back', 'front'].includes(cull) || !Number.isFinite(minArea) || minArea < 0 ||
+  if (typeof depthWrite !== 'boolean' || typeof earlyDepth !== 'boolean' ||
+      typeof inclusive !== 'boolean' || !['none', 'back', 'front'].includes(cull) || !Number.isFinite(minArea) || minArea < 0 ||
       !Number.isFinite(epsilon) || epsilon < 0 || epsilon > 1 || (!inclusive && epsilon) ||
       !(budget === Infinity || (Number.isSafeInteger(budget) && budget >= 0)) || (accept && typeof accept !== 'function') ||
       (write && typeof write !== 'function'))
@@ -35,7 +36,7 @@ export function rasterOrtho(mesh, target, {
   const compact = depth instanceof Float32Array
   // Closed depth maps need the original weights for depth ties, but
   // have no labels, material attributes or callbacks to interpolate.
-  const shadow = inclusive && !accept && !write && !normals && !coords && !tangents && !ids
+  const shadow = depthWrite && inclusive && !accept && !write && !normals && !coords && !tangents && !ids
   // A float32 overflows at the midpoint above the largest finite value.
   // Compare before rounding so the depth tie rule stays unchanged.
   const ceiling = compact ? 2 ** 128 - 2 ** 103 : Infinity
@@ -139,10 +140,13 @@ export function rasterOrtho(mesh, target, {
         const sample = compact ? Math.fround(z) : z
         if (!Number.isFinite(sample))
           throw Error('Invalid orthographic depth')
-        if (accept && !accept(x, y, z, at, k / 3, w, u, v, cross)) continue
+        // Section tests need every crossing. A texture mask can instead
+        // wait until the sample clears the existing opaque depth.
+        if (accept && !earlyDepth && !accept(x, y, z, at, k / 3, w, u, v, cross)) continue
         const value = inclusive ? z : sample
         if (value <= depth[at]) continue
-        depth[at] = value
+        if (accept && earlyDepth && !accept(x, y, z, at, k / 3, w, u, v, cross)) continue
+        if (depthWrite) depth[at] = value
         if (ids) ids[at] = label
         if (coords) {
           coords[at * 2] = w * uv[ia * 2] + u * uv[ib * 2] + v * uv[ic * 2]
