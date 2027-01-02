@@ -194,7 +194,11 @@ fn load_environment(s: Scene&, path: const u8[:], rotation: f32 = 0.0,
 fn texture::coordinate(t: f32, wrap: i32) -> f32 {
     if wrap == 10497 { return fract(t); }
     if wrap == 33071 { return clamp(t,0.0,1.0); }
-    1.0 - abs(2.0*fract(0.5*t)-1.0)
+    // Avoid subtracting from one twice. That can round the last
+    // representable value below a nearest-texel boundary up to it.
+    let x = abs(t);
+    let p = x-2.0*floor(0.5*x);
+    if p <= 1.0 { p } else { 2.0-p }
 }
 
 fn texture::filtered(pixels: const float3[:], first: i64, width: i64, height: i64,

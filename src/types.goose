@@ -280,6 +280,24 @@ root struct Scene {
     bind_faces: int3[>..] = [],
 }
 
+// A sampler changes addressing, never the underlying storage. Offset
+// zero can independently name an authored, imported or override image.
+struct ImageSpan { storage: i32, first: i64, width: i64, height: i64 }
+fn hash(k: ImageSpan) -> u64 {
+    hash_combine(hash_combine(::hash(k.storage),::hash(k.first)),
+                 hash_combine(::hash(k.width),::hash(k.height)))
+}
+fn image_span(s: const Scene&, index: i64, first: i64, width: i64, height: i64) -> ImageSpan {
+    var storage: i32 = 0;
+    match s.file_images {
+        None => {},
+        Shared b => {
+            if index >= b.first && index < b.end { storage = if index < b.split { 1 } else { 2 }; }
+        },
+    }
+    ImageSpan { storage,first,width,height }
+}
+
 fn image_pixels(s: const Scene&, index: i64) -> const float3[:] {
     match s.file_images {
         None => {},

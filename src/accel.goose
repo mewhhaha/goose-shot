@@ -2,6 +2,7 @@
 // through skip. A leaf skips exactly one node and owns a contiguous
 // range of triangles. Rays need neither recursion nor a stack.
 import .cutouts;
+import dictionary;
 
 struct Bounds {
     lo: float3 = float3 { 1.0e30, 1.0e30, 1.0e30 },
@@ -385,6 +386,7 @@ fn prepare_masks(tree: Tree&, w: const World&, s: const Scene&) {
     tree.filters.clear();
     tree.opacity.clear();
     if !masked_scene(s) { return; }
+    var planes = dictionary<ImageSpan,i64> {};
     var offsets: i64[>..] = [];
     offsets.resize(s.textures.len,-1);
     tree.masks.resize(w.facets.len,-1);
@@ -427,8 +429,14 @@ fn prepare_masks(tree: Tree&, w: const World&, s: const Scene&) {
                     if img.alpha {
                         let count = img.width*img.height;
                         if offsets[m.texture] < 0 {
-                            offsets[m.texture] = tree.opacity.len;
-                            tree.opacity.append(image_pixels(s,m.texture)[img.first+count..img.first+2*count]);
+                            let span = image_span(s,m.texture,img.first,img.width,img.height);
+                            let shared = planes.get(span);
+                            if shared { offsets[m.texture] = shared; }
+                            else {
+                                offsets[m.texture] = tree.opacity.len;
+                                planes.insert(span,tree.opacity.len);
+                                tree.opacity.append(image_pixels(s,m.texture)[img.first+count..img.first+2*count]);
+                            }
                         }
                         face.first = offsets[m.texture];
                         face.width = img.width;

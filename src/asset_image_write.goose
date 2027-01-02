@@ -21,19 +21,9 @@ struct ImageIndices { color: i32 = -1, data: i32 = -1 }
 
 // Keep PNG and sampler identities separate. File-backed images can
 // address different pixel arrays at the same offset.
-struct ImageKey { storage: i32, first: i64, width: i64, height: i64, alpha: bool, srgb: bool }
+struct ImageKey { span: ImageSpan, alpha: bool, srgb: bool }
 fn hash(k: ImageKey) -> u64 {
-    hash_combine(hash_combine(::hash(k.storage),::hash(k.first)),
-                 hash_combine(::hash(k.width),::hash(k.height)))
-}
-fn storage_of(s: const Scene&, id: i32) -> i32 {
-    match s.file_images {
-        None => {},
-        Shared b => {
-            if id >= b.first && id < b.end { return if id < b.split { 1 } else { 2 }; }
-        },
-    }
-    0
+    hash_combine(::hash(k.span),::hash((k.alpha as i32)*2+(k.srgb as i32)))
 }
 
 struct TextureUse { source: i32, sampler: i32 }
@@ -93,7 +83,7 @@ fn write_images(out: u8[>..]&, s: const Scene&, bin: u8[>..]&, views: u8[>..]&,
             match s.textures[id] {
                 Image img => {
                     if !valid_sampler(img.sampler) { return "invalid texture sampler"; }
-                    let key = ImageKey { storage_of(s,id),img.first,img.width,img.height,img.alpha,srgb };
+                    let key = ImageKey { image_span(s,id,img.first,img.width,img.height),img.alpha,srgb };
                     let found = images.get(key);
                     let source = if found { found } else { ids.len as i32 };
                     if !found {
