@@ -194,7 +194,7 @@ run `python3 tests/engine/cutouts.py` to verify the imported Godot material.
 
 ## Blended coverage
 
-Use `Material { alpha_blend:true, alpha:0.5 }` for a partially transparent
+Use `Material { alpha:0.5, alpha_blend:true }` for a partially transparent
 card. As in glTF `BLEND`, set `double_sided:true` to see both faces.
 `alpha_mask` and `alpha_blend` are mutually exclusive. Both GLB and glTF
 preserve the mode, material factor, base map alpha, vertex alpha and sidedness.

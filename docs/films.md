@@ -308,8 +308,9 @@ gives an empty array. Indices start at zero. Each entry has these fields.
 | `angle_from_reflect_deg`, `in_reflection` | Angle between `reflect_dir` and the light center, in degrees. The flag means the mirror ray reaches an emitting panel or a finite sun disk. Points and zero-radius suns have no visible extent. |
 
 The probe uses the picked normal and sampled material. A point or
-zero-radius sun takes one sample. Panels and finite suns use 64 of the
-renderer's light samples, keyed by pixel and `--seed`, independent of
+zero-radius sun takes one sample, or 64 in a scene with [blended
+coverage](textures.md#blended-coverage) to estimate partial shadows.
+Panels and finite suns always use 64 samples, keyed by pixel and `--seed`, independent of
 `--spp` and `--bounces`. Very narrow highlights may need a render to judge.
 The estimate excludes the sky, material emission, indirect paths, exposure
 and grading.

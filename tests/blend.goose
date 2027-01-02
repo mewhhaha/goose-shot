@@ -46,7 +46,82 @@ fn check(s: Scene&) {
     for c in q { assert(c.x == 0); }
 }
 
+// Filtering out a different object must not perturb which samples belong
+// to this card. Depth always reports the centre ray at the 50% contour.
+fn check_layers() {
+    var s = Scene {};
+    s.camera = Camera { eye:v(0,0,2),aim:float3_0,ortho_height:1 };
+    var card = Mesh {};
+    rectangle(card,float3_0,v(2,0,0),v(0,2,0));
+    let id = add_mesh(s,card);
+    let alpha = Material { alpha:0.25,alpha_blend:true,double_sided:true };
+    instance(s,id,at(v(20,0,0)),alpha);
+    instance(s,id,Transform {},alpha);
+    add_node(s,-1,s.instances[0].transform,"Distant",0);
+    add_node(s,-1,s.instances[1].transform,"Target",1);
+    for ns in [1,4,64] {
+        var cfg = Render { width:48,height:48,spp:ns,jobs:1 };
+        var layer = layers::Frame {};
+        var solo = layers::Frame {};
+        assert(layers::render(layer,s,cfg) == "");
+        let matte = layers::Passes {false,false,false,false,true,false};
+        assert(layers::render(solo,s,cfg,matte,Window {},false,"Target") == "");
+        assert(layer.coverage == solo.coverage);
+        s.instances[1].transform.translation.z = 0.000001;
+        var moved = layers::Frame {};
+        assert(layers::render(moved,s,cfg) == "");
+        assert(layer.coverage == moved.coverage);
+        s.instances[1].transform.translation.z = 0;
+        cfg.pass = Pass.Depth;
+        var pixels: float3[>..] = [];
+        render(s,cfg,pixels);
+        for p,i in pixels { assert(p.x == layer.depth[i] && p.x == 0); }
+    }
+
+    var color = sprite::Sheet {};
+    var normal = sprite::Sheet {};
+    var depth = sprite::Sheet {};
+    var sheets = impostor::OctBake { color,normal,depth };
+    let config = impostor::Octahedral { grid:3,size:17,spp:256 };
+    assert(impostor::bake_oct(sheets,s,[1],config) == "");
+    var high = 0;
+    for i in color.pixels.len/4 { high = max(high,color.pixels[4*i+3] as i64); }
+    assert(high >= 56 && high <= 104);
+
+    // Shoot through the internal diagonal and a point off the edge.
+    // Two incident triangles represent a single 50% crossing in both cases.
+    s.materials[1].alpha = 0.5;
+    var w = World {};
+    bake(w,s);
+    var tree = Tree {};
+    build_tree(tree,w);
+    prepare_masks(tree,w,s);
+    for x in [0.0,0.1] {
+        var blocked = 0;
+        for k in 16384 {
+            if trace(tree,v(x as f32,0,2),v(0,0,-1),4,-1,true,1e-6,k).id >= 0 { blocked++; }
+        }
+        assert(abs(blocked-8192) < 280);
+    }
+
+    // The light diagnostic samples partial shadows even for point lights.
+    let z = v(0,0,1);
+    let lamp = v(0,0,2);
+    point_light(s,lamp,float3_1);
+    area_light(s,lamp,float3_0,v(0,1,0),0.2,0.2,float3_1);
+    directional(s,-z,0,float3_1);
+    directional(s,-z,2,float3_1);
+    let point = SamplePoint { -z,z,float2_0,z,true };
+    let m = Material {};
+    var reports: inspect::LightReport[>..] = [];
+    let swatch = texture::factors(m);
+    assert(inspect::probe_lights(reports,s,w,tree,m,swatch,point,-1,z,z,z,7) == "");
+    assert(reports.len == 4);
+    for r in reports { assert(r.tested == 64 && r.visible > 16 && r.visible < 48); }
+}
+
 fn main() {
+    check_layers();
     var s = Scene {};
     var card = Mesh {};
     rectangle(card,float3_0,v(2,0,0),v(0,2,0));

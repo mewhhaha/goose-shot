@@ -360,7 +360,7 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
                     let mask = tree.masks[tri.id];
                     if mask >= 0 {
                         let face .= tree.filters[mask];
-                        if (face.cull && det <= 0) || !mask_visible(face,tree.opacity,u,bary_v,mask,ray.opacity_key) { continue; }
+                        if (face.cull && det <= 0) || !mask_visible(face,tree.opacity,u,bary_v,ray.opacity_key) { continue; }
                     }
                 }
                 id = tri.id;
@@ -409,6 +409,12 @@ fn prepare_masks(tree: Tree&, w: const World&, s: const Scene&) {
         face.blend = m.alpha_blend;
         face.cull = m.alpha_blend && !m.double_sided;
         face.normal = f.normal;
+        if m.alpha_blend {
+            // The rasterizer assigns each edge to one face. Keep its sample
+            // stable under rigid and deforming motion using vertex IDs.
+            face.interior = mix_bits(f.idx.x as u32) + mix_bits(f.idx.y as u32) + mix_bits(f.idx.z as u32);
+            face.corners = [corner_id(f.object,a.p),corner_id(f.object,b.p),corner_id(f.object,c.p)];
+        }
         if w.colors.len > 0 {
             let start = w.colors[f.idx.x].w;
             face.alpha = m.alpha*start;
