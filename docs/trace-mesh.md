@@ -68,6 +68,12 @@ those vertices before exporting a normal map.
 ```js
 import {tangentCharts, updateTangents} from './docs/site/goose-tangent.mjs'
 
+// Project the example above onto the original 256 × 192 image.
+const uv = new Float32Array(2 * positions.length / 3)
+for (let i=0, j=0; i<positions.length; i+=3, j+=2) {
+  uv[j] = .5 + positions[i] * 192 / 256 / .8
+  uv[j+1] = .5 - positions[i+1] / .8
+}
 const frame = tangentCharts({positions, normals, uv, indices})
 const split = {
   positions: frame.copy(positions, 3),
@@ -94,7 +100,10 @@ changes the sign, leaving the UVs and tangent direction intact.
   morph deltas. The result uses 32-bit indices.
 - `updateTangents` writes into an existing float32 VEC4 stream on an
   already split mesh. It uses unit UV derivatives weighted by triangle
-  area, matching the Goose writer. Choose `{weight:'derivative'}` to
+  area, as in the Goose writer. Where incident UVs agree, their
+  orientation sets the sign even on highly skewed charts. The averaged
+  U and V directions alone can give the wrong sign on these surfaces.
+  Choose `{weight:'derivative'}` to
   accumulate the original derivative magnitudes instead. The optional
   double precision scratch needs six numbers per vertex. Keep the
   output, scratch and input regions disjoint.

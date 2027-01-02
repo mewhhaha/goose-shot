@@ -37,6 +37,9 @@ export function updateTangents(mesh, out, {weight='area', scratch, invertV=false
   if ([p,n,uv,f].some(a=>overlaps(out,a) || overlaps(sums,a)) || overlaps(sums,out))
     throw Error('Overlapping tangent buffers')
   sums.fill(0,0,count*6)
+  // Use the output sign lanes as temporary masks for the two UV
+  // orientations. Their union is independent of the order of the faces.
+  for (let k=3; k<out.length; k+=4) out[k] = 0
   let skipped = 0
   for (let k=0; k<f.length; k+=3) {
     const i=f[k], j=f[k+1], l=f[k+2], a=3*i, b=3*j, c=3*l
@@ -48,16 +51,19 @@ export function updateTangents(mesh, out, {weight='area', scratch, invertV=false
     const r=p[c]-p[a], s=p[c+1]-p[a+1], t=p[c+2]-p[a+2]
     const x=u*ev-r*dv, y=v*ev-s*dv, z=w*ev-t*dv
     const h=r*du-u*eu, m=s*du-v*eu, q=t*du-w*eu
+    const ax=v*t-w*s, ay=w*r-u*t, az=u*s-v*r
     let along = 1/det, across = along
     if (area) {
       const lu=x*x+y*y+z*z, lv=h*h+m*m+q*q
-      const signed = Math.sign(det)*Math.hypot(v*t-w*s,w*r-u*t,u*s-v*r)
+      const signed = Math.sign(det)*Math.hypot(ax,ay,az)
       if (!signed || lu<=1e-30 || lv<=1e-30) { skipped++; continue }
       along = signed/Math.sqrt(lu)
       across = signed/Math.sqrt(lv)
     }
     for (let j=k; j<k+3; j++) {
-      const at = f[j]*6
+      const id = f[j], k3 = id*3, at = id*6
+      const facing = ax*n[k3]+ay*n[k3+1]+az*n[k3+2]
+      if (facing) out[4*id+3] |= (facing<0) === (det<0) ? 1 : 2
       sums[at] += x*along
       sums[at+1] += y*along
       sums[at+2] += z*along
@@ -108,6 +114,9 @@ function finish(out,n,sums,threshold,orientation,duplicates) {
     out[4*i+1] = y*inv
     out[4*i+2] = z*inv
     if (orientation) out[4*i+3] = i<original ? orientation[id] : -orientation[id]
+    // Strongly skewed charts can reverse cross(sumU,sumV) even
+    // though every incident triangle agrees on a single orientation.
+    else if (out[4*i+3] === 1 || out[4*i+3] === 2) out[4*i+3] = out[4*i+3] === 1 ? 1 : -1
     else {
       const handed = (ny*z-nz*y)*sums[k+3]+(nz*x-nx*z)*sums[k+4]+(nx*y-ny*x)*sums[k+5]
       out[4*i+3] = handed<0 ? -1 : 1

@@ -82,6 +82,28 @@ for (const weight of ['area','derivative','angle']) {
   assert.equal(scratch[30],17)
   check(t,fan.normals)
 }
+// All four triangles have consistent winding and UV orientation, yet
+// the averaged U and V directions alone invert the centre bitangent.
+const skew = {
+  positions:F.of(0,0,0, -1,3,0, -1,1,0, -3,-1,0, 1,0,0), normals:normalStream(5),
+  uv:F.of(0,0, 3,2, -3,3, -2,1, -2,-2), indices:[0,1,2, 0,2,3, 0,3,4, 0,4,1],
+}
+for (const sign of [-1,1]) {
+  const mesh = {...skew,uv:skew.uv.map((v,i)=>i%2 ? v*sign : v)}
+  const chart = tangentCharts(mesh)
+  assert.equal(chart.splits,0)
+  for (const weight of ['area','derivative']) for (const invertV of [false,true]) {
+    assert.deepEqual(updateTangents(mesh,out,{weight,invertV}),{fallback:0,skipped:0})
+    for (let i=3;i<out.length;i+=4) {
+      assert.equal(chart.tangents[i],sign)
+      assert.equal(out[i],invertV ? -sign : sign)
+    }
+    check(out,skew.normals)
+    const reversed = {...mesh,positions:mesh.positions.map((v,i)=>i%3===0 ? -v : v)}
+    updateTangents(reversed,out,{weight,invertV})
+    for (let i=3;i<out.length;i+=4) assert.equal(out[i],invertV ? sign : -sign)
+  }
+}
 const flat = {...fan,uv:new F(10)}
 assert.deepEqual(updateTangents(flat,out),{fallback:5,skipped:2})
 const isolated = tangentCharts({...flat,indices:[0,1,2]})
