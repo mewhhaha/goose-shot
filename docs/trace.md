@@ -103,50 +103,6 @@ for general forms, `--mask` with a white foreground on black, or
 `--joints` for a JSON array of hand-picked points. See `trace --help`.
 Existing output files are preserved unless you pass `--force`.
 
-## Data and import
-
-A project has `version: 1`. Its binary mask is stored as alternating
-background and foreground run lengths in row order, beginning with
-background. Use [the shared API](site/trace-core.mjs) to parse, pose,
-track and serialize. Unknown fields are discarded.
-
-```json
-[
-  {"name":"Root","parent":-1,"x":0.35,"y":0.51,"z":0},
-  {"name":"Neck","parent":0,"x":0.67,"y":0.49,"z":0},
-  {"name":"Head","parent":1,"x":0.78,"y":0.43,"z":0.02}
-]
-```
-
-Coordinates start at the upper left. Both axes run from 0 to 1. Each
-parent is an earlier joint index, or −1 for a root. Depth ranges from
-−0.5 to 0.5 image heights. Keys store `time`, normalized `points`, a
-`confidence` per landmark and a `manual` flag. The rest key is implicit
-unless a pose overrides it. The editor and CLI scale local media to
-1152 pixels on the long side at most. Use up to 64 joints, 600 tracking
-steps per run, 1200 saved poses and a 48–192 cell mesh. Sample at 1–60 FPS.
-
-The GLB uses metres, Y up, a four-weight skin, inverse bind matrices,
-root translations and local rotations. Each named segment pivots at the
-parent landmark with its end offset recorded in `extras.tip`. Generated
-tip nodes show terminal landmarks. A clip starts at zero seconds, with its
-original start recorded in animation extras. Use a Godot animation import
-rate that is a multiple of the sample rate, such as 60 Hz for 12 FPS.
-Inspect the exported poses and contact frames again in your target engine.
-
-Use [the engine checks](engine_checks.md) and run
-`python3 tests/engine/suite.py --only trace` to validate both exports.
-The test compares every vertex at 141 times, evaluates Blender’s mesh
-and reconstructs Godot skinning from the imported weights, bind poses and
-playing skeleton. It also checks the texture, UVs and clay colour.
-
-For a native Goose film use `trace::inflate` with a binary mask.
-[Mesh reference and build instructions](trace-mesh.md) cover the standalone
-Wasm build and limits. Run the core and CLI checks with
-`node tests/trace_core.mjs` and `node tests/trace_cli.mjs`. Serve
-`docs/` over HTTP for the editor and run
-`python3 tests/trace_browser.py http://127.0.0.1:4587/` against that server.
-
 ## Reuse the canvas rasterizer
 
 [The portable orthographic rasterizer](site/goose-raster.mjs) takes
@@ -207,3 +163,47 @@ comparison also covers clay and textured wireframes at the same orbit.
 | Original Trace canvas | Shared rasterizer |
 | --- | --- |
 | ![Before](gallery/raster-trace-reference.png) | ![After](gallery/raster-trace.png) |
+
+## Data and import
+
+A project has `version: 1`. Its binary mask is stored as alternating
+background and foreground run lengths in row order, beginning with
+background. Use [the shared API](site/trace-core.mjs) to parse, pose,
+track and serialize. Unknown fields are discarded.
+
+```json
+[
+  {"name":"Root","parent":-1,"x":0.35,"y":0.51,"z":0},
+  {"name":"Neck","parent":0,"x":0.67,"y":0.49,"z":0},
+  {"name":"Head","parent":1,"x":0.78,"y":0.43,"z":0.02}
+]
+```
+
+Coordinates start at the upper left. Both axes run from 0 to 1. Each
+parent is an earlier joint index, or −1 for a root. Depth ranges from
+−0.5 to 0.5 image heights. Keys store `time`, normalized `points`, a
+`confidence` per landmark and a `manual` flag. The rest key is implicit
+unless a pose overrides it. The editor and CLI scale local media to
+1152 pixels on the long side at most. Use up to 64 joints, 600 tracking
+steps per run, 1200 saved poses and a 48–192 cell mesh. Sample at 1–60 FPS.
+
+The GLB uses metres, Y up, a four-weight skin, inverse bind matrices,
+root translations and local rotations. Each named segment pivots at the
+parent landmark with its end offset recorded in `extras.tip`. Generated
+tip nodes show terminal landmarks. A clip starts at zero seconds, with its
+original start recorded in animation extras. Use a Godot animation import
+rate that is a multiple of the sample rate, such as 60 Hz for 12 FPS.
+Inspect the exported poses and contact frames again in your target engine.
+
+Use [the engine checks](engine_checks.md) and run
+`python3 tests/engine/suite.py --only trace` to validate both exports.
+The test compares every vertex at 141 times, evaluates Blender’s mesh
+and reconstructs Godot skinning from the imported weights, bind poses and
+playing skeleton. It also checks the texture, UVs and clay colour.
+
+For a native Goose film use `trace::inflate` with a binary mask.
+[Mesh reference and build instructions](trace-mesh.md) cover the standalone
+Wasm build and limits. Run the core and CLI checks with
+`node tests/trace_core.mjs` and `node tests/trace_cli.mjs`. Serve
+`docs/` over HTTP for the editor and run
+`python3 tests/trace_browser.py http://127.0.0.1:4587/` against that server.

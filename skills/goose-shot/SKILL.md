@@ -14,8 +14,6 @@ or run `./goose-shot recipes trace-video --json` from the checkout.
 Read the [guide](../../docs/trace.md). Save an editable project alongside the GLB.
 Check visible paw contacts and occluded joints against the original before
 accepting the track. Only project source colours into a shared model when intended.
-For offline orthographic visibility and IDs, reuse the
-[canvas rasterizer](../../docs/trace.md#reuse-the-canvas-rasterizer).
 
 For a model from a concept picture, run `./goose-shot carve --prompt "SUBJECT"`
 and give the text with the picture to an image maker. Carve its eight-view
@@ -150,6 +148,9 @@ stderr before assessing the image.
 | Does it move cleanly? | [Motion](../../docs/motion.md) reads the joints. Fix every finding, then judge timing and weight by eye, for an animal next to [a film](../../docs/footage.md#compare). `recipes review-motion` includes a failing control. |
 | Is it visible and moving? | [Visibility](../../docs/visibility.md) compares sampled coverage with an isolated render. Check failure previews and blockers. Camera movement and occlusion affect centroid motion. For a planted foot use `recipes check-contact`. |
 | Did the image improve? | [Direction](../../docs/direction.md) measures masked color, brightness and framing. [Compare and match](../../docs/compare.md) show changes or try bounded controls against a reference. Inspect the final beauty at delivery resolution. |
+
+For offline orthographic visibility and IDs, reuse the
+[canvas rasterizer](../../docs/trace.md#reuse-the-canvas-rasterizer).
 
 ## Hand off
 
