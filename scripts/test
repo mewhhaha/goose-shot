@@ -34,6 +34,7 @@ if command -v node > /dev/null; then
         node tests/trace_mesh.mjs
     fi
     node tests/portable_mesh.mjs --native
+    node tests/portable_tangents.mjs --native
     node tests/trace_track.mjs
     node tests/trace_quadruped.mjs
     node tests/trace_core.mjs

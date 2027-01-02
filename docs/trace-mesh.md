@@ -58,6 +58,62 @@ console.log(positions.length / 3, "vertices,", indices.length / 3, "triangles");
 
 `initMesh` accepts a `Uint8Array` or `ArrayBuffer`. Each synchronous `buildMesh(mask,width,height,heightM,depth,resolution)` returns fresh interleaved XYZ triples in two separate `Float32Array` values, plus triangles in a zero-based `Uint32Array`. Invalid inputs throw an error. Reuse the same module across edits.
 
+## Build tangent frames
+
+A side projection puts the front and back of the mesh on the same
+image. On the outline, two triangles sharing a vertex can need opposite
+bitangent signs. Use [the tangent module](site/goose-tangent.mjs) to split
+those vertices before exporting a normal map.
+
+```js
+import {tangentCharts, updateTangents} from './docs/site/goose-tangent.mjs'
+
+const frame = tangentCharts({positions, normals, uv, indices})
+const split = {
+  positions: frame.copy(positions, 3),
+  normals: frame.copy(normals, 3),
+  uv: frame.copy(uv, 2),
+  indices: frame.indices
+}
+const tangents = frame.tangents
+const scratch = new Float64Array(2 * split.positions.length)
+updateTangents(split, tangents, {scratch})
+```
+
+Supply packed float32 XYZ positions, unit normals and UV pairs. Use a
+triangle list of unsigned indices or a number array. Match the winding
+to the normals. The exported VEC4 is a unit tangent and a sign. Compute
+the bitangent as `w * cross(normal, tangent)`. Pass `{invertV:true}` to
+both functions for a normal map whose V direction is reversed. This
+changes the sign, leaving the UVs and tangent direction intact.
+
+- `tangentCharts` weights projected directions by corner angle and
+  appends duplicates in corner order. Each original vertex keeps its
+  index. `splits` counts added vertices. Use `copy(data, components)` for
+  all other typed vertex attributes, including joints, weights and
+  morph deltas. The result uses 32-bit indices.
+- `updateTangents` writes into an existing float32 VEC4 stream on an
+  already split mesh. It uses unit UV derivatives weighted by triangle
+  area, matching the Goose writer. Choose `{weight:'derivative'}` to
+  accumulate the original derivative magnitudes instead. The optional
+  double precision scratch needs six numbers per vertex. Keep the
+  output, scratch and input regions disjoint.
+- Both report `skipped` for unusable UV triangles and `fallback` for
+  vertices that needed a perpendicular axis. On an isolated collapsed
+  chart, `tangentCharts` assumes V down on an upright XY panel.
+  Supply authored frames when the normal map depends on a particular
+  tool's tangent convention.
+
+Run `scripts/build examples/orbit.goose build/tests/orbit` and
+`node tests/portable_tangents.mjs --native` from the repository root.
+The test splits the cat's 698 shared outline vertices and compares all
+9,504 signs and directions against the native GLB. The same Trace
+camera and lighting show a single tilted normal sample in both frames.
+
+| Native GLB tangents | Portable area weighting |
+| --- | --- |
+| ![Native](gallery/tangents-native.png) | ![Portable](gallery/tangents-portable.png) |
+
 ## What gives the shape its depth
 
 The mesher bins the pixels into a grid and trims weakly covered cells only when their removal keeps local connections intact. Diagonally touching foreground samples are connected. An empty margin closes the surface at the frame edges. Separate components and interior openings can survive, though features that fall into the same coarse cell can merge. Changing the grid can change the topology. Bind a skeleton to the finished mesh once and animate the joints to keep vertex indices stable across frames.
