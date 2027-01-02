@@ -129,7 +129,7 @@ fn encode_pixel(tile: Tile&, i: i64, px: const Pixel&, table: const GradeStep[:]
 // A strip needs only size*16 accumulators. Working on one hit for all
 // layers avoids reprojecting geometry, mismatched silhouettes and extra BVHs.
 fn oct_tile(tile: Tile&, s: const Scene&, cfg: Render, world: const World&, shaders: const Shading&,
-            masks: MaskProbe, table: const GradeStep[:], low: f32, high: f32) {
+            tree: const Tree&, table: const GradeStep[:], low: f32, high: f32) {
     let side = cfg.width;
     tile.colors.resize(4*side*side,0);
     tile.normals.resize(4*side*side,0);
@@ -148,7 +148,7 @@ fn oct_tile(tile: Tile&, s: const Scene&, cfg: Render, world: const World&, shad
             let pixel = pixel_sample(sample,cfg.spp,cfg.seed);
             let cam = view(s.camera,side,side,pixel);
             let jitter = float2 { cam.cx-0.5*(side-1),cam.cy-0.5*(side-1) };
-            rasterize_tile(cam,Band { top,end },jitter,hits,none,shaders.plan,order,false,masks);
+            rasterize_tile(cam,Band { top,end },jitter,hits,none,shaders.plan,order,false,coverage_probe(tree,cfg,sample));
             for hit,i in hits {
                 if hit.q == 0 { continue; }
                 let origin = camera_origin(cam,i%side,top+i/side);
@@ -242,7 +242,7 @@ fn bake_oct(dst: OctBake&, src: const Scene&, group: const i32[:], options: Octa
         let cam = view(s.camera,size,size);
         if i == 0 { prepare(s,cfg,world,tree,grid,lut,shaders); }
         else { plan_camera(s,cfg,world,shaders); }
-        oct_tile(tile,s,cfg,world,shaders,mask_probe(tree),table,dst.depth_min,dst.depth_max);
+        oct_tile(tile,s,cfg,world,shaders,tree,table,dst.depth_min,dst.depth_max);
         let color = sprite::push(dst.color,i,tile.colors);
         let normal = sprite::push(dst.normal,i,tile.normals);
         let depth = sprite::push(dst.depth,i,tile.depths);

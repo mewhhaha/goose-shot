@@ -53,6 +53,9 @@ python3 tests/scene_skin.py
 python3 tests/authored_tangents.py
 python3 tests/body_cone.py
 python3 tests/material_export.py
+python3 tests/texture_samplers.py
+python3 tests/specular_export.py
+python3 tests/absorption_export.py
 python3 tests/vat_export.py
 python3 tests/costs.py
 python3 tests/lod_export.py

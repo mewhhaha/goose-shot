@@ -91,7 +91,7 @@ MODULES = {
     "daylight": ("daylight", "Cycle Haze Sky Rig evaluate radiance setup transmission composite render save"),
     "roughness": ("roughness", "roughness_map"),
     "textures": ("textures", "pattern_texture texture_linear texture_rgb texture_rgba load_texture load_environment "
-                 "environment_color material_color Pigment sample_material"),
+                 "environment_color material_color material_thickness Pigment sample_material"),
     "wear": ("wear", "bind bake"),
     "normal_bake": ("normal_bake", "Settings Stats Result project bake"),
     "bake_texture": ("bake_texture", "bake_texture"),

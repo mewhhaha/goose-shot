@@ -66,7 +66,7 @@ fn direct_suns(disks: const SolarDisk[:], tree: const Tree&, f: const Finish&, v
         let nl = dot(pt.n,wi);
         if nl <= 0.0 { continue; }
         if panels.len > 0 && nearest_panel(panels,pt.p,wi,1.0e30).id >= 0 { continue; }
-        if trace(tree,origin,wi,1.0e30,id,true).id >= 0 { continue; }
+        if trace(tree,origin,wi,1.0e30,id,true,1.0e-6,mix_bits(key+0xb32db5a7+(i as u32))+(sample as u32)).id >= 0 { continue; }
         let h = unit(wi+view.wo);
         let nh = cosine(dot(pt.n,h));
         var weight: f32 = 1.0;

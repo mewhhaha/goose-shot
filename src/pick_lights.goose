@@ -13,7 +13,8 @@ struct LightReport {
 struct Probe {
     pos: float3, origin: float3, normal: float3, face: i32,
     look: Finish, view: ViewTerms, mirror: float3, stop: PanelHit,
-    panels: const ShadowPanel[:],
+    panels: const ShadowPanel[:], blended: bool,
+    inside: Absorption = Absorption {}, sensor_tint: float3 = float3_1,
 }
 
 fn angle_to(mirror: float3, direction: float3) -> f32 {
@@ -24,16 +25,17 @@ fn angle_to(mirror: float3, direction: float3) -> f32 {
 // Report visibility over the samples that face both the light and the
 // shaded surface. A back-facing light cannot be mistaken for a blocker.
 fn test_sample(r: LightReport&, p: const Probe&, tree: const Tree&, wi: float3,
-               power: float3, scale: f32, distance: f32, ignore: i64) {
+               power: float3, scale: f32, distance: f32, ignore: i64, key: u32) {
     let nl = dot(p.normal,wi);
     if nl <= 0.0 { return; }
     let h = light_half(wi,p.view.wo);
     let response = evaluate_view(p.look,p.view,nl,dot(p.view.wo,h),cosine(dot(p.normal,h)),h);
-    let value = response * power * scale / (r.samples as f32);
+    var value = response * power * scale / (r.samples as f32);
+    if p.inside.interval > 0 { value *= p.sensor_tint*transmittance(p.inside,distance); }
     r.tested++;
     r.unoccluded += value;
     if nearest_panel(p.panels,p.pos,wi,distance,ignore).id >= 0 { return; }
-    if trace(tree,p.origin,wi,distance-0.00002,p.face,true).id >= 0 { return; }
+    if trace(tree,p.origin,wi,distance-0.00002,p.face,true,1e-6,key).id >= 0 { return; }
     r.visible++;
     r.rgb += value;
 }
@@ -44,7 +46,7 @@ fn panel_shape(l: const Emitter&, slot: i64) -> ShadowPanel {
 
 fn probe_lamp(p: const Probe&, tree: const Tree&, l: const Emitter&, slot: i64, key: u32) -> LightReport {
     let area = l.area > 0.0;
-    var r = LightReport { if area { "panel" } else if l.spot { "spot" } else { "point" },slot,if area { 64 } else { 1 } };
+    var r = LightReport { if area { "panel" } else if l.spot { "spot" } else { "point" },slot,if area || p.blended { 64 } else { 1 } };
     let to = l.center-p.pos;
     r.angle = angle_to(p.mirror,to);
     if area && (l.two_sided || dot(p.mirror,l.normal) < 0.0) {
@@ -72,26 +74,26 @@ fn probe_lamp(p: const Probe&, tree: const Tree&, l: const Emitter&, slot: i64, 
             scale *= beam_weight(l,wi,dist);
             if scale <= 0 { continue; }
         }
-        test_sample(r,p,tree,wi,l.intensity,scale,dist,slot);
+        test_sample(r,p,tree,wi,l.intensity,scale,dist,slot,mix_bits(key+0x891570d1)+(i as u32));
     }
     r
 }
 
 fn probe_sun(p: const Probe&, tree: const Tree&, disk: const SolarDisk&, slot: i64, key: u32) -> LightReport {
-    var r = LightReport { "sun",slot,if disk.pdf > 0.0 { 64 } else { 1 } };
+    var r = LightReport { "sun",slot,if disk.pdf > 0.0 || p.blended { 64 } else { 1 } };
     r.angle = angle_to(p.mirror,disk.frame.z);
     r.aligned = disk.pdf > 0.0 && p.stop.distance == 1.0e30 &&
                 length_sq(p.mirror-disk.frame.z) <= 2.0*disk.spread;
     for i in r.samples {
         let wi = solar_sample(disk,i,r.samples,key);
-        test_sample(r,p,tree,wi,disk.power,1.0,1.0e30,-1);
+        test_sample(r,p,tree,wi,disk.power,1.0,1.0e30,-1,mix_bits(key+0xb32db5a7)+(i as u32));
     }
     r
 }
 
 fn probe_lights(out: LightReport[>..]&, s: const Scene&, w: const World&, tree: const Tree&,
                 m: const Material&, swatch: const Pigment&, pt: const SamplePoint&, id: i32,
-                normal: float3, wo: float3, mirror: float3, key: u32) -> const u8[:] {
+                normal: float3, wo: float3, mirror: float3, key: u32, sensor: float3 = float3_0) -> const u8[:] {
     out.clear();
     if s.lights.len + s.suns.len == 0 { return ""; }
     var panels: ShadowPanel[>..] = [];
@@ -113,7 +115,11 @@ fn probe_lights(out: LightReport[>..]&, s: const Scene&, w: const World&, tree: 
     if s.decals.len > 0 || s.colors.len > 0 || has_finish_maps(m) || m.normal_texture >= 0 { map_finish(look,swatch); }
     if look.anisotropy > 0 { brush_frame(look,m,w,id,normal,swatch.direction,pt.tangent); }
     let view = view_terms(look,lut,wo,clamp(dot(normal,wo),0.00001,1.0));
-    let p = Probe { pt.p,origin,normal,id,look,view,mirror,stop,panels[..] };
+    var p = Probe { pt.p,origin,normal,id,look,view,mirror,stop,panels[..],blended_scene(s) };
+    if !pt.front && absorbs(m) {
+        p.inside = medium(m);
+        p.sensor_tint = transmittance(p.inside,distance(sensor,pt.p));
+    }
     for &lamp,i in s.lights {
         let l = emitter(lamp);
         out.push(probe_lamp(p,tree,l,i,key+(i as u32)*0x351e2b99));
