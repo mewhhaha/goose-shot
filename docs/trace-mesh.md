@@ -173,8 +173,11 @@ if (result.skipped || result.zero) throw Error('Check collapsed faces and vertex
   Repeated small contributions can disappear in float32 even when the
   exact sum would cancel. Use float64 for cancellation-sensitive meshes
   and check both counts before export.
-  Rescale extreme coordinates if the area or the running sum is outside
-  the numeric range. Discard output after a failed call.
+  At very small scales, the face direction and the rounded area sum
+  have different limits. A unit face can be precise while just a few
+  significant bits of its area components fit the output type.
+  Rescale before accumulation if the cross products or their sums
+  approach the limits of that type. Discard output after a failed call.
 - For a fixed topology with animated tangent frames use
   [the prepared surface](#rebuild-a-frame-as-the-surface-changes).
   That routine always accumulates in double precision and rejects
@@ -241,7 +244,8 @@ update(positions, surfaceNormals, surfaceTangents)
   At extreme scales, the updater can form the unit direction before
   weighting it. This keeps a representable direction even when a
   reciprocal overflows or an angle divided by a length rounds to zero.
-  Rescale the inputs if the cross product itself is out of range.
+  Rescale the inputs if a cross product, incident angle or UV
+  derivative falls outside the representable range.
   Collapsed faces, undefined directions and incompatible streams
   throw. Discard the outputs of a failed update and retry with a valid
   pose. The topology stays unchanged.

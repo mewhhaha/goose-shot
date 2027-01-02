@@ -174,7 +174,7 @@ export function prepareSurface({indices, weld, uv}, {
       const dot=x*u+y*v+z*w
       let nx=y*w-z*v, ny=z*u-x*w, nz=x*v-y*u
       let area=length(nx,ny,nz,fast)
-      if (area<1e-8*Math.abs(dot) || !Number.isFinite(area)) {
+      if (area===0 || area<1e-8*Math.abs(dot) || !Number.isFinite(area)) {
         // Two long edges can round to the same vector at a distant
         // corner. Recover the cross product from the original points.
         nx=signedArea2(p[i+1],p[i+2],p[j+1],p[j+2],p[k+1],p[k+2])
@@ -183,7 +183,7 @@ export function prepareSurface({indices, weld, uv}, {
         area=length(nx,ny,nz,fast)
       }
       let A, B=0, C=0
-      if (area<2**-1022) {
+      if (area>0 && area<2**-1022) {
         const tiny=tinyFace(p,i,j,k,true)
         if (!(tiny.area>minDoubleArea)) throw Error('Collapsed or invalid surface face')
         nx=tiny.x; ny=tiny.y; nz=tiny.z; area=tiny.size
@@ -226,10 +226,20 @@ export function prepareSurface({indices, weld, uv}, {
         const l=coeff[h], r=coeff[h+1]
         let tx=l*x+r*u, ty=l*y+r*v, tz=l*z+r*w
         let size=length(tx,ty,tz,fast)
-        if (size<2**-1022 || size<1e-8*(Math.abs(l*x)+Math.abs(l*y)+Math.abs(l*z)) || !Number.isFinite(size)) {
+        let m=1
+        if (size<2**-1022) {
+          // Keep the UV determinant in the calculation. An unscaled
+          // minor can underflow when both length and determinant are tiny.
+          m=lift
+          tx=l*(x*m)+r*(u*m)
+          ty=l*(y*m)+r*(v*m)
+          tz=l*(z*m)+r*(w*m)
+          size=length(tx,ty,tz,fast)
+        }
+        if (size<2**-1022 || size<1e-8*(Math.abs(l*x)+Math.abs(l*y)+Math.abs(l*z))*m || !Number.isFinite(size)) {
           // Use signed UV minors when the two scaled edges cancel.
           // Normalization removes the common absolute determinant.
-          const sign=invertV ? -signs[a] : signs[a], m=size<2**-1022 ? lift : 1
+          const sign=invertV ? -signs[a] : signs[a]
           tx=sign*uvMinor(p,i,j,k,vCoord[a],vCoord[b],vCoord[c],m)
           ty=sign*uvMinor(p,i+1,j+1,k+1,vCoord[a],vCoord[b],vCoord[c],m)
           tz=sign*uvMinor(p,i+2,j+2,k+2,vCoord[a],vCoord[b],vCoord[c],m)
@@ -316,6 +326,13 @@ export function updateNormals({positions:p, indices:f, weld}, out, {
     // At B the oriented edges are C-B and A-B. Area and uniform
     // weighting share the same face direction at all three vertices.
     const A=f ? f[h] : h, B=f ? f[h+1] : h+1, C=f ? f[h+2] : h+2
+    // Strips converted to triangle lists can contain many restarts.
+    // A repeated vertex cannot have a direction at any precision.
+    if (A===B || B===C || A===C) {
+      if (faces) faces.fill(0,h,h+3)
+      skipped++
+      continue
+    }
     const a=weld ? weld[A] : A, b=weld ? weld[B] : B, c=weld ? weld[C] : C
     let i=3*B, j=3*C, k=3*A
     for (let side=0;side<(angles && !fast ? 3 : 1);side++) {
@@ -324,13 +341,13 @@ export function updateNormals({positions:p, indices:f, weld}, out, {
       let nx=y*w-z*v, ny=z*u-x*w, nz=x*v-y*u
       const dot=x*u+y*v+z*w
       let area=length(nx,ny,nz,true)
-      if (area<1e-8*Math.abs(dot) || !Number.isFinite(area)) {
+      if (area===0 || area<1e-8*Math.abs(dot) || !Number.isFinite(area)) {
         nx=signedArea2(p[i+1],p[i+2],p[j+1],p[j+2],p[k+1],p[k+2])
         ny=signedArea2(p[i+2],p[i],p[j+2],p[j],p[k+2],p[k])
         nz=signedArea2(p[i],p[i+1],p[j],p[j+1],p[k],p[k+1])
         area=length(nx,ny,nz,true)
       }
-      const tiny=area<2**-1022 ? tinyFace(p,i,j,k,angles) : null
+      const tiny=area>0 && area<2**-1022 ? tinyFace(p,i,j,k,angles) : null
       if (tiny) {
         area=tiny.size
         nx=tiny.x; ny=tiny.y; nz=tiny.z

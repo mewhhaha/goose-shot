@@ -144,6 +144,15 @@ for (const fast of [true,false]) {
     prepareSurface({indices:f,weld:[0,1,2],uv},{fast})(vertices,out.subarray(0,9),tangent)
     for (const i of f) xyz(tangent,i,1/Math.sqrt(5),2/Math.sqrt(5),0)
   }
+  // The U derivative fits, but its product with the UV
+  // determinant does not. Retain the direction in the divided form.
+  const narrow=D.of(0,0,0, 2**-1023,0,0, 0,1,0), tangent=new D(9)
+  const tinyUV=D.of(0,0, 1,0, 0,2**-200)
+  prepareSurface({indices:[0,1,2],weld:[0,1,2],uv:tinyUV},{fast})(narrow,out.subarray(0,9),tangent)
+  for (const i of [0,1,2]) {
+    xyz(out,i,0,0,1)
+    xyz(tangent,i,1,0,0)
+  }
 }
 // A constant component may be too large to lift. A subnormal angle
 // is irrelevant when the caller asks only for a unit face or an area.
@@ -158,6 +167,13 @@ for (const fast of [true,false]) {
   xyz(faces,0,0,0,1)
   const collapsed=D.of(0,0,z, 0,0,z, 0,0,z)
   assert.deepEqual(updateNormals({positions:collapsed},out),{skipped:1,zero:3})
+  const repeated=D.of(0,0,0, 2**960,0,0, 2**960,0,0)
+  for (const indices of [undefined,[0,1,1],[0,2,1],[2,2,2]]) {
+    faces.fill(1)
+    const stats=updateNormals({positions:repeated,indices},out,{faces})
+    assert.deepEqual(stats,{skipped:1,zero:3})
+    xyz(faces,0,0,0,0)
+  }
   const thin=D.of(0,0,0, 2**45,0,0, 0,Number.MIN_VALUE,0)
   for (const weight of ['area','uniform']) {
     updateNormals({positions:thin},out,{weight,faces})
