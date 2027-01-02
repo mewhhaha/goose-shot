@@ -32,11 +32,6 @@ solved stride to `bind --stride`. Put any dog, cat or horse clip next to the
 film with `beside` before you call it realistic. Dogs and horses move [as
 measured](../../docs/gaits.md) without a film.
 
-For typed-array meshes in a browser editor or Node script, use the
-[portable GLB writer](../../docs/portable-glb.md) shared with Trace.
-Validate the file, then sample the skin and morph tracks in the intended
-consumer. Keep the editable project alongside the exported file.
-
 ## Start small
 
 Use a trusted checkout and project. A film can read project files and
@@ -155,6 +150,11 @@ stderr before assessing the image.
 | Did the image improve? | [Direction](../../docs/direction.md) measures masked color, brightness and framing. [Compare and match](../../docs/compare.md) show changes or try bounded controls against a reference. Inspect the final beauty at delivery resolution. |
 
 ## Hand off
+
+For typed-array meshes in a browser editor or Node script, use the
+[portable GLB writer](../../docs/portable-glb.md) shared with Trace.
+Validate the file, then sample the skin and morph tracks in the intended
+consumer. Keep the editable project alongside the exported file.
 
 Choose `recipes export-model` for one pose or `recipes export-animation`
 for transform tracks. If contacts slip between keys, drive motion with
