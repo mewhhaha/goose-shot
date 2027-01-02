@@ -102,11 +102,11 @@ fn store(dst: Target&, cfg: Settings, i: i64, original: Maps, value: Maps) -> co
 struct Corner {
     x: f64, y: f64, local: float3, point: float3, normal: float3, uv: float2, uv1: float2, tint: float4,
     linear: float3, // transformed before translation, for stable edge directions
-    tangent: float4 = float4_0,
+    tangent: float4 = float4_0, replacement: float4 = float4_0,
 }
 
 fn corner(s: const Scene&, mesh: MeshRange, transform: Transform, id: i32, cfg: Settings,
-          first_tangent: i64 = -1) -> Corner {
+          first_tangent: i64 = -1, next: const float4[:] = []) -> Corner {
     let pos = s.positions[id];
     let uv = s.uvs[id];
     let uv1 = if mesh.has_uv1 { s.uvs1[id] } else { uv };
@@ -117,13 +117,19 @@ fn corner(s: const Scene&, mesh: MeshRange, transform: Transform, id: i32, cfg: 
     let p = linear+transform.translation;
     let n = unit(rotate(rot,s.normals[id]/transform.scale));
     var tangent = float4_0;
+    var replacement = float4_0;
     if first_tangent >= 0 {
         let t = s.tangents[first_tangent+id-mesh.first_vertex];
         let d = unit(rotate(rot,xyz(t)*transform.scale));
         let flip = transform.scale.x*transform.scale.y*transform.scale.z < 0;
         tangent = float4 { d.x,d.y,d.z,if flip { -t.w } else { t.w } };
+        if next.len > 0 {
+            let frame = next[id-mesh.first_vertex];
+            let axis = unit(rotate(rot,xyz(frame)*transform.scale));
+            replacement = float4 { axis.x,axis.y,axis.z,if flip { -frame.w } else { frame.w } };
+        }
     }
-    Corner { (dest.x as f64)*cfg.width-0.5,(dest.y as f64)*cfg.height-0.5,pos,p,n,uv,uv1,tint,linear,tangent }
+    Corner { (dest.x as f64)*cfg.width-0.5,(dest.y as f64)*cfg.height-0.5,pos,p,n,uv,uv1,tint,linear,tangent,replacement }
 }
 
 // A flat texture in one chart can have a different direction in the
@@ -181,7 +187,8 @@ fn triangle<Paint>(dst: Target&, s: const Scene&, source: const Material&, cfg: 
     var target = Axes {};
     var input = Axes {};
     if cfg.channels.normal {
-        if a.tangent.w != b.tangent.w || a.tangent.w != c.tangent.w {
+        if a.tangent.w != b.tangent.w || a.tangent.w != c.tangent.w ||
+           a.replacement.w != b.replacement.w || a.replacement.w != c.replacement.w {
             return "split the target at mirrored UV seams";
         }
         target = axes(a,b,c,cfg.uv_set == 1,mirror);
@@ -215,7 +222,7 @@ fn triangle<Paint>(dst: Target&, s: const Scene&, source: const Material&, cfg: 
             let v0 = ((dy*bx-dx*by)/area) as f32;
             let w: f32 = 1-u-v0;
             let normal = unit(a.normal*w+b.normal*u+c.normal*v0);
-            let surface = SamplePoint {
+            var surface = SamplePoint {
                 a.point*w+b.point*u+c.point*v0,if normal == float3_0 { g } else { normal },
                 a.uv*w+b.uv*u+c.uv*v0,g,true,a.uv1*w+b.uv1*u+c.uv1*v0,a.tint*w+b.tint*u+c.tint*v0,false,object as i32,
                 a.tangent*w+b.tangent*u+c.tangent*v0,
@@ -225,6 +232,9 @@ fn triangle<Paint>(dst: Target&, s: const Scene&, source: const Material&, cfg: 
             if cfg.channels.normal { raw.normal = read_normal(s,source,surface,input); }
             var result = Paint(s,point,raw);
             if cfg.channels.normal {
+                if a.replacement.w != 0 {
+                    surface.tangent = a.replacement*w+b.replacement*u+c.replacement*v0;
+                }
                 let frame = tangent_frame(target,surface);
                 let local = local_axes(frame,unit(result.normal));
                 if !finite3(local) || length_sq(frame.x) < 0.5 || local.z <= 0 {
@@ -305,11 +315,16 @@ fn bake_with<Paint>(s: Scene&, instance_id: i64, var cfg: Settings, var output: 
     if packed || c.occlusion { dst.orm.resize(count,float3_1); }
     let xf = obj.transform;
     let flipped = xf.scale.x*xf.scale.y*xf.scale.z < 0;
+    var replacement: float4[>..] = [];
+    if c.normal {
+        let issue = asset::bake_frame(s,instance_id,cfg.uv_set,replacement);
+        if issue != "" { return issue; }
+    }
     let first_tangent = if obj.tangent < 0 { -1 } else { s.tangent_streams[obj.tangent].first };
     for f,j in s.faces[mesh.first_face..mesh.first_face+mesh.face_count] {
-        let a = corner(s,mesh,xf,f.x,cfg,first_tangent);
-        let b = corner(s,mesh,xf,f.y,cfg,first_tangent);
-        let d = corner(s,mesh,xf,f.z,cfg,first_tangent);
+        let a = corner(s,mesh,xf,f.x,cfg,first_tangent,replacement);
+        let b = corner(s,mesh,xf,f.y,cfg,first_tangent,replacement);
+        let d = corner(s,mesh,xf,f.z,cfg,first_tangent,replacement);
         let err = triangle(dst,s,source,cfg,instance_id,j,a,b,d,flipped,Paint);
         if err.len > 0 { return err; }
     }
@@ -349,6 +364,7 @@ fn bake_with<Paint>(s: Scene&, instance_id: i64, var cfg: Settings, var output: 
     }
     let material = atlas::copy_material(s,obj.material,output);
     s.instances[instance_id].material = material;
+    asset::bind_frame(s,instance_id,cfg.uv_set,replacement);
     ""
 }
 
@@ -366,7 +382,9 @@ fn save(s: Scene&, instance_id: i64, path: const u8[:], cfg: Settings = Settings
         return "material bake needs a .glb or .gltf destination";
     }
     if instance_id < 0 || instance_id >= s.instances.len { return "unknown bake instance"; }
-    let original = s.instances[instance_id].material;
+    let original = s.instances[instance_id];
+    let streams = s.tangent_streams.len;
+    let tangents = s.tangents.len;
     let names = s.material_names.len;
     let textures = s.textures.len;
     let texels = s.texels.len;
@@ -378,7 +396,9 @@ fn save(s: Scene&, instance_id: i64, path: const u8[:], cfg: Settings = Settings
         s.textures.resize(textures);
         s.materials.pop();
         s.material_names.resize(names);
-        s.instances[instance_id].material = original;
+        s.instances[instance_id] = original;
+        s.tangents.resize(tangents);
+        s.tangent_streams.resize(streams);
     }
     saved
 }

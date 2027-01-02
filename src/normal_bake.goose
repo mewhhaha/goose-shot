@@ -196,27 +196,8 @@ fn bake(s: Scene&, out: Result&, source_id: i64, target_id: i64,
     var target = Mesh {};
     let src = extract_mesh(source,s,high.mesh);
     if src != "" { return -1,src; }
-    // Imported hierarchies with shear have a flattened render mesh, but
-    // glTF writes the original local tangents under the full node matrix.
-    // Averaging tangent directions after a shear gives a different frame.
-    var mesh = low.mesh;
-    var tangent = low.tangent;
-    var world = float4x4_identity;
-    for &node,i in s.nodes {
-        if node.instance_id != target_id || node.source_mesh < 0 { continue; }
-        var chain: float4x4[>..] = [];
-        for &entry,j in s.nodes[..i+1] {
-            if entry.parent < -1 || entry.parent >= j || !asset::valid_transform(entry.local) {
-                return -1,"invalid normal bake node hierarchy";
-            }
-            let local = asset::matrix(entry.local);
-            chain.push(if entry.parent < 0 { local } else { mul(chain[entry.parent],local) });
-        }
-        mesh = node.source_mesh;
-        tangent = node.source_tangent;
-        world = chain[i];
-        break;
-    }
+    let mesh,tangent,world,hierarchy = asset::frame_source(s,target_id);
+    if hierarchy != "" { return -1,hierarchy; }
     let dst = extract_mesh(target,s,mesh);
     if dst != "" { return -1,dst; }
     var authored = s.tangents[..0];
@@ -232,11 +213,15 @@ fn bake(s: Scene&, out: Result&, source_id: i64, target_id: i64,
     let err = project_chart(out,source,target,cfg,high.transform,low.transform,world,authored);
     if err != "" { return -1,err; }
     if out.stats.hits == 0 { return -1,"no source points within normal bake limits"; }
+    var replacement: float4[>..] = [];
+    let problem = asset::bake_frame(s,target_id,cfg.uv_set,replacement);
+    if problem != "" { return -1,problem; }
     let id,issue = texture_linear(s,cfg.width,cfg.height,out.pixels);
     if issue != "" { return -1,issue; }
     mat.normal_texture = id;
     mat.uv_sets.normal = cfg.uv_set;
     mat.normal_scale = 1;
     atlas::bind_material(s,target_id,mat);
+    asset::bind_frame(s,target_id,cfg.uv_set,replacement);
     return id,"";
 }

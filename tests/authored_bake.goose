@@ -8,7 +8,56 @@ fn repaint(s: const Scene&, pt: baker::Point, var source: baker::Maps) -> baker:
     source
 }
 
+fn direction(s: const Scene&) -> float3 {
+    var w = World {};
+    bake(w,s);
+    let pt = surface(w,0,float3_0,v(0,0,-1),0.25,0.25);
+    let m = s.materials[s.instances[0].material];
+    let uv = if m.uv_sets.normal == 1 { pt.uv1 } else { pt.uv };
+    mapped_normal(s,m,w,0,uv,pt.p,pt.n,v(0,0,1),pt.tangent)
+}
+
+// Changing the destination chart rotates a generated tangent from X to
+// Y. The input normal stays in the first chart until the bake succeeds.
+fn change_chart() {
+    for mode in 2 {
+        var s = Scene {};
+        var mesh = Mesh {};
+        panel(mesh);
+        for uv in mesh.uvs { mesh.uvs1.push(float2 { uv.y,1-uv.x }); }
+        let image,err = texture_linear(s,1,1,[v(0.8,0.5,0.9)]);
+        assert(err == "");
+        let model = add_mesh(s,mesh);
+        instance(s,model,Transform {},Material { normal_texture:image });
+        instance(s,model,at(v(2,0,0)),0);
+        assert(asset::finish_frames(s,[]) == "");
+        let original = s.instances[0];
+        let expected = v(0.6,0,0.8);
+        assert(distance(direction(s),expected) < 1e-6);
+        if mode == 0 {
+            let cfg = baker::Settings { width:8,height:8,uv_set:1,channels:baker::Channels { normal:true } };
+            assert(baker::save(s,0,"build/missing-baker-directory/frame.glb",cfg) != "");
+            assert(s.instances[0] == original && s.tangent_streams.len == 1 && s.tangents.len == 4);
+            assert(baker::bake(s,0,cfg) == "");
+        } else {
+            for &n in mesh.normals { n = expected; }
+            instance(s,add_mesh(s,mesh),Transform {},Material {});
+            var out = normal_bake::Result {};
+            let _,issue = normal_bake::bake(s,out,2,0,normal_bake::Settings { width:8,height:8,uv_set:1 });
+            assert(issue == "");
+        }
+        assert(s.instances[1].tangent == original.tangent && s.instances[0].tangent != original.tangent);
+        assert(distance(direction(s),expected) < 1e-6);
+        let path = "build/tests/changed-chart.glb";
+        assert(save_scene(s,path) == "");
+        var loaded = Scene {};
+        assert(load_scene(loaded,path) == "");
+        assert(distance(direction(loaded),expected) < 0.006);
+    }
+}
+
 fn main() {
+    change_chart();
     var high = Mesh {};
     panel(high);
     for &n in high.normals { n = v(0.6,0,0.8); }

@@ -52,6 +52,81 @@ fn tangent_sums<Source>(s: const Source&, r: MeshRange, sums: TangentSum[>..]&, 
     }
 }
 
+fn frame_source(s: const Scene&, target_id: i64) -> i32,i32,float4x4,const u8[:] {
+    let low = s.instances[target_id];
+    // Imported hierarchies with shear have a flattened render mesh, but
+    // glTF writes the original local tangents under the full node matrix.
+    // Averaging tangent directions after a shear gives a different frame.
+    var mesh = low.mesh;
+    var tangent = low.tangent;
+    var world = float4x4_identity;
+    for &node,i in s.nodes {
+        if node.instance_id != target_id || node.source_mesh < 0 { continue; }
+        var chain: float4x4[>..] = [];
+        for &entry,j in s.nodes[..i+1] {
+            if entry.parent < -1 || entry.parent >= j || !asset::valid_transform(entry.local) {
+                return -1,-1,world,"invalid normal bake node hierarchy";
+            }
+            let local = asset::matrix(entry.local);
+            chain.push(if entry.parent < 0 { local } else { mul(chain[entry.parent],local) });
+        }
+        mesh = node.source_mesh;
+        tangent = node.source_tangent;
+        world = chain[i];
+        break;
+    }
+    return mesh,tangent,world,"";
+}
+
+// Imported frames generated from UVs must follow a change of destination
+// chart. Authored frames, in contrast, are independent of that choice.
+// Prepare the replacement without mutating a scene until the bake succeeds.
+fn bake_frame(s: const Scene&, id: i64, uv: u8, dst: float4[>..]&) -> const u8[:] {
+    let obj = s.instances[id];
+    if obj.tangent < 0 { return ""; }
+    if obj.tangent >= s.tangent_streams.len { return "invalid bake tangent"; }
+    let frame = s.tangent_streams[obj.tangent];
+    if frame.generated_uv < 0 || frame.generated_uv == uv { return ""; }
+    let src,_,world,err = frame_source(s,id);
+    if err != "" { return err; }
+    if src < 0 || src >= s.meshes.len || obj.mesh < 0 || obj.mesh >= s.meshes.len {
+        return "invalid bake tangent mesh";
+    }
+    let local = s.meshes[src];
+    let placed = s.meshes[obj.mesh];
+    if local.vertex_count != placed.vertex_count || (uv == 1 && !local.has_uv1) {
+        return "invalid bake tangent chart";
+    }
+    if local.vertex_count > 536870912/16-s.tangents.len { return "bake tangent storage exceeds 512 MiB"; }
+    var sums: TangentSum[>..] = [];
+    tangent_sums(s,local,sums,uv == 1);
+    let linear = to3x3(world);
+    let flip = determinant(linear) < 0;
+    for &sum,i in sums {
+        let t = tangent_frame(unit_normal(s.normals[local.first_vertex+i]),sum);
+        if src == obj.mesh { dst.push(t); continue; }
+        let d = mul(linear,xyz(t));
+        if !finite(length_sq(d)) { return "invalid transformed bake tangent"; }
+        dst.push(orthogonal_tangent(d,s.normals[placed.first_vertex+i],if flip { -t.w } else { t.w }));
+    }
+    ""
+}
+
+fn bind_frame(s: Scene&, id: i64, uv: u8, values: const float4[:]) {
+    if values.len == 0 { return; }
+    let mesh = s.instances[id].mesh;
+    for a,i in s.tangent_streams {
+        if a.mesh == mesh && a.generated_uv == uv &&
+           s.tangents[a.first..a.first+values.len] == values {
+            s.instances[id].tangent = i as i32;
+            return;
+        }
+    }
+    s.instances[id].tangent = s.tangent_streams.len as i32;
+    s.tangent_streams.push(TangentStream { mesh,s.tangents.len,uv });
+    s.tangents.append(values);
+}
+
 fn tangent_stream(s: const Scene&, r: MeshRange, bin: u8[>..]&, second: bool = false) {
     var sums: TangentSum[>..] = [];
     tangent_sums(s,r,sums,second);
