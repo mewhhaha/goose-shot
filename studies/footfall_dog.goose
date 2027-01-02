@@ -271,7 +271,7 @@ fn dog_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
         p.y += 0.032*(2*fade(q.y,0.307,0.90)-1)*foreleg*arm*shape.fore.height;
     }
     dog_stand(m,binding,model,actor,shape.origin.y,shape.fore.height);
-    recompute_normals(m);
+    paw_relief(m,actor,shape,ids);
 }
 
 // Follow the cheek behind the orbital ridge and around the tapering jaw.

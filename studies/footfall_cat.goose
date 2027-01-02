@@ -245,7 +245,7 @@ fn cat_sculpt(m: Mesh&, binding: weights::Binding&, actor: const rig::Skeleton&,
         m.colors.push(float4 { c.x,c.y,c.z,1 });
         pos = shape.origin+p*shape.fore.height;
     }
-    recompute_normals(m);
+    paw_relief(m,actor,shape,ids);
 }
 
 const cat_ink = float3 { 0.012,0.008,0.007 };

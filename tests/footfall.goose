@@ -12,6 +12,39 @@ fn edge(limits: Limits&, a: float3, b: float3, x: float3, y: float3) {
     limits.stretch = max(limits.stretch,length_sq(y-x)/length_sq(b-a));
 }
 
+// Turn each front paw over. The first digit projects on the inside only.
+// Behind the joint the carpal pad rises clear of the width of the wrist.
+fn wrist_profile(m: const Mesh&, actor: const rig::Skeleton&, ids: quad::Ids, h: f32) {
+    for k in 2 {
+        let leg = ids.legs[k];
+        let joint = actor.joints[leg.ankle].world.translation;
+        let foot = actor.joints[leg.foot].world.translation;
+        let line = (foot-joint)/h;
+        let rear = unit(v(0,-line.z,line.y));
+        var inside: f32 = 0;
+        var outside: f32 = 0;
+        var carpal: f32 = 0;
+        var width: f32 = 0;
+        for pos in m.positions {
+            let p = (pos-joint)/h;
+            let x = if k == 0 { -p.x } else { p.x };
+            if abs(x) > 0.090 { continue; }
+            let t = dot(p,line)/length_sq(line);
+            let back = dot(p,rear);
+            if abs(t) < 0.08 && abs(back) < 0.10 {
+                carpal = max(carpal,back);
+                width = max(width,abs(x));
+            }
+            if abs(t-0.48) < 0.09 && abs(back) < 0.035 {
+                inside = max(inside,x);
+                outside = max(outside,-x);
+            }
+        }
+        assert(inside > outside+0.009);
+        assert(carpal > width+0.006);
+    }
+}
+
 // A pinned joint can hide a paw balancing on its toes. Measure the
 // planted triangles of the posed coat in units of shoulder height.
 fn loaded_paw(points: const float3[:], faces: const int3[:], ground: float3, h: f32, cat: bool, fore: bool) {
@@ -153,6 +186,7 @@ fn animal(kind: i64) {
     var mesh = Mesh {};
     var w = weights::Binding {};
     footfall::sculpt(mesh,w,actor,shape,ids,kind);
+    if !shape.hoof { wrist_profile(mesh,actor,ids,shape.fore.height); }
     var hull = soft::State {};
     // Exactly one connected, consistently wound surface with no handles.
     assert(soft::topology(hull,mesh) && hull.particles.len == mesh.positions.len);

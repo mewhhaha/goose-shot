@@ -136,8 +136,10 @@ and read the closest working example.
   second should hang as the first extends, then flatten before landing.
   Add `--set gait=3 --set view=0 --set follow_foot=1 --at f11,f12,f13,f14`
   to see the main pad and four toe pads stay down as the wrist yields and rises.
-  Sculpt each paw as a single shape. Paint the pads and toe lines in the
-  [coat texture](../../studies/footfall_coat.goose) and check the whole footprint.
+  [Sculpt each paw](../../docs/footfall.md#shape-the-paws) as a single shape.
+  On each front leg, put the dewclaw on the inside and the wrist pad higher
+  on the back. Paint the pads and toe lines in the [coat texture](../../studies/footfall_coat.goose)
+  and check the whole footprint.
   Outside the checkout, use `new --with-assets` to include hair and scenery.
   [Check a horse's carpus, hock and head nod](../../docs/run_measurements.md#trace-the-horse-in-52-images)
   separately from hoof timing. For [hoof breakover](../../docs/gallop.md#roll-a-hoof-onto-its-toe)

@@ -11,8 +11,8 @@
   <link rel="canonical" href="https://mewhhaha.github.io/goose-shot/footfall.html">
   <link rel="stylesheet" href="site/style.css?v=7">
   <link rel="stylesheet" href="site/postmark.css?v=1">
-  <link rel="stylesheet" href="site/footfall.css?v=5">
-  <script type="module" src="site/footfall.js?v=19"></script>
+  <link rel="stylesheet" href="site/footfall.css?v=6">
+  <script type="module" src="site/footfall.js?v=20"></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -226,6 +226,12 @@
       <a class="button secondary" href="gallery/footfall-godot.zip" download>Godot project (ZIP) <svg class="icon" aria-hidden="true"><use href="site/icons.svg#down"></use></svg></a>
     </section>
     <details>
+      <summary>Which parts of the paw touch the ground?</summary>
+      <p>Choose Foot and step through frames 11 to 14 of the dog’s gallop. The wrist sinks and rises over a flat sole. The broad main pad and all four toe pads touch the ground together. The greyhound’s two middle toes reach farther forward, giving the paw its oval outline.</p>
+      <p>Look inside each front leg for the small fifth digit, the one that carries the dewclaw. The larger pad behind the wrist sits higher. Both stay above the ground in these strides.</p>
+      <a href="gallery/footfall-paws.png"><img class="paws" src="gallery/footfall-paws.png" loading="lazy" width="1628" height="793" alt="Inside the greyhound and tabby forepaws. The inner digit sits between the wrist pad and the main pad, above the four toe pads."></a>
+    </details>
+    <details>
       <summary>How close is the motion to the footage?</summary>
       <p>The upper bar for each foot shows visible support in a recording. The lower bar shows the first grounded key through the last supported interval at 60 Hz. Both begin the stride at the first hind strike. The dots show the live solver, which can catch a landing between keys. Switch leads to mirror the pairs.</p>
       <p>Paw drop measures how far the toes hang below the wrist on the front leg that lands second. Toe span measures the distance between the foremost and rearmost toes. Crossover measures how far a hind toe passes a fore toe. Back rise compares the middle of the back with a straight line from the tail root to the shoulder. Clearance is the height of the lowest hoof.</p>
@@ -237,7 +243,6 @@
       <summary>What does the rig calculate?</summary>
       <p>The Goose solver controls a 25-joint skeleton and plants each leg with inverse kinematics. Choose Head to follow the face through a stride. Drag to rotate and press Home on the viewer to return to the whole animal. Turn on Bones to see each planted contact in green. On the galloping horse, the heel lifts while the toe stays put. The spine changes from yellow to red as effort rises. The motor applies a limited torque to absorb a vertical impulse. Strength and bracing change its response to a hit.</p>
       <p>The <a href="https://github.com/mewhhaha/goose-shot/blob/main/docs/gait.md">gait guide</a> explains the numbers in the 60 Hz CSV. The contact weights track the stance phase. They do not measure force or injury.</p>
-      <p>Choose Foot to follow the right front foot. In the dog’s gallop, step from frame 11 to 14 to see the paw land. The wrist sinks and rises while the main pad and four toe pads stay planted.</p>
       <p>The preview solves every seek in WebAssembly. A player interpolates the GLB’s joint keys and can shift a sole between frames. Select 480 Hz for denser keys and match that sample rate on import. The blink curves keep the original 60 Hz timing.</p>
     </details>
   </main>

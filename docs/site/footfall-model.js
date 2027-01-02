@@ -16,7 +16,7 @@ const format = {
 
 export async function loadRig() {
   const [archive, wasm] = await Promise.all([
-    asset("../gallery/footfall-godot.zip?v=18"), asset("./footfall.wasm?v=18"),
+    asset("../gallery/footfall-godot.zip?v=20"), asset("./footfall.wasm?v=20"),
   ]);
   const files = await Promise.all(animals.map(name => modelFile(archive, name + ".glb")));
   const rig = await bindRig(files, wasm);

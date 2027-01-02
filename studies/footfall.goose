@@ -182,6 +182,66 @@ fn finish_paws(m: Mesh&) {
     }
 }
 
+struct WristMarks { carpal: f32, digit: f32, nail: f32 }
+
+// Work along the wrist in the standing pose. The small first digit is
+// on the inside. The carpal pad sits higher, at the back of the joint.
+// Both stay part of the continuous skin and follow its existing weights.
+fn wrist_marks(p: float3, wrist: float3, foot: float3, cat: bool) -> WristMarks {
+    let axis = foot-wrist;
+    let r: f32 = if cat { 0.063 } else { 0.042 };
+    let q = v(abs(p.x),p.y,p.z)-wrist;
+    let inside = -q.x/r;
+    let back = dot(q,unit(v(0,-axis.z,axis.y)))/r;
+    let t = dot(q,axis)/length_sq(axis);
+    let depth: f32 = if cat { 0.162 } else { 0.119 };
+    let carpal = sq((inside+0.067)/0.574)+sq((t+0.012)/depth)+sq(max(0,0.82-back)*4);
+    let outer = sq(max(0,0.83-inside)*5);
+    let digit = sq((back-0.223+0.791*(t-0.48))/0.389)+sq((t-0.486)/0.163)+outer;
+    if cat { return WristMarks { carpal,digit,4 }; }
+    // A dog's dewclaw curls down the inner edge of the first digit.
+    let u = (t-0.539)/0.151;
+    let nail = sq((back+0.19-0.272*u-0.157*u*u)/0.251)+sq(u)+outer;
+    WristMarks { carpal,digit,nail }
+}
+
+fn paw_relief(m: Mesh&, actor: const rig::Skeleton&, shape: quad::Shape, ids: quad::Ids) {
+    let cat = quad::feline(shape);
+    let h = shape.fore.height;
+    let leg = ids.legs[0];
+    let wrist = (actor.joints[leg.ankle].world.translation-shape.origin)/h;
+    let foot = (actor.joints[leg.foot].world.translation-shape.origin)/h;
+    let hind = (actor.joints[ids.legs[2].foot].world.translation-shape.origin)/h;
+    let direction = foot-wrist;
+    let back = unit(v(0,-direction.z,direction.y));
+    for &pos in m.positions {
+        let p = (pos-shape.origin)/h;
+        if p.y > 0.31 || p.y < 0.012 { continue; }
+        if p.z > 0 {
+            let mark = wrist_marks(p,wrist,foot,cat);
+            pos += back*(sq(max(0,1-mark.carpal*0.46))*h*0.016);
+            let side: f32 = if p.x > 0 { -1 } else { 1 };
+            let base = sq(max(0,1-mark.digit*0.43));
+            let hook = sq(max(0,1-mark.nail*0.38))*0.014;
+            pos.x += side*base*h*0.016;
+            pos.x += side*h*hook;
+        }
+        // A greyhound has an oval footprint. Arch the top over the two
+        // longer middle toes without lifting any of the sole.
+        if cat { continue; }
+        let front = p.z > 0;
+        let f = if front { foot } else { hind };
+        let width = if front { 0.060 } else { 0.064 };
+        let x = abs(abs(p.x)-f.x)/width;
+        let reach = if front { 0.152 } else { 0.195 };
+        let z = (p.z-f.z)/reach;
+        let rise = sq(max(0,1-sq((z-0.554)/0.511)-sq(x/1.72)));
+        pos.y += h*0.021*rise*fade(p.y,0.019,0.050);
+        pos.z += h*0.009*fade(z,0.64,0.959)*fade(x,0.576,0.257)*fade(p.y,0.012,0.024);
+    }
+    recompute_normals(m);
+}
+
 fn finish(s: Scene&, name: const u8[:], c: float3, rough: f32 = 0.6, metal: f32 = 0) -> i32 {
     let id = add_material(s,Material { albedo:c,roughness:rough,metallic:metal });
     assert(name_material(s,id,name) == "");
