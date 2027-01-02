@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs'
-import {createGLB} from '../docs/site/goose-glb.mjs'
+import {createGLB, openGLB} from '../docs/site/goose-glb.mjs'
 
 const f32 = (...v) => Float32Array.of(...v)
 const graph = () => ({asset: {version: '2.0'}, scene: 0, scenes: [{nodes: []}], nodes: [], meshes: []})
@@ -48,6 +48,18 @@ for (const name of ['Swell', 'Calm']) {
 }
 
 const output = take.finish()
+const reader = openGLB(output)
+for (const [name,data] of Object.entries(streams))
+  assert.deepEqual(reader.accessor(face.attributes[name]), data)
+assert.deepEqual(reader.accessor(face.indices), indices)
+assert.deepEqual(reader.accessor(face.targets[0].POSITION), delta)
+for (const name of ['NORMAL','TANGENT'])
+  assert.deepEqual(reader.accessor(face.targets[0][name]), new Float32Array(12))
+for (const [i,clip] of reader.json.animations.entries()) {
+  const {input,output} = clip.samplers[0]
+  assert.deepEqual(reader.accessor(input), f32(0,.5,1))
+  assert.deepEqual(reader.accessor(output), f32(0,i ? .25 : 1,0))
+}
 const bytes = Buffer.from(output)
 assert.equal(bytes.readUInt32LE(0), 0x46546c67)
 assert.equal(bytes.readUInt32LE(4), 2)

@@ -71,6 +71,7 @@ async function downloads(tmp, bakes) {
   // otherwise classify a .js file in this checkout as CommonJS.
   const source = path.join(tmp, "postmark-model.mjs");
   fs.copyFileSync("docs/site/postmark-model.js", source);
+  fs.copyFileSync("docs/site/goose-glb.mjs", path.join(tmp, "goose-glb.mjs"));
   const { bindRig } = await import(pathToFileURL(source).href);
   const originals = ["compact.glb", "tall.glb"].map(name => fs.readFileSync(path.join(tmp, name)));
   const files = originals.map(bytes => Uint8Array.from(bytes).buffer);

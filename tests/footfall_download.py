@@ -17,7 +17,7 @@ def verify(tmp):
             name = actor + ".glb"
             (tmp / name).write_bytes(archive.read(name))
     (tmp / "package.json").write_text('{"type":"module"}')
-    for module in ("postmark-model.js", "footfall-model.js", "footfall-marks.js"):
+    for module in ("postmark-model.js", "goose-glb.mjs", "footfall-model.js", "footfall-marks.js"):
         shutil.copyfile(site / module, tmp / module)
     subprocess.run(["node", "tests/footfall_download.cjs", tmp], check=True)
 
