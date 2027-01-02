@@ -1,4 +1,4 @@
-import {asset, character, modelFile, startSolver} from "./postmark-model.js?v=3";
+import {asset, character, modelFile, startSolver} from "./postmark-model.js?v=4";
 
 export const animals = ["dog", "cat", "horse"];
 export const feet = ["ForeL", "ForeR", "HindL", "HindR"];
