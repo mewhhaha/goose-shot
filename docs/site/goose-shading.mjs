@@ -34,11 +34,15 @@ function add(s,i,x,y,z,w) {
   s[i+2] += z*w
 }
 
-// A small angle divided by a large length can round to zero even
-// though its contribution along the unit direction is representable.
-function weighted(s,i,x,y,z,size,angle,factor) {
-  if (factor>=2**-1022 && factor<Infinity) add(s,i,x,y,z,factor)
-  else add(s,i,x/size,y/size,z/size,angle)
+// A subnormal length can lose precision or overflow on inversion.
+// Expand all three components by the same power of two first.
+function writeUnit(out,i,x,y,z,size) {
+  if (size<2**-1022) {
+    x*=2**1022; y*=2**1022; z*=2**1022
+    size=Math.hypot(x,y,z)
+  }
+  const d=1/size
+  out[i]=x*d; out[i+1]=y*d; out[i+2]=z*d
 }
 
 // A narrow triangle can have a finite cross product while its dot
@@ -96,6 +100,7 @@ export function prepareSurface({indices, weld, uv}, {
   const input = compact ? 3*controls : width
   const sums = new Float64Array(3*controls)
   const normalWeight = new Float64Array(controls)
+  const unit = new Float64Array(3)
   const along = uv && new Float64Array(width)
   const tangentWeight = uv && new Float64Array(count)
   const signs = uv && new Int8Array(count)
@@ -148,7 +153,8 @@ export function prepareSurface({indices, weld, uv}, {
         area=length(nx,ny,nz,fast)
       }
       if (!(area>minDoubleArea) || !Number.isFinite(area)) throw Error('Collapsed or invalid surface face')
-      const A=edgeAngle(area,dot,x,y,z,u,v,w)
+      const A=Number.isFinite(dot) ? Math.atan2(area,dot) : edgeAngle(area,dot,x,y,z,u,v,w)
+      if (!(A>0)) throw Error('Angle outside numeric range')
       // Moving surfaces can save one atan2 per triangle. At a small
       // angle the subtraction loses precision, so use local edges again.
       let B=0, C=0
@@ -163,15 +169,21 @@ export function prepareSurface({indices, weld, uv}, {
       normalWeight[ga]+=A
       normalWeight[gb]+=B
       normalWeight[gc]+=C
-      if (fast) {
-        weighted(sums,3*ga,nx,ny,nz,area,A,A/area)
-        weighted(sums,3*gb,nx,ny,nz,area,B,B/area)
-        weighted(sums,3*gc,nx,ny,nz,area,C,C/area)
+      // If the combined weight would overflow or underflow, normalize
+      // the direction first and apply its incident angle afterwards.
+      // Divide the smallest angle by the minimum normal double, 2^-1022,
+      // to get the largest safe length for all three contributions.
+      const limit=Math.min(A,B,C)*2**1022
+      if (fast && area>=2**-1022 && area<=limit) {
+        add(sums,3*ga,nx,ny,nz,A/area)
+        add(sums,3*gb,nx,ny,nz,B/area)
+        add(sums,3*gc,nx,ny,nz,C/area)
       } else {
-        const d=1/area, dx=nx*d, dy=ny*d, dz=nz*d
-        add(sums,3*ga,dx,dy,dz,A)
-        add(sums,3*gb,dx,dy,dz,B)
-        add(sums,3*gc,dx,dy,dz,C)
+        writeUnit(unit,0,nx,ny,nz,area)
+        nx=unit[0]; ny=unit[1]; nz=unit[2]
+        add(sums,3*ga,nx,ny,nz,A)
+        add(sums,3*gb,nx,ny,nz,B)
+        add(sums,3*gc,nx,ny,nz,C)
       }
       if (along) {
         const l=coeff[h], r=coeff[h+1]
@@ -186,23 +198,38 @@ export function prepareSurface({indices, weld, uv}, {
           tz=sign*signedArea2(p[i+2],vCoord[a],p[j+2],vCoord[b],p[k+2],vCoord[c])
           size=length(tx,ty,tz,fast)
         }
-        const d=1/size
-        if (!(d>0 && d<Infinity)) throw Error('Undefined surface derivative')
+        if (!(size>0 && size<Infinity)) throw Error('Undefined surface derivative')
         tangentWeight[a]+=A
         tangentWeight[b]+=B
         tangentWeight[c]+=C
-        weighted(along,3*a,tx,ty,tz,size,A,A*d)
-        weighted(along,3*b,tx,ty,tz,size,B,B*d)
-        weighted(along,3*c,tx,ty,tz,size,C,C*d)
+        if (size>=2**-1022 && size<=limit) {
+          const d=1/size
+          add(along,3*a,tx,ty,tz,A*d)
+          add(along,3*b,tx,ty,tz,B*d)
+          add(along,3*c,tx,ty,tz,C*d)
+        } else {
+          writeUnit(unit,0,tx,ty,tz,size)
+          tx=unit[0]; ty=unit[1]; tz=unit[2]
+          add(along,3*a,tx,ty,tz,A)
+          add(along,3*b,tx,ty,tz,B)
+          add(along,3*c,tx,ty,tz,C)
+        }
       }
     }
     const signed = t && t.length===4*count
     for (let id=0; id<count; id++) {
       const i=3*id, k=3*refs[id]
-      const norm=length(sums[k],sums[k+1],sums[k+2],fast), scale=1/norm
-      if (!(norm>relativeFloor*normalWeight[refs[id]] && scale>0 && scale<Infinity))
+      const norm=length(sums[k],sums[k+1],sums[k+2],fast)
+      if (!(norm>relativeFloor*normalWeight[refs[id]] && norm<Infinity))
         throw Error('Undefined surface normal')
-      const x=sums[k]*scale, y=sums[k+1]*scale, z=sums[k+2]*scale
+      let x=sums[k], y=sums[k+1], z=sums[k+2]
+      if (norm<2**-1022) {
+        writeUnit(unit,0,x,y,z,norm)
+        x=unit[0]; y=unit[1]; z=unit[2]
+      } else {
+        const d=1/norm
+        x*=d; y*=d; z*=d
+      }
       n[i]=x; n[i+1]=y; n[i+2]=z
       if (along) {
         const dot=x*along[i]+y*along[i+1]+z*along[i+2]
@@ -210,9 +237,8 @@ export function prepareSurface({indices, weld, uv}, {
         const size=length(tx,ty,tz,fast)
         if (!(size>relativeFloor*tangentWeight[id] && size<Infinity) || Math.abs(tx*x+ty*y+tz*z)>size*1e-5)
           throw Error('Undefined surface tangent')
-        const d=1/size, j=signed ? id*4 : i
-        if (!Number.isFinite(d)) throw Error('Undefined surface tangent')
-        t[j]=tx*d; t[j+1]=ty*d; t[j+2]=tz*d
+        const j=signed ? id*4 : i
+        writeUnit(t,j,tx,ty,tz,size)
         if (signed) t[j+3]=signs[id]
       }
     }
@@ -246,6 +272,7 @@ export function updateNormals({positions:p, indices:f, weld}, out, {
 
   const sums=weld ? new out.constructor(out.length) : out
   const mass=scratch ?? new Float64Array(count)
+  const unit=areaWeight && !faces ? null : new Float64Array(3)
   sums.fill(0)
   mass.fill(0,0,count)
   let skipped=0, zero=0
@@ -272,17 +299,20 @@ export function updateNormals({positions:p, indices:f, weld}, out, {
         skipped++
         break
       }
-      const inv=1/area
-      if (!(inv>0 && inv<Infinity)) throw Error('Normal face outside numeric range')
-      if (faces && side===0) {
-        faces[h]=nx*inv
-        faces[h+1]=ny*inv
-        faces[h+2]=nz*inv
-      }
-      if (!areaWeight) {
-        nx*=inv
-        ny*=inv
-        nz*=inv
+      if (!Number.isFinite(area)) throw Error('Normal face outside numeric range')
+      if (!areaWeight || faces && side===0) {
+        writeUnit(unit,0,nx,ny,nz,area)
+        const dx=unit[0], dy=unit[1], dz=unit[2]
+        if (faces && side===0) {
+          faces[h]=dx
+          faces[h+1]=dy
+          faces[h+2]=dz
+        }
+        if (!areaWeight) {
+          nx=dx
+          ny=dy
+          nz=dz
+        }
       }
       if (fast) {
         // The same face area gives all three sines. Form the third
@@ -338,11 +368,7 @@ export function updateNormals({positions:p, indices:f, weld}, out, {
       out[j]=out[j+1]=out[j+2]=0
       zero++
     } else {
-      const inv=1/d
-      if (!Number.isFinite(inv)) throw Error('Normal sum outside numeric range')
-      out[j]=x*inv
-      out[j+1]=y*inv
-      out[j+2]=z*inv
+      writeUnit(out,j,x,y,z,d)
     }
   }
   return {skipped, zero}

@@ -94,6 +94,23 @@ for (const fast of [true,false]) {
     xyz(tangents,row,1,0,0)
   }
 }
+// The cross product fits in a double but its reciprocal does not.
+// At 1e-161 dividing by the rounded length alone gives a 1.01-long
+// face direction. Exercise the same case on a short U derivative.
+for (const options of modes) for (const s of [1e-155,1e-161]) {
+  const positions=D.of(0,0,0, s,0,0, 0,s,s)
+  const out=new D(9), faces=new D(3), tangents=new D(9)
+  const stats=updateNormals({positions},out,{...options,faces})
+  assert.deepEqual(stats,{skipped:0,zero:0})
+  xyz(faces,0,0,-Math.SQRT1_2,Math.SQRT1_2)
+  for (const i of [0,1,2]) xyz(out,i,0,-Math.SQRT1_2,Math.SQRT1_2)
+  const uv=D.of(0,0,1e155,0,0,1)
+  prepareSurface({indices:[0,1,2],weld:[0,1,2],uv},{fast:options.fast})(positions,out,tangents)
+  for (const i of [0,1,2]) {
+    xyz(out,i,0,-Math.SQRT1_2,Math.SQRT1_2)
+    xyz(tangents,i,1,0,0)
+  }
+}
 // A real-time path stores each intermediate result in the target
 // precision. This asymmetric fan distinguishes it from a double sum.
 const fan=F.of(0,0,0, 1,0,0, 0,.3,0, 0,.7,1, 0,-1.1,.05)
