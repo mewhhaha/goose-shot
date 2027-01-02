@@ -36,10 +36,11 @@ const bytes = glb.finish()
   bind matrix per joint.
 - `primitive(streams, triangles, material)` creates an indexed triangle
   primitive with position bounds. Pass float32 positions, normals and
-  tangents. Use unsigned 8- or 16-bit integers for joint indices. UVs,
-  colors and weights accept float32 or normalized unsigned 8- or 16-bit
-  values. Each vertex attribute must have a four-byte aligned element
-  size. Give a material index if needed.
+  tangents. Use unsigned 8- or 16-bit integers for joint indices. UVs
+  accept float32 or normalized unsigned 16-bit values. Colors and weights
+  accept float32 or normalized unsigned 8- or 16-bit values. Use four
+  components for integer colors to keep each vertex element aligned to
+  four bytes. Give a material index if needed.
 - `image(bytes, {name, mimeType, extras})` embeds an already encoded PNG
   or JPEG and returns its image index. The default is PNG. Set texture
   indices, samplers, material roles and extensions on the graph. The
