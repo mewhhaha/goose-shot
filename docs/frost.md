@@ -109,7 +109,11 @@ The defaults keep existing films unchanged.
 
 Keep the camera outside the glass, or inside a closed medium where its
 first visible surface is the exit boundary. Enclosed lights and
-internal reflections are supported. A material volume models absorption
+internal reflections are supported. Keep the two faces of a thin
+pane well separated at the precision of world-space f32 coordinates.
+For example, model a micrometre film near the origin. At a translation
+of tens of metres the entry and exit can round to the same point.
+A material volume models absorption
 in a homogeneous medium. For a varying density field and scattering
 use [the grid volume tools](volume.md).
 

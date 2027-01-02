@@ -57,6 +57,39 @@ fn distances() {
     assert(abs(beer_channel(1.40129846e-45,1.0/149)-0.5) < 0.000001);
 }
 
+fn scaled_boundaries() {
+    var s = Scene {};
+    s.environment = float3_1;
+    var mesh = Mesh {};
+    box(mesh,v(0.04,0.04,1));
+    let m = Material { albedo:float3_1,ior:1,transmission:1,
+                       thickness:1,attenuation_color:rgb(0.25),attenuation_distance:1 };
+    instance(s,add_mesh(s,mesh),Transform {},m);
+    // At normal incidence the ray hits the diagonal of both faces.
+    // Rotating the slab exercises rounding on both shared triangles.
+    for angle in [0.0 as f32,0.21,0.37,0.69,1.71,2.4] {
+        let q = spin(v(0.1,1,0.2),angle);
+        s.instances[0].transform.rotation = q;
+        for sin in [0.0 as f32,0.6,0.8] {
+            let cos = sqrt(1-sin*sin);
+            s.camera = Camera { eye:rotate(q,v(sin,0,cos))*0.1,aim:float3_0,ortho_height:0.005 };
+            let expected = trig::pow(0.25,1.0/cos);
+            for depth in [0.003 as f32,0.001,0.0001,0.00002,0.00001,0.000005,0.000001] {
+                s.instances[0].transform.scale.z = depth;
+                s.materials[0] = m;
+                s.materials[0].attenuation_distance = depth;
+                let tolerance: f32 = if angle == 0 { 0.000001 } else { 0.002 };
+                close(center(s),rgb(expected),tolerance);
+                // Clear glass still needs the exit to cancel eta².
+                s.materials[0].attenuation_color = float3_1;
+                s.materials[0].ior = 1.5;
+                s.materials[0].specular = 0;
+                close(center(s),float3_1);
+            }
+        }
+    }
+}
+
 fn inside() {
     var s = Scene {};
     pane(s);
@@ -191,8 +224,17 @@ fn fixture() {
     assert(save_scene(s,"build/absorption.glb") == "");
 }
 
+fn inside_light(s: Scene&, f: Frame) {
+    pane(s);
+    s.camera = Camera { eye:float3_0,aim:v(0,0,1) };
+    s.materials[0].transmission = 0;
+    point_light(s,float3_0,rgb(0.7853981634));
+}
+
 fn main() {
+    if args().len > 1 { film(Film { title:"Inside",frames:1 },inside_light); return; }
     distances();
+    scaled_boundaries();
     inside();
     sheet();
     maps();

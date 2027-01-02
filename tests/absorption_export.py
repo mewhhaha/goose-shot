@@ -1,7 +1,9 @@
 """Use the public CLI with a required volume, UV1, a mapped thickness and a sampler."""
 from copy import deepcopy
 import json
+import math
 from pathlib import Path
+import struct
 
 from cli import run
 from export_animation import unpack
@@ -70,4 +72,16 @@ for excluded in ["KHR_materials_unlit", "KHR_materials_pbrSpecularGlossiness"]:
     export(invalid, ok=False)
     assert target.read_bytes() == good
 source.write_text(json.dumps(original))
+# A point source at the camera travels half an interval to the interior
+# wall. The reflected light travels another half on the way back.
+flags = ("--at", "f0", "--size", "33x33")
+probe = json.loads(run(*flags, "--pick", "16,16", "--lights", "--json", film="absorption"))
+lamp, = probe["lights"]
+assert not probe["front"] and lamp["visible"] == 1
+plate = Path("build/inside.pfm")
+run(*flags, "--bounces", "1", "--spp", "1", "--exact", "--still", plate, film="absorption")
+data = plate.read_bytes().split(b"\n", 3)[-1]
+pixel = struct.unpack_from("<3f", data, 12 * (16 * 33 + 16))
+for value in [pixel, lamp["rgb"], lamp["unoccluded_rgb"]]:
+    assert math.dist(value, [1, .25, .0625]) < 1e-5
 print("required material volume, green channel, omitted distance and invalid input rollback passed")

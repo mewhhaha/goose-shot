@@ -537,12 +537,37 @@ fn diffusion::gather(s: const Scene&, w: const World&, tree: const Tree&, grid: 
     delta*(m.subsurface/taps)
 }
 
+// Raster depth can lose low bits when the sensor is far from a thin
+// object. Put a volume hit back on its geometric plane before tracing
+// the next segment. Offsetting along the normal changes the optical
+// path at oblique angles and can skip the opposite surface entirely.
+inline fn boundary_position(w: const World&, id: i32, p: float3, g: float3) -> float3 {
+    let a = w.vertices[w.facets[id].idx.x].p;
+    p-g*dot(p-a,g)
+}
+
+// Adjacent coplanar faces can disagree by a few f32 ulps at a shared
+// edge. Allow one relative epsilon for the world-space hit and four
+// for local edge arithmetic, projected along the ray.
+let BOUNDARY_EPSILON: f32 = 1.1920929e-7;
+inline fn boundary_min(w: const World&, id: i32, p: float3, g: float3, wi: float3) -> f32 {
+    let f = w.facets[id].idx;
+    let a = w.vertices[f.x].p-p;
+    let b = w.vertices[f.y].p-p;
+    let c = w.vertices[f.z].p-p;
+    let x = abs(p.x)+4*max(abs(a.x),max(abs(b.x),abs(c.x)));
+    let y = abs(p.y)+4*max(abs(a.y),max(abs(b.y),abs(c.y)));
+    let z = abs(p.z)+4*max(abs(a.z),max(abs(b.z),abs(c.z)));
+    (abs(g.x)*x+abs(g.y)*y+abs(g.z)*z)*BOUNDARY_EPSILON/max(0.01,abs(dot(g,wi)))
+}
+
 fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
             lut: const Energy&, shaders: const Shading&, cfg: Render, var pt: SamplePoint,
             var id: i32, var wo: float3, key: u32, sample: i64, sensor: float3 = float3_0) -> float3 {
     var state = mix_bits(key) ^ mix_bits((sample as u32) + 0x8efd1463);
     var throughput = float3_1;
     var inside = Absorption {};
+    if s.materials[w.facets[id].material].thickness > 0 { pt.p = boundary_position(w,id,pt.p,pt.g); }
     if !pt.front {
         inside = medium(s.materials[w.facets[id].material]);
         if inside.interval > 0 { throughput = transmittance(inside,distance(sensor,pt.p)); }
@@ -631,9 +656,15 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         if side < 0 && m.thickness > 0 {
             inside = if pt.front { medium(m) } else { Absorption {} };
         }
-        let epsilon = side*0.00001;
+        // trace already excludes the facet we leave. Start a volume
+        // ray on its boundary and only skip roundoff at shared edges.
+        let boundary = m.thickness > 0 || inside.interval > 0;
+        let epsilon = if boundary { 0.0 } else { side*0.00001 };
         let origin = v(pt.p.x + pt.g.x*epsilon,pt.p.y + pt.g.y*epsilon,pt.p.z + pt.g.z*epsilon);
-        let h = trace(tree, origin, path.wi, 1.0e30, id, false, 1.0e-6, state);
+        let after = if boundary { boundary_min(w,id,pt.p,pt.g,path.wi) } else { 1.0e-6 };
+        let interior = inside.interval > 0 || (m.thickness > 0 && (side < 0) == pt.front);
+        let edge_slack = if interior { 4*BOUNDARY_EPSILON } else { 0.0 };
+        let h = trace(tree, origin, path.wi, 1.0e30, id, false, after, state,edge_slack);
         if shaders.has_panels {
             let panel = if shaders.opaque.len > 0 { nearest_panel(shaders.opaque,pt.p,path.wi,h.t) }
                         else { PanelHit { distance: h.t } };
@@ -653,8 +684,9 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         }
         id = h.id;
         let p = v(origin.x + path.wi.x*h.t,origin.y + path.wi.y*h.t,origin.z + path.wi.z*h.t);
-        if inside.interval > 0 { throughput *= transmittance(inside,distance(pt.p,p)); }
+        if inside.interval > 0 { throughput *= transmittance(inside,h.t*length(path.wi)); }
         pt = surface(w,id,p,path.wi,h.u,h.v);
+        if s.materials[w.facets[id].material].thickness > 0 { pt.p = boundary_position(w,id,p,pt.g); }
         wo = v(-path.wi.x,-path.wi.y,-path.wi.z);
     }
     result

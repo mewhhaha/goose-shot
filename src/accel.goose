@@ -218,17 +218,17 @@ inline fn reciprocal(d: f32) -> f32 { 1.0 / d }
 struct RayQuery {
     origin: float3, dir: float3, inv: float3,
     limit: f32, ignore: i32, any_hit: bool, anchor: i32,
-    after: f32 = 1.0e-6, opacity_key: i64 = -1,
+    after: f32 = 1.0e-6, opacity_key: i64 = -1, edge_slack: f32 = 0,
 }
 
 inline fn octant_lo() -> i64 { 0 }
 inline fn octant_hi() -> i64 { 1 }
 
 fn trace(tree: const Tree&, origin: float3, dir: float3, limit: f32,
-         ignore: i32, any_hit: bool, after: f32 = 1.0e-6, opacity_key: i64 = -1) -> Hit {
+         ignore: i32, any_hit: bool, after: f32 = 1.0e-6, opacity_key: i64 = -1, edge_slack: f32 = 0) -> Hit {
     let inv = float3 { reciprocal(dir.x), reciprocal(dir.y), reciprocal(dir.z) };
     let anchor = source_node(tree, origin, ignore, limit);
-    let ray = RayQuery { origin, dir, inv, limit, ignore, any_hit, anchor, after, opacity_key };
+    let ray = RayQuery { origin, dir, inv, limit, ignore, any_hit, anchor, after, opacity_key,edge_slack };
     if inv.x < 0.0 { return trace_y(tree, ray, octant_hi); }
     return trace_y(tree, ray, octant_lo);
 }
@@ -278,6 +278,10 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
     let any_hit = ray.any_hit;
     let anchor = ray.anchor;
     let after = ray.after;
+    // At a shared edge two f32 determinants can both round outward.
+    // Interior volume rays allow a few ulps for the opposite boundary.
+    let lo = -ray.edge_slack;
+    let hi = 1.0+ray.edge_slack;
     var id: i32 = -1;
     var max_t = ray.limit;
     var hu: f32 = 0.0;
@@ -353,21 +357,23 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
             let bary_v = (dx * qx + dy * qy + dz * qz) * inv;
             // Compute both coordinates before branching. The second
             // cross product can overlap the determinant division.
-            if ((u < 0.0) as i32 | (u > 1.0) as i32 |
-                (bary_v < 0.0) as i32 | (bary_v + u > 1.0) as i32) != 0 { continue; }
+            if ((u < lo) as i32 | (u > hi) as i32 |
+                (bary_v < lo) as i32 | (bary_v + u > hi) as i32) != 0 { continue; }
             let t = (tri.e2.x * qx + tri.e2.y * qy + tri.e2.z * qz) * inv;
             if t > after && t < max_t {
+                let hit_u = if ray.edge_slack > 0 { clamp(u,0,1) } else { u };
+                let hit_v = if ray.edge_slack > 0 { clamp(bary_v,0,1-hit_u) } else { bary_v };
                 if tree.masks.len != 0 {
                     let mask = tree.masks[tri.id];
                     if mask >= 0 {
                         let face .= tree.filters[mask];
-                        if (face.cull && det <= 0) || !mask_visible(face,tree.opacity,u,bary_v,ray.opacity_key) { continue; }
+                        if (face.cull && det <= 0) || !mask_visible(face,tree.opacity,hit_u,hit_v,ray.opacity_key) { continue; }
                     }
                 }
                 id = tri.id;
                 max_t = t;
-                hu = u;
-                hv = bary_v;
+                hu = hit_u;
+                hv = hit_v;
                 if any_hit { return Hit { id, max_t, hu, hv }; }
             }
         }

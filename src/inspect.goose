@@ -201,7 +201,7 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
         // Hidden cards are absent only from the camera's acceleration structure.
         if tree.triangles.len < w.facets.len { build_tree(tree,w); prepare_masks(tree,w,s); }
         let key = ((y*cam.width+x) as u32) + seed;
-        let problem = probe_lights(reports,s,w,tree,m,color,pt,h.id,normal,toward_eye,reflected,key);
+        let problem = probe_lights(reports,s,w,tree,m,color,pt,h.id,normal,toward_eye,reflected,key,origin);
         if problem.len > 0 { return problem; }
     }
     if as_json {
