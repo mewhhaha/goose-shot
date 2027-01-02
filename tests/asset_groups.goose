@@ -157,6 +157,21 @@ fn main() {
         let tip = find_node(reload,"Tip");
         assert(tip >= 0 && reload.nodes[reload.nodes[tip].parent].instance_id >= 0);
     }
+    // Godot instantiates a mesh in preference to a camera or a light
+    // attached to the same node. Keep the two roles on separate nodes.
+    for camera in [true,false] {
+        var rig = Scene {};
+        assert(load_scene(rig,"build/group.gltf") == "");
+        if camera {
+            rig.cameras.push(cutscene::Lens {});
+            rig.nodes[0].camera = 0;
+        } else {
+            rig.punctual.push(cutscene::Lamp { kind:cutscene::Kind.Point });
+            rig.nodes[0].light = 0;
+        }
+        assert(save_scene(rig,"build/group-optics.glb") == "");
+        inspect("build/group-optics.glb",7,4);
+    }
     wind_bindings();
     print("glTF grouped primitive export and node binding tests passed");
 }

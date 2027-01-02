@@ -197,7 +197,7 @@ fn group_length(nodes: const SceneNode[:], first: const i64[:], owner: i64) -> i
     let node .= nodes[owner];
     let length = node.primitive_count as i64;
     if length < 2 || length >= nodes.len-owner || node.instance_id >= 0 ||
-       node.physics_root || first[owner] != owner+1 { return 0; }
+       node.physics_root || node.camera >= 0 || node.light >= 0 || first[owner] != owner+1 { return 0; }
     for i in owner+1..owner+1+length {
         let part .= nodes[i];
         if part.parent != owner || part.instance_id < 0 || part.local != (Transform {}) ||
