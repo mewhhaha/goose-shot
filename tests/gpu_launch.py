@@ -15,6 +15,40 @@ import release
 FLAGS = ["--size", "32x18", "--spp", "1", "--bounces", "1", "--exact"]
 
 
+def check_clips(tmp, env):
+    # Run both publishing helpers without drivers. Reuse the suite's real
+    # Goose films so a dropped --gpu flag cannot silently render on CPU.
+    kit = tmp / "Clip kit"
+    scripts = kit / "scripts"
+    scripts.mkdir(parents=True)
+    (kit / "engine").symlink_to(ROOT / "engine", target_is_directory=True)
+    for image in ("examples/rig/shorthair.jpg", "examples/game/footfall/meadow.jpg"):
+        (kit / image).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / image, kit / image)
+    for name in ("footfall-clips", "character-clips", "renderer"):
+        shutil.copy2(ROOT / "scripts" / name, scripts / name)
+    build = scripts / "build"
+    build.write_text('#!/bin/sh\ncp "$FILMS/${1%.goose}" "$2"\n')
+    build.chmod(0o755)
+    env = dict(env, FILMS=str(ROOT / "build/tests"))
+    for name, args in (("footfall-clips", ["dog", "--poster"]), ("character-clips", ["impact"])):
+        for backend in (["--gpu"], ["--cpu", "--gpu"]):
+            result = sp.run([scripts / name, *args, *backend], env=env, capture_output=True, timeout=60)
+            assert result.returncode == 2, (name, result.stderr)
+            assert b"GPU" in result.stderr or b"either --cpu or --gpu" in result.stderr, result.stderr
+            assert not list((kit / "build" / name).iterdir())
+    cmd = [scripts / "footfall-clips", "dog", "--poster"]
+    poster = kit / "build/footfall-clips/footfall-dog.png"
+    auto = sp.check_output([*cmd, "--preview-json"], env=env, text=True)
+    reports = [json.loads(line) for line in auto.splitlines() if line.startswith("{")]
+    frames = [r for r in reports if r["event"] == "frame"]
+    assert len(frames) == 1 and frames[0]["backend"] == "cpu", auto
+    expected = poster.read_bytes()
+    poster.unlink()
+    sp.run([*cmd, "--cpu"], env=env, check=True)
+    assert poster.read_bytes() == expected
+
+
 def check(tmp):
     # Reuse the normal suite's executable. Keep every output and receipt in this directory.
     (tmp / "build").mkdir()
@@ -33,6 +67,8 @@ def check(tmp):
         result = sp.run([ROOT / "goose-shot", *args, *FLAGS], cwd=tmp, env=env, capture_output=True)
         assert bool(result.returncode) == fail, (args, result.stderr, result.stdout[:200])
         return result
+
+    check_clips(tmp, env)
 
     # A missing GPU, with and without a working Python interpreter.
     image = tmp / "frame.pfm"

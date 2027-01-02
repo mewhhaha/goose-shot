@@ -57,6 +57,11 @@ for the whole session so far. Pipe
 mode writes diagnostics to standard error to leave the video stream
 intact. Emit custom film logs to standard error too.
 
+The [Footfall](footfall.md) and [Postmark](postmark.md) clip scripts
+use the same default and accept either renderer flag. For example,
+`./scripts/footfall-clips dog --gallop --poster --gpu` requires hardware.
+Use `./scripts/character-clips impact --cpu` to render both views on CPU.
+
 ## What runs on hardware
 
 The [wgpu host](../engine/webgpu/device.py) runs a

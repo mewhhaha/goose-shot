@@ -4,13 +4,19 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dest=build/footfall-clips
+mkdir -p "$dest"
+stage=$(mktemp -d "$dest/.render.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+root=$PWD
+source scripts/renderer
+render_command "$stage/film" run "$@"
+set -- "${args[@]}"
 case "${1:-}" in
     dog) animal=0; poster=45; reach=8 ;;
     cat) animal=1; poster=43; reach=9 ;;
     horse) animal=2; poster=173; reach=11 ;;
-    *) echo "Usage: ./scripts/footfall-clips {dog|cat|horse} [--gallop] [--poster|--web]" >&2; exit 2 ;;
+    *) echo "Usage: ./scripts/footfall-clips {dog|cat|horse} [--gallop] [--poster|--web] [--cpu|--gpu]" >&2; exit 2 ;;
 esac
-mkdir -p "$dest"
 name=footfall-$1
 shift
 mode=()
@@ -42,10 +48,8 @@ if [[ -e "$output" ]]; then
     echo "Move $output before rendering it again" >&2
     exit 1
 fi
-stage=$(mktemp -d "$dest/.render.XXXXXXXX")
-trap 'rm -rf -- "$stage"' EXIT
 ./scripts/build examples/rig/footfall.goose "$stage/film"
-render=("$stage/film" --allow-files . --allow-fork -- --set "animal=$animal" "${mode[@]}" --size 896x504
+render=("${draw[@]}" --set "animal=$animal" "${mode[@]}" --size 896x504
         --bounces 1 --spp 5 --temporal 2 --shutter "$shutter" --jobs "${SHOT_JOBS:-4}")
 if (( still )); then
     "${render[@]}" --at "f$poster" --still "$stage/poster.png"

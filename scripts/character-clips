@@ -3,8 +3,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dest=build/character-clips
+mkdir -p "$dest"
+stage=$(mktemp -d "$dest/.render.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+root=$PWD
+source scripts/renderer
+render_command "$stage/film" run "$@"
+set -- "${args[@]}"
 jobs=${SHOT_JOBS:-4}
-case "${1:-}" in
+if (( $# != 1 )); then fail "Usage: ./scripts/character-clips {postmark|impact} [--cpu|--gpu]"; fi
+case "$1" in
     postmark)
         name=postmark
         # Six full steps on both builds, shown at film speed.
@@ -22,22 +30,19 @@ case "${1:-}" in
         rate=24
         poster=38
         ;;
-    *) echo "Usage: ./scripts/character-clips {postmark|impact}" >&2; exit 2 ;;
+    *) fail "Choose postmark or impact." ;;
 esac
-mkdir -p "$dest"
 still=$name
 if [[ $name == postmark ]]; then still=postmark-pair; fi
 if [[ -e "$dest/$name.mp4" || -e "$dest/$still.png" ]]; then
     echo "Move the existing $name clip and $still poster out of $dest first." >&2
     exit 1
 fi
-stage=$(mktemp -d "$dest/.render.XXXXXXXX")
-trap 'rm -rf -- "$stage"' EXIT
-./scripts/build examples/rig/postmark.goose "$dest/courier"
+./scripts/build examples/rig/postmark.goose "$stage/film"
 inputs=()
 for i in 0 1; do
     echo "Rendering ${takes[i]}"
-    "$dest/courier" --allow-files . --allow-fork -- --set "${takes[i]}" "${flags[@]}" \
+    "${draw[@]}" --set "${takes[i]}" "${flags[@]}" \
         --shutter 140 --bounces 1 --jobs "$jobs" --pipe --progress >"$stage/$i.ppm"
     inputs+=(-f image2pipe -vcodec ppm -framerate "$rate" -i "$stage/$i.ppm")
 done
