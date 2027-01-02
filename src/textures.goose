@@ -92,9 +92,9 @@ fn pattern_texture(s: Scene&, pigment: Pattern) -> i32 {
     return id;
 }
 
-fn texture::image(s: Scene&, width: i64, height: i64) -> i32 {
+fn texture::image(s: Scene&, width: i64, height: i64, mode: TextureSampler = TextureSampler {}) -> i32 {
     let id = s.textures.len as i32;
-    s.textures.push(Texture.Image { s.texels.len, width, height });
+    s.textures.push(Texture.Image { s.texels.len, width, height, false,mode });
     return id;
 }
 

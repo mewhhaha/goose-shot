@@ -57,6 +57,7 @@ def run(*options, model=source, exe="build/tests/orbit", invalid=False):
         assert task.returncode == 2 and "sampler" in task.stderr + task.stdout, task
     else:
         assert task.returncode == 0, task.stderr + task.stdout
+        return task.stdout
 
 
 def render(name, **kwargs):
@@ -105,6 +106,23 @@ def verify():
         color = result["textures"][m["pbrMetallicRoughness"]["baseColorTexture"]["index"]]
         data = result["textures"][m["occlusionTexture"]["index"]]
         assert color["sampler"] == data["sampler"] and color["source"] != data["source"]
+    # Replacing just green must preserve metallic even outside [0,1].
+    packed = deepcopy(doc)
+    for m in packed["materials"]:
+        pbr = m["pbrMetallicRoughness"]
+        pbr["metallicRoughnessTexture"] = pbr.pop("baseColorTexture")
+    source.write_text(json.dumps(packed))
+    (root / "half.ppm").write_bytes(b"P6\n1 1\n255\n" + bytes([127] * 3))
+    override = ["--map", "1.roughness=build/samplers/half.ppm"]
+    select = ["--size", "600x200", "--input-camera", "0", "--pick", "222,36", "--json"]
+    old = json.loads(run(*select))
+    new = json.loads(run(*select, *override))
+    assert old["metallic"] == new["metallic"] and old["roughness"] != new["roughness"]
+    run("--export", root / "repacked.glb", *override)
+    repacked, _ = unpack(root / "repacked.glb")
+    index = repacked["materials"][1]["pbrMetallicRoughness"]["metallicRoughnessTexture"]["index"]
+    assert repacked["samplers"][repacked["textures"][index]["sampler"]] == samplers[1]
+
     for field, value in [("wrapS", -1), ("wrapT", 10496), ("magFilter", 9984),
                          ("minFilter", 9988), ("magFilter", 9728.25), ("wrapS", "33071")]:
         bad = deepcopy(doc)

@@ -41,8 +41,28 @@ fn covered(s: Scene&) {
     assert(color[40] == v(1,0,0));
 }
 
+fn repack() {
+    var s = Scene {};
+    let id,err = texture_linear(s,2,1,[v(0,0,1),v(0,1,0)]);
+    let scalar,issue = texture_linear(s,1,1,[v(0.5,0,0)]);
+    assert(err.len == 0 && issue.len == 0);
+    let clamped = TextureSampler { wrap_s:33071,minify:9987 };
+    let mirrored = TextureSampler { wrap_t:33648,mag:9728 };
+    s.textures[id] = Texture.Image { 0,2,1,false,clamped };
+    s.textures[scalar] = Texture.Image { 2,1,1,false,mirrored };
+    let packed = add_material(s,Material { metallic:1,metallic_roughness_texture:id });
+    let empty = add_material(s,Material {});
+    for index in [packed,empty] {
+        assert(roughness_map(s,index,scalar) == "");
+        let result = finish::source(s,s.materials[index].metallic_roughness_texture);
+        assert(result.sampler == (if index == packed { clamped } else { mirrored }));
+    }
+    assert(sample_material(s,s.materials[packed],float2 { -0.25,0 },float3_0).metallic == 1);
+}
+
 fn main() {
     check_edges();
+    repack();
     var s = Scene {};
     let id,err = texture_rgba(s,2,1,[255,0,0,255,0,0,255,0]);
     assert(err.len == 0);
