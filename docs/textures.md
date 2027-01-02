@@ -81,7 +81,7 @@ instance(s, add_mesh(s, rug), Transform {}, Material {
 The image has its origin at the top left. U increases rightward and V
 downward. Material UVs are scaled per axis, rotated around the origin in
 radians and then translated. These transforms also apply to UV patterns.
-Image maps repeat across both axes, including negative UVs. Bilinear
+By default, image maps repeat across both axes, including negative UVs. Bilinear
 filtering blends the four nearest texel centers in linear light. The first
 center is at `(0.5 / width, 0.5 / height)`.
 
@@ -182,7 +182,7 @@ picking and shadow rays discard the surface when the base color's
 linear alpha multiplied by `Material.alpha` falls below `alpha_cutoff`.
 Equality is visible. The defaults are factor 1 and cutoff 0.5. RGB maps
 and procedural pigments contribute alpha 1. Alpha uses the color map's
-UVs and bilinear repeat filtering. `sample_material` returns the product
+UVs and sampler. `sample_material` returns the product
 and `--pick --json` reports it for the first visible surface.
 
 Default glTF `OPAQUE` keeps every surface visible regardless of alpha.
@@ -215,3 +215,33 @@ Reproduce the three modes from left to right with the same camera and colours.
 ```
 
 Use [surface shaders](shader.md) to mix textures with typed parameters, time or the viewing angle.
+
+
+## Image samplers
+
+A glTF image can supply several independently sampled textures. Each
+[glTF sampler](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#samplers)
+selects repeat, mirrored repeat or clamp to edge for S and T. The
+decoder shares pixels between samplers. Color and linear data roles
+still decode separately. The exporter keeps distinct sampler records
+without duplicating the embedded PNG.
+
+Ordinary CPU shading, alpha masks, blended coverage and pick rays use
+the base level with nearest or linear magnification. This path has no
+minification footprint. Both filter fields survive export. The optional
+[gloss filter](gloss.md) uses the minification selection on its supported
+maps. A sampler with custom wrapping or nearest magnification makes the
+OpenGL preview use its CPU fallback. A panorama still wraps longitude and
+clamps latitude.
+
+The panels below use one two-by-two image. From left to right they repeat,
+clamp both axes, then mirror S and clamp T with nearest magnification.
+The orthographic camera and UVs are the same in each render.
+
+| Previous reader | Per-texture sampling |
+| --- | --- |
+| ![One repeating image on three panels](gallery/sampler-before.png) | ![Repeat, clamp and mirror panels](gallery/sampler-after.png) |
+
+Run `python3 tests/texture_samplers.py` after building the Orbit example as
+`build/tests/orbit`. Supply `--before PATH` with an original Orbit executable
+to produce both comparison images.

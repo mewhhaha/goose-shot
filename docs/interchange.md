@@ -627,8 +627,9 @@ occlusion, use `uv_sets: UVSets { occlusion: 1 }`. Each slot can select
 `KHR_texture_transform`. Maps on one material share the same scale, rotation
 and offset, applied in that order. Incompatible transforms return an error.
 Missing UVs for a referenced image report the zero-based material and
-primitive. `load_mesh` skips image decoding. The renderer uses bilinear repeat
-filtering and ignores custom glTF sampler settings.
+primitive. `load_mesh` skips image decoding. The glTF reader and writer retain
+[wrap and filter modes](textures.md#image-samplers) per texture. Two
+samplers can address the same decoded image.
 
 The [six-chart box test](../tests/lightmap.goose) reuses one packed image
 for occlusion, roughness and metallic. It also checks two normal maps on the
