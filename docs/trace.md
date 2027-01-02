@@ -405,7 +405,10 @@ The glTF validator allows 2e−7 per active weight in its float32 sum.
 Combining slots reduces that allowance. For float rows that pass the
 original 1e−6 total check but exceed the output tolerance, the strongest
 weight receives the rounding residual. `adjusted` counts those rows.
-Integer rows keep their exact totals.
+Integer rows keep their exact totals. For glTF, convert double weights
+to float32 **before** calling this function. A positive double can
+round to zero during conversion. It keeps its original ID in a
+double-precision result and needs its ID cleared in a float32 result.
 
 `node tests/portable_influences.mjs --trace` splits a live weight across
 two slots on 3,338 vertices of the Trace cat, combines the pairs and

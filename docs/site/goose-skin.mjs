@@ -49,8 +49,9 @@ export function combineInfluences({joints,weights}, jointCount) {
       values[i]=Math.min(total,scale)
       stored+=values[i]
       if (values[i]>values[largest]) largest=i
-      packed=Math.fround(packed+Math.fround(values[i]))
-      active++
+      const lane=Math.fround(values[i])
+      packed=Math.fround(packed+lane)
+      if (lane>0) active++
     }
     // glTF checks a float32 sum with a tolerance per active slot.
     // A row accepted with two weights can miss the tighter bound after
