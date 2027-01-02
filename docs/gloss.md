@@ -34,8 +34,10 @@ The renderer differentiates the camera ray's intersection with the
 triangle plane along the two pixel axes. It converts the resulting
 barycentric gradients to UV0 or UV1 for each map and applies UV scale
 and rotation. The larger of the two lengths in texels determines
-`log2(footprint)`. Bilinear samples from adjacent levels crossfade at
-fractional levels. This is isotropic and can soften detail on surfaces
+`log2(footprint)`. By default, bilinear samples from adjacent levels
+crossfade at fractional levels. An imported nearest-texel or nearest-mip
+filter selects that mode on the same chain. Enabling this filter opts
+into mipmaps even for an image with a single-level sampler. This is isotropic and can soften detail on surfaces
 viewed almost edge-on. The same calculation works in perspective and
 orthographic views, crops, surface passes, EXR normals and light probes.
 

@@ -141,7 +141,18 @@ fn material_names(names: Names&, manifest: u8[>..]&, s: const Scene&) -> const u
                 m.transmission,m.uv_rotation,m.normal_scale,m.alpha,m.alpha_cutoff,m.occlusion_strength,
                 m.anisotropy,m.anisotropy_rotation,m.sheen_roughness])));
             key = hash_combine(key,hash(bytes_of([m.uv_scale,m.uv_offset])));
-            key = hash_combine(key,hash(bytes_of([m.uv_sets])));
+            // Preserve IDs from before the optional specular and volume slots.
+            key = hash_combine(key,hash(bytes_of([m.uv_sets])[..11]));
+            if custom_specular(m) {
+                let c = m.specular_color;
+                key = hash_combine(key,hash(bytes_of([m.specular,c.x,c.y,c.z])));
+                key = hash_combine(key,hash(bytes_of([m.uv_sets.specular,m.uv_sets.specular_color])));
+            }
+            if m.thickness >= 0 {
+                let c = m.attenuation_color;
+                key = hash_combine(key,hash(bytes_of([m.thickness,m.attenuation_distance,c.x,c.y,c.z])));
+                key = hash_combine(key,hash(bytes_of([m.uv_sets.thickness])));
+            }
             key = hash_combine(key,hash(bytes_of([m.alpha_mask,m.unlit_base])));
             if m.alpha_blend { key = hash_combine(key,hash("BLEND")); }
             if m.double_sided { key = hash_combine(key,hash("doubleSided")); }
@@ -164,6 +175,8 @@ fn material_names(names: Names&, manifest: u8[>..]&, s: const Scene&) -> const u
                 }
             }
             for slot in asset::MAP_SLOTS {
+                if (slot == asset::MapSlot.Specular || slot == asset::MapSlot.SpecularColor) && !custom_specular(m) { continue; }
+                if slot == asset::MapSlot.Thickness && m.thickness < 0 { continue; }
                 let map = asset::map_texture(m,slot);
                 if map < 0 { key = hash_combine(key,0); continue; }
                 if map >= keys.len { return "invalid Cryptomatte material texture"; }

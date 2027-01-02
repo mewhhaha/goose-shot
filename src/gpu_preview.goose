@@ -32,6 +32,8 @@ fn compatible(s: const Scene&, cfg: Render) -> const u8[:] {
         if m.normal_texture >= 0 || m.occlusion_texture >= 0 || has_layer_maps(m) {
             return "normal, occlusion and layer maps use CPU";
         }
+        if custom_specular(m) { return "dielectric reflection controls use CPU"; }
+        if m.thickness >= 0 { return "material volumes use CPU"; }
         if diffusion_enabled(m) || m.anisotropy > 0 || m.sheen_color != float3_0 {
             return "subsurface, anisotropy and sheen use CPU";
         }
@@ -39,7 +41,12 @@ fn compatible(s: const Scene&, cfg: Render) -> const u8[:] {
     var texels = 0;
     for texture in s.textures {
         match texture {
-            Image img => { texels += img.width*img.height; },
+            Image img => {
+                if img.sampler.wrap_s != 10497 || img.sampler.wrap_t != 10497 || img.sampler.mag != 9729 {
+                    return "custom texture samplers use CPU";
+                }
+                texels += img.width*img.height;
+            },
             Procedural _ => { return "procedural textures use CPU"; },
         }
         if texels > 8388608 { return "preview exceeds 8,388,608 texture pixels"; }

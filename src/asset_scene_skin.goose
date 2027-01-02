@@ -69,7 +69,8 @@ fn check_animation_geometry(base: const Scene&, s: const Scene&) -> const u8[:] 
        s.inverse_binds != base.inverse_binds || s.bind_vertices != base.bind_vertices ||
        s.bind_faces != base.bind_faces { return "animation changed skin binding, rest mesh or weights"; }
     let error = "animation changed mesh data. Use --export for a single deformed pose";
-    if s.meshes != base.meshes || s.colors != base.colors || s.uvs1 != base.uvs1 || s.uvs != base.uvs {
+    if s.meshes != base.meshes || s.colors != base.colors || s.uvs1 != base.uvs1 || s.uvs != base.uvs ||
+       s.tangents != base.tangents || s.tangent_streams != base.tangent_streams {
         return error;
     }
     var vertex = 0;

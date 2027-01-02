@@ -313,7 +313,8 @@ coverage](textures.md#blended-coverage) to estimate partial shadows.
 Panels and finite suns always use 64 samples, keyed by pixel and `--seed`, independent of
 `--spp` and `--bounces`. Very narrow highlights may need a render to judge.
 The estimate excludes the sky, material emission, indirect paths, exposure
-and grading.
+and grading. When the sensor and a lamp are inside [absorbing glass](frost.md#absorption-through-glass),
+both the lamp-to-surface and surface-to-sensor paths attenuate the reported RGB.
 
 ### Animate a pose
 

@@ -86,6 +86,8 @@ fn asset::stage_model(scene: Scene&, s: const Scene&, shared: bool) -> const u8[
     if maps.len != 0 { return maps; }
     scene.look_text.clear();
     scene.look_text.append(s.look_text);
+    scene.map_labels.clear();
+    scene.map_labels.append(s.map_labels);
     scene.material_names.clear();
     scene.material_names.append(s.material_names);
     scene.variant_names.clear();
@@ -97,6 +99,8 @@ fn asset::stage_model(scene: Scene&, s: const Scene&, shared: bool) -> const u8[
     scene.uvs.clear();
     scene.uvs1.clear();
     scene.colors.clear();
+    scene.tangents.clear();
+    scene.tangent_streams.clear();
     scene.faces.clear();
     scene.meshes.clear();
     scene.instances.clear();
@@ -126,6 +130,8 @@ fn asset::stage_model(scene: Scene&, s: const Scene&, shared: bool) -> const u8[
     scene.uvs.append(s.uvs);
     scene.uvs1.append(s.uvs1);
     scene.colors.append(s.colors);
+    scene.tangents.append(s.tangents);
+    scene.tangent_streams.append(s.tangent_streams);
     scene.faces.append(s.faces);
     scene.meshes.append(s.meshes);
     scene.instances.append(s.instances);

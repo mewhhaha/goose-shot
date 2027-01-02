@@ -2,6 +2,7 @@
 // scene. Bake once per pose so every sample can reuse the same world data.
 import .types;
 import .trig;
+import .asset_tangents;
 import binary;
 
 // For integral f32 coordinates in [0, 2^23), adding 2^23 puts the
@@ -55,7 +56,7 @@ fn area_light(s: Scene&, center: float3, aim: float3, up: float3,
 
 struct SamplePoint {
     p: float3, n: float3, uv: float2, g: float3, front: bool, uv1: float2 = float2_0, tint: float4 = float4_1,
-    normal_flipped: bool = false, object: i32 = -1,
+    normal_flipped: bool = false, object: i32 = -1, tangent: float4 = float4_0,
 }
 
 struct Vertex { p: float3, n: float3, uv: float2 }
@@ -65,6 +66,7 @@ root struct World {
     vertices: Vertex[>..] = [],
     uvs1: float2[>..] = [],
     colors: float4[>..] = [],
+    tangents: float4[>..] = [],
     facets: Facet[>..] = [],
 }
 
@@ -78,7 +80,11 @@ fn bake_faces<Visit>(w: World&, s: const Scene&) {
     w.vertices.clear();
     w.uvs1.clear();
     w.colors.clear();
+    w.tangents.clear();
     w.facets.clear();
+    var sets: i32[>..] = [];
+    asset::tangent_sets(s,sets);
+    var frames = asset::FrameCache {};
     for obj, id in s.instances {
         let mesh = s.meshes[obj.mesh];
         if s.uvs1.len > 0 { w.uvs1.append(s.uvs1[mesh.first_vertex..mesh.first_vertex+mesh.vertex_count]); }
@@ -112,6 +118,15 @@ fn bake_faces<Visit>(w: World&, s: const Scene&) {
                 w.vertices.push(Vertex { p, n, s.uvs[i] });
             }
         }
+        let local,err = asset::current_frame(s,id,sets,frames);
+        if err == "" && local.len > 0 {
+            // Only allocate up to the last instance with a vertex frame.
+            w.tangents.resize(w.vertices.len-mesh.vertex_count,float4_0);
+            for t in local {
+                let d = unit(rotate(rot,xyz(t)*xf.scale));
+                w.tangents.push(float4 { d.x,d.y,d.z,if flipped { -t.w } else { t.w } });
+            }
+        }
         let vertices = w.vertices[..];
         for f,face in s.faces[mesh.first_face..mesh.first_face + mesh.face_count] {
             let a = (f.x + offset) as i32;
@@ -140,6 +155,35 @@ fn bake_faces<Visit>(w: World&, s: const Scene&) {
             }
         }
     }
+}
+
+// Normal maps and directional materials share this orthonormal frame.
+// Use the authored tangent when present. Its W stores the bitangent sign.
+// Otherwise derive the frame from the active material's UV gradients.
+fn surface_axes(w: const World&, id: i32, n: float3, second: bool, authored: float4) -> float3,float3,bool {
+    let face .= w.facets[id];
+    let f = face.idx;
+    var tangent = float3_0;
+    var side: f32 = 1;
+    if authored.w != 0.0 {
+        let d = xyz(authored);
+        tangent = unit(d-n*dot(d,n));
+        if authored.w < 0 { side = -1; }
+    } else {
+        let a .= w.vertices[f.x];
+        let b .= w.vertices[f.y];
+        let c .= w.vertices[f.z];
+        let u = if second { w.uvs1[f.y]-w.uvs1[f.x] } else { b.uv-a.uv };
+        let v0 = if second { w.uvs1[f.z]-w.uvs1[f.x] } else { c.uv-a.uv };
+        let det = u.x*v0.y-u.y*v0.x;
+        if abs(det) < 1e-20 || !is_finite(det) { return float3_0,float3_0,false; }
+        if det < 0 { side = -1; }
+        let d = (b.p-a.p)*v0.y-(c.p-a.p)*u.y;
+        tangent = unit(d-n*dot(d,n))*side;
+    }
+    if !finite3(tangent) || length_sq(tangent) < 0.5 { return float3_0,float3_0,false; }
+    let bitangent = cross(n,tangent)*(if dot(n,face.normal) < 0 { -side } else { side });
+    return tangent,bitangent,true;
 }
 
 // An indexed primitive may use just part of a shared vertex accessor.
