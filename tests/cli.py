@@ -130,7 +130,7 @@ def check_example_imports(tmp):
     project = (tmp / "example checkout").resolve()
     for folder in ("scripts", "src", "studies", "examples/game"):
         (project / folder).mkdir(parents=True)
-    for file in ("goose-shot", "scripts/build", "scripts/new", "scripts/examples"):
+    for file in ("goose-shot", "scripts/build", "scripts/new", "scripts/examples", "scripts/renderer"):
         shutil.copy2(file, project / file)
     (project / ".tools").symlink_to(Path(".tools").resolve(), target_is_directory=True)
     (project / "src/shot.goose").write_text('fn title() -> const u8[:] { "Film" }\n')

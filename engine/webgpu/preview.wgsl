@@ -1,0 +1,620 @@
+// One invocation owns one pixel. The film builds the same world and
+// depth-first triangle tree as the CPU. No backend-specific shader code.
+struct Settings {
+    size: vec2u, spp: u32, bounces: u32,
+    crop: vec2u, width: u32, seed: u32,
+    passId: u32, transparent: u32, lights: u32, suns: u32,
+    textures: u32, nodes: u32, triangles: u32, lighting: u32,
+    energy: array<vec2f,784>,
+    sky: vec4f, panorama: vec4f,
+    // Five vectors per camera, seven per local light, four per sun.
+    data: array<vec4f>,
+}
+// Packed Goose float3 has 4-byte alignment. WGSL vec3f has 16.
+struct Triple { x: f32, y: f32, z: f32 }
+fn xyz(t: Triple) -> vec3f { return vec3f(t.x,t.y,t.z); }
+struct Vertex { n: vec4f, uv: vec4f, tint: vec4f, tangent: vec4f }
+struct Face { indices: vec3u, material: u32, object: u32, n: Triple }
+struct Node { lo: Triple, hi: Triple, skip: u32, span: u32 }
+struct Triangle { p: Triple, e1: Triple, e2: Triple, id: u32 }
+@group(0) @binding(0) var<storage,read> cfg: Settings;
+@group(0) @binding(1) var<storage,read> vertices: array<Vertex>;
+@group(0) @binding(2) var<storage,read> faces: array<Face>;
+@group(0) @binding(3) var<storage,read> tree: array<Node>;
+@group(0) @binding(4) var<storage,read> triangles: array<Triangle>;
+@group(0) @binding(5) var<storage,read> maps: array<vec4f>;
+@group(0) @binding(6) var<storage,read> texels: array<Triple>;
+@group(0) @binding(7) var<storage,read_write> pixels: array<vec4f>;
+
+const NONE = 0xffffffffu;
+const FAR = 1e30;
+const INV_PI = 0.31830988618;
+fn sq(x: f32) -> f32 { return x*x; }
+fn peak(v: vec3f) -> f32 { return max(v.x,max(v.y,v.z)); }
+fn unit(v: vec3f) -> vec3f { return v*inverseSqrt(max(1e-32,dot(v,v))); }
+
+fn mixBits(key: u32) -> u32 {
+    var x = (key^(key >> 16u))*0x7feb352du;
+    x = (x^(x >> 15u))*0x846ca68bu;
+    return x^(x >> 16u);
+}
+fn random(key: u32) -> f32 { return (f32(mixBits(key)>>9u)+0.5)/8388608.0; }
+fn panelSample(s: u32, key: u32) -> vec2f {
+    let v = ((reverseBits(s)>>16u)^mixBits(key+3u))&65535u;
+    return vec2f(2*fract(random(key)+f32(s)/f32(cfg.spp)),(f32(v)+0.5)/32768.0)-1;
+}
+
+// Film procedural maps use the same integer lattice and seed on every host.
+fn noise(p: vec3f, seed: u32) -> f32 {
+    let u = fract(p);
+    let t = u*u*(3-2*u);
+    let dx = 0x9e3779b9u;
+    let dy = 0x85ebca77u;
+    let dz = 0xc2b2ae3du;
+    let cell = vec3u(vec3i(floor(p)));
+    let k = seed+cell.x*dx+cell.y*dy+cell.z*dz;
+    let a = mix(random(k),random(k+dx),t.x);
+    let b = mix(random(k+dy),random(k+dy+dx),t.x);
+    let c = mix(random(k+dz),random(k+dz+dx),t.x);
+    let d = mix(random(k+dz+dy),random(k+dz+dy+dx),t.x);
+    return mix(mix(a,b,t.y),mix(c,d,t.y),t.z);
+}
+fn cloud(p: vec3f, seed: u32) -> f32 {
+    return 0.54*noise(p,seed)+0.26*noise(p*2.03,seed+1u)+
+           0.14*noise(p*4.07,seed+2u)+0.06*noise(p*8.19,seed+3u);
+}
+fn pattern(i: u32, uv: vec2f, position: vec3f) -> vec3f {
+    let a = maps[i];
+    let b = maps[i+1u];
+    let scale = maps[i+2u];
+    let offset = maps[i+3u];
+    let seed = bitcast<u32>(offset.w);
+    let p = select(position,vec3f(uv,0),scale.w != 0 || a.w == -1)*scale.xyz+offset.xyz;
+    if peak(abs(p)) >= 16777216.0 { return a.rgb; }
+    var t = 0.0;
+    if a.w == -1 {
+        if (fract(p.x)<0.5) != (fract(p.y)<0.5) { t = 1; }
+    } else if a.w == -2 {
+        t = cloud(p,seed);
+    } else if a.w == -3 {
+        let fold = cloud(p*1.65,seed)-0.5;
+        let x = abs(sin(3.14159265*(dot(p,vec3f(0.82,0.39,0.61))+b.w*1.75*fold)));
+        let vein = max(0.0,1.0-x/(0.06+0.15*noise(p*19,seed+12u)));
+        t = 0.04+0.1*fold+0.12*(1-x)+0.75*vein*vein;
+    } else {
+        let bend = cloud(p*vec3f(1.7,0.48,1.7),seed)-0.5;
+        let rings = 9*length(p.xz)+2.2*b.w*bend;
+        let phase = 0.5+0.5*cos(6.28318531*rings);
+        t = 0.52+0.46*noise(p*vec3f(75,4,75),seed+5u)+0.22*bend-0.53*sq(sq(phase));
+    }
+    return mix(a.rgb,b.rgb,saturate(t));
+}
+fn coordinate(t: f32, mode: f32) -> f32 {
+    if mode == 10497 { return fract(t); }
+    if mode == 33071 { return saturate(t); }
+    let p = abs(t)-2*floor(0.5*abs(t));
+    return min(p,2-p);
+}
+fn filtered(image: vec4f, mode: vec3f, uv: vec2f) -> vec3f {
+    let q = vec2f(coordinate(uv.x,mode.x),coordinate(uv.y,mode.y))*image.yz;
+    let offset = u32(image.x);
+    let size = vec2u(image.yz);
+    if mode.z == 9728 {
+        let ij = min(vec2u(q),size-vec2u(1));
+        return xyz(texels[offset+ij.y*size.x+ij.x]);
+    }
+    let wrap = mode.xy == vec2f(10497);
+    let p = select(clamp(q-0.5,vec2f(0),image.yz-1),q-0.5,wrap);
+    let base = vec2i(floor(p));
+    let lo = vec2u(base+vec2i(size))%size;
+    let hi = select(min(lo+vec2u(1),size-vec2u(1)),(lo+vec2u(1))%size,wrap);
+    let a = offset+lo.y*size.x;
+    let b = offset+hi.y*size.x;
+    let t = fract(p);
+    return mix(mix(xyz(texels[a+lo.x]),xyz(texels[a+hi.x]),t.x),
+               mix(xyz(texels[b+lo.x]),xyz(texels[b+hi.x]),t.x),t.y);
+}
+fn imageIndex(slot: f32) -> u32 { return cfg.textures+4u*(u32(abs(slot))-1u); }
+fn coords(slot: f32, uv: vec4f) -> vec2f { return select(uv.xy,uv.zw,slot<0); }
+fn sampleMap(slot: f32, uv: vec4f, p: vec3f) -> vec3f {
+    if slot == 0 { return vec3f(1); }
+    let i = imageIndex(slot);
+    let q = coords(slot,uv);
+    if maps[i].w < 0 { return pattern(i,q,p); }
+    return filtered(maps[i],maps[i+1u].xyz,q);
+}
+// RGBA images store a second plane for opacity and specular strength.
+fn sampleAlpha(slot: f32, uv: vec4f) -> f32 {
+    if slot == 0 { return 1; }
+    let i = imageIndex(slot);
+    var image = maps[i];
+    if image.w <= 0 { return 1; }
+    image.x += image.y*image.z;
+    return saturate(filtered(image,maps[i+1u].xyz,coords(slot,uv)).x);
+}
+fn environment(dir: vec3f) -> vec3f {
+    if cfg.sky.w <= 0 { return cfg.sky.rgb; }
+    let image = maps[imageIndex(cfg.sky.w)];
+    if image.w < 0 { return cfg.sky.rgb; }
+    let uv = vec2f(0.5+(atan2(dir.x,-dir.z)+cfg.panorama.x)*0.5*INV_PI,
+                   0.5-atan2(dir.y,length(dir.xz))*INV_PI);
+    return filtered(image,vec3f(10497,33071,9729),uv)*cfg.panorama.y;
+}
+fn transformUV(m: u32, uv: vec4f) -> vec4f {
+    let tr = maps[m+3u];
+    let rot = maps[m+4u];
+    let q = uv*tr.xyxy;
+    return q*rot.x+q.yxwz*vec4f(-1,1,-1,1)*rot.y+tr.zwzw;
+}
+fn visible(f: Face, u: f32, v: f32, primary: bool) -> bool {
+    let m = f.material*9u;
+    if primary && maps[m+6u].w == 0 { return false; }
+    let mask = maps[m+4u];
+    if mask.w < 0 { return true; }
+    let a = vertices[f.indices.x];
+    let b = vertices[f.indices.y];
+    let c = vertices[f.indices.z];
+    var alpha = mask.z*(a.tint.w+(b.tint.w-a.tint.w)*u+(c.tint.w-a.tint.w)*v);
+    let slot = maps[m+5u].x;
+    if slot != 0 {
+        let uv = transformUV(m,a.uv+(b.uv-a.uv)*u+(c.uv-a.uv)*v);
+        alpha *= sampleAlpha(slot,uv);
+    }
+    return alpha >= mask.w;
+}
+
+struct Hit { id: u32, tri: u32, t: f32, u: f32, v: f32 }
+fn trace(origin: vec3f, dir: vec3f, after: f32, limit: f32, ignore: u32, shadow: bool) -> Hit {
+    var hit = Hit(NONE,0u,limit,0,0);
+    // Axis-aligned orthographic rays are common. Keep 0*infinity out
+    // of the box test when a ray starts exactly on a slab.
+    let inv = select(vec3f(1),vec3f(-1),dir<vec3f(0))/max(abs(dir),vec3f(1e-30));
+    var i = 0u;
+    let count = min(cfg.nodes,arrayLength(&tree));
+    let total = min(cfg.triangles,arrayLength(&triangles));
+    while i < count {
+        let node = tree[i];
+        let a = (xyz(node.lo)-origin)*inv;
+        let b = (xyz(node.hi)-origin)*inv;
+        let left = max(peak(min(a,b)),after);
+        let right = min(-peak(-max(a,b)),hit.t);
+        i++;
+        if left > right {
+            i = max(i,node.skip);
+            continue;
+        }
+        if node.skip != i { continue; }
+        let first = node.span >> 3u;
+        var end = first+(node.span&7u);
+        if end == first {
+            end = total;
+            if i<count { end = tree[i].span>>3u; }
+        }
+        for (var j=first; j<min(end,total); j++) {
+            let tri = triangles[j];
+            if tri.id == ignore { continue; }
+            let e1 = xyz(tri.e1);
+            let e2 = xyz(tri.e2);
+            let p = cross(dir,e2);
+            let det = dot(p,e1);
+            if abs(det) < 1e-20 { continue; }
+            let da = origin-xyz(tri.p);
+            let q = cross(da,e1);
+            let u = dot(da,p)/det;
+            let v = dot(dir,q)/det;
+            // Adjacent triangles can round a shared edge outward on both
+            // sides. Allow a few ulps for primary rays only. Shadow rays
+            // must still clear their emitting face.
+            if max(-u,max(-v,u+v-1))>select(0.0,2e-6,ignore==NONE) { continue; }
+            let t = dot(e2,q)/det;
+            if t>after && t<hit.t && visible(faces[tri.id],u,v,ignore==NONE) {
+                hit = Hit(tri.id,j,t,u,v);
+                if shadow { return hit; }
+            }
+        }
+    }
+    return hit;
+}
+
+struct Surface {
+    p: vec3f, g: vec3f, n: vec3f, rawUV: vec2f, alpha: f32,
+    color: vec3f, glow: vec3f, rough: f32, metal: f32, occlusion: f32,
+    coat: f32, coatRough: f32, dielectric: f32, tail: f32,
+    f0: vec3f, f90: f32, glossy: bool,
+}
+fn mappedNormal(hit: Hit, n: vec3f, wo: vec3f, authored: vec4f, p: vec3f, uv: vec4f) -> vec3f {
+    let f = faces[hit.id];
+    let m = f.material*9u;
+    let slot = maps[m+5u].w;
+    let scale = maps[m+7u].x;
+    if slot == 0 || scale == 0 { return n; }
+    var side = sign(authored.w);
+    var d = authored.xyz;
+    if side == 0 {
+        let tri = triangles[hit.tri];
+        let a = vertices[f.indices.x].uv;
+        let u = coords(slot,vertices[f.indices.y].uv-a);
+        let v = coords(slot,vertices[f.indices.z].uv-a);
+        let det = u.x*v.y-u.y*v.x;
+        if abs(det)<1e-20 { return n; }
+        side = sign(det);
+        d = (xyz(tri.e1)*v.y-xyz(tri.e2)*u.y)*side;
+    }
+    let tangent = unit(d-n*dot(n,d));
+    if dot(tangent,tangent)<0.5 { return n; }
+    if dot(n,xyz(f.n)) < 0 { side = -side; }
+    let local = sampleMap(slot,uv,p)*2-1;
+    let mapped = unit((tangent*local.x+cross(n,tangent)*(side*local.y))*scale+n*local.z);
+    return select(n,mapped,dot(mapped,n)>0 && dot(mapped,wo)>0);
+}
+
+fn surface(hit: Hit, p: vec3f, wo: vec3f) -> Surface {
+    let f = faces[hit.id];
+    let m = f.material*9u;
+    let a = vertices[f.indices.x];
+    let b = vertices[f.indices.y];
+    let c = vertices[f.indices.z];
+    let raw = a.uv+(b.uv-a.uv)*hit.u+(c.uv-a.uv)*hit.v;
+    let tint = a.tint+(b.tint-a.tint)*hit.u+(c.tint-a.tint)*hit.v;
+    let tangent = a.tangent+(b.tangent-a.tangent)*hit.u+(c.tangent-a.tangent)*hit.v;
+    let uv = transformUV(m,raw);
+    var g = xyz(f.n);
+    if dot(g,wo)<0 { g = -g; }
+    var n = unit(a.n.xyz+(b.n.xyz-a.n.xyz)*hit.u+(c.n.xyz-a.n.xyz)*hit.v);
+    if dot(n,n)<0.5 { n = g; }
+    if dot(n,g)<0 { n = -n; }
+    n = mappedNormal(hit,n,wo,tangent,p,uv);
+    let base = maps[m];
+    let emission = maps[m+1u];
+    let layer = maps[m+2u];
+    let ids = maps[m+5u];
+    let extra = maps[m+6u];
+    let factors = maps[m+7u];
+    let color = base.rgb*sampleMap(ids.x,uv,p)*tint.rgb;
+    var glow = emission.rgb*sampleMap(ids.y,uv,p);
+    if layer.w != 0 { glow *= tint.rgb; }
+    let mr = saturate(sampleMap(ids.z,uv,p).gb);
+    let rough = base.w*mr.x;
+    let metal = emission.w*mr.y;
+    let coat = layer.y*saturate(sampleMap(extra.y,uv,p).r);
+    let coatRough = layer.z*saturate(sampleMap(extra.z,uv,p).g);
+    let occlusion = 1+factors.y*(saturate(sampleMap(extra.x,uv,p).r)-1);
+    var d = layer.x;
+    var tail = min(1.0,d*25);
+    var f0 = mix(vec3f(d),color,metal);
+    var f90 = 1.0;
+    var glossy = d>0 || metal>0;
+    let spec = maps[m+8u];
+    let strength = factors.z*sampleAlpha(factors.w,uv);
+    let tintColor = spec.rgb*saturate(sampleMap(spec.w,uv,p));
+    if metal<1 && (strength!=1 || any(tintColor!=vec3f(1))) {
+        let reflected = saturate(d*tintColor)*strength;
+        glossy = (d>0 && strength>0) || metal>0;
+        f0 = mix(reflected,color,metal);
+        f90 = strength+(1-strength)*metal;
+        d = peak(reflected);
+        if d<1 && layer.x>0 { tail *= (strength-d)/(1-d); }
+        else { tail = 0; }
+    }
+    return Surface(p,g,n,raw.xy,tint.w,color,glow,rough,metal,occlusion,coat,coatRough,d,tail,f0,f90,glossy);
+}
+
+fn dataPass(s: Surface, id: u32) -> vec3f {
+    switch cfg.passId {
+        case 1u: { return s.color; }
+        case 2u: { return (s.n+1)*0.5; }
+        case 4u: {
+            let k = 3u*faces[id].object;
+            return vec3f(random(k),random(k+1u),random(k+2u));
+        }
+        case 5u: { return vec3f(fract(s.rawUV),0); }
+        case 6u: { return vec3f(s.rough); }
+        case 7u: { return vec3f(s.metal); }
+        case 8u: { return s.glow; }
+        case 9u: { return (s.g+1)*0.5; }
+        case 10u: { return s.p; }
+        default: { return vec3f(s.alpha); }
+    }
+}
+
+// GGX directional albedo. Both the LUT and the BRDF match src/bsdf.goose.
+fn energy(nv: f32, rough: f32) -> vec2f {
+    let p = vec2f(sqrt(nv),rough)*27;
+    let ij = min(vec2u(p),vec2u(26));
+    let j = ij.x+28u*ij.y;
+    let t = p-vec2f(ij);
+    return mix(mix(cfg.energy[j],cfg.energy[j+1u],t.x),
+               mix(cfg.energy[j+28u],cfg.energy[j+29u],t.x),t.y);
+}
+fn smith(mu: f32, a2: f32) -> f32 { return mu+sqrt(a2+(1-a2)*mu*mu); }
+fn fifth(x: f32) -> f32 { return sq(sq(x))*x; }
+struct View {
+    wo: vec3f, kd: vec3f, comp: f32, substrate: f32, a2: vec2f, gv: vec2f,
+    weights: vec3f, sharp: bool,
+}
+fn viewTerms(s: Surface, wo: vec3f, terminal: bool) -> View {
+    let nv = clamp(dot(s.n,wo),0.00001,1.0);
+    let rough = clamp(s.rough,0.02,1.0);
+    let a2 = vec2f(sq(sq(rough)),sq(sq(max(0.02,s.coatRough))));
+    let gv = vec2f(smith(nv,a2.x),smith(nv,a2.y));
+    let e = energy(nv,rough);
+    let comp = (1-e.x)/max(0.0001,e.x);
+    let d = s.dielectric;
+    let substrate = 1-(1+d*comp)*(d*e.x+(1-d)*s.tail*e.y);
+    let edge = fifth(1-nv);
+    let kd = s.color*(1-s.metal);
+    let r = peak(s.f0);
+    let base = select(0.0,max(1e-7,r+(s.f90-r)*edge),s.glossy);
+    let coat = select(0.0,max(1e-7,s.coat*(0.04+0.96*edge)),s.coat>0);
+    var weights = vec3f(0,0,1);
+    let sharp = terminal && (cfg.lighting&1u)!=0 && ((base>0 && rough<0.35) || (coat>0 && s.coatRough<0.35));
+    if sharp {
+        let part = base/(base+coat);
+        weights = vec3f(part,1-part,0);
+    } else if base+coat>0 {
+        weights = vec3f(base,coat,peak(kd))/(base+coat+peak(kd));
+    }
+    return View(wo,kd,comp,substrate,a2,gv,weights,sharp);
+}
+fn density(v: View, nl: f32, nh: f32) -> f32 {
+    let d = 1+(v.a2-1)*nh*nh;
+    let pdf = v.a2*(0.5*INV_PI)/max(d*d*v.gv,vec2f(1e-20));
+    return dot(v.weights,vec3f(pdf,nl*INV_PI));
+}
+fn evaluate(s: Surface, v: View, nl: f32, nh: f32, vh: f32) -> vec3f {
+    if !s.glossy && s.coat == 0 { return v.kd*(nl*INV_PI); }
+    let p5 = fifth(1-saturate(vh));
+    let diffuse = max(0.0,min((1-s.dielectric)*(1-s.tail*p5),v.substrate));
+    var color = v.kd*(diffuse*nl*INV_PI);
+    let d = sq(nh)*(v.a2-1)+1;
+    let gl = vec2f(smith(nl,v.a2.x),smith(nl,v.a2.y));
+    let spec = v.a2*nl*INV_PI/max(d*d*v.gv*gl,vec2f(1e-20));
+    if s.glossy { color += (1+s.f0*v.comp)*(s.f0+(s.f90-s.f0)*p5)*spec.x; }
+    let coat = s.coat*(0.04+0.96*p5);
+    return color*(1-coat)+coat*spec.y;
+}
+fn heuristic(a: f32, b: f32) -> f32 { return 1/(1+sq(b/a)); }
+
+// Local emitters are points, spots, or rectangular panels. A panel
+// can block other lights while remaining invisible to the camera.
+fn local(i: u32) -> u32 { return cfg.spp*5u+7u*i; }
+fn sun(i: u32) -> u32 { return local(cfg.lights)+4u*i; }
+fn intersectPanel(j: u32, p: vec3f, wi: vec3f) -> f32 {
+    let n = cfg.data[j+4u].xyz;
+    let cosine = -dot(n,wi);
+    if abs(cosine)<1e-20 { return FAR; }
+    let d = p-cfg.data[j].xyz;
+    let t = dot(n,d)/cosine;
+    if t<=0 { return FAR; }
+    let q = d+wi*t;
+    if abs(dot(q,cfg.data[j+5u].xyz))>1 || abs(dot(q,cfg.data[j+6u].xyz))>1 { return FAR; }
+    return t;
+}
+fn nearestPanel(p: vec3f, wi: vec3f, limit: f32, ignore: u32) -> f32 {
+    var distance = limit;
+    if (cfg.lighting&2u)!=0 {
+        for (var i=0u; i<cfg.lights; i++) {
+            let j = local(i);
+            if i!=ignore && cfg.data[j+6u].w!=0 && cfg.data[j].w>0 {
+                distance = min(distance,intersectPanel(j,p,wi));
+            }
+        }
+    }
+    return distance;
+}
+struct Light { wi: vec3f, power: vec3f, distance: f32, pdf: f32 }
+fn sampleLocal(i: u32, p: vec3f, sample: u32, key: u32) -> Light {
+    let j = local(i);
+    let center = cfg.data[j];
+    let intensity = cfg.data[j+1u];
+    let u = cfg.data[j+2u];
+    let v = cfg.data[j+3u];
+    let normal = cfg.data[j+4u];
+    var delta = center.xyz-p;
+    if center.w>0 {
+        let q = panelSample(sample,key+i*0x351e2b99u);
+        delta += u.xyz*q.x+v.xyz*q.y;
+    }
+    let d2 = max(1e-8,dot(delta,delta));
+    let dist = sqrt(d2);
+    let wi = delta/dist;
+    var scale = 1/d2;
+    var pdf = 0.0;
+    let c = -dot(normal.xyz,wi);
+    if center.w>0 {
+        let side = select(c,abs(c),normal.w!=0);
+        if side<=0 { return Light(); }
+        scale *= side;
+        pdf = 1/(center.w*scale);
+    } else {
+        if intensity.w>0 { scale *= 1-sq(sq(min(1.0,dist/intensity.w))); }
+        if cfg.data[j+5u].w!=0 && c<u.w {
+            if c<=v.w { return Light(); }
+            scale *= smoothstep(v.w,u.w,c);
+        }
+    }
+    return Light(wi,intensity.rgb*scale,dist,pdf);
+}
+fn sampleSun(i: u32, sample: u32, key: u32) -> Light {
+    let j = sun(i);
+    let x = cfg.data[j];
+    let y = cfg.data[j+1u];
+    var wi = cfg.data[j+2u].xyz;
+    if x.w>0 {
+        let uv = panelSample(sample,key+0x9b48e621u+i*0x351e2b99u);
+        let z = x.w*(0.5+0.5*uv.x);
+        let r = sqrt(z*(2-z));
+        let phi = uv.y*3.14159265;
+        wi = x.xyz*(r*cos(phi))+y.xyz*(r*sin(phi))+wi*(1-z);
+    }
+    return Light(wi,cfg.data[j+3u].xyz,FAR,y.w);
+}
+fn direct(s: Surface, v: View, id: u32, sample: u32, key: u32, paired: bool) -> vec3f {
+    var sum = vec3f(0);
+    for (var i=0u; i<cfg.lights+cfg.suns; i++) {
+        var l: Light;
+        if i<cfg.lights { l = sampleLocal(i,s.p,sample,key); }
+        else { l = sampleSun(i-cfg.lights,sample,key); }
+        let nl = dot(s.n,l.wi);
+        if nl<=0 || peak(l.power)<=0 { continue; }
+        if nearestPanel(s.p,l.wi,l.distance,i)<l.distance { continue; }
+        let hit = trace(s.p+s.g*0.00001,l.wi,1e-6,l.distance-0.00002,id,true);
+        if hit.id!=NONE { continue; }
+        let h = unit(l.wi+v.wo);
+        let nh = saturate(dot(s.n,h));
+        var weight = 1.0;
+        if paired && l.pdf>0 && dot(s.g,l.wi)>0 {
+            weight = heuristic(l.pdf,density(v,nl,nh));
+        }
+        sum += evaluate(s,v,nl,nh,dot(v.wo,h))*l.power*weight;
+    }
+    return sum;
+}
+
+// Balance sampling a light directly with directions chosen from the
+// surface response. Sharp highlights keep this second sample even on
+// the last bounce. Random draws follow src/transport.goose.
+fn reflected(p: vec3f, wi: vec3f, pdf: f32, limit: f32, sky: bool) -> vec3f {
+    var sum = vec3f(0);
+    for (var i=0u; i<cfg.lights; i++) {
+        let j = local(i);
+        let area = cfg.data[j].w;
+        if area<=0 { continue; }
+        let t = intersectPanel(j,p,wi);
+        if t>=FAR || t>limit { continue; }
+        let normal = cfg.data[j+4u];
+        let c = -dot(normal.xyz,wi);
+        let side = select(c,abs(c),normal.w!=0);
+        if side<=0 { continue; }
+        sum += cfg.data[j+1u].rgb*(heuristic(pdf,t*t/(area*side))/area);
+    }
+    if sky {
+        for (var i=0u; i<cfg.suns; i++) {
+            let j = sun(i);
+            let d = wi-cfg.data[j+2u].xyz;
+            let density = cfg.data[j+1u].w;
+            if density>0 && dot(d,d)<=2*cfg.data[j].w {
+                sum += cfg.data[j+3u].rgb*(density*heuristic(pdf,density));
+            }
+        }
+    }
+    return sum;
+}
+fn next(state: ptr<function,u32>) -> f32 {
+    *state += 0x9e3779b9u;
+    return random(*state);
+}
+fn unitDisk(state: ptr<function,u32>) -> vec2f {
+    for (var i=0u; i<32u; i++) {
+        let x = 2*next(state)-1;
+        let y = 2*next(state)-1;
+        if x*x+y*y<1 { return vec2f(x,y); }
+    }
+    return vec2f(0);
+}
+fn basis(n: vec3f) -> mat3x3f {
+    let s = select(-1.0,1.0,n.z>=0);
+    let a = -1/(s+n.z);
+    let b = n.x*n.y*a;
+    return mat3x3f(vec3f(1+s*n.x*n.x*a,s*b,-s*n.x),vec3f(b,s+n.y*n.y*a,-n.y),n);
+}
+fn visibleNormal(wo: vec3f, alpha: f32, p: vec2f) -> vec3f {
+    let eye = unit(vec3f(wo.xy*alpha,max(0.00001,wo.z)));
+    var t = vec3f(1,0,0);
+    if eye.z<0.999999 { t = unit(vec3f(-eye.y,eye.x,0)); }
+    let y = mix(sqrt(max(0.0,1-p.x*p.x)),p.y,0.5*(1+eye.z));
+    let z = sqrt(max(0.0,1-p.x*p.x-y*y));
+    let m = t*p.x+cross(eye,t)*y+eye*z;
+    return unit(vec3f(m.xy*alpha,max(0.0,m.z)));
+}
+fn scatter(n: vec3f, v: View, state: ptr<function,u32>) -> vec3f {
+    let choice = next(state);
+    let b = basis(n);
+    let p = unitDisk(state);
+    if choice<v.weights.x+v.weights.y {
+        let alpha = sqrt(select(v.a2.y,v.a2.x,choice<v.weights.x));
+        let h = b*visibleNormal(transpose(b)*v.wo,alpha,p);
+        return h*(2*dot(h,v.wo))-v.wo;
+    }
+    return b*vec3f(p,sqrt(max(0.0,1-dot(p,p))));
+}
+fn radiance(first: Hit, pos: vec3f, eye: vec3f, key: u32, sample: u32) -> vec3f {
+    var state = mixBits(key)^mixBits(sample+0x8efd1463u);
+    var throughput = vec3f(1);
+    var result = vec3f(0);
+    var hit = first;
+    var p = pos;
+    var wo = eye;
+    for (var bounce=0u; bounce<cfg.bounces; bounce++) {
+        var s = surface(hit,p,wo);
+        let away = dot(s.n,wo);
+        let facing = dot(s.g,wo);
+        if away<0.01 && facing>0 { s.n = unit(s.n+s.g*((0.01-away)/max(facing,0.01))); }
+        let last = bounce+1u==cfg.bounces;
+        let v = viewTerms(s,wo,last);
+        let lights = direct(s,v,hit.id,sample,key+bounce*0x36ab29d7u,!last || v.sharp);
+        result += throughput*(s.glow+lights);
+        if last && !v.sharp { break; }
+        let wi = scatter(s.n,v,&state);
+        let nl = dot(s.n,wi);
+        if nl<=0 || dot(s.g,wi)<=0 { break; }
+        let h = unit(wi+wo);
+        let nh = saturate(dot(s.n,h));
+        let pdf = density(v,nl,nh);
+        if pdf<=0 { break; }
+        throughput *= s.occlusion*evaluate(s,v,nl,nh,dot(wo,h))/pdf;
+        if peak(throughput)<=0 { break; }
+        if !last && bounce>=3u {
+            let survival = clamp(peak(throughput),0.05,0.95);
+            if next(&state)>=survival { break; }
+            throughput /= survival;
+        }
+        let origin = p+s.g*0.00001;
+        hit = trace(origin,wi,1e-6,FAR,hit.id,false);
+        let limit = nearestPanel(p,wi,hit.t,NONE);
+        let sky = hit.id==NONE && limit==FAR;
+        result += throughput*reflected(p,wi,pdf,limit,sky);
+        if last || limit<hit.t { break; }
+        if sky {
+            result += throughput*environment(wi);
+            break;
+        }
+        p = origin+wi*hit.t;
+        wo = -wi;
+    }
+    return result;
+}
+
+@compute @workgroup_size(8,8,1)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+    if any(id.xy>=cfg.size) { return; }
+    let pixel = id.xy+cfg.crop;
+    let key = pixel.y*cfg.width+pixel.x+cfg.seed;
+    var sum = vec3f(0);
+    var hits = 0.0;
+    for (var sample=0u; sample<cfg.spp; sample++) {
+        let i = 5u*sample;
+        let lens = cfg.data[i];
+        let forward = cfg.data[i+1u];
+        let right = cfg.data[i+2u];
+        let up = cfg.data[i+3u];
+        let clip = cfg.data[i+4u];
+        let offset = right.xyz*((f32(pixel.x)-right.w)/lens.w)+up.xyz*((up.w-f32(pixel.y))/lens.w);
+        var origin = lens.xyz;
+        var dir = forward.xyz;
+        if forward.w!=0 { origin += offset; }
+        else { dir += offset; }
+        let hit = trace(origin,dir,clip.x,select(FAR,clip.y,clip.y>0),NONE,false);
+        let wo = unit(-dir);
+        if hit.id==NONE {
+            if cfg.passId==0u && cfg.transparent==0u { sum += environment(-wo); }
+            continue;
+        }
+        hits += 1;
+        let p = origin+dir*hit.t;
+        if cfg.passId==3u { sum += vec3f(hit.t); }
+        else if cfg.passId!=0u { sum += dataPass(surface(hit,p,wo),hit.id); }
+        else { sum += radiance(hit,p,wo,key,sample); }
+    }
+    pixels[id.y*cfg.size.x+id.x] = vec4f(sum/f32(cfg.spp),hits);
+}

@@ -68,7 +68,7 @@ def discovery(tmp):
                        ("muscle strength", "catch-impact"), ("arm impulse", "catch-impact"),
                        ("quadruped", "animate-quadruped"), ("four legged", "animate-quadruped"),
                        ("feline paw profile", "animate-quadruped"),
-                       ("untrusted wasm", "run-untrusted"), ("optical flow", "trace-video"), ("horse trot", "animate-quadruped"), ("dog gallop", "animate-quadruped"),
+                       ("webgpu", "choose-renderer"), ("untrusted wasm", "run-untrusted"), ("optical flow", "trace-video"), ("horse trot", "animate-quadruped"), ("dog gallop", "animate-quadruped"),
                        ("real animal", "copy-stride"), ("motion capture", "copy-stride"), ("beside photo", "copy-stride")]:
         assert json.loads(run(tmp, "recipes", query, "--json"))[0] == tasks[key]
     for query, key in [("key poses", "keyframe-character"), ("jerky animation", "review-motion"),

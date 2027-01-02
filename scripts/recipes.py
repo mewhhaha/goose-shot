@@ -39,6 +39,15 @@ RECIPES = [
            "Open build/first.png and compare the pearl at the three selected frames.",
            "Use a fresh filename. Resolve the first compiler diagnostic from lint before rendering.",
            ["examples/orbit.goose", "docs/films.md", "docs/diagnostics.md"]),
+    recipe("choose-renderer", "Check which renderer drew the frame",
+           "webgpu wgpu device adapter hardware gpu cpu fallback driver opengl graphics", [
+               "probe --devices --json",
+               "orbit --draft --at f4 --preview-json --still build/automatic.png",
+               "orbit --draft --at f4 --cpu --still build/cpu.png",
+           ],
+           "Read backend on the frame record and compare the two PNG files. A CPU fallback includes its reason.",
+           "Use ./goose-shot gpu --setup to install wgpu. Add --gpu to require hardware and fail on fallback.",
+           ["docs/gpu_preview.md", "docs/probe.md", "examples/orbit.goose"]),
     recipe("edit-material", "Adjust a material parameter within its bounds",
            "control set settings schema diagnostics color glaze roughness", [
                "celadon --params --json",

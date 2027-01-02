@@ -171,6 +171,11 @@ def workflow(tmp):
         rendered = c.call("preview", film=film, output=image, size=[96, 96])
         assert (tmp / image).read_bytes() == c.image and c.image.startswith(b"\x89PNG")
         assert hashlib.sha256(c.image).hexdigest() == rendered["sha256"]
+        assert rendered["backend"] in {"cpu", "wgpu-hardware", "opengl-hardware"}
+        cpu = c.call("preview", film=film, output="review/cpu.png", size=[96, 96], renderer="cpu")
+        assert cpu["backend"] == "cpu"
+        c.call("preview", film=film, output="review/unknown.png", renderer="mystery", error=True)
+        assert not (tmp / "review/unknown.png").exists()
         c.call("preview", film=film, output=image, error=True)
         assert c.call("compare", reference=image, candidate=image)["status"] == "pass"
         assert c.call("direction", image=image, luminance=[0, 1])["status"] == "pass"

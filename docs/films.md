@@ -119,6 +119,25 @@ Use plain `new` to keep custom inputs. With Python available, it reports
 which files to copy if any are missing. `list --json` lists the required
 inputs for each template.
 
+## Choose the renderer
+
+The launcher tries hardware for stills, sequences, atlases and movies.
+The compiled film still runs on its own using the CPU. Use
+`--preview-json` to check the renderer on each frame and see why a
+particular feature needed the CPU. With a movie pipe the log goes to
+standard error.
+
+```sh
+./goose-shot orbit --preview-json --at f4 --still build/orbit.png
+./goose-shot orbit --cpu --at f4 --still build/reference.png
+./goose-shot movie orbit build/loop.mp4 --gpu
+```
+
+`--cpu` skips the graphics driver. `--gpu` requires hardware. It fails
+on a missing adapter, an unsupported effect or a failed draw. Use the
+[GPU guide](gpu_preview.md) to choose an adapter or replay a frame in
+a browser. Inspection and model export use the film directly.
+
 ## Review motion quickly
 
 `--draft` caps the longer side at 320 pixels and preserves the aspect
@@ -136,14 +155,15 @@ the scene and the grade stay the same. Explicit `--size`, `--spp` and
 ## Preview indirect lighting
 
 For a lighting review at delivery resolution, `--preview` sets four
-samples per pixel, five bounces, 4×4 shared shading and four denoising
-passes at strength 0.95 and range 0.65. This works best on large surfaces
+samples per pixel, five bounces and four denoising passes at strength
+0.95 and range 0.65. The CPU shares shading across a 4×4 block.
+WebGPU shades each hit separately. This works best on large surfaces
 lit by panels. For a direct-light shot, the usual one-bounce renderer can
 be faster. Compare the preview with the same shot at full shading rate.
 
 ```sh
-./goose-shot celadon --preview --at f57 --size 1920x1080 --still build/lighting.png
-./goose-shot celadon --preview --at f57 --size 1920x1080 --shade-block 1 --still build/full.png
+./goose-shot celadon --cpu --preview --at f57 --size 1920x1080 --still build/lighting.png
+./goose-shot celadon --cpu --preview --at f57 --size 1920x1080 --shade-block 1 --still build/full.png
 ```
 
 Explicit options override the preset in either order. The size, shutter

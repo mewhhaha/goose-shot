@@ -14,7 +14,7 @@ from time import perf_counter_ns
 
 from compare import host, identify
 
-BRIDGE = Path("engine/opengl/host.py")
+BRIDGE = Path("engine/host.py")
 BIN = Path("build/preview-bench")
 SCENES = {"orbit": Path("examples/orbit.goose"), "tile": Path("tests/gpu_preview.goose")}
 LIMITS = {"color_mae": 0.0005, "relative_mae": 0.0005,
@@ -36,7 +36,7 @@ def distribution(values):
 def session(film, device, folder, size, mode, first, last, jobs):
     # Same film, camera, sample count, point-light settings and float PFM
     # delivery on both paths. Each invocation gets its own fresh context.
-    command = [sys.executable, BRIDGE, BIN / film, "--device", device, "--preview-json",
+    command = [sys.executable, BRIDGE, BIN / film, "--backend", "opengl", "--device", device, "--preview-json",
                "--size", size, "--spp", "1", "--bounces", "1", "--exact", "--jobs", str(jobs),
                "--seed", "191", "--pass", mode, "--range", f"{first}:{last}",
                "--stills", folder, "--format", "pfm"]

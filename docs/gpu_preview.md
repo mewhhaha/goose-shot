@@ -1,67 +1,152 @@
-# Optional OpenGL preview
+# GPU rendering
 
-Use the same compiled Goose film to check a textured model, camera move or surface edit in a headless OpenGL renderer. Every frame reports `opengl-hardware`, `opengl-software` or `cpu`. The usual `./goose-shot orbit` command and [CPU benchmarks](../bench/README.md) run independently of this prototype.
-
-## Try it on Linux
-
-The launcher uses Python 3.9 or later. OpenGL rendering also needs an EGL driver with OpenGL 4.3 core and the two optional modules below. Install these into a local environment after running `./goose-shot setup`.
+Use the usual film command. Goose Shot looks for a hardware adapter first.
+It uses the CPU when it cannot open one or a frame needs a feature the
+adapter cannot draw. The same choice applies to `render`, `movie`, image
+sequences and atlases.
 
 ```sh
-python3 -m venv build/preview-env
-source build/preview-env/bin/activate
-python3 -m pip install -r engine/opengl/requirements.txt
-./goose-shot gpu --devices
-./goose-shot gpu orbit --size 960x540 --at f4 --still build/orbit.png
-./goose-shot gpu orbit --size 960x540 --at f4 --pass depth --still build/orbit-z.pfm
-./goose-shot gpu tests/gpu_preview.goose --range 0:5 --stills build/tile --preview-json
+./goose-shot probe --devices --json
+./goose-shot orbit --at f4 --preview-json --still build/orbit.png
+./goose-shot orbit --at f4 --cpu --still build/reference.png
+./goose-shot movie orbit build/loop.mp4 --gpu
 ```
 
-With the default `--device auto`, the host tries hardware EGL devices in index order. It skips recognized software rasterizers. Use `--device 0` for a specific EGL index, `--device software` to request a software context such as Mesa llvmpipe, or `--device cpu` to bypass OpenGL completely. The device report includes the renderer string and driver version. A software context runs on the CPU.
-
-Missing optional modules, a missing device or a failed shader compilation select the regular CPU renderer for the session. Unsupported scene features select CPU for just that pose. A failed OpenGL draw disables the context for the rest of the session. Each fallback includes a reason. Run `./goose-shot orbit --help` for film controls. The launcher reserves standard input and output for frame transport, so use standard error for custom film diagnostics.
-
-## What the preview renders
-
-The launcher defaults to `--spp 1 --bounces 1 --exact`. It accepts `--still` and `--stills` with the usual film time selectors, material overrides and image formats. Use `--preview-json` for a setup record followed by one JSON record per published frame. The existing [CPU lighting review preset](films.md#preview-indirect-lighting) remains available as `./goose-shot orbit --preview`.
-
-| Feature | OpenGL support |
+| Request | Behaviour |
 | --- | --- |
-| Visibility | Indexed triangles, perspective or orthographic camera, near and optional far clipping, hardware depth attachment |
-| Output | Linear RGB beauty or positive axial depth, zero depth on a miss, flat environment background |
-| Lighting | One point light with no range limit, inverse-square attenuation and triangle shadow intersections |
-| Surface | Isotropic GGX, roughness, metallic, dielectric IOR, clearcoat, emission and linear vertex color |
-| Mapping | Base color, emission and metallic-roughness images on UV0 or UV1, repeated bilinear filtering, offset, scale and rotation |
+| Default | Try wgpu hardware, then an installed OpenGL hardware backend if wgpu cannot open a device. Use CPU for unsupported draws. |
+| `--cpu` | Skip adapter discovery and draw on the CPU. |
+| `--gpu` | Require hardware for every draw. Stop on missing hardware, unsupported settings or device failure. |
+| `gpu FILM` | Make a fast hardware preview with one sample and one bounce. Override settings with the usual film flags. |
 
-Masks, hidden surfaces, transparency, transmission, normal and layer maps, filtered gloss, triplanar textures, shader graphs, screen passes, subsurface scattering, anisotropy and sheen use the CPU. So do spotlights, range-limited lights, additional lights, textured skies, extra samples, indirect bounces, shutter sampling, cropped raster windows and other diagnostic passes. Use the ordinary film command for movie pipes, multilayer EXR, atlases, resume, inspection and model exports.
+A failed strict movie leaves the destination untouched. An interrupted
+sequence can contain successful earlier frames. Use `--resume` to reuse
+matching files. For draws that use a device, the receipt includes
+the adapter, shader revision and hardware requirement. A frame drawn
+entirely by the CPU can resume on a CPU-only host. A previous automatic run cannot satisfy a
+strict GPU request. The bare film executable uses the CPU.
 
-The prototype limits a single frame to 8,388,608 pixels and 8,192 per axis, two million transformed vertices and two million triangles, 65,536 materials and 8,388,608 texels. Each upload buffer can hold 128 MiB at most and the whole request can hold 384 MiB. Lower device limits also trigger CPU fallback. To inspect a validated scene before requesting a frame, call `gpu_preview::compatible(scene, settings)`. An empty result means the declared features fit. The shadow index and device resources are checked during rendering.
+## Install and select a device
 
-## Film and host boundary
-
-The normal [build script](../scripts/build) compiles Goose to Wasm64 and wtime to a standalone native executable. The [Python host](../engine/opengl/host.py) starts that executable once. The film evaluates poses, validates assets, applies transforms and builds conservative angular shadow bins around the lamp. The [vertex](../engine/opengl/preview.vert) and [fragment](../engine/opengl/preview.frag) shaders rasterize, depth-test and shade fragments. The fragment program samples the film's 28×28 directional-albedo table and tests the actual light-to-receiver segment against the bin candidates.
-
-The host owns one context, one linked program, a vertex array, nine buffers and one framebuffer with two attachments. It retains buffer capacity between frames, replaces undersized buffers and refreshes all active geometry, texture, material and camera data on every draw. On resize it replaces both targets. Shutdown releases these resources before the EGL context. No addresses, sockets or external scene files are shared. Run trusted films, just as with the regular launcher.
-
-The internal `GSP1` protocol uses little-endian arrays and one outstanding request. Every message from the film starts with four magic bytes, a uint32 kind, a uint64 frame number and a uint64 payload size. A draw request contains camera and light values, grid metadata, nine section lengths and the sections in this order.
-
-1. Transformed positions, normals, two UV sets and vertex colors
-2. Triangle vertex indices
-3. Per-face fallback normals and material indices
-4. Surface factors and texture references
-5. Linear RGB texels
-6. Shadow bin ranges and conservative distance bounds
-7. Candidate and overflow indices
-8. Shadow triangle intersection coefficients
-9. Directional-albedo knots
-
-A successful reply starts with byte one followed by a top-row-first RGBA32F buffer. The fourth float is linear axial distance. The separate depth attachment resolves visibility. A zero reply tells the film to render the pose on CPU. The film checks samples, applies its existing display transform for PNG and PPM, keeps full precision for PFM and EXR, and writes the result atomically. Two further message kinds signal an unsupported pose or a completed frame with timing data. See [the Goose implementation](../src/gpu_preview.goose) for field layouts.
-
-## Verify the result
+Run [setup](../scripts/setup) for the pinned Goose and wtime compilers.
+Setup also tries to install [wgpu-py](https://github.com/pygfx/wgpu-py)
+in `build/wgpu-env`. This step requires Python 3.11 or later with
+`venv`, pip and a compatible wheel. A failed GPU setup leaves the
+CPU renderer available. To retry just the GPU step, run
 
 ```sh
-python3 bench/preview.py --device software --quick
-python3 bench/preview.py --device software
-python3 bench/preview.py --device cpu
+./goose-shot gpu --setup
+./goose-shot gpu --devices
+./goose-shot rig/footfall --set gait=3 --at f13 --backend wgpu --gpu --preview-json --still build/paw.png
 ```
 
-The two-backend check requires a usable selected device and rejects unexpected fallback. Use `--device auto` or a numeric index to measure installed hardware. CPU-only runs need Python's standard library. The default report directory is `build/preview-results`. The [measurement report and difference images](../bench/results/gpu-preview/README.md) describe the checks, timings, tolerances and limitations of the software device available for this run.
+Use `SHOT_GPU_PYTHON` to choose another interpreter with the rendering
+dependencies. For example, an existing environment with ModernGL and
+glcontext can run the optional [OpenGL backend](../engine/opengl/).
+The two backends number their adapters independently. Pair
+`--backend wgpu` or `--backend opengl` with `--device 0` to select an
+index from the list. Software adapters such as llvmpipe require the
+explicit test option `--device software` and cannot satisfy `--gpu`.
+
+With `--preview-json`, read the **frame** record to learn which renderer
+drew the image. A hardware setup record alone tells you only that the
+driver opened. If a device fails during a multi-sample shutter, a
+`mixed` frame reports its `gpu_draws` and the fallback reason. Check `reason` on a CPU frame, `render_ms` and `save_ms`
+for film timings and `elapsed_ms` for the whole session so far. Pipe
+mode writes diagnostics to standard error to leave the video stream
+intact. Emit custom film logs to standard error too.
+
+## What runs on hardware
+
+The [wgpu host](../engine/webgpu/device.py) runs a
+[WebGPU compute shader](../engine/webgpu/preview.wgsl). The film still
+evaluates the pose, transforms meshes, maintains the index of nearby
+triangles, combines shutter samples, runs screen effects and writes
+the final image. The GPU follows camera, shadow and reflected rays.
+The host stays open across all frames of a single invocation. Use a
+range instead of opening a new process for each frame.
+
+On Linux with NVIDIA, the host gives the driver a local directory
+(`build/wgpu-cache`) to reuse compiled shaders across commands. It
+preserves a configured `__GL_SHADER_DISK_CACHE_PATH` or a disabled
+driver cache. A read-only installation can still render.
+
+- All 12 image passes, orthographic and perspective cameras, crop
+  windows, aperture, transparent backgrounds and masked cutouts.
+- Direct and indirect lighting, point, spot and area lights, suns,
+  panoramas, shadows, GGX reflection, normal and material maps, vertex
+  colours, UV sets, patterns, clearcoat and specular strength and colour maps.
+- Up to 64 samples per pixel and 12 bounces. The [lighting preview](films.md#preview-indirect-lighting)
+  shades each hit on the GPU. Use `--cpu` for shared shading.
+- At most 8,192 pixels on either axis and 8,388,608 pixels per draw,
+  including screen margins. Up to 256 lights, 2,097,152 transformed
+  vertices and 2,097,152 faces. A binding can hold 128 MiB and the
+  full request can hold 384 MiB. Lower adapter limits also apply.
+
+[Check a validated pose](../src/gpu_wgpu.goose) with
+`gpu_preview::wgpu_limits(scene, settings, window)`. An empty result
+allows the upload checks to proceed. The CPU handles custom
+screen passes, scenes with no visible geometry, transmission,
+alpha blending, projected decals, triplanar textures, shader graphs,
+wear, subsurface scattering, anisotropy, sheen, filtered
+gloss and explicit shared shading. Multilayer EXR, inspection, lint and
+model export run directly in the film. The separate OpenGL renderer
+supports a smaller set, mainly one point light, one sample and beauty
+or depth. Check `gpu_preview::compatible(scene, settings)` for that path.
+
+The native launcher currently targets [Linux x86-64](probe.md).
+[wgpu](https://github.com/gfx-rs/wgpu) can also use Metal and Direct3D 12
+on their respective platforms. That portability applies to the GPU
+layer. Other native systems still need a working compiler, runtime and
+host. Use the [sandbox](sandbox.md) for unfamiliar Goose sources.
+
+## Replay a draw in a browser
+
+Save the first WebGPU draw of a trusted film. Choose a new filename.
+
+```sh
+./goose-shot orbit --gpu --at f4 --size 640x360 --save-packet build/orbit.gsp --still build/orbit.png
+```
+
+Serve the packet together with [preview.mjs](../engine/webgpu/preview.mjs)
+and its sibling `preview.wgsl` on localhost or HTTPS. In a module on
+that page, open the adapter once and close it after the last draw.
+
+```js
+import { openPreview } from './engine/webgpu/preview.mjs'
+
+const renderer = await openPreview({ device: 'gpu' })
+try {
+  const { width, height, pixels, stats } = await renderer.replay('./build/orbit.gsp')
+  console.log(stats.backend, width, height, pixels.length)
+} finally {
+  renderer.close()
+}
+```
+
+`pixels` contains four floats per pixel in row order, starting at the
+top. The first three hold the linear result and the last holds the
+spatial hit count. The packet represents one camera draw before the
+film's post-processing. It contains scene data, including textures.
+For browser fallback, supply `openPreview({ fallback })` with a
+function that returns the CPU float buffer for the parsed packet.
+The browser module does not include a Goose runtime.
+
+## Verify the renderer
+
+Run from the checkout after the test films have been built by
+`./goose-shot test`. The normal suite includes hardware-independent
+fallback and failure checks. The commands below require actual
+hardware. The browser check also needs Playwright and Chromium.
+
+```sh
+build/wgpu-env/bin/python tests/wgpu_parity.py --require-gpu
+python3 tests/wgpu_browser.py --require-hardware
+python3 tests/asset_render.py --require-gpu
+```
+
+When comparing frames, check both linear colour and coverage at edges.
+The CPU rasterizer and GPU ray intersections can differ at shared
+triangle boundaries. Use a fixed `--cpu` run for byte-exact CPU fixtures.
+The [OpenGL benchmark](../bench/results/gpu-preview/README.md)
+covers the earlier raster path.

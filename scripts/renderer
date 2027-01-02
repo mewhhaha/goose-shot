@@ -1,0 +1,63 @@
+# Shared by the source launcher and the precompiled film collection.
+fail() { printf '%s\n' "$*" >&2; exit 2; }
+renderer=auto
+gpu_python=python3
+if [[ -x "$root/build/wgpu-env/bin/python" ]]; then gpu_python="$root/build/wgpu-env/bin/python"; fi
+gpu_python=${SHOT_GPU_PYTHON:-$gpu_python}
+select_renderer() {
+    [[ $renderer == auto || $renderer == "$1" ]] || fail "Choose either --cpu or --gpu."
+    renderer=$1
+}
+
+# Split host options from film arguments once. Movie encoding uses the
+# native command for metadata and the selected renderer for the frames.
+render_command() {
+    local exe=$1 action=$2
+    shift 2
+    film=("$exe" --allow-files . --allow-fork --)
+    # Keep metadata, inspection, export and CPU-only paths independent of
+    # Python and graphics drivers. Only image commands need a render host.
+    args=()
+    local -a host_flags=()
+    local image=1 device=auto arg
+    while (( $# )); do
+        arg=$1
+        shift
+        case "$arg" in
+            --gpu|--cpu) select_renderer "$arg" ;;
+            --device|--backend|--save-packet)
+                (( $# )) || fail "Missing value for $arg."
+                if [[ $arg == --device ]]; then device=$1; fi
+                host_flags+=("$arg" "$1")
+                shift ;;
+            --device=*) device=${arg#*=}; host_flags+=("$arg") ;;
+            --preview-json|--backend=*|--save-packet=*) host_flags+=("$arg") ;;
+            --preview-link|--preview-id|--preview-link=*|--preview-id=*) fail "These options are reserved for the render host." ;;
+            --help|-h|--params|--info|--movie-info|--readers|--scout|--pick|--qa|--qa-*|--json|--lint|--measure|--input-deps|--export|--export-*|--layers)
+                image=0; args+=("$arg") ;;
+            *) args+=("$arg") ;;
+        esac
+    done
+    draw=("${film[@]}")
+    if [[ $action == gpu && $renderer == auto && $device != cpu && $device != software ]]; then
+        renderer=--gpu
+    fi
+    if (( !image )); then
+        [[ $renderer != --gpu && $action != gpu && ${#host_flags[@]} == 0 ]] ||
+            fail "This command has no supported GPU image output."
+    elif [[ $renderer != --cpu || $action == gpu || ${#host_flags[@]} != 0 ]]; then
+        # Diagnostics still need the host when the optional GPU environment
+        # is missing. Run the protocol on system Python without probing drivers.
+        if [[ $renderer == --cpu ]] || { [[ $renderer == auto ]] && ! command -v "$gpu_python" >/dev/null; }; then
+            gpu_python=python3
+            renderer=--cpu
+        fi
+        if command -v "$gpu_python" >/dev/null && [[ -f "$root/engine/host.py" ]]; then
+            draw=("$gpu_python" "$root/engine/host.py" "$exe" "${host_flags[@]}")
+            if [[ $action != gpu ]]; then draw+=(--film-settings); fi
+            if [[ $renderer != auto ]]; then draw+=("$renderer"); fi
+        elif [[ $renderer == --gpu || $action == gpu || ${#host_flags[@]} != 0 ]]; then
+            fail "GPU rendering requires Python 3 and engine/host.py. Run engine/webgpu/setup."
+        fi
+    fi
+}

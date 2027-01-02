@@ -25,6 +25,16 @@ from asset_files import KINDS, SIDECARS, file_hash, gltf_document, require, shad
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path("build/.shot-assets")
 BUILD = ROOT / "scripts/build"
+HOST = ROOT / "engine/host.py"
+IMAGE_KINDS = {"still", "atlas"}
+GPU_FILES = (
+    "engine/host.py",
+    "engine/webgpu/device.py",
+    "engine/webgpu/preview.wgsl",
+    "engine/opengl/device.py",
+    "engine/opengl/preview.vert",
+    "engine/opengl/preview.frag",
+)
 FLAGS = {"fit", "transparent", "exact", "draft", "preview", "filter-gloss",
          "input-lights", "export-camera", "export-lights"}
 OPTIONS = FLAGS | set("""
@@ -459,11 +469,59 @@ def reader_paths(names, reserved):
     return paths
 
 
-def asset_key(asset, program, before):
+def gpu_python():
+    """Resolve the GPU host Python before chdir without dereferencing venv symlinks."""
+    explicit = os.environ.get("SHOT_GPU_PYTHON")
+    if explicit:
+        found = shutil.which(explicit)
+        return os.path.abspath(found) if found else None
+    bundled = ROOT / "build/wgpu-env/bin/python"
+    if bundled.is_file() and os.access(bundled, os.X_OK):
+        return str(bundled)
+    return sys.executable
+
+
+def gpu_eligible(asset, kind, flags):
+    return kind in IMAGE_KINDS and not asset.custom and "--layers" not in flags
+
+
+def gpu_revision():
+    return {rel: file_hash(ROOT / rel) for rel in GPU_FILES if (ROOT / rel).is_file()}
+
+
+def render_key(asset, renderer):
+    if not any(kind in IMAGE_KINDS for kind, _, _ in asset.outputs):
+        return None
+    key = {"mode": renderer}
+    if renderer != "cpu" and any(gpu_eligible(asset, kind, flags) for kind, _, flags in asset.outputs):
+        key["gpu"] = gpu_revision()
+    return key
+
+
+def film_command(exe, asset, kind, flags, renderer, gpu_py):
+    native = [exe, "--allow-files", ".", "--allow-fork", "--"]
+    if kind not in IMAGE_KINDS or renderer == "cpu":
+        return native
+    if not gpu_eligible(asset, kind, flags):
+        reason = "multilayer --layers"
+        if asset.custom:
+            reason = "custom reader --input-deps"
+        require(renderer != "gpu", f"{kind} output with {reason} cannot use --gpu")
+        return native
+    if not gpu_py or not HOST.is_file():
+        require(renderer != "gpu", "GPU rendering requires Python 3 and engine/host.py. Run ./goose-shot gpu --setup.")
+        return native
+    command = [gpu_py, HOST, exe, "--film-settings"]
+    if renderer == "gpu":
+        command.append("--gpu")
+    return command
+
+
+def asset_key(asset, program, before, renderer="auto"):
     commands = [(kind, list(map(str, paths)), flags) for kind, paths, flags in asset.outputs]
     builder = [file_hash(ROOT/"scripts"/name) for name in ("assets.py", "asset_files.py", "asset_graph.py")]
     return digest(encode([builder, asset.name, program, before, asset.common,
-                          asset.target, commands, asset.depends_on]))
+                          asset.target, commands, asset.depends_on, render_key(asset, renderer)]))
 
 
 def cache_reason(asset, files, key, program, before, old, reserved):
@@ -508,10 +566,10 @@ def cache_reason(asset, files, key, program, before, old, reserved):
 
 
 @contextmanager
-def stage_asset(asset, exe, program, inputs, record, clean, reserved):
+def stage_asset(asset, exe, program, inputs, record, clean, reserved, renderer="auto", gpu_py=None):
     files = [p for _, paths, _ in asset.outputs for p in paths]
     before = snapshot(inputs)
-    key = asset_key(asset, program, before)
+    key = asset_key(asset, program, before, renderer)
     old = read_cache(record)
     if not clean and cache_reason(asset, files, key, program, before, old, reserved)[0] == "cached":
         yield None, ({**before, **old["reader_inputs"]} if asset.custom else None)
@@ -551,8 +609,8 @@ def stage_asset(asset, exe, program, inputs, record, clean, reserved):
             staged[dest] = folders[dest.parent] / dest.name
         for i, (kind, paths, flags) in enumerate(asset.outputs):
             with output_context(asset.name, i, str(paths[0]), [*asset.common, *flags]):
-                command = [exe, "--allow-files", ".", "--allow-fork", "--", "--quiet",
-                           *asset.common, *flags, KINDS[kind][0], staged[paths[0]]]
+                command = film_command(exe, asset, kind, flags, renderer, gpu_py)
+                command.extend(["--quiet", *asset.common, *flags, KINDS[kind][0], staged[paths[0]]])
                 if kind in ("model", "animation") and len(paths) == 2:
                     command.extend(["--asset-report", staged[paths[1]]])
                     if asset.target:
@@ -637,7 +695,7 @@ def blocked(asset, results):
     return bool(failed)
 
 
-def inspect_plan(graph, clean, results, paths, records, version):
+def inspect_plan(graph, clean, results, paths, records, version, renderer="auto"):
     """Use prior discovery data only. No compiler, reader or exporter runs."""
     rows = results["plan"] = []
     actions = {}
@@ -668,7 +726,7 @@ def inspect_plan(graph, clean, results, paths, records, version):
         elif program:
             try:
                 before = snapshot(paths[name])
-                key = asset_key(asset, program, before)
+                key = asset_key(asset, program, before, renderer)
                 reason, detail = cache_reason(asset, files, key, program, before, old, graph.reserved)
                 if reason == "cached":
                     action = "skip"
@@ -707,14 +765,14 @@ def discover_reader(asset, exe, reserved):
              "--input-deps", "--export", Path(folder)/"discovery.glb"], observe=observe)
 
 
-def execute(graph, clean, results, paths, records, toolchain, no_overwrite=False):
+def execute(graph, clean, results, paths, records, toolchain, no_overwrite=False, renderer="auto", gpu_py=None):
     programs = {}
     errors = results["errors"]
 
     def prepare(asset):
         exe, program = programs[asset.film]
         return stage_asset(asset, exe, program, paths[asset.name],
-                           records / (asset.name+".json"), clean, graph.reserved)
+                           records / (asset.name+".json"), clean, graph.reserved, renderer, gpu_py)
 
     def protect(sources):
         protect_sources(graph, sources)
@@ -741,7 +799,7 @@ def execute(graph, clean, results, paths, records, toolchain, no_overwrite=False
                         known = False
                         if not clean and old and all(p.is_file() for p in paths[asset.name]):
                             before = snapshot(paths[asset.name])
-                            key = asset_key(asset, program, before)
+                            key = asset_key(asset, program, before, renderer)
                             files = [p for _, outputs, _ in asset.outputs for p in outputs]
                             known = cache_reason(asset, files, key, program, before, old, graph.reserved)[0] == "cached"
                         if not known:
@@ -768,7 +826,11 @@ def execute(graph, clean, results, paths, records, toolchain, no_overwrite=False
                 results["failed"].append(asset.name)
 
 
-def build(file, clean, results, only=None, dry_run=False, package=None, expected=None, no_overwrite=False):
+def build(file, clean, results, only=None, dry_run=False, package=None, expected=None,
+          no_overwrite=False, renderer="auto"):
+    gpu_py = None
+    if not dry_run and renderer != "cpu":
+        gpu_py = gpu_python()
     os.chdir(file.parent)
     contents = file.read_bytes()
     # Check and parse the same bytes. An agent may have approved an earlier
@@ -796,10 +858,10 @@ def build(file, clean, results, only=None, dry_run=False, package=None, expected
                 version = tools()[1]
             except ValueError:
                 version = None
-            inspect_plan(graph, clean, results, paths, records, version)
+            inspect_plan(graph, clean, results, paths, records, version, renderer)
         else:
             toolchain = tools()
-            execute(graph, clean, results, paths, records, toolchain, no_overwrite)
+            execute(graph, clean, results, paths, records, toolchain, no_overwrite, renderer, gpu_py)
             if package is not None and not results["errors"]:
                 results["bundle"] = asset_bundle.package(package, graph, records, toolchain[0], shader_files)
 
@@ -815,12 +877,16 @@ def main():
     parser.add_argument("--clean", action="store_true", help="ignore receipts and regenerate selected assets")
     parser.add_argument("--plan", "--dry-run", action="store_true", help="report dependencies and cache decisions without writing")
     parser.add_argument("--only", nargs="+", action="extend", metavar="ID", help="build selected assets and their prerequisites")
+    mode = parser.add_mutually_exclusive_group()
+    parser.set_defaults(renderer="auto")
+    mode.add_argument("--gpu", dest="renderer", action="store_const", const="gpu", help="require hardware GPU for image outputs")
+    mode.add_argument("--cpu", dest="renderer", action="store_const", const="cpu", help="render image outputs on CPU")
     options = parser.parse_args()
     results = {"version": 1, "built": [], "skipped": [], "failed": [], "errors": {}}
     try:
         if options.verify is not None:
             require(not (options.manifest or options.package or options.only or options.plan or options.clean or
-                         options.expect_manifest is not None or options.no_overwrite),
+                         options.expect_manifest is not None or options.no_overwrite or options.renderer != "auto"),
                     "use --verify DIR [--godot] without build options or a manifest")
             results["verified"] = asset_bundle.verify(options.verify, options.godot)
         else:
@@ -828,7 +894,7 @@ def main():
             require(not options.godot, "--godot requires --verify DIR")
             require(not (options.plan and options.package), "choose --plan or --package DIR")
             build(options.manifest.resolve(), options.clean, results, options.only, options.plan, options.package,
-                  options.expect_manifest, options.no_overwrite)
+                  options.expect_manifest, options.no_overwrite, options.renderer)
     except (OSError, ValueError, OverflowError, RuntimeError) as error:
         failure(results, "bundle" if options.verify is not None else "manifest", error)
     print(json.dumps(results))

@@ -29,3 +29,7 @@ install_tool wtime v0.18.59 wtime-aot-v0.18.59-x86_64-unknown-linux-gnu.tar.gz \
     c3d6761af1bf893e35b3472561c90de052fa955bb7d544d31615cef5c7e2bdec 0 wtime-aot
 .tools/goose-to-wasm-v2026.6-35/bin/goosew --version
 echo "wtime-aot v0.18.59"
+# A CPU-only install remains usable offline or without Python.
+if ! ./engine/webgpu/setup; then
+    echo "GPU setup unavailable. Run ./goose-shot gpu --setup to retry. CPU rendering is ready." >&2
+fi

@@ -72,6 +72,10 @@ and read the closest working example.
 - If the compilers are missing run `./goose-shot setup`, then repeat the
   probe. Use Linux x86-64-v2 or newer, glibc 2.38+ and Python 3.9+.
   [Setup and recovery](../../docs/recipes.md) includes a clean project.
+- For trusted image and movie work, default to the [automatic renderer](../../docs/gpu_preview.md).
+  Use `--preview-json` for the actual backend per frame, `--gpu` to require
+  hardware or `--cpu` for a CPU reference. Inspect available adapters with
+  `./goose-shot probe --devices --json`. Keep untrusted films in the sandbox.
 - Run the launcher by absolute path from the project directory when
   working outside the checkout. `new --with-assets` copies declared
   runtime files. Imports still reference this checkout. For concurrent

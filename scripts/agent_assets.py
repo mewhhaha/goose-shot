@@ -98,6 +98,8 @@ def operate(name, args, run, path_for):
         if any(value.startswith("-") for value in args["only"]):
             raise ValueError("Expected an asset ID")
         flags = ["--only", *args["only"]]
+    if args.get("renderer", "auto") != "auto":
+        flags.append("--" + args["renderer"])
     guard = ["--expect-manifest", args["manifest_sha256"]] if "manifest_sha256" in args else []
     report = json.loads(run("assets", manifest, "--plan", *flags, *guard))
     if name == "plan":

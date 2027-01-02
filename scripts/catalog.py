@@ -14,6 +14,7 @@ MODULES = {
     "shot": ("films", "film film_with_passes save_frame append_pose"),
     "frame_render": ("films", "render render_covered"),
     "gpu_preview": ("gpu_preview", "compatible"),
+    "gpu_wgpu": ("gpu_preview", "wgpu_limits"),
     "layers_types": ("layers", "Passes Frame"),
     "layers_names": ("layers", "id"),
     "layers": ("layers", "render"),

@@ -19,7 +19,9 @@ Goose Shot    Code-first 3D films in Goose
   ./goose-shot new FILE.goose [EXAMPLE] [--with-assets]  Start a film and optionally copy data
   ./goose-shot build FILM                Emit build/FILM and build/FILM.wasm
   ./goose-shot sandbox FILM --out DIR    Compile and run an untrusted film in isolation
-  ./goose-shot gpu FILM [options]        Preview via optional OpenGL or CPU fallback
+  ./goose-shot gpu --setup               Install the local wgpu renderer
+  ./goose-shot gpu --devices             List hardware and software adapters
+  ./goose-shot gpu FILM [options]        One-sample GPU preview
   ./goose-shot FILM [options]            Build if necessary and run a film
   ./goose-shot render FILM [options]     Encode the film as build/FILM.mp4
   ./goose-shot compare REF TEST [options] Check images or sequences against tolerances
@@ -37,6 +39,10 @@ Goose Shot    Code-first 3D films in Goose
   ./goose-shot test [--full]             Run tests and check example films
 
 FILM is a name from list (orbit, game/wayfinder, etc.) or a .goose path.
+Rendering tries GPU hardware first and falls back to CPU. Use --cpu to
+skip the GPU or --gpu to require hardware for every rendered sample.
+  ./goose-shot orbit --gpu --preview-json --still build/orbit.png
+  ./goose-shot movie orbit build/loop.mp4 --cpu
 Run from your project directory. To isolate concurrent jobs, use a unique
 SHOT_WORKER name per job, e.g. SHOT_WORKER=props ./goose-shot build orbit.
 Build for this CPU by default. Use SHOT_CPU=generic for x86-64-v2 machines.
@@ -47,8 +53,16 @@ Build for this CPU by default. Use SHOT_CPU=generic for x86-64-v2 machines.
   ./goose-shot movie orbit build/loop.mp4 --stills build/loop --resume
 HELP
 }
-fail() { printf '%s\n' "$*" >&2; exit 2; }
+source "$root/scripts/renderer"
 action=run
+# Normalize leading render flags without swallowing them on unrelated commands.
+case "${1:-}" in
+    --gpu|--cpu)
+        case "${2:-}" in
+            assets|movie|render|run|gpu) set -- "$2" "$1" "${@:3}" ;;
+            *) set -- run "$@" ;;
+        esac ;;
+esac
 case "${1:-}" in
     ""|-h|--help|help) usage; exit 0 ;;
     setup) exec "$root/scripts/setup" ;;
@@ -64,7 +78,7 @@ case "${1:-}" in
         ;;
     probe)
         command -v python3 >/dev/null || fail "Install Python 3 to probe this host."
-        exec python3 "$root/scripts/probe.py" "$@"
+        SHOT_GPU_PYTHON="$gpu_python" exec python3 "$root/scripts/probe.py" "$@"
         ;;
     list)
         if (( $# == 1 )); then list_examples "$root"
@@ -79,7 +93,7 @@ case "${1:-}" in
     assets)
         command -v python3 >/dev/null || fail "Install Python 3 to build an asset manifest."
         shift
-        exec python3 "$root/scripts/assets.py" "$@"
+        SHOT_GPU_PYTHON="$gpu_python" exec python3 "$root/scripts/assets.py" "$@"
         ;;
     trace)
         command -v node >/dev/null || fail "Install Node.js 18.3 or newer to trace."
@@ -98,16 +112,19 @@ case "${1:-}" in
         exec python3 "$root/scripts/$tool.py" "$@"
         ;;
     new) shift; exec "$root/scripts/new" "$@" ;;
-    test) shift; exec "$root/scripts/test" "$@" ;;
+    test) shift; SHOT_GPU_PYTHON="$gpu_python" exec "$root/scripts/test" "$@" ;;
     gpu)
-        command -v python3 >/dev/null || fail "GPU preview uses Python 3. Run a film directly for CPU rendering."
         action=gpu
         shift
         case "${1:-}" in
-            -h|--help|--devices) exec python3 "$root/engine/opengl/host.py" "$@" ;;
+            --setup) exec "$root/engine/webgpu/setup" ;;
+            -h|--help|--devices) exec "$gpu_python" "$root/engine/host.py" "$@" ;;
         esac
         ;;
     build|movie|run|render) action=$1; shift ;;
+esac
+case "${1:-}" in
+    --gpu|--cpu) select_renderer "$1"; shift ;;
 esac
 (( $# )) || fail "Choose an example from ./goose-shot list or pass a .goose file."
 name=$1
@@ -159,13 +176,13 @@ fi
 if [[ -n ${SHOT_WORKER:-} && ( $action == run || $action == gpu ) ]]; then
     set -- --default-still "$exe.png" "$@"
 fi
-if [[ $action == gpu ]]; then exec python3 "$root/engine/opengl/host.py" "$exe" "$@"; fi
-film=("$exe" --allow-files . --allow-fork --)
 if [[ $action == render ]]; then
     action=movie
     set -- "$exe.mp4" "$@"
 fi
-if [[ $action != movie ]]; then exec "${film[@]}" "$@"; fi
+render_command "$exe" "$action" "$@"
+set -- "${args[@]}"
+if [[ $action != movie ]]; then exec "${draw[@]}" "$@"; fi
 # Bash reads complete compound commands before executing them. Keep the
 # render and publication together so editing the launcher during a long
 # encode cannot change which commands run after FFmpeg exits.
@@ -198,7 +215,7 @@ encode_movie() {
     stage=$(mktemp -d "$(dirname -- "$file")/.goose-shot.XXXXXXXX")
     trap 'rm -rf -- "$stage"' EXIT
     movie="$stage/film.${file##*.}"
-    "${film[@]}" --pipe --progress "$@" |
+    "${draw[@]}" --pipe --progress "$@" |
         ffmpeg -hide_banner -loglevel error -nostdin -n -f image2pipe -framerate "$fps" -vcodec ppm \
                -i pipe:0 -an -vf "$filters" -color_range tv -colorspace bt709 \
                -color_primaries bt709 -color_trc "$transfer" "${codec[@]}" "file:$movie"

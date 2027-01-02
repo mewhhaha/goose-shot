@@ -19,11 +19,17 @@ RUN = r"""#!/usr/bin/env bash
 # Run only a named, prebuilt Goose Shot example from the unpacked collection.
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
+root=$PWD
+source scripts/renderer
+case "${1:-}" in
+    --gpu|--cpu) select_renderer "$1"; shift ;;
+esac
 case "${1:-}" in
     ""|help|-h|--help)
         printf '%s\n' 'Goose Shot vVERSION   Precompiled films' '' \
             '  ./run list' '  ./run orbit --at f12 --still orbit.png' \
             '  ./run rig/footfall --set animal=1 --set gait=3 --set stage=0 --export-animation cat.glb' \
+            '  ./run orbit --gpu --still accelerated.png' '  ./run orbit --cpu --still reference.png' \
             '  ./run FILM --help' '' 'File paths are relative to the unpacked collection.'
         exit 0 ;;
     list) cat films.txt; exit 0 ;;
@@ -34,7 +40,8 @@ if [[ ! $film =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*(/[a-zA-Z0-9_][a-zA-Z0-9_-]*)*$ ]] |
     echo 'Choose an example from ./run list.' >&2
     exit 2
 fi
-exec "./bin/$film" --allow-files . --allow-fork -- "$@"
+render_command "./bin/$film" run "$@"
+exec "${draw[@]}" "${args[@]}"
 """
 README = """# Goose Shot vVERSION films
 
@@ -49,6 +56,8 @@ From the directory containing this file, try these commands.
 ./run rig/mannequin --draft --at f0,f14,f27,f62 --atlas poses.png
 ./run celadon --help
 ```
+
+Images use a GPU when available and fall back to CPU. Run `engine/webgpu/setup` to install the optional GPU dependencies locally. Choose `--cpu` to bypass them or `--gpu` to require hardware. Add `--preview-json` for the renderer and timings.
 
 Open `orbit.png` in an image viewer or import a GLB in a 3D application. [Film options](https://github.com/mewhhaha/goose-shot/blob/vVERSION/docs/films.md) work with `./run` in place of `./goose-shot`. Edit `examples/rig/mannequin.json` to [change the mannequin's poses](https://github.com/mewhhaha/goose-shot/blob/vVERSION/docs/poses.md) without a compiler.
 
@@ -93,6 +102,15 @@ def pack(folder, target, when):
 
 def films(kit):
     return sorted(str(p.relative_to(kit / "examples").with_suffix("")) for p in (kit / "examples").rglob("*.goose"))
+
+
+def write_launcher(kit, pack_dir, names, version):
+    (pack_dir / "scripts").mkdir()
+    shutil.copy2(kit / "scripts/renderer", pack_dir / "scripts/renderer")
+    shutil.copytree(kit / "engine", pack_dir / "engine", ignore=shutil.ignore_patterns("godot", "__pycache__"))
+    (pack_dir / "films.txt").write_text("\n".join(names) + "\n")
+    (pack_dir / "run").write_text(RUN.replace("VERSION", version))
+    (pack_dir / "run").chmod(0o755)
 
 
 def build(out, ref, jobs):
@@ -151,9 +169,7 @@ def build(out, ref, jobs):
             (pack_dir / "licenses" / tool).mkdir(parents=True)
             for file in (kit / ".tools" / f"{tool}-{pin}").glob("LICENSE*"):
                 shutil.copy2(file, pack_dir / "licenses" / tool)
-        (pack_dir / "films.txt").write_text("\n".join(names) + "\n")
-        (pack_dir / "run").write_text(RUN.replace("VERSION", version))
-        (pack_dir / "run").chmod(0o755)
+        write_launcher(kit, pack_dir, names, version)
         (pack_dir / "README.md").write_text(README.replace("VERSION", version).replace("COUNT", str(len(names)))
                                             .replace("COMMIT", commit).replace("TOOLS", " and ".join(" ".join(p) for p in pins)))
         pack(pack_dir, ready / f"{pack_dir.name}.tar.xz", when)

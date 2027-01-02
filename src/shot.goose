@@ -130,7 +130,7 @@ fn save_frame(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], p
 // Develop the filter margin with the image, then emit only the request.
 fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], pipe: bool,
                area: Window, target: Window, stamp: const u8[:] = "", signature: u64 = 0,
-               alpha: const f32[:] = []) -> const u8[:] {
+               alpha: const f32[:] = [], linked: bool = false) -> const u8[:] {
     if cfg.transparent || alpha.len != 0 {
         if pipe || !file_format::has_suffix(path,".png") { return "transparent output requires a PNG file"; }
         if alpha.len != pixels.len { return "expected one coverage value per pixel"; }
@@ -151,6 +151,7 @@ fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], 
     if pipe && stamp.len == 0 {
         var header: u8[>..] = [];
         format(header, "P6\n", target.width, " ", target.height, "\n255\n");
+        if linked { gpu_preview::message(5,0,header.len+bytes.len); }
         write_stdout(header);
         write_stdout(bytes);
         flush_stdout();
@@ -160,6 +161,7 @@ fn save_window(path: const u8[:], cfg: Render, grade: Grade, pixels: float3[:], 
     if err.len > 0 { return err; }
     let problem = resume::publish(path,encoded,stamp,signature);
     if problem.len == 0 && pipe {
+        if linked { gpu_preview::message(5,0,encoded.len); }
         write_stdout(encoded);
         flush_stdout();
     }
@@ -605,6 +607,9 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
     var shaders = Shading {};
     var cache = frame_cache::State { world,tree,grid,shaders };
     let fixed_input = opt.input.len > 0 && opt.clip < 0;
+    var web_tree = Tree {};
+    var web_cache = gpu_preview::WebCache { opt.preview_id.len > 0 && (frames > 1 || opt.temporal > 1) };
+    let linked = opt.preview_link != gpu_preview::Link.Off;
     for index in frames {
         let number = if opt.selection.len > 0 { opt.selection[index] } else { opt.first+index };
         var path: u8[>..] = [];
@@ -640,6 +645,7 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
         var alpha: f32[>..] = [];
         var plate = layers::Frame {};
         var accelerated = false;
+        var used_device = false;
         var first_exposure: f32 = 1.0;
         var varying = false;
         // Preserve the model's first shutter pose until every sample has
@@ -690,7 +696,8 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
             }
             if write && step == 0 && opt.preview_link == gpu_preview::Link.Device {
                 accelerated = gpu_preview::exchange(s,cfg,number,passes,area,pixels);
-                if accelerated { continue; }
+                if accelerated { used_device = true; continue; }
+                if opt.preview_strict { fail("the requested GPU could not render this frame"); }
             }
             if write && opt.layered {
                 if plan.stages.len > 0 { fail("multilayer EXR requires a scene without screen effects"); }
@@ -701,8 +708,17 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
             if write {
                 let active = plan.stages.len > 0 && cfg.pass == Pass.Beauty;
                 let sample_area = if active { expand_window(area,cfg.width,cfg.height,plan.margin) } else { area };
-                render_sample(cache,s,cfg,pixels,sample_area,frames > 1 || passes > 1,fixed_input);
-                if cfg.transparent { coverage::accumulate(alpha,cfg,area,pixels[..area.width*area.height]); }
+                let web = opt.preview_link == gpu_preview::Link.Wgpu;
+                let drawn = web && gpu_preview::wgpu_draw(web_cache,web_tree,s,cfg,number,sample_area,pixels,alpha);
+                if web {
+                    accelerated = drawn && (step == 0 || accelerated);
+                    used_device = used_device || drawn;
+                }
+                if !drawn {
+                    if opt.preview_strict { fail("the requested GPU could not render this frame"); }
+                    render_sample(cache,s,cfg,pixels,sample_area,frames > 1 || passes > 1,fixed_input);
+                    if cfg.transparent { coverage::accumulate(alpha,cfg,area,pixels[..area.width*area.height]); }
+                }
                 if active {
                     let err = screen::apply_with_cache(cache,true,s,cfg,plan,seconds,area,pixels,Shade);
                     if err.len > 0 { fail_pose(err,number,step,opt.temporal); }
@@ -740,8 +756,16 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
                           else { save_scene(s,opt.model) };
             if failure.len > 0 { fail(failure); }
         }
+        if opt.resuming && (used_device || (receipt.present && (opt.preview_strict || signature != receipt.signature))) {
+            signature = resume::device(signature,opt);
+        }
         if receipt.present {
-            resume::verify(path,receipt,signature,target,opt.pipe);
+            resume::verify(path,receipt,signature,target,opt.pipe,linked);
+            if linked {
+                gpu_preview::message(6,number,path.len);
+                write_stdout(path);
+                flush_stdout();
+            }
             if !opt.quiet {
                 if opt.pipe && opt.progress { write_stderr(str(index+1,"/",frames,"  f",number,"  reused\n")); }
                 if !opt.pipe { print("f",number,"  ",path,"  reused"); }
@@ -765,10 +789,13 @@ fn shoot<Draw,Shade>(spec: const Film&, opt: const Options&, model: const Scene&
                 let error = sprite::push(sheet,number,cell);
                 if error.len != 0 { fail(error); }
             } else {
-                let err = save_window(path,spec.render,grade,pixels,opt.pipe,area,target,stamp,signature,alpha);
+                let err = save_window(path,spec.render,grade,pixels,opt.pipe,area,target,stamp,signature,alpha,linked);
                 if err.len > 0 { fail(err); }
             }
-            if opt.preview_link != gpu_preview::Link.Off { gpu_preview::complete(number,tick,rendered,accelerated); }
+            if linked {
+                let name: const u8[:] = if opt.preview_id.len > 0 { path[..] } else { "" };
+                gpu_preview::complete(number,tick,rendered,accelerated,name);
+            }
             if opt.pipe && opt.progress && !opt.quiet {
                 var line: u8[>..] = [];
                 format(line, index+1,"/",frames,"  f",number,

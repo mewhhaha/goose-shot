@@ -22,7 +22,7 @@ def missing_device(tmp):
     # Disable site packages to exercise auto detection on CPU-only machines,
     # even when an optional EGL implementation exists on the test machine.
     env = dict(os.environ, PYTHONPATH="")
-    cmd = [sys.executable, "-S", "engine/opengl/host.py", FILM, "--preview-json", "--size", SIZE]
+    cmd = [sys.executable, "-S", "engine/host.py", FILM, "--preview-json", "--size", SIZE]
     reference = tmp / "cpu.pfm"
     run(*FLAGS, "--still", reference, film="gpu_preview")
     for mode in ("auto", "cpu"):
@@ -34,7 +34,10 @@ def missing_device(tmp):
         if mode == "auto":
             assert "unavailable" in frame["reason"]
         assert output.read_bytes() == reference.read_bytes()
-    for flag in ("--pipe", "--lint", "--preview-link", "--resume"):
+    pipe = sp.run([*cmd, "--device", "cpu", "--pipe", "--at", "f0"], env=env, capture_output=True, check=True)
+    assert pipe.stdout.startswith(b"P6\n")
+    assert [json.loads(line)["event"] for line in pipe.stderr.splitlines()] == ["setup", "frame"]
+    for flag in ("--lint", "--preview-link", "--resume"):
         result = sp.run([*cmd, "--device", "cpu", flag], env=env, capture_output=True)
         assert result.returncode == 2, result
 

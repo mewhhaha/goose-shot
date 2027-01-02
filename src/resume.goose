@@ -37,6 +37,13 @@ fn sequence(spec: const Film&, opt: const Options&, model: const Scene&, maps: c
     include(key,maps.texels[..])
 }
 
+// Tag only frames that actually used the device, including a partial
+// shutter. Pure CPU fallback frames can resume on a CPU-only host.
+fn device(key: u64, opt: const Options&) -> u64 {
+    if opt.preview_link != gpu_preview::Link.Device && opt.preview_link != gpu_preview::Link.Wgpu { return key; }
+    include(hash_combine(key,hash(opt.preview_id)),[opt.preview_strict])
+}
+
 // Hash evaluated data, including procedural geometry and anything a
 // custom draw function read. Never include a borrowed buffer address.
 fn pose(seed: u64, s: const Scene&) -> u64 {
@@ -90,7 +97,7 @@ fn lookup(path: const u8[:], stamp: const u8[:]) -> Receipt {
     Receipt { exists,binary::u64le(data,n),binary::u64le(data,n+8),binary::u64le(data,n+16) }
 }
 
-fn verify(path: const u8[:], receipt: Receipt, signature: u64, target: Window, pipe: bool) {
+fn verify(path: const u8[:], receipt: Receipt, signature: u64, target: Window, pipe: bool, linked: bool = false) {
     if receipt.signature != signature {
         fail(str("film, settings or pose changed for ",path,". Choose a separate sequence directory"));
     }
@@ -105,6 +112,7 @@ fn verify(path: const u8[:], receipt: Receipt, signature: u64, target: Window, p
         fail(str("changed or unreadable frame ",path,". Move it aside to render it again"));
     }
     if pipe {
+        if linked { gpu_preview::message(5,0,data.len); }
         write_stdout(data);
         flush_stdout();
     }

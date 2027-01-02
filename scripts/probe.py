@@ -1,6 +1,5 @@
 """Report capabilities without setup, compiling a film or changing the project."""
 import argparse
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -81,10 +80,15 @@ def cpu_features():
 
 
 def preview(devices):
-    result = {"cpu_fallback": True, "moderngl": importlib.util.find_spec("moderngl") is not None,
-              "devices": None, "hardware": None}
+    python = os.environ.get("SHOT_GPU_PYTHON", sys.executable)
+    command = [python, "-B"]
+    code, installed = query([*command, "-c", "from importlib.util import find_spec; "
+                              "print(*(m for m in ('wgpu','moderngl') if find_spec(m)))"])
+    modules = installed.split() if code == 0 else []
+    result = {"default": "auto", "cpu_fallback": True, "wgpu": "wgpu" in modules,
+              "moderngl": "moderngl" in modules, "devices": None, "hardware": None}
     if devices:
-        code, output = query([sys.executable, "-B", ROOT / "engine/opengl/host.py", "--devices"], 12)
+        code, output = query([*command, ROOT / "engine/host.py", "--devices"], 30)
         items = []
         notes = []
         for line in output.splitlines():
@@ -144,7 +148,7 @@ def main():
     parser = argparse.ArgumentParser(prog="./goose-shot probe", description=__doc__, allow_abbrev=False)
     parser.add_argument("--json", action="store_true", help="print a versioned report")
     parser.add_argument("--strict", action="store_true", help="exit 2 when compiler prerequisites are missing")
-    parser.add_argument("--devices", action="store_true", help="also try headless EGL devices")
+    parser.add_argument("--devices", action="store_true", help="also query headless WebGPU and OpenGL devices")
     # Only the list command supplies example names on stdin.
     if sys.argv[1:] == ["list", "--json"]:
         print(json.dumps({"version": 1, "examples": [example(line.strip()) for line in sys.stdin]}))
@@ -165,7 +169,7 @@ def main():
         for item in data["missing_example_inputs"]:
             print("Run", item["name"], "from the checkout or supply", ", ".join(item["missing"]))
         if args.devices:
-            print("EGL", json.dumps(data["preview"]))
+            print("Rendering", json.dumps(data["preview"]))
     return 2 if args.strict and not data["ready"] else 0
 
 

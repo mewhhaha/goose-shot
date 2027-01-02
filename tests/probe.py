@@ -34,6 +34,8 @@ assert have["goose_shot"] == (root / "VERSION").read_text().strip()
 assert run("--version").strip() == "Goose Shot " + have["goose_shot"]
 assert have["host"]["minimum_glibc"] == "2.38"
 assert have["preview"]["hardware"] is None
+assert have["preview"]["devices"] is None
+assert have["preview"]["default"] == "auto" and have["preview"]["cpu_fallback"]
 assert "glb" in have["capabilities"]["models"]
 assert set(have["optional"]) == {"ffmpeg", "ffprobe", "godot", "blender"}
 assert not have["missing_example_inputs"]

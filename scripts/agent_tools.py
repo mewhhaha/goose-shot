@@ -250,11 +250,20 @@ class Project:
         dest.parent.mkdir(parents=True, exist_ok=True)
         start = args.get("frame", 0)
         image = None
+        result = {"path": str(dest)}
         with tempfile.TemporaryDirectory(prefix="shot_output_", dir=dest.parent) as temp:
             path = Path(temp).absolute().relative_to(Path.cwd()) / dest.name
             if preview:
                 size = ["--size", "x".join(map(str, args["size"]))] if "size" in args else []
-                self.run(*cmd, "--at", f"f{start}", "--draft", *size, "--still", path)
+                renderer = args.get("renderer", "auto")
+                flags = []
+                if renderer != "auto":
+                    flags.append("--" + renderer)
+                log = self.run(*cmd, "--at", f"f{start}", "--draft", *size, *flags, "--preview-json", "--still", path)
+                frame = json.loads(log.splitlines()[-1])
+                result["backend"] = frame["backend"]
+                if "reason" in frame:
+                    result["reason"] = frame["reason"]
             elif "end" in args:
                 end = args["end"]
                 if not start < end <= start + 4095:
@@ -280,7 +289,8 @@ class Project:
                     for block in iter(lambda: stream.read(65536), b""):
                         sha.update(block)
             os.link(path, dest)
-        return {"path": str(dest), "bytes": size, "sha256": sha.hexdigest()}, image
+        result.update(bytes=size, sha256=sha.hexdigest())
+        return result, image
 
     def review(self, name, args):
         if name == "contacts":

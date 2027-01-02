@@ -6,7 +6,7 @@ import .render;
 import os;
 import binary;
 
-enum Link { Off, CPU, Device }
+enum Link { Off, CPU, Device, Wgpu }
 
 // Preflight a validated scene before launching a one-sample preview.
 fn compatible(s: const Scene&, cfg: Render) -> const u8[:] {
@@ -65,7 +65,8 @@ fn compatible(s: const Scene&, cfg: Render) -> const u8[:] {
 }
 
 // Versioned messages on stdout. All scalar fields and array elements are
-// little endian. Kind 1 requests a draw, 2 reports fallback, 3 marks save.
+// little endian. 1 requests OpenGL, 2 reports fallback, 3 marks save,
+// 4 requests WebGPU, 5 carries a PPM image, 6 reports a verified reuse.
 fn message(kind: u32, frame: i64, size: i64) {
     write_stdout("GSP1");
     write_stdout(bytes_of([kind]));
@@ -79,10 +80,11 @@ fn fallback(frame: i64, reason: const u8[:]) -> bool {
     false
 }
 
-fn complete(frame: i64, start: i64, rendered: i64, used: bool) {
+fn complete(frame: i64, start: i64, rendered: i64, used: bool, path: const u8[:] = "") {
     let end = clock_ns();
-    message(3,frame,24);
+    message(3,frame,24+path.len);
     write_stdout(bytes_of([rendered-start,end-rendered,if used { 1 } else { 0 }]));
+    if path.len > 0 { write_stdout(path); }
     flush_stdout();
 }
 
@@ -198,22 +200,32 @@ fn exchange(s: const Scene&, cfg: Render, frame: i64, temporal: i64, area: Windo
     let reason = compatible(s,cfg);
     if reason.len > 0 { return fallback(frame,reason); }
     if !send(s,cfg,frame) { return false; }
+    var unused: f32[>..] = [];
+    readback(cfg,frame,cfg.width*cfg.height,pixels,unused,false)
+}
+
+// OpenGL returns RGB and axial depth. WebGPU resolves all passes to RGB
+// in the shader. Its fourth channel carries the number of camera hits.
+fn readback(cfg: Render, frame: i64, n: i64, pixels: float3[>..]&, alpha: f32[>..]&, web: bool) -> bool {
     var response: u8[>..] = [];
     if !receive(response,1) || response[0] != 1 { return false; }
-    let n = cfg.width*cfg.height;
     if !receive(response,n*16) { return false; }
-    // The attachment packs linear RGB and positive axial depth into RGBA.
     // The host never grades, chooses file names or publishes final images.
     pixels.resize(n,float3_0);
     for &p,i in pixels {
         let start = i*16;
         let d = component(response,start+12);
-        p = if cfg.pass == Pass.Depth { rgb(d) }
+        p = if !web && cfg.pass == Pass.Depth { rgb(d) }
             else { v(component(response,start),component(response,start+4),component(response,start+8)) };
-        if !finite3(p) || !(d >= 0 && is_finite(d)) {
+        if !finite3(p) || !(d >= 0 && is_finite(d)) || (web && (d > cfg.spp || floor(d) != d)) {
             pixels.clear();
             return fallback(frame,"device returned invalid samples");
         }
+    }
+    // Validate the entire reply before mutating shutter accumulation.
+    if cfg.transparent {
+        if alpha.len == 0 { alpha.resize(n,0); }
+        for &a,i in alpha { a += component(response,i*16+12); }
     }
     true
 }

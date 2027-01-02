@@ -6,7 +6,7 @@ import .importers;
 import .qa;
 import .render;
 import .grade;
-import .gpu_preview;
+import .gpu_wgpu;
 import .layers_types;
 import .format_path;
 import .file_info;
@@ -43,6 +43,8 @@ struct Options {
     sheet: sprite::Settings = sprite::Settings {},
     resuming: bool = false,
     preview_link: gpu_preview::Link = gpu_preview::Link.Off,
+    preview_strict: bool = false,
+    preview_id: const u8[:] = "",
     extension: const u8[:] = "png",
     layered: bool = false, layers: layers::Passes = layers::Passes {},
     matte_paths: bool = false, matte_solo: const u8[:] = "",
@@ -498,10 +500,14 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
         if value.len == 0 { fail("empty option value","empty_value"); }
         i += 1;
         if key == "--preview-link" {
-            if value == "device" { opt.preview_link = gpu_preview::Link.Device; }
+            if opt.preview_link != gpu_preview::Link.Off { fail("use one GPU launcher"); }
+            opt.preview_strict = value == "device-required" || value == "wgpu-required";
+            if value == "device" || value == "device-required" { opt.preview_link = gpu_preview::Link.Device; }
+            else if value == "wgpu" || value == "wgpu-required" { opt.preview_link = gpu_preview::Link.Wgpu; }
             else if value == "cpu" { opt.preview_link = gpu_preview::Link.CPU; }
             else { fail("use the goose-shot gpu launcher"); }
         }
+        else if key == "--preview-id" { opt.preview_id = value; }
         else if key == "--still" { opt.still = value; }
         else if key == "--default-still" { opt.default_still = value; }
         else if key == "--crop" { opt.crop = crop_rect(value); }
@@ -712,10 +718,11 @@ fn parse_options(spec: Film&, opt: Options&, arguments: u8[:][:]) {
     }
     if opt.preview_link != gpu_preview::Link.Off {
         // The persistent preview host owns stdin/stdout for the entire film.
-        if opt.pipe || opt.atlas.len > 0 || opt.resuming || opt.layered || opt.scout || opt.picked ||
+        let legacy = opt.preview_id.len == 0;
+        if (legacy && (opt.pipe || opt.atlas.len > 0 || opt.resuming)) || opt.layered || opt.scout || opt.picked ||
            opt.audit || opt.lint || opt.trials > 0 || opt.input_deps || opt.model.len > 0 ||
            opt.animation.len > 0 || opt.vat_path.len > 0 || opt.query != FilmQuery.None {
-            fail("GPU preview needs --still or --stills without exports, inspection, layers or resume");
+            fail("GPU rendering needs image output without exports, inspection or layers");
         }
         opt.quiet = true;
     }

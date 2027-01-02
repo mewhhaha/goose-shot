@@ -106,8 +106,10 @@ def tools(allow_edits, searches):
          "planted": array(string("JOINT or JOINT:FIRST-LAST that must stay in place"), 16),
          "loop": {"type": "boolean", "description": "The last frame must lead into the first"},
          "max_jump": number(0.1, 180), "bend": {**array(number(0, 180), 2, 2), "description": "Least and most degrees inside an animal's elbow or stifle, 30 and 170 by default"}, "max_slide": number(0, 1000), "output": output})
+    renderer = {**string("Prefer hardware with CPU fallback, require hardware, or skip the GPU"),
+                "enum": ["auto", "gpu", "cpu"]}
     add("preview", "Render one draft to a new PNG and return the image. A custom size is [width, height].",
-        {**frame, "output": output, "size": array(number(1, 1024, True), 2, 2)}, ["film", "output"])
+        {**frame, "output": output, "renderer": renderer, "size": array(number(1, 1024, True), 2, 2)}, ["film", "output"])
     add("compare", "Compare two project PNGs or P6 PPMs. Report changed regions and tolerance failures.",
         {"reference": string("Reference file"), "candidate": string("Candidate file"),
          "tolerance": number(0, 255, True), "max_fraction": unit, "output": output}, ["reference", "candidate"])
@@ -172,7 +174,7 @@ def tools(allow_edits, searches):
          "frame": index, "end": index, "size": array(number(1, 1024, True), 2, 2),
          "inputs": array(string("Project-relative path the film may read"), 32), "output": output}, ["output"])
     manifest = string("Project-relative manifest JSON")
-    selection = {"manifest": manifest, "only": array(string("Asset ID"), 128)}
+    selection = {"manifest": manifest, "only": array(string("Asset ID"), 128), "renderer": renderer}
     asset = {"type": "object", "additionalProperties": False, "required": ["id", "film", "kind", "output"],
              "properties": {**frame, "film": path, "id": string("Stable asset identifier", 96),
                             "inputs": array(string("Runtime input path"), 64),
