@@ -171,11 +171,29 @@ fn shear_cache() {
     }
 }
 
+fn procedural_chart() {
+    var s = Scene {};
+    var mesh = Mesh {};
+    panel(mesh);
+    for uv in mesh.uvs { mesh.uvs1.push(float2 { uv.y,1-uv.x }); }
+    instance(s,add_mesh(s,mesh),Transform {},Material { anisotropy:0.8 });
+    assert(asset::finish_frames(s,[]) == "");
+    let n = v(0.68,0.74,0.9);
+    s.materials[0].normal_texture = pattern_texture(s,Pattern { kind:PatternKind.Checker,a:n,b:n });
+    s.materials[0].uv_sets.normal = 1;
+    let expected = v(-0.48,-0.36,0.8);
+    assert(distance(direction(s),expected) < 1e-6);
+    let cfg = baker::Settings { width:32,height:32,uv_set:1,channels:baker::Channels { normal:true } };
+    assert(baker::bake(s,0,cfg) == "");
+    assert(distance(direction(s),expected) < 1e-6);
+}
+
 fn main() {
     change_chart();
     mixed_charts();
     edit_chart();
     shear_cache();
+    procedural_chart();
     var high = Mesh {};
     panel(high);
     for &n in high.normals { n = v(0.6,0,0.8); }

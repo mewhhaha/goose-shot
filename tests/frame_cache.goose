@@ -149,5 +149,21 @@ fn main() {
     var finish_map = finish(other);
     brush_frame(finish_map,other,world,0,pt.n,float2 { 1,0 },pt.tangent);
     assert(distance(finish_map.tangent,v(0,-1,0)) < 1e-6);
+    // Same material ID, map index and export chart. Only the image kind
+    // changes. The active procedural normal uses triangle gradients.
+    assert(select_variant(maps,"") == "");
+    maps.variant_maps[0].material = 0;
+    maps.materials[0].anisotropy = 0.8;
+    let n = v(0.8,0.5,0.9);
+    let pattern = pattern_texture(maps,Pattern { kind:PatternKind.Checker,a:n,b:n });
+    compare(cache,maps,cfg,rebuild);
+    compare(cache,maps,cfg,keep);
+    assert(world.tangents.len == 4);
+    swap(maps.textures[image],maps.textures[pattern]);
+    compare(cache,maps,cfg,rebuild);
+    assert(world.tangents.len == 0);
+    swap(maps.textures[image],maps.textures[pattern]);
+    compare(cache,maps,cfg,rebuild);
+    assert(world.tangents.len == 4);
     print("frame cache tests passed");
 }

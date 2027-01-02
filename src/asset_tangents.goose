@@ -224,6 +224,13 @@ fn normal_set(s: const Scene&, mat: i32) -> i32 {
     if m.anisotropy_texture >= 0 && m.uv_sets.anisotropy == 1 { 2 } else { 1 }
 }
 
+// A live procedural normal is absent from the glTF material. It uses
+// the active triangle's gradients, even when a different chart would be
+// written for a brush texture or another look.
+fn procedural_normal(s: const Scene&, mat: i32) -> bool {
+    s.materials[mat].normal_texture >= 0 && !needs_tangents(s,mat)
+}
+
 fn tangent_sets(s: const Scene&, sets: i32[>..]&) {
     for entry in s.variant_maps {
         let mask = normal_set(s,entry.material);
@@ -251,6 +258,7 @@ fn current_frame(s: const Scene&, id: i64, sets: const i32[:], cache: FrameCache
         let frame = s.tangent_streams[obj.tangent];
         if frame.generated_uv < 0 { return s.tangents[frame.first..frame.first+count],""; }
     } else if obj.frame_mesh < 0 { return s.tangents[..0],""; }
+    if procedural_normal(s,obj.material) { return s.tangents[..0],""; }
     obj.tangent = -1;
     let key = tangent_key(s,obj,sets);
     if key < 0 { return s.tangents[..0],""; }

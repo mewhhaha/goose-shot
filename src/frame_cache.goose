@@ -82,7 +82,7 @@ fn matches(state: State&, s: const Scene&, var cfg: Render, fixed_input: bool) -
             same = false;
         }
         for &mask,i in state.chart_masks {
-            let current = asset::normal_set(s,i as i32);
+            let current = if asset::procedural_normal(s,i as i32) { -1 } else { asset::normal_set(s,i as i32) };
             if mask != current { mask = current; same = false; }
         }
     }
