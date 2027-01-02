@@ -44,6 +44,7 @@ if command -v node > /dev/null; then
     node tests/trace_core.mjs
     node tests/portable_glb.mjs --native
     node tests/portable_reader.mjs
+    node tests/portable_edit.mjs
     node tests/trace_cli.mjs
     node tests/portable_raster.mjs --native
     node tests/portable_layers.mjs
