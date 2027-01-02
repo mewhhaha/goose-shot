@@ -78,7 +78,7 @@ struct UVSets {
     base_color: u8 = 0, normal: u8 = 0, metallic_roughness: u8 = 0, emission: u8 = 0,
     clearcoat: u8 = 0, coat_roughness: u8 = 0, transmission: u8 = 0, occlusion: u8 = 0,
     anisotropy: u8 = 0, sheen_color: u8 = 0, sheen_roughness: u8 = 0,
-    specular: u8 = 0, specular_color: u8 = 0,
+    specular: u8 = 0, specular_color: u8 = 0, thickness: u8 = 0,
 }
 
 enum ScalarChannel { Red, Green, Blue, Alpha }
@@ -134,6 +134,26 @@ struct Material {
     double_sided: bool = false, // glTF flag, also controls back faces on blended layers
     specular: f32 = 1, specular_color: float3 = float3_1, // dielectric weight and linear F0 tint
     specular_texture: i32 = -1, specular_color_texture: i32 = -1, // linear alpha, sRGB
+    // KHR_materials_volume. Negative one keeps the original Goose
+    // interface. Zero selects a thin sheet. Positive denotes a closed
+    // medium. Its actual path length is measured in world space.
+    thickness: f32 = -1, thickness_texture: i32 = -1, // mesh units, linear green
+    attenuation_color: float3 = float3_1,
+    attenuation_distance: f32 = 0, // world units, zero omits the field (infinite)
+}
+
+fn valid_volume(m: const Material&) -> bool {
+    let c = m.attenuation_color;
+    if m.thickness == -1 {
+        return m.thickness_texture == -1 && m.attenuation_distance == 0 && c == float3_1;
+    }
+    !m.unlit_base && m.thickness >= 0 && is_finite(m.thickness) &&
+    m.attenuation_distance >= 0 && is_finite(m.attenuation_distance) &&
+    c.x >= 0 && c.x <= 1 && c.y >= 0 && c.y <= 1 && c.z >= 0 && c.z <= 1
+}
+
+inline fn absorbs(m: const Material&) -> bool {
+    m.thickness > 0 && m.attenuation_distance > 0 && m.attenuation_color != float3_1
 }
 
 inline fn custom_specular(m: const Material&) -> bool {
@@ -160,7 +180,7 @@ fn valid_fibers(m: const Material&) -> bool {
 inline fn has_layer_maps(m: const Material&) -> bool {
     m.clearcoat_texture >= 0 || m.coat_roughness_texture >= 0 || m.transmission_texture >= 0 ||
     m.anisotropy_texture >= 0 || m.sheen_color_texture >= 0 || m.sheen_roughness_texture >= 0 ||
-    m.specular_texture >= 0 || m.specular_color_texture >= 0
+    m.specular_texture >= 0 || m.specular_color_texture >= 0 || m.thickness_texture >= 0
 }
 
 inline fn has_finish_maps(m: const Material&) -> bool {

@@ -263,6 +263,11 @@ fn inspect::report_pick(s: const Scene&, cam: const View&, x: i64, y: i64,
             format(line,",\"specular\":",color.specular);
             vector(line,"specular_color",color.specular_color);
         }
+        if m.thickness >= 0 {
+            format(line,",\"thickness_factor\":",m.thickness,",\"thickness\":",material_thickness(s,m,pt));
+            vector(line,"attenuation_color",m.attenuation_color);
+            if m.attenuation_distance > 0 { format(line,",\"attenuation_distance\":",m.attenuation_distance); }
+        }
         if diffusion_enabled(m) {
             format(line,",\"subsurface\":",m.subsurface);
             vector(line,"subsurface_radius",m.subsurface_radius);

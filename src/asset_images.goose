@@ -173,6 +173,7 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
             Anisotropy => json::member(extensions,"KHR_materials_anisotropy"),
             SheenColor, SheenRoughness => json::member(extensions,"KHR_materials_sheen"),
             Specular, SpecularColor => json::member(extensions,"KHR_materials_specular"),
+            Thickness => json::member(extensions,"KHR_materials_volume"),
         };
         let info = json::member(container, map_key(slot));
         if !info { continue; }
@@ -236,6 +237,7 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
             SheenRoughness => { m.uv_sets.sheen_roughness = set; m.sheen_roughness_texture = texture; },
             Specular => { m.uv_sets.specular = set; m.specular_texture = texture; },
             SpecularColor => { m.uv_sets.specular_color = set; m.specular_color_texture = texture; },
+            Thickness => { m.uv_sets.thickness = set; m.thickness_texture = texture; },
             Occlusion => {
                 m.uv_sets.occlusion = set;
                 m.occlusion_texture = texture;
@@ -303,6 +305,7 @@ fn replace_model_maps(scene: Scene&, model: const Scene&, shared: bool = false) 
         if m.sheen_roughness_texture >= 0 { m.sheen_roughness_texture += base; }
         if m.specular_texture >= 0 { m.specular_texture += base; }
         if m.specular_color_texture >= 0 { m.specular_color_texture += base; }
+        if m.thickness_texture >= 0 { m.thickness_texture += base; }
     }
     return "";
 }

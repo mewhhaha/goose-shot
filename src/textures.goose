@@ -54,13 +54,20 @@ fn validate_pose_textures(s: const Scene&) -> const u8[:] {
         for id in [m.texture, m.normal_texture, m.metallic_roughness_texture, m.emission_texture,
                    m.clearcoat_texture, m.coat_roughness_texture, m.transmission_texture, m.occlusion_texture,
                    m.anisotropy_texture, m.sheen_color_texture, m.sheen_roughness_texture,
-                   m.specular_texture, m.specular_color_texture] {
+                   m.specular_texture, m.specular_color_texture, m.thickness_texture] {
             if id < -1 || id >= s.textures.len { return "invalid material texture index"; }
         }
         let projection = triplanar::check(m,s.textures.len);
         if projection.len > 0 { return projection; }
         if !valid_fibers(m) { return "invalid material anisotropy or sheen"; }
         if !valid_specular(m) { return "invalid dielectric reflection factors"; }
+        if !valid_volume(m) { return "invalid material volume"; }
+        if m.thickness_texture >= 0 {
+            match s.textures[m.thickness_texture] {
+                Image _ => {},
+                Procedural _ => { return "volume thickness requires an image"; },
+            }
+        }
         if m.specular_texture >= 0 {
             match s.textures[m.specular_texture] {
                 Image _ => {},
@@ -351,6 +358,16 @@ fn material_color(s: const Scene&, m: const Material&, uv: float2, p: float3) ->
     let q = texture::transform_uv(m,uv) + m.uv_offset;
     if !texture::finite2(q) { return m.albedo; }
     m.albedo * texture::sample(s,m.texture,q,p)
+}
+
+// Mesh-space estimate for interchange and picking. The ray tracer
+// measures the path through the mesh, even at a zero-valued texel.
+fn material_thickness(s: const Scene&, m: const Material&, pt: const SamplePoint&) -> f32 {
+    if m.thickness_texture < 0 { return m.thickness; }
+    let uv = if m.uv_sets.thickness == 1 { pt.uv1 } else { pt.uv };
+    let q = texture::transform_uv(m,uv)+m.uv_offset;
+    if !texture::finite2(q) { return m.thickness; }
+    m.thickness*clamp(texture::sample(s,m.thickness_texture,q,pt.p).y,0,1)
 }
 
 struct Pigment {

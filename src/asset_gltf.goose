@@ -318,7 +318,7 @@ fn with_document<Use>(s: Scene&, path: const u8[:], text: const u8[:], bin: cons
         else if key == "KHR_materials_variants" { required_variants = true; }
         else if key != "KHR_materials_anisotropy" && key != "KHR_materials_sheen" && key != "KHR_materials_specular" &&
                 key != "KHR_animation_pointer" && key != "KHR_materials_transmission" && key != "KHR_materials_ior" && key != "KHR_materials_emissive_strength" &&
-                key != "KHR_materials_unlit" && key != "KHR_texture_transform" {
+                key != "KHR_materials_volume" && key != "KHR_materials_unlit" && key != "KHR_texture_transform" {
             return unsupported(key);
         }
         ext .= ext.next;

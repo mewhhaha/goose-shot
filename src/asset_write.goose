@@ -72,7 +72,7 @@ fn geometry(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&) -> b
 
 fn fraction(x: f32) -> bool { finite(x) && x >= 0.0 && x <= 1.0 }
 fn valid_material(m: Material) -> bool {
-    !(m.alpha_mask && m.alpha_blend) && valid_specular(m) && valid_fibers(m) && fraction(m.subsurface) && finite(m.subsurface_radius) &&
+    !(m.alpha_mask && m.alpha_blend) && valid_volume(m) && valid_specular(m) && valid_fibers(m) && fraction(m.subsurface) && finite(m.subsurface_radius) &&
     m.subsurface_radius.x >= 0 && m.subsurface_radius.y >= 0 && m.subsurface_radius.z >= 0 &&
     fraction(m.occlusion_strength) && fraction(m.alpha) && finite(m.alpha_cutoff) && m.alpha_cutoff >= 0.0 &&
     fraction(m.albedo.x) && fraction(m.albedo.y) && fraction(m.albedo.z) &&
@@ -89,6 +89,7 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
     var brushed = false;
     var velvet = false;
     var reflectance = false;
+    var volume = false;
     out.append(",\"materials\":[");
     for m, i in s.materials {
         if !valid_material(m) { return false; }
@@ -156,6 +157,15 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
         if !write_map(out, m, MapSlot.Clearcoat, indices, transformed) ||
            !write_map(out, m, MapSlot.CoatRoughness, indices, transformed) { return false; }
         format(out, "},\"KHR_materials_emissive_strength\":{\"emissiveStrength\":", strength, "}");
+        if m.thickness >= 0 {
+            volume = true;
+            let tint = m.attenuation_color;
+            format(out,",\"KHR_materials_volume\":{\"thicknessFactor\":",m.thickness,
+                   ",\"attenuationColor\":[",tint.x,",",tint.y,",",tint.z,"]");
+            if m.attenuation_distance > 0 { format(out,",\"attenuationDistance\":",m.attenuation_distance); }
+            if !write_map(out,m,MapSlot.Thickness,indices,transformed) { return false; }
+            out.push('}');
+        }
         if custom_specular(m) {
             reflectance = true;
             let tint = m.specular_color;
@@ -193,6 +203,7 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
         out.append("\"KHR_materials_unlit\"");
     }
     if reflectance { out.append(",\"KHR_materials_specular\""); }
+    if volume { out.append(",\"KHR_materials_volume\""); }
     if brushed { out.append(",\"KHR_materials_anisotropy\""); }
     if velvet { out.append(",\"KHR_materials_sheen\""); }
     if strengths.len > 0 { out.append(",\"KHR_animation_pointer\""); }

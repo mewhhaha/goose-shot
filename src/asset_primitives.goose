@@ -32,6 +32,16 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
         let ior = json::member(extensions, "KHR_materials_ior");
         let emission = json::member(extensions, "KHR_materials_emissive_strength");
         let unlit = json::member(extensions, "KHR_materials_unlit");
+        let volume = json::member(extensions,"KHR_materials_volume");
+        let thickness = scalar(json::member(volume,"thicknessFactor"),if volume { 0 } else { -1 });
+        let distance_field = json::member(volume,"attenuationDistance");
+        let attenuation = scalar(distance_field,0);
+        var absorption: f32[3] = [1;3];
+        if volume && (!object(volume) || unlit || json::member(extensions,"KHR_materials_pbrSpecularGlossiness") ||
+                      thickness < 0 || (distance_field && attenuation <= 0) ||
+                      !numbers(json::member(volume,"attenuationColor"),absorption)) {
+            return "invalid glTF volume extension";
+        }
         let reflection = json::member(extensions,"KHR_materials_specular");
         var tint: f32[3] = [1;3];
         if reflection && (!object(reflection) || unlit || json::member(extensions,"KHR_materials_pbrSpecularGlossiness") ||
@@ -78,6 +88,8 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             alpha_blend: alpha == "BLEND", double_sided: both,
             specular: scalar(json::member(reflection,"specularFactor"),1),
             specular_color: v(tint[0],tint[1],tint[2]),
+            thickness: thickness, attenuation_color: v(absorption[0],absorption[1],absorption[2]),
+            attenuation_distance: attenuation,
         };
         let extras,_ = json::as_string(json::member(item,"extras"));
         var tree: json::Node[>..] = [];
