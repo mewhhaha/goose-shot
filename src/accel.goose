@@ -217,17 +217,17 @@ inline fn reciprocal(d: f32) -> f32 { 1.0 / d }
 struct RayQuery {
     origin: float3, dir: float3, inv: float3,
     limit: f32, ignore: i32, any_hit: bool, anchor: i32,
-    after: f32 = 1.0e-6,
+    after: f32 = 1.0e-6, opacity_key: i64 = -1,
 }
 
 inline fn octant_lo() -> i64 { 0 }
 inline fn octant_hi() -> i64 { 1 }
 
 fn trace(tree: const Tree&, origin: float3, dir: float3, limit: f32,
-         ignore: i32, any_hit: bool, after: f32 = 1.0e-6) -> Hit {
+         ignore: i32, any_hit: bool, after: f32 = 1.0e-6, opacity_key: i64 = -1) -> Hit {
     let inv = float3 { reciprocal(dir.x), reciprocal(dir.y), reciprocal(dir.z) };
     let anchor = source_node(tree, origin, ignore, limit);
-    let ray = RayQuery { origin, dir, inv, limit, ignore, any_hit, anchor, after };
+    let ray = RayQuery { origin, dir, inv, limit, ignore, any_hit, anchor, after, opacity_key };
     if inv.x < 0.0 { return trace_y(tree, ray, octant_hi); }
     return trace_y(tree, ray, octant_lo);
 }
@@ -358,7 +358,10 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
             if t > after && t < max_t {
                 if tree.masks.len != 0 {
                     let mask = tree.masks[tri.id];
-                    if mask >= 0 && !mask_visible(tree.filters[mask],tree.opacity,u,bary_v) { continue; }
+                    if mask >= 0 {
+                        let face .= tree.filters[mask];
+                        if (face.cull && det <= 0) || !mask_visible(face,tree.opacity,u,bary_v,mask,ray.opacity_key) { continue; }
+                    }
                 }
                 id = tri.id;
                 max_t = t;
@@ -371,8 +374,8 @@ fn trace_octant<X, Y, Z>(tree: const Tree&, ray: const RayQuery&) -> Hit {
     return Hit { id, max_t, hu, hv };
 }
 
-fn mask_probe(tree: const Tree&) -> MaskProbe {
-    MaskProbe { tree.masks[..],tree.filters[..],tree.opacity[..] }
+fn mask_probe(tree: const Tree&, key: i64 = -1) -> MaskProbe {
+    MaskProbe { tree.masks[..],tree.filters[..],tree.opacity[..],key }
 }
 
 // Borrowing the scene's pixels across frame-cache calls is unsafe. Copy
@@ -387,7 +390,7 @@ fn prepare_masks(tree: Tree&, w: const World&, s: const Scene&) {
     tree.masks.resize(w.facets.len,-1);
     for &f,i in w.facets {
         let m .= s.materials[f.material];
-        if !m.alpha_mask { continue; }
+        if !m.alpha_mask && !m.alpha_blend { continue; }
         let a .= w.vertices[f.idx.x];
         let b .= w.vertices[f.idx.y];
         let c .= w.vertices[f.idx.z];
@@ -403,6 +406,9 @@ fn prepare_masks(tree: Tree&, w: const World&, s: const Scene&) {
         var face = MaskFace { a.p,cross(ac,normal),cross(normal,ab),uv,
                               texture::transform_uv(m,ub-ua),texture::transform_uv(m,uc-ua),
                               m.alpha,m.alpha_cutoff };
+        face.blend = m.alpha_blend;
+        face.cull = m.alpha_blend && !m.double_sided;
+        face.normal = f.normal;
         if w.colors.len > 0 {
             let start = w.colors[f.idx.x].w;
             face.alpha = m.alpha*start;

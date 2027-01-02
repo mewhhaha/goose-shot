@@ -28,7 +28,7 @@ fn compatible(s: const Scene&, cfg: Render) -> const u8[:] {
     for &m in s.materials {
         if m.projection.space != triplanar::Space.UV { return "triplanar textures use CPU"; }
         if m.shader_id >= 0 || m.wear_layer >= 0 { return "shader graphs and wear use CPU"; }
-        if !m.camera_visible || m.alpha_mask || m.transmission != 0 { return "visibility masks and transmission use CPU"; }
+        if !m.camera_visible || m.alpha_mask || m.alpha_blend || m.transmission != 0 { return "visibility masks and transmission use CPU"; }
         if m.normal_texture >= 0 || m.occlusion_texture >= 0 || has_layer_maps(m) {
             return "normal, occlusion and layer maps use CPU";
         }

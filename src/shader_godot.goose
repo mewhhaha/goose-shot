@@ -129,7 +129,7 @@ fn generate(out: u8[>..]&, meta: u8[>..]&, used: bool[:], s: const Scene&,
     let item = s.instances[id];
     let m = s.materials[item.material];
     let p = s.shader_programs[s.shader_bindings[m.shader_id].program];
-    if m.normal_texture >= 0 || m.alpha_mask || m.transmission != 0 || m.occlusion_texture >= 0 ||
+    if m.normal_texture >= 0 || m.alpha_mask || m.alpha_blend || m.transmission != 0 || m.occlusion_texture >= 0 ||
        diffusion_enabled(m) || m.anisotropy > 0 || m.sheen_color != float3_0 || has_layer_maps(m) || m.metallic_roughness_texture >= 0 || m.emission_texture >= 0 ||
        m.texture >= 0 || s.meshes[item.mesh].has_color {
         return "Godot graph needs opaque factors and explicit Image nodes without vertex colors";

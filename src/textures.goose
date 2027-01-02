@@ -60,6 +60,7 @@ fn validate_pose_textures(s: const Scene&) -> const u8[:] {
         if projection.len > 0 { return projection; }
         if !valid_fibers(m) { return "invalid material anisotropy or sheen"; }
         if !is_finite(m.occlusion_strength) || m.occlusion_strength < 0 || m.occlusion_strength > 1 { return "invalid occlusion strength"; }
+        if m.alpha_mask && m.alpha_blend { return "choose either alpha mask or blend"; }
         if !is_finite(m.alpha) || m.alpha < 0 || m.alpha > 1 || !is_finite(m.alpha_cutoff) ||
            m.alpha_cutoff < 0 { return "invalid material alpha or cutoff"; }
         if !is_finite(m.normal_scale) { return "invalid normal map scale"; }

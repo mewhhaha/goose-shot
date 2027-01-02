@@ -72,7 +72,7 @@ fn geometry(s: const Scene&, bin: u8[>..]&, views: u8[>..]&, acc: u8[>..]&) -> b
 
 fn fraction(x: f32) -> bool { finite(x) && x >= 0.0 && x <= 1.0 }
 fn valid_material(m: Material) -> bool {
-    valid_fibers(m) && fraction(m.subsurface) && finite(m.subsurface_radius) &&
+    !(m.alpha_mask && m.alpha_blend) && valid_fibers(m) && fraction(m.subsurface) && finite(m.subsurface_radius) &&
     m.subsurface_radius.x >= 0 && m.subsurface_radius.y >= 0 && m.subsurface_radius.z >= 0 &&
     fraction(m.occlusion_strength) && fraction(m.alpha) && finite(m.alpha_cutoff) && m.alpha_cutoff >= 0.0 &&
     fraction(m.albedo.x) && fraction(m.albedo.y) && fraction(m.albedo.z) &&
@@ -113,6 +113,8 @@ fn write_materials(out: u8[>..]&, s: const Scene&, indices: const ImageIndices[:
             }
             out.append("},");
         }
+        if m.double_sided { out.append("\"doubleSided\":true,"); }
+        if m.alpha_blend { out.append("\"alphaMode\":\"BLEND\","); }
         if m.unlit_base {
             // COLOR_0 multiplies base color in glTF, never emissiveFactor.
             // Restore the original slot, including UV selection and coverage.

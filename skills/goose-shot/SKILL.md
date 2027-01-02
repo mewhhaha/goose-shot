@@ -32,6 +32,11 @@ solved stride to `bind --stride`. Put any dog, cat or horse clip next to the
 film with `beside` before you call it realistic. Dogs and horses move [as
 measured](../../docs/gaits.md) without a film.
 
+For hair cards and other [blended surfaces](../../docs/textures.md#blended-coverage),
+use `alpha_blend:true` and increase `--spp`. Check the back of each card
+and use `double_sided:true` where both faces should be visible. Picks and
+depth use the half-opacity contour.
+
 ## Start small
 
 Use a trusted checkout and project. A film can read project files and

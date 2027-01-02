@@ -343,7 +343,8 @@ fn direct_view(lights: const Emitter[:], tree: const Tree&, grid: const ShadowGr
         if grid.size > 0 {
             if !grid.unoccluded[id] && blocked(grid, pt.p, id) { continue; }
         } else {
-            let ray = trace(tree, origin, wi, dist - 0.00002, id, true);
+            let ray = trace(tree, origin, wi, dist - 0.00002, id, true,1.0e-6,
+                            mix_bits(key+0x795ca193+(i as u32))+(sample as u32));
             if ray.id >= 0 { continue; }
         }
         let h = light_half(wi,wo);
@@ -396,7 +397,7 @@ fn reflect_panels(lights: const Emitter[:], p: float3, path: const Scatter&, hit
 // visible-normal sample for those lobes, testing visibility only if the
 // reflected ray would actually reach an emitter.
 fn terminal_light(tree: const Tree&, shaders: const Shading&, pt: const SamplePoint&,
-                  id: i32, path: const Scatter&) -> float3 {
+                  id: i32, path: const Scatter&, opacity_key: u32) -> float3 {
     if path.pdf <= 0.0 || dot(pt.g,path.wi) <= 0.0 { return float3_0; }
     let lights = shaders.lights[..];
     let panel = if shaders.opaque.len > 0 { nearest_panel(shaders.opaque,pt.p,path.wi,1.0e30) }
@@ -404,7 +405,7 @@ fn terminal_light(tree: const Tree&, shaders: const Shading&, pt: const SamplePo
     var sum = reflect_panels(lights,pt.p,path,panel);
     if shaders.has_disk && panel.id < 0 { sum += reflected_suns(shaders.suns,path); }
     if sum == float3_0 { return float3_0; }
-    let hit = trace(tree,pt.p + pt.g*0.00001,path.wi,panel.distance,id,false);
+    let hit = trace(tree,pt.p + pt.g*0.00001,path.wi,panel.distance,id,false,1.0e-6,opacity_key);
     if hit.id < 0 { return sum; }
     reflect_panels(lights,pt.p,path,PanelHit { distance: hit.t })
 }
@@ -510,7 +511,7 @@ fn diffusion::gather(s: const Scene&, w: const World&, tree: const Tree&, grid: 
             let lift = max(0.00001,radius*0.5);
             let start = pt.p+dir*radius+pt.g*lift;
             if !finite3(start) { continue; }
-            let hit = trace(tree,start,-pt.g,lift*2,-1,false);
+            let hit = trace(tree,start,-pt.g,lift*2,-1,false,1.0e-6,mix_bits(key+0xc70f6907)+(sample*taps+i) as u32);
             if hit.id < 0 || w.facets[id].object != w.facets[hit.id].object ||
                w.facets[id].material != w.facets[hit.id].material { continue; }
             let p = start-pt.g*hit.t;
@@ -597,7 +598,7 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         throughput.z *= path.weight.z;
         if peak(throughput) <= 0.0 || !finite3(throughput) { break; }
         if sharp {
-            let last = terminal_light(tree,shaders,pt,id,path);
+            let last = terminal_light(tree,shaders,pt,id,path,state);
             result.x += throughput.x * last.x;
             result.y += throughput.y * last.y;
             result.z += throughput.z * last.z;
@@ -616,7 +617,7 @@ fn radiance(s: const Scene&, w: const World&, tree: const Tree&, grid: const Sha
         if side * dot(pt.n,path.wi) < 0.0 { break; }
         let epsilon = side*0.00001;
         let origin = v(pt.p.x + pt.g.x*epsilon,pt.p.y + pt.g.y*epsilon,pt.p.z + pt.g.z*epsilon);
-        let h = trace(tree, origin, path.wi, 1.0e30, id, false);
+        let h = trace(tree, origin, path.wi, 1.0e30, id, false, 1.0e-6, state);
         if shaders.has_panels {
             let panel = if shaders.opaque.len > 0 { nearest_panel(shaders.opaque,pt.p,path.wi,h.t) }
                         else { PanelHit { distance: h.t } };
@@ -897,6 +898,11 @@ fn expose(s: const Scene&, w: const World&, tree: const Tree&, grid: const Shado
     expose_samples(s,w,tree,grid,lut,shaders,cfg,crop,true,false) { cam,band,hits => };
 }
 
+// Keep coverage independent of the tile schedule and which edge path is used.
+fn coverage_probe(tree: const Tree&, cfg: Render, sample: i64) -> MaskProbe {
+    mask_probe(tree,mix_bits(cfg.seed+(sample as u32)*0x9e3779b9))
+}
+
 // A layered exposure consumes each visible strip before the next sample
 // overwrites it. Keep all samples for a pixel on one worker in that mode.
 fn expose_samples<Observe>(s: const Scene&, w: const World&, tree: const Tree&, grid: const ShadowGrid&,
@@ -969,7 +975,7 @@ fn expose_samples<Observe>(s: const Scene&, w: const World&, tree: const Tree&, 
                     let pixel = pixel_sample(sample,cfg.spp,cfg.seed);
                     let cam = view(s.camera,cfg.width,cfg.height,pixel);
                     let jitter = float2 { cam.cx-0.5*(cfg.width-1), cam.cy-0.5*(cfg.height-1) };
-                    rasterize_tile(cam,band,jitter,hits,none,shaders.plan,span,false,mask_probe(tree));
+                    rasterize_tile(cam,band,jitter,hits,none,shaders.plan,span,false,coverage_probe(tree,cfg,sample));
                     if cfg.transparent && !observe { count_covered(hits,GUARD+top*cfg.width); }
                     if shade { shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,pixels,area); }
                     if observe { Observe(cam,band,hits); }
@@ -999,7 +1005,7 @@ fn expose_samples<Observe>(s: const Scene&, w: const World&, tree: const Tree&, 
                     if (split || sample == 0) && start-GUARD+end*cfg.width > blank {
                         clear_blank(plate[top*cfg.width..end*cfg.width],blank_rgb);
                     }
-                    rasterize_tile(cam,band,float2_0,hits,none,edges,order[offsets[tile]..offsets[tile+1]],false,mask_probe(tree));
+                    rasterize_tile(cam,band,float2_0,hits,none,edges,order[offsets[tile]..offsets[tile+1]],false,coverage_probe(tree,cfg,sample));
                     if cfg.transparent && !observe { count_covered(hits,start+top*cfg.width); }
                     if shade { shade_strip(s,w,tree,grid,lut,shaders,cfg,cam,band,sample,hits,plate,area); }
                     if observe { Observe(cam,band,hits); }

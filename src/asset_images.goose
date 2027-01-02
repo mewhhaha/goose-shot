@@ -149,7 +149,7 @@ fn read_maps(m: Material&, s: Scene&, item: json::Node?, pbr: json::Node?,
                     // The RGB channels emit light. Keep the base map for
                     // alpha inspection and export even in OPAQUE mode.
                     match s.textures[texture] {
-                        Image img => { if img.alpha || m.alpha_mask { m.texture = texture; } },
+                        Image img => { if img.alpha || m.alpha_mask || m.alpha_blend { m.texture = texture; } },
                         Procedural _ => {},
                     }
                 } else { m.texture = texture; }

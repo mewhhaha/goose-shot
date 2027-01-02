@@ -186,11 +186,32 @@ UVs and bilinear repeat filtering. `sample_material` returns the product
 and `--pick --json` reports it for the first visible surface.
 
 Default glTF `OPAQUE` keeps every surface visible regardless of alpha.
-`MASK` round-trips the threshold and alpha factor. `BLEND` returns an
-unsupported-mode error. This binary test does not simulate translucency.
-The point-light path uses ray visibility for scenes with cutouts.
+`MASK` round-trips the threshold and alpha factor. The point-light path
+uses ray visibility for scenes with cutouts or blended surfaces.
 [The checkerboard test](../tests/cutouts.goose) places a green object
 behind a red fence. After [engine setup](interchange.md#test-cascade-in-a-game-engine)
 run `python3 tests/engine/cutouts.py` to verify the imported Godot material.
+
+## Blended coverage
+
+Use `Material { alpha_blend:true, alpha:0.5 }` for a partially transparent
+card. As in glTF `BLEND`, set `double_sided:true` to see both faces.
+`alpha_mask` and `alpha_blend` are mutually exclusive. Both GLB and glTF
+preserve the mode, material factor, base map alpha, vertex alpha and sidedness.
+
+The CPU renderer samples the product of those three alpha values independently
+at each crossing. Two half-opaque cards transmit one quarter of the background
+on average. This works for overlapping layers, shadows and reflections. A
+single sample is noisy. Increase `--spp` for smooth coverage. A single depth
+or pick uses the 50% contour. Use transmission for refractive glass.
+
+![Three overlapping inks rendered opaque, masked and blended](blend.png)
+
+Reproduce the three modes from left to right with the same camera and colours.
+
+```sh
+./goose-shot bench/blend.goose --size 240x240 --spp 256 --jobs 2 \
+  --at f0,f1,f2 --columns 3 --atlas build/blend.png
+```
 
 Use [surface shaders](shader.md) to mix textures with typed parameters, time or the viewing angle.

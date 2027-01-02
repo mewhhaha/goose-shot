@@ -59,8 +59,12 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
         }
         let mode = json::member(item,"alphaMode");
         let alpha, found = json::as_string(mode);
-        if alpha == "BLEND" { return "unsupported glTF alphaMode BLEND. Use MASK or OPAQUE"; }
-        if mode && (!found || (alpha != "MASK" && alpha != "OPAQUE")) { return "invalid glTF alphaMode"; }
+        if mode && (!found || (alpha != "MASK" && alpha != "OPAQUE" && alpha != "BLEND")) {
+            return "invalid glTF alphaMode";
+        }
+        let sides = json::member(item,"doubleSided");
+        let both, valid_sides = json::as_bool(sides);
+        if sides && !valid_sides { return "invalid glTF doubleSided"; }
         var m = Material {
             albedo: v(rgba[0], rgba[1], rgba[2]),
             roughness: scalar(json::member(pbr, "roughnessFactor"), 1.0),
@@ -75,6 +79,7 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             anisotropy: scalar(json::member(brush,"anisotropyStrength"),0.0), anisotropy_rotation:angle,
             sheen_color:v(fuzz[0],fuzz[1],fuzz[2]),
             sheen_roughness:scalar(json::member(sheen,"sheenRoughnessFactor"),0.0),
+            alpha_blend: alpha == "BLEND", double_sided: both,
         };
         let extras,_ = json::as_string(json::member(item,"extras"));
         var tree: json::Node[>..] = [];
@@ -103,7 +108,8 @@ fn read_materials(s: Scene&, root: json::Node&, path: const u8[:], views: const 
             m = Material { albedo: float3_0, roughness: 1.0, emission: base, ior: 1.0, coat_roughness: 0.0,
                            alpha: m.alpha, alpha_mask: m.alpha_mask, alpha_cutoff: m.alpha_cutoff,
                            unlit_base: true, subsurface: m.subsurface, subsurface_radius: m.subsurface_radius,
-                           rough_transmission:m.rough_transmission };
+                           rough_transmission:m.rough_transmission,
+                           alpha_blend:m.alpha_blend, double_sided:m.double_sided };
         }
         let err = read_maps(m, s, item, pbr, path, views, sources, images, with_maps, object(unlit));
         if err.len != 0 { return err; }

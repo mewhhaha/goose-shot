@@ -94,7 +94,7 @@ struct Material {
     coat_roughness_texture: i32 = -1,  // G
     transmission_texture: i32 = -1,    // R
     alpha: f32 = 1.0,                 // linear baseColorFactor.a
-    alpha_mask: bool = false,          // opaque unless MASK is requested
+    alpha_mask: bool = false,          // use alpha_cutoff for binary visibility
     alpha_cutoff: f32 = 0.5,
     occlusion_texture: i32 = -1,
     occlusion_strength: f32 = 1.0,
@@ -110,6 +110,8 @@ struct Material {
     subsurface_radius: float3 = float3_0, // maximum RGB travel in scene units
     projection: triplanar::Mapping = triplanar::Mapping {},
     rough_transmission: bool = false, // use visible GGX microfacets for refraction
+    alpha_blend: bool = false, // sample linear opacity for glTF BLEND
+    double_sided: bool = false, // glTF flag, also controls back faces on blended layers
 }
 
 inline fn diffusion_enabled(m: const Material&) -> bool {
