@@ -1,5 +1,36 @@
 import shot from "../src";
 
+// Reusing one image under many file labels should only decode it once.
+fn aliases() {
+    var s = Scene {};
+    let id,err = texture_rgb(s,1,1,[60,100,150]);
+    assert(err == "" && id == 0);
+    var mesh = Mesh {};
+    box(mesh,float3_1);
+    let shared = add_mesh(s,mesh);
+    s.look_text.append("weave");
+    s.map_labels.push(MapLabel { 0,5,0 });
+    for i in 16 {
+        if i > 0 { s.textures.push(Texture.Image { 0,1,1 }); }
+        let label = str("copy ",i);
+        s.map_labels.push(MapLabel { s.look_text.len,label.len,0 });
+        s.look_text.append(label);
+        s.texture_labels.push(TextureLabels { image:0,texture:(i+1) as i32 });
+        instance(s,shared,at(v(2*i,0,0)),Material { texture:i as i32 });
+    }
+    let path = "build/map-aliases.glb";
+    assert(save_scene(s,path) == "");
+    var copy = Scene {};
+    assert(load_scene(copy,path) == "");
+    assert(copy.textures.len == 16 && copy.map_labels.len == 17 && copy.texels.len == 1);
+    for &m,i in copy.materials {
+        let labels = copy.texture_labels[m.texture];
+        assert(labels.image == copy.texture_labels[0].image);
+        let t = copy.map_labels[labels.texture];
+        assert(copy.look_text[t.start..t.start+t.name_len] == str("copy ",i));
+    }
+}
+
 fn verify(s: const Scene&, offset: i32) {
     let id = s.materials[0].texture;
     assert(id == offset && s.texture_labels.len == offset+1);
@@ -16,6 +47,7 @@ fn verify(s: const Scene&, offset: i32) {
 }
 
 fn main() {
+    aliases();
     var s = Scene {};
     let id,err = texture_rgb(s,1,1,[60,100,150]);
     assert(err == "" && id == 0);
