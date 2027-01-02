@@ -39,6 +39,7 @@ if command -v node > /dev/null; then
     node tests/portable_normals.mjs --trace
     node tests/trace_track.mjs
     node tests/portable_skin.mjs
+    node tests/portable_influences.mjs --trace
     node tests/trace_quadruped.mjs
     node tests/portable_bake.mjs
     node tests/portable_crossings.mjs

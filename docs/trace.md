@@ -368,6 +368,59 @@ Blending matrices first can round those displacements away. Both palette
 forms work, including affine rows with scale or shear. A planar palette
 preserves Z. Use `poseRigid` for Trace's full normal and tangent frame.
 
+### Combine repeated influences
+
+Clamping the last pair of bones in a chain to its endpoint can leave
+two positive slots for the same joint. A linear blend still draws the
+expected shape, but glTF does not allow the same joint twice on a vertex.
+Use [`combineInfluences`](site/goose-skin.mjs) explicitly after a remap
+and before posing or writing the accessor pair.
+
+```js
+import {combineInfluences} from './site/goose-skin.mjs'
+const result = combineInfluences({
+  joints: Uint16Array.of(2, 1, 2, 5),
+  weights: Uint8Array.of(80, 55, 120, 0)
+}, 6)
+// joints [2, 1, 0, 0], weights [200, 55, 0, 0]
+// merged 1, cleared 1, adjusted 0
+```
+
+Pass one four-slot binding and the joint count (1–65,536). Supply
+unsigned 8- or 16-bit joint IDs and either unsigned 8- or 16-bit
+normalized weights or float32 or float64 weights. Each row must have
+the total described above. An out-of-range active joint, negative
+weight or invalid total throws. The pose functions still reject
+repeated positive slots.
+
+The two returned arrays have the same types as the inputs and their own
+storage. The first positive slot for each joint receives the sum in
+JavaScript number precision, stored in the input type. A sum just over
+one within the float tolerance is capped at one. Other joints stay in
+their slots. `merged` counts the
+redundant positive slots and `cleared` counts nonzero IDs on already
+empty slots. The operation only works on a single four-slot set.
+
+The glTF validator allows 2e−7 per active weight in its float32 sum.
+Combining slots reduces that allowance. For float rows that pass the
+original 1e−6 total check but exceed the output tolerance, the strongest
+weight receives the rounding residual. `adjusted` counts those rows.
+Integer rows keep their exact totals. For glTF, convert double weights
+to float32 **before** calling this function. A positive double can
+round to zero during conversion. It keeps its original ID in a
+double-precision result and needs its ID cleared in a float32 result.
+
+`node tests/portable_influences.mjs --trace` splits a live weight across
+two slots on 3,338 vertices of the Trace cat, combines the pairs and
+checks the original GLB bytes and nine posed meshes. Both images show
+the cat at 0.91 seconds with identical texture, light and camera.
+
+| Original binding | After combining |
+| --- | --- |
+| ![Original](gallery/influences-original.png) | ![Combined](gallery/influences-combined.png) |
+
+### Check the pose
+
 Run `node tests/portable_skin.mjs` to check both palette forms. For the
 before/after comparison, build the Orbit example and point the optional
 check at a trusted checkout of the original editor. It needs FFmpeg.

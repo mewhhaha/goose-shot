@@ -22,6 +22,9 @@ For offline JS importers, [place a mesh or split chart seams](../../docs/mesh_co
 and keep the same vertex map for skin weights and shape deltas.
 Use [portable skinning](../../docs/trace.md#portable-skinning) to check
 the whole pose or prepare a set of contact points for repeated samples.
+If a joint remap leaves two weights on the same bone, [combine the
+repeated influences](../../docs/trace.md#combine-repeated-influences)
+before posing or exporting the four-slot binding.
 
 For a model from a concept picture, run `./goose-shot carve --prompt "SUBJECT"`
 and give the text with the picture to an image maker. Carve its eight-view
