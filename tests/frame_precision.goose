@@ -149,7 +149,7 @@ fn hierarchy() {
 fn parent_lanes() {
     // Rounding a unit double back to floats can select a different
     // largest component or lose a tiny contribution to length_sq.
-    for q in [normalize(floatq { 1,1,3,3 }),floatq { 1,0.000141,0,0 },
+    for q in [normalize(floatq { 1,1,3,3 }),floatq { 1,0.000141,0.000141,0.000141 },
               floatq { 0.50000006,-0.5,-0.50000006,0.5 },floatq { 0,0,-0.99999994,0.0001 }] {
         let a = asset::parent_rotation(asset::file_rotation(q));
         let f = floatq { a[0] as f32,a[1] as f32,a[2] as f32,a[3] as f32 };
