@@ -95,6 +95,71 @@ for (let run=0;run<1024;run++) {
   }
 }
 
+// A near-horizontal edge rounds by more than one pixel after dilation.
+// On the last row the first weight is exactly 1/2, the second is
+// -x/30000 and the last is 1/2+x/30000. Thus x=3 is inside.
+for (const width of [4,9,16]) {
+  const y = 2049, d = 4000*2**-41, height = y+1
+  const mesh = {positions:[-60000,y-d,1, 30000,y+d,2, 60000,y+d,3],indices:[0,1,2]}
+  for (const write of [undefined,()=>{}]) {
+    const depth = new Float64Array(width*height).fill(-Infinity)
+    const options = {inclusive:true,epsilon:1.05e-4,write}
+    assert.equal(rasterOrtho(mesh,{width,height,depth},options),width)
+    for (let x=0;x<width;x++) {
+      const z = depth[y*width+x]
+      if (x<=3) assert(Math.abs(z-(2+x/30000)) < 1e-14)
+      else assert.equal(z,-Infinity)
+    }
+  }
+}
+
+// The closed depth-only path must match the general path bit for bit.
+// A write observer forces the latter without changing any depth tests.
+for (const ArrayType of [Float32Array,Float64Array]) {
+  const plain = {width:23,height:13,depth:new ArrayType(23*13)}
+  const observed = {...plain,depth:new ArrayType(23*13)}
+  function compare(mesh,options) {
+    plain.depth.fill(-Infinity)
+    observed.depth.fill(-Infinity)
+    const cost = rasterOrtho(mesh,observed,{...options,write() {}})
+    assert.equal(rasterOrtho(mesh,plain,{...options,budget:cost}),cost)
+    assert.deepEqual(plain.depth,observed.depth)
+    return cost
+  }
+  // A nearly collinear face lost its only sample to span rounding.
+  const tip = {positions:[19.73974781576544,9.011677512899041,1,
+    2.964726088974853,-5.186541475866029,2, 15.0000000001,5,3],indices:[1,2,0]}
+  const options = {inclusive:true,epsilon:1e-7}
+  const cost = compare(tip,options)
+  assert(Number.isFinite(plain.depth[5*23+15]))
+  assert.throws(()=>rasterOrtho(tip,plain,{...options,budget:cost-1}),/budget/)
+  for (let i=0;i<2048;i++) {
+    const positions = [sample(),sample(),sample(), sample(),sample(),sample(), sample(),sample(),sample()]
+    if (i%3===0) positions[4] = positions[1]+1e-12
+    if (i%5===0) positions[6] *= 1e6
+    if (i%7===0) positions[3] = positions[0]+1e-15
+    const mesh = {positions:new ArrayType(positions),indices:[0,1,2, 1,2,0, 0,2,1]}
+    compare(mesh,{inclusive:true,clip:[2,1,21,13],epsilon:[0,1e-7,.125,1][i%4],
+      cull:['front','back','none'][i%3]})
+  }
+}
+
+// Reject a float32 overflow even behind a nearer occluder. The double
+// just below the midpoint must still round to the largest finite float.
+const cutoff = 2**128 - 2**103
+for (const sign of [-1,1]) {
+  const target = {width:1,height:1,depth:new Float32Array(1)}
+  const draw = z => rasterOrtho({positions:[0,0,z, 1,0,0, 0,1,0],indices:[0,1,2]},
+    target,{inclusive:true})
+  target.depth.fill(-Infinity)
+  draw(sign*(cutoff-2**75))
+  assert.equal(target.depth[0],sign*(2**128-2**104))
+  target.depth.fill(Infinity)
+  assert.throws(()=>draw(sign*cutoff),/orthographic depth/)
+}
+assert.throws(()=>rasterOrtho({positions:[0,0,0, 2,0,Number.MAX_VALUE, 0,2,Number.MAX_VALUE],
+  indices:[0,1,2]},work,{inclusive:true,epsilon:1}),/orthographic depth/)
+
 // Reference RGBA and depth hash from the original Trace canvas renderer.
 const width = 480, height = 320, size = width * height
 mkdirSync('build', {recursive:true})

@@ -1,11 +1,11 @@
-// Orthographic visibility for JS clients. Matches the half-open scanlines
-// in src/raster.goose. The caller projects vertices and owns all buffers.
-// Integers are pixel centres. Larger Z wins, so clear depth to -Infinity.
+// Visibility for JS clients. The caller projects vertices and owns all buffers.
 const validSize = n => Number.isSafeInteger(n) && n > 0
 const floating = a => a instanceof Float32Array || a instanceof Float64Array
 const limit = a => a instanceof Uint8Array ? 255 : a instanceof Uint16Array ? 65535 :
                    a instanceof Uint32Array ? 4294967295 : -1
 
+// Match the half-open scanlines in src/raster.goose. Integers are
+// pixel centres. Larger Z wins, so clear depth to -Infinity.
 export function rasterOrtho(mesh, target, {
   id = 0, labels, cull = 'none', minArea = 0, inclusive = false, epsilon = 0,
   clip, accept, write, budget = Infinity
@@ -33,6 +33,12 @@ export function rasterOrtho(mesh, target, {
     throw Error('Invalid orthographic options')
 
   const compact = depth instanceof Float32Array
+  // Closed depth maps need the original weights for depth ties, but
+  // have no labels, material attributes or callbacks to interpolate.
+  const shadow = inclusive && !accept && !write && !normals && !coords && !tangents && !ids
+  // A float32 overflows at the midpoint above the largest finite value.
+  // Compare before rounding so the depth tie rule stays unchanged.
+  const ceiling = compact ? 2 ** 128 - 2 ** 103 : Infinity
   let cost = 0
   for (let k = 0; k < indices.length; k += 3) {
     const ia = indices[k], ib = indices[k + 1], ic = indices[k + 2]
@@ -67,7 +73,11 @@ export function rasterOrtho(mesh, target, {
     // Inclusive surfaces may touch both sides of an edge. Dilate the
     // span triangle about its centroid, then test the original barycentrics.
     // Small faces cost less to test directly. Keep the original bounds.
-    const spans = !inclusive || hi - lo > 8
+    // Narrow only well-conditioned spans. Near-collinear edges and
+    // far off-screen endpoints can lose boundary samples to cancellation.
+    let spans = !inclusive || (hi - lo > 3 &&
+      Math.max(Math.abs(ax), Math.abs(bx), Math.abs(cx), Math.abs(ay), Math.abs(cy)) < 65536 &&
+      Math.abs(cross) > 1e-4 * (1 + Math.max(Math.abs(uX), Math.abs(vX)) * (cy - ay)))
     if (inclusive && spans) {
       const e = Math.max(2 * epsilon, 1e-10)
       const sx = ax + bx + cx, sy = ay + by + cy
@@ -77,16 +87,41 @@ export function rasterOrtho(mesh, target, {
     const ac = (cx - ax) / (cy - ay)
     const ab = by === ay ? 0 : (bx - ax) / (by - ay)
     const bc = cy === by ? 0 : (cx - bx) / (cy - by)
+    // The guard above bounds the screen extent by 2^17 and the ratio
+    // of determinant terms to area by 10^4. A 1e-5 pixel pad on both
+    // axes leaves >30 times their product in double precision ulps.
+    // Convert the vertical pad to x with the steepest edge.
+    const pad = inclusive && spans ? 1e-5 * (1 + Math.max(Math.abs(ac), Math.abs(ab), Math.abs(bc))) : 0
+    // For a nearly horizontal edge the uncertainty may span many
+    // pixels. Use the clipped box in that case, even if it is wide.
+    if (!(pad < 1)) spans = false
     for (let y = first; y < end; y++) {
       let start = lo, stop = hi
       if (spans && (!inclusive || (y > ay && y < cy))) {
         const across = ax + (y - ay) * ac
         const short = y < by ? ax + (y - ay) * ab : bx + (y - by) * bc
         const low = Math.min(across, short), high = Math.max(across, short)
-        start = Math.max(lo, inclusive ? Math.floor(low) : Math.ceil(low))
-        stop = Math.min(hi, inclusive ? Math.ceil(high) + 1 : Math.ceil(high))
+        start = Math.max(lo, Math.ceil(low - pad))
+        stop = Math.min(hi, inclusive ? Math.floor(high + pad) + 1 : Math.ceil(high))
       }
       const s = (y - py) * vX, r = (y - py) * uX
+      if (shadow) {
+        for (let x = start; x < stop; x++) {
+          const u = ((x - px) * vY - s) / cross, v = (r - (x - px) * uY) / cross
+          if (u < -epsilon || v < -epsilon) continue
+          let w = 1 - u - v
+          if (w < -epsilon) {
+            w = ((qx - x) * (ry - y) - (rx - x) * (qy - y)) / cross
+            if (w < -epsilon) continue
+          }
+          const z = w * z0 + u * z1 + v * z2
+          if (!(Math.abs(z) < ceiling)) throw Error('Invalid orthographic depth')
+          const at = y * width + x
+          if (z <= depth[at]) continue
+          depth[at] = z
+        }
+        continue
+      }
       for (let x = start; x < stop; x++) {
         const u = ((x - px) * vY - s) / cross, v = (r - (x - px) * uY) / cross
         let w = 1 - u - v
@@ -142,4 +177,95 @@ export function rasterOrtho(mesh, target, {
     }
   }
   return cost
+}
+
+// Canvas pixel centres at (x+.5, y+.5), +Y down. Submit [x,y,z]
+// (linear NDC depth), or [x,y,1/w] with perspective {scale,bias}.
+// The closest sample in [-1,1] wins. Clear depth to +Infinity.
+export function projectedRaster({width, height, depth}, {
+  perspective, winding = 'both', minArea = 0, write, budget = Infinity
+} = {}) {
+  if (!validSize(width) || !validSize(height) || !floating(depth) || depth.length !== width*height)
+    throw Error('Invalid projected target')
+  const {scale, bias} = perspective ?? {}
+  if ((perspective != null && (!Number.isFinite(scale) || scale >= 0 || !Number.isFinite(bias))) ||
+      !['both','cw','ccw'].includes(winding) || !Number.isFinite(minArea) || minArea < 0 ||
+      (write !== undefined && typeof write !== 'function') ||
+      !(budget === Infinity || (Number.isSafeInteger(budget) && budget >= 0)))
+    throw Error('Invalid projected options')
+
+  // One frame can include immediate triangles and indexed batches with
+  // extra attributes. Keep a single budget across all submissions.
+  let cost = 0
+  return function draw({positions: p, indices, stride = 3}) {
+    const rounding = p instanceof Float32Array ? 2**-24 : 0
+    const count = p.length / stride, size = indices == null ? count : indices.length
+    if (!Number.isSafeInteger(p.length) || !Number.isSafeInteger(stride) || stride < 3 ||
+        !Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(size) || size%3 || size < 0)
+      throw Error('Invalid projected streams')
+    for (let k=0; k<size; k+=3) {
+      const i = indices ? indices[k] : k
+      const j = indices ? indices[k+1] : k+1
+      const l = indices ? indices[k+2] : k+2
+      if (!Number.isInteger(i) || !Number.isInteger(j) || !Number.isInteger(l) ||
+          Math.min(i,j,l)<0 || Math.max(i,j,l)>=count)
+        throw Error('Invalid projected index')
+      const a=i*stride, b=j*stride, c=l*stride
+      const ax=p[a], ay=p[a+1], qa=p[a+2]
+      const bx=p[b], by=p[b+1], qb=p[b+2]
+      const cx=p[c], cy=p[c+1], qc=p[c+2]
+      const area = (bx-ax)*(cy-ay) - (by-ay)*(cx-ax)
+      if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(qa) ||
+          !Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(qb) ||
+          !Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(qc) || !Number.isFinite(area))
+        throw Error('Non-finite projected triangle')
+      if (Math.abs(area) <= minArea || (winding === 'ccw' && area > 0) || (winding === 'cw' && area < 0)) continue
+      // Geometry crossing the eye plane needs clipping before projection.
+      if (perspective && Math.min(qa,qb,qc) <= 0) continue
+      const left = Math.max(0, Math.ceil(Math.min(ax,bx,cx)-.5))
+      const right = Math.min(width-1, Math.floor(Math.max(ax,bx,cx)-.5))
+      const top = Math.max(0, Math.ceil(Math.min(ay,by,cy)-.5))
+      const bottom = Math.min(height-1, Math.floor(Math.max(ay,by,cy)-.5))
+      if (left > right || top > bottom) continue
+      cost += (right-left+1)*(bottom-top+1)
+      if (!Number.isSafeInteger(cost) || cost > budget) throw Error('Projected raster budget exceeded')
+      for (let y=top; y<=bottom; y++) {
+        const py = y+.5
+        for (let x=left; x<=right; x++) {
+          const px = x+.5
+          const u = ((bx-px)*(cy-py) - (by-py)*(cx-px)) / area
+          const v = ((cx-px)*(ay-py) - (cy-py)*(ax-px)) / area
+          if (u < 0 || v < 0) continue
+          let w = 1-u-v
+          if (w < 0) {
+            w = ((ax-px)*(by-py) - (ay-py)*(bx-px)) / area
+            if (w < 0) continue
+          }
+          // A constant plane at either clip limit must stay on the
+          // plane even if the weights sum to one plus a rounding error.
+          const q = qa === qb && qa === qc ? qa : u*qa + v*qb + w*qc
+          let z = perspective ? scale*q+bias : q
+          const at = x + width*y
+          if (!Number.isFinite(z) || (perspective && !(q > 0))) throw Error('Invalid projected depth')
+          if (z < -1 || z > 1) {
+            if (!perspective) continue
+            // A rounded projection matrix can put an exact clip plane
+            // just outside the gate. Bound cancellation by the magnitudes
+            // of both terms, including rounding of the reciprocal.
+            const e = 2*Number.EPSILON
+            const tolerance = e + (e+rounding)*Math.abs(scale*q) + e*Math.abs(bias)
+            if (Math.abs(z)-1 > tolerance) continue
+            z = Math.sign(z)
+          }
+          if (z >= depth[at]) continue
+          depth[at] = z
+          if (write) {
+            if (perspective) write(at, k/3, u*qa/q, v*qb/q, w*qc/q)
+            else write(at, k/3, u, v, w)
+          }
+        }
+      }
+    }
+    return cost
+  }
 }
